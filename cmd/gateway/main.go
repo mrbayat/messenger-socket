@@ -52,8 +52,10 @@ func run() error {
 		return &exitErr{code: exitCodeHealthCheck, msg: "health-check", err: err}
 	}
 
-	fmt.Fprintf(os.Stderr, "gateway: started; env=%s port=%d\n",
-		a.Cfg.App.Env, a.Cfg.App.Port)
+	a.registerHandlers()
+
+	fmt.Fprintf(os.Stderr, "gateway: started; env=%s port=%d socket.io=%s\n",
+		a.Cfg.App.Env, a.Cfg.App.Port, a.Cfg.SocketIO.Path)
 
 	if err := a.runUntilDone(ctx); err != nil {
 		return &exitErr{code: exitCodeRun, msg: "run", err: err}

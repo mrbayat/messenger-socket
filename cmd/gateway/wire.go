@@ -8,27 +8,25 @@ import (
 	"github.com/google/wire"
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/application/service"
+	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/messaging/kafka"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/persistence/postgres"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/websocket/adapter"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/websocket/auth"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/websocket/codec"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/websocket/registry"
-	"github.com/matfa/api-gateway-websocket/internal/interfaces/ws"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
+	socketioadapter "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
+	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 )
 
-// configSet provides the root Config and pulls each sub-config out so that
-// individual adapters can depend on just what they need (DIP).
+// configSet provides the root Config and pulls each sub-config out so
+// individual adapters depend on just what they need (DIP).
 var configSet = wire.NewSet(
 	config.Load,
 	config.AppCfg,
 	config.PostgresCfg,
 	config.RedisCfg,
 	config.KafkaCfg,
-	config.WebSocketCfg,
+	config.SocketIOCfg,
 )
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
@@ -46,40 +44,31 @@ var infraSet = wire.NewSet(
 	wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)),
 )
 
-// gatewaySet wires the Phase 2 WebSocket gateway: registries, codec,
-// authenticator, Pub/Sub, adapter, application service, and HTTP server.
+// gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
+// and the Emitter port that use cases depend on.
 var gatewaySet = wire.NewSet(
-	provideConnectionRegistry,
-	wire.Bind(new(port.ConnectionRegistry), new(*registry.ConnectionRegistry)),
+	socketioadapter.New,
+	provideAdapterConstructor,
 
-	provideEventRegistry,
-	wire.Bind(new(port.EventRegistry), new(*registry.EventRegistry)),
+	socketio.NewServer,
+	provideSocketIOServer,
 
-	codec.NewJSONCodec,
-	wire.Bind(new(port.Codec), new(*codec.JSONCodec)),
-
-	auth.NewStubAuthenticator,
-	wire.Bind(new(port.Authenticator), new(*auth.StubAuthenticator)),
-
-	providePubSub,
-	wire.Bind(new(port.PubSub), new(*cacheredis.PubSub)),
-
-	adapter.NewRedisAdapter,
-	wire.Bind(new(port.Adapter), new(*adapter.RedisAdapter)),
-
-	service.NewGatewayService,
-	service.NewConnectionLifecycle,
-
-	provideLifecycleHooks,
-	ws.NewServer,
+	socketio.NewEmitter,
+	wire.Bind(new(port.Emitter), new(*socketio.Emitter)),
 )
 
-// appSet wires the binary's composition-root struct from its dependencies.
+// handlersSet wires every per-event handler and aggregates them into a
+// []Registrar that main installs after Wire builds the graph. Adding a
+// new event = one constructor here + provideRegistrars.
+var handlersSet = wire.NewSet(
+	heartbeat.NewUseCase,
+	socketiohandler.NewHeartbeatHandler,
+	provideRegistrars,
+)
+
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
 
-// initializeApp is the Wire injector. The generated implementation lives
-// in wire_gen.go.
 func initializeApp(ctx context.Context) (*app, func(), error) {
-	wire.Build(configSet, infraSet, gatewaySet, appSet)
+	wire.Build(configSet, infraSet, gatewaySet, handlersSet, appSet)
 	return nil, nil, nil
 }

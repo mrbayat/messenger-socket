@@ -1,37 +1,28 @@
 package main
 
 import (
-	"github.com/matfa/api-gateway-websocket/internal/application/service"
-	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/websocket/registry"
-	"github.com/matfa/api-gateway-websocket/internal/interfaces/ws"
+	socketioinfra "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
+	socketioadapter "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
+	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
+	"github.com/zishang520/socket.io/v2/socket"
 )
 
-// provideConnectionRegistry pulls the shard count out of WebSocketConfig
-// so the registry constructor can keep its primitive int signature.
-func provideConnectionRegistry(cfg config.WebSocketConfig) *registry.ConnectionRegistry {
-	return registry.NewConnectionRegistry(cfg.RegistryShards)
+// provideAdapterConstructor extracts the AdapterConstructor from the
+// RedisAdapter wrapper. Wire needs it as the canonical type the Socket.IO
+// server options accept.
+func provideAdapterConstructor(a *socketioadapter.RedisAdapter) socket.AdapterConstructor {
+	return a.Builder()
 }
 
-// provideEventRegistry exists so the no-arg constructor can participate
-// in a Wire provider set alongside the others.
-func provideEventRegistry() *registry.EventRegistry {
-	return registry.NewEventRegistry()
+// provideSocketIOServer extracts the underlying *socket.Server from our
+// wrapper so the Emitter constructor — which depends only on the library
+// type — does not need to know about our wrapper.
+func provideSocketIOServer(s *socketioinfra.Server) *socket.Server {
+	return s.IO()
 }
 
-// providePubSub bridges the redis Client wrapper and the WebSocketConfig
-// buffer size into the underlying go-redis client constructor.
-func providePubSub(client *cacheredis.Client, cfg config.WebSocketConfig) (*cacheredis.PubSub, func(), error) {
-	return cacheredis.NewPubSub(client.Inner(), cfg.AdapterPubSubBuffer)
-}
-
-// provideLifecycleHooks lifts the three callbacks off ConnectionLifecycle
-// into the struct shape the WS transport expects.
-func provideLifecycleHooks(lc *service.ConnectionLifecycle) ws.LifecycleHooks {
-	return ws.LifecycleHooks{
-		OnConnect:    lc.OnConnect,
-		OnDisconnect: lc.OnDisconnect,
-		OnFrame:      lc.OnFrame,
-	}
+// provideRegistrars collects every event handler so the installer can
+// wire them in one pass. Adding a new event = add a parameter and append.
+func provideRegistrars(hb *socketiohandler.HeartbeatHandler) []socketiohandler.Registrar {
+	return []socketiohandler.Registrar{hb}
 }

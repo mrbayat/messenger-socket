@@ -6,14 +6,15 @@ import (
 	"fmt"
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/application/service"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
-	"github.com/matfa/api-gateway-websocket/internal/interfaces/ws"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
+	socketioadapter "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
+	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 )
 
-// app holds the long-lived dependencies of the gateway. It is the binary's
-// composition root — kept inside cmd/gateway so the application layer stays
-// pure (it only owns ports and services). All fields are populated by Wire.
+// app holds the long-lived dependencies of the gateway. It is the
+// binary's composition root — kept inside cmd/gateway so the application
+// layer stays pure (it only owns ports and use cases). Populated by Wire.
 type app struct {
 	Cfg       *config.Config
 	DB        port.Database
@@ -21,15 +22,16 @@ type app struct {
 	Publisher port.EventPublisher
 	Consumer  port.EventConsumer
 
-	PubSub  port.PubSub
-	Adapter port.Adapter
-	Gateway *service.GatewayService
-	WS      *ws.Server
+	SocketIO        *socketio.Server
+	SocketIOAdapter *socketioadapter.RedisAdapter
+	Emitter         port.Emitter
+
+	Registrars []socketiohandler.Registrar
 }
 
-// healthCheckAll runs every dependency's health check serially and returns
-// the aggregated error. Serial execution keeps boot deterministic and
-// avoids piling load on a sick dependency.
+// healthCheckAll runs every dependency's health check serially and
+// returns the aggregated error. Serial execution keeps the boot
+// deterministic and avoids piling load on a sick dependency.
 func (a *app) healthCheckAll(ctx context.Context) error {
 	checks := []struct {
 		name string
@@ -37,7 +39,7 @@ func (a *app) healthCheckAll(ctx context.Context) error {
 	}{
 		{"postgres", a.DB.HealthCheck},
 		{"redis", a.Cache.HealthCheck},
-		{"redis-pubsub", a.PubSub.HealthCheck},
+		{"socketio-redis-adapter", a.SocketIOAdapter.HealthCheck},
 		{"kafka-producer", a.Publisher.HealthCheck},
 		{"kafka-consumer", a.Consumer.HealthCheck},
 	}
@@ -51,28 +53,23 @@ func (a *app) healthCheckAll(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// runUntilDone starts the cross-instance adapter and the WebSocket server,
-// then blocks until ctx is cancelled (SIGINT/SIGTERM in main). The Adapter
-// loop runs in its own goroutine; the WS server's Start blocks here.
+// runUntilDone starts the Socket.IO server and blocks until ctx is
+// cancelled. Other Phase 1 services (Postgres, Redis, Kafka) are passive
+// dependencies; the only foreground process is the HTTP listener.
 func (a *app) runUntilDone(ctx context.Context) error {
-	if err := a.Adapter.Start(ctx); err != nil {
-		return fmt.Errorf("adapter start: %w", err)
-	}
-	return a.WS.Start(ctx)
+	return a.SocketIO.Start(ctx)
 }
 
-// shutdown closes adapters in reverse dependency order. Close methods are
+// shutdown closes resources in reverse dependency order: stop accepting
+// connections first, then drain back-end services. Close methods are
 // idempotent so the deferred Wire-cleanup running afterwards is a no-op.
 func (a *app) shutdown() error {
 	var errs []error
-	if err := a.WS.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("ws-server: %w", err))
+	if err := a.SocketIO.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("socketio-server: %w", err))
 	}
-	if err := a.Adapter.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("adapter: %w", err))
-	}
-	if err := a.PubSub.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("redis-pubsub: %w", err))
+	if err := a.SocketIOAdapter.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("socketio-adapter: %w", err))
 	}
 	if err := a.Consumer.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("kafka-consumer: %w", err))
@@ -85,4 +82,11 @@ func (a *app) shutdown() error {
 	}
 	a.DB.Close()
 	return errors.Join(errs...)
+}
+
+// registerHandlers installs every event handler on the default Socket.IO
+// namespace. Called once after Wire builds the graph and before the HTTP
+// server starts accepting connections.
+func (a *app) registerHandlers() {
+	socketiohandler.Install(a.SocketIO.IO(), a.Registrars)
 }

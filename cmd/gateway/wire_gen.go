@@ -10,22 +10,18 @@ import (
 	"context"
 	"github.com/google/wire"
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/application/service"
+	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/messaging/kafka"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/persistence/postgres"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/websocket/adapter"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/websocket/auth"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/websocket/codec"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/websocket/registry"
-	"github.com/matfa/api-gateway-websocket/internal/interfaces/ws"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
+	"github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 )
 
 // Injectors from wire.go:
 
-// initializeApp is the Wire injector. The generated implementation lives
-// in wire_gen.go.
 func initializeApp(ctx context.Context) (*app, func(), error) {
 	configConfig, err := config.Load()
 	if err != nil {
@@ -56,46 +52,35 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	webSocketConfig := config.WebSocketCfg(configConfig)
-	pubSub, cleanup5, err := providePubSub(client, webSocketConfig)
-	if err != nil {
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	connectionRegistry := provideConnectionRegistry(webSocketConfig)
-	jsonCodec := codec.NewJSONCodec()
-	redisAdapter, cleanup6, err := adapter.NewRedisAdapter(webSocketConfig, pubSub, connectionRegistry, jsonCodec)
-	if err != nil {
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	eventRegistry := provideEventRegistry()
-	gatewayService := service.NewGatewayService(connectionRegistry, eventRegistry, redisAdapter, jsonCodec)
 	appConfig := config.AppCfg(configConfig)
-	stubAuthenticator := auth.NewStubAuthenticator()
-	connectionLifecycle := service.NewConnectionLifecycle(gatewayService)
-	lifecycleHooks := provideLifecycleHooks(connectionLifecycle)
-	server := ws.NewServer(appConfig, webSocketConfig, connectionRegistry, stubAuthenticator, lifecycleHooks)
+	socketIOConfig := config.SocketIOCfg(configConfig)
+	redisAdapter, cleanup5, err := adapter.New(ctx, redisConfig, socketIOConfig)
+	if err != nil {
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	adapterConstructor := provideAdapterConstructor(redisAdapter)
+	server := socketio.NewServer(appConfig, socketIOConfig, adapterConstructor)
+	socketServer := provideSocketIOServer(server)
+	emitter := socketio.NewEmitter(socketServer)
+	useCase := heartbeat.NewUseCase(emitter)
+	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
+	v := provideRegistrars(heartbeatHandler)
 	mainApp := &app{
-		Cfg:       configConfig,
-		DB:        pool,
-		Cache:     client,
-		Publisher: producer,
-		Consumer:  consumer,
-		PubSub:    pubSub,
-		Adapter:   redisAdapter,
-		Gateway:   gatewayService,
-		WS:        server,
+		Cfg:             configConfig,
+		DB:              pool,
+		Cache:           client,
+		Publisher:       producer,
+		Consumer:        consumer,
+		SocketIO:        server,
+		SocketIOAdapter: redisAdapter,
+		Emitter:         emitter,
+		Registrars:      v,
 	}
 	return mainApp, func() {
-		cleanup6()
 		cleanup5()
 		cleanup4()
 		cleanup3()
@@ -106,18 +91,20 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 
 // wire.go:
 
-// configSet provides the root Config and pulls each sub-config out so that
-// individual adapters can depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.WebSocketCfg)
+// configSet provides the root Config and pulls each sub-config out so
+// individual adapters depend on just what they need (DIP).
+var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg)
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
 var infraSet = wire.NewSet(postgres.New, wire.Bind(new(port.Database), new(*postgres.Pool)), redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)))
 
-// gatewaySet wires the Phase 2 WebSocket gateway: registries, codec,
-// authenticator, Pub/Sub, adapter, application service, and HTTP server.
-var gatewaySet = wire.NewSet(
-	provideConnectionRegistry, wire.Bind(new(port.ConnectionRegistry), new(*registry.ConnectionRegistry)), provideEventRegistry, wire.Bind(new(port.EventRegistry), new(*registry.EventRegistry)), codec.NewJSONCodec, wire.Bind(new(port.Codec), new(*codec.JSONCodec)), auth.NewStubAuthenticator, wire.Bind(new(port.Authenticator), new(*auth.StubAuthenticator)), providePubSub, wire.Bind(new(port.PubSub), new(*redis.PubSub)), adapter.NewRedisAdapter, wire.Bind(new(port.Adapter), new(*adapter.RedisAdapter)), service.NewGatewayService, service.NewConnectionLifecycle, provideLifecycleHooks, ws.NewServer,
-)
+// gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
+// and the Emitter port that use cases depend on.
+var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.NewServer, provideSocketIOServer, socketio.NewEmitter, wire.Bind(new(port.Emitter), new(*socketio.Emitter)))
 
-// appSet wires the binary's composition-root struct from its dependencies.
+// handlersSet wires every per-event handler and aggregates them into a
+// []Registrar that main installs after Wire builds the graph. Adding a
+// new event = one constructor here + provideRegistrars.
+var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, provideRegistrars)
+
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
