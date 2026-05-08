@@ -9,6 +9,7 @@ import (
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
+	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	grpcmanager "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
@@ -38,6 +39,7 @@ type app struct {
 	AccountService           accountsvc.UserAccountService
 	ActiveChatSessionService activechatsessionsvc.ActiveChatSessionService
 	ChatUnreadService        chatunreadsvc.ChatUnreadService
+	UserBlockService         userblocksvc.UserBlockService
 
 	Registrars []socketiohandler.Registrar
 }
