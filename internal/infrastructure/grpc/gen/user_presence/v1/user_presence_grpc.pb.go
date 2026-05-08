@@ -19,6 +19,11 @@
 // - protoc             v6.33.0
 // source: user_presence/v1/user_presence.proto
 
+// The on-the-wire protobuf package matches the real user-presence
+// service: `user_presence` (no `.v1` suffix). The Go output stays under
+// gen/user_presence/v1/ via `option go_package` so we can still ship a
+// future v2 alongside without renaming the Go import.
+
 package user_presencev1
 
 import (
@@ -34,10 +39,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	UserPresenceService_DeviceOnline_FullMethodName    = "/user_presence.v1.UserPresenceService/DeviceOnline"
-	UserPresenceService_DeviceHeartbeat_FullMethodName = "/user_presence.v1.UserPresenceService/DeviceHeartbeat"
-	UserPresenceService_DeviceOffline_FullMethodName   = "/user_presence.v1.UserPresenceService/DeviceOffline"
-	UserPresenceService_IsUserOnline_FullMethodName    = "/user_presence.v1.UserPresenceService/IsUserOnline"
+	UserPresenceService_DeviceOnline_FullMethodName    = "/user_presence.UserPresenceService/DeviceOnline"
+	UserPresenceService_DeviceHeartbeat_FullMethodName = "/user_presence.UserPresenceService/DeviceHeartbeat"
+	UserPresenceService_DeviceOffline_FullMethodName   = "/user_presence.UserPresenceService/DeviceOffline"
+	UserPresenceService_IsUserOnline_FullMethodName    = "/user_presence.UserPresenceService/IsUserOnline"
 )
 
 // UserPresenceServiceClient is the client API for UserPresenceService service.
@@ -237,7 +242,7 @@ func _UserPresenceService_IsUserOnline_Handler(srv interface{}, ctx context.Cont
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
 var UserPresenceService_ServiceDesc = grpc.ServiceDesc{
-	ServiceName: "user_presence.v1.UserPresenceService",
+	ServiceName: "user_presence.UserPresenceService",
 	HandlerType: (*UserPresenceServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{

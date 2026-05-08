@@ -9,6 +9,7 @@ import (
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	userpresenceclient "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_presence"
@@ -30,6 +31,7 @@ var configSet = wire.NewSet(
 	config.KafkaCfg,
 	config.SocketIOCfg,
 	config.GRPCCfg,
+	config.AsyncRunnerCfg,
 )
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
@@ -80,9 +82,17 @@ var grpcSet = wire.NewSet(
 	wire.Bind(new(port.UserPresenceClient), new(*userpresenceclient.Client)),
 )
 
+// asyncSet wires the bounded worker pool that backs the AsyncRunner
+// port. The use case depends only on the port; replacing the pool with
+// a queue-backed runner later is one swap here.
+var asyncSet = wire.NewSet(
+	async.New,
+	wire.Bind(new(port.AsyncRunner), new(*async.Runner)),
+)
+
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
 
 func initializeApp(ctx context.Context) (*app, func(), error) {
-	wire.Build(configSet, infraSet, gatewaySet, handlersSet, grpcSet, appSet)
+	wire.Build(configSet, infraSet, gatewaySet, handlersSet, grpcSet, asyncSet, appSet)
 	return nil, nil, nil
 }

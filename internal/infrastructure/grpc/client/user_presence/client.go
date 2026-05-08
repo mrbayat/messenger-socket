@@ -14,8 +14,8 @@ import (
 
 	"github.com/matfa/api-gateway-websocket/internal/domain/presence"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
-	pb "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/user_presence/v1"
 	grpcinfra "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc"
+	pb "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/user_presence/v1"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
 )
 
@@ -73,11 +73,14 @@ func (c *Client) DeviceHeartbeat(ctx context.Context, req presence.DeviceHeartbe
 	resp, err := c.stub.DeviceHeartbeat(ctx, &pb.DeviceHeartbeatRequest{
 		UserId:      req.UserID,
 		DeviceId:    req.DeviceID,
+		SessionId:   req.SessionID,
 		TimestampMs: req.TimestampMS,
 	})
+
 	if err != nil {
 		return presence.DeviceHeartbeatResponse{}, grpcinfra.MapError(err)
 	}
+
 	return presence.DeviceHeartbeatResponse{Success: resp.GetSuccess()}, nil
 }
 

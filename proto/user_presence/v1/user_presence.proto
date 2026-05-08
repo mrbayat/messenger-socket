@@ -14,7 +14,11 @@
 // additive field changes.
 syntax = "proto3";
 
-package user_presence.v1;
+// The on-the-wire protobuf package matches the real user-presence
+// service: `user_presence` (no `.v1` suffix). The Go output stays under
+// gen/user_presence/v1/ via `option go_package` so we can still ship a
+// future v2 alongside without renaming the Go import.
+package user_presence;
 
 option go_package = "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1";
 
@@ -50,6 +54,7 @@ message DeviceHeartbeatRequest {
   string user_id = 1;
   string device_id = 2;
   int64 timestamp_ms = 3;
+  string session_id = 4;
 }
 
 message DeviceHeartbeatResponse {

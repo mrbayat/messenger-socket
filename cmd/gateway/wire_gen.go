@@ -11,6 +11,7 @@ import (
 	"github.com/google/wire"
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_presence"
@@ -88,7 +89,18 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	useCase := heartbeat.NewUseCase(emitter)
+	asyncRunnerConfig := config.AsyncRunnerCfg(configConfig)
+	runner, cleanup7, err := async.New(asyncRunnerConfig)
+	if err != nil {
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	useCase := heartbeat.NewUseCase(emitter, userpresenceClient, runner)
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	v := provideRegistrars(heartbeatHandler)
 	mainApp := &app{
@@ -102,9 +114,11 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		Emitter:         emitter,
 		GRPCManager:     connectionManager,
 		UserPresence:    userpresenceClient,
+		AsyncRunner:     runner,
 		Registrars:      v,
 	}
 	return mainApp, func() {
+		cleanup7()
 		cleanup6()
 		cleanup5()
 		cleanup4()
@@ -118,7 +132,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 
 // configSet provides the root Config and pulls each sub-config out so
 // individual adapters depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg)
+var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg)
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
 var infraSet = wire.NewSet(postgres.New, wire.Bind(new(port.Database), new(*postgres.Pool)), redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)))
@@ -137,5 +151,10 @@ var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler,
 // constructor and the matching wire.Bind for its port. Nothing else
 // in this file needs to change.
 var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.UserPresenceClient), new(*userpresence.Client)))
+
+// asyncSet wires the bounded worker pool that backs the AsyncRunner
+// port. The use case depends only on the port; replacing the pool with
+// a queue-backed runner later is one swap here.
+var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*async.Runner)))
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

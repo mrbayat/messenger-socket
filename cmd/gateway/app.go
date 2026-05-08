@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	grpcmanager "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
@@ -27,6 +28,8 @@ type app struct {
 
 	GRPCManager  *grpcmanager.ConnectionManager
 	UserPresence port.UserPresenceClient
+
+	AsyncRunner *async.Runner
 
 	Registrars []socketiohandler.Registrar
 }
@@ -63,6 +66,12 @@ func (a *app) runUntilDone(ctx context.Context) error {
 // shutdown closes resources in reverse dependency order. Close methods
 // are idempotent so the deferred Wire-cleanup running afterwards is a
 // no-op.
+//
+// Order rationale: stop accepting WebSocket traffic first (so no new
+// HEARTBEATs schedule async tasks), then drain the async runner (so
+// already-scheduled tasks finish their gRPC calls), then tear down the
+// gRPC connection manager (which would otherwise pull conns out from
+// under any in-flight async task).
 func (a *app) shutdown() error {
 	var errs []error
 	if err := a.SocketIO.Close(); err != nil {
@@ -70,6 +79,9 @@ func (a *app) shutdown() error {
 	}
 	if err := a.SocketIOAdapter.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("socketio-adapter: %w", err))
+	}
+	if err := a.AsyncRunner.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("async-runner: %w", err))
 	}
 	if err := a.GRPCManager.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("grpc-manager: %w", err))

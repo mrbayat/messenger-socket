@@ -19,6 +19,11 @@
 // 	protoc        v6.33.0
 // source: user_presence/v1/user_presence.proto
 
+// The on-the-wire protobuf package matches the real user-presence
+// service: `user_presence` (no `.v1` suffix). The Go output stays under
+// gen/user_presence/v1/ via `option go_package` so we can still ship a
+// future v2 alongside without renaming the Go import.
+
 package user_presencev1
 
 import (
@@ -161,6 +166,7 @@ type DeviceHeartbeatRequest struct {
 	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	TimestampMs   int64                  `protobuf:"varint,3,opt,name=timestamp_ms,json=timestampMs,proto3" json:"timestamp_ms,omitempty"`
+	SessionId     string                 `protobuf:"bytes,4,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -214,6 +220,13 @@ func (x *DeviceHeartbeatRequest) GetTimestampMs() int64 {
 		return x.TimestampMs
 	}
 	return 0
+}
+
+func (x *DeviceHeartbeatRequest) GetSessionId() string {
+	if x != nil {
+		return x.SessionId
+	}
+	return ""
 }
 
 type DeviceHeartbeatResponse struct {
@@ -456,7 +469,7 @@ var File_user_presence_v1_user_presence_proto protoreflect.FileDescriptor
 
 const file_user_presence_v1_user_presence_proto_rawDesc = "" +
 	"\n" +
-	"$user_presence/v1/user_presence.proto\x12\x10user_presence.v1\"\xb0\x01\n" +
+	"$user_presence/v1/user_presence.proto\x12\ruser_presence\"\xb0\x01\n" +
 	"\x13DeviceOnlineRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1f\n" +
@@ -465,11 +478,13 @@ const file_user_presence_v1_user_presence_proto_rawDesc = "" +
 	"\bplatform\x18\x04 \x01(\tR\bplatform\x12&\n" +
 	"\x0fconnected_at_ms\x18\x05 \x01(\x03R\rconnectedAtMs\"0\n" +
 	"\x14DeviceOnlineResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"q\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\"\x90\x01\n" +
 	"\x16DeviceHeartbeatRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12!\n" +
-	"\ftimestamp_ms\x18\x03 \x01(\x03R\vtimestampMs\"3\n" +
+	"\ftimestamp_ms\x18\x03 \x01(\x03R\vtimestampMs\x12\x1d\n" +
+	"\n" +
+	"session_id\x18\x04 \x01(\tR\tsessionId\"3\n" +
 	"\x17DeviceHeartbeatResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\"L\n" +
 	"\x14DeviceOfflineRequest\x12\x17\n" +
@@ -481,12 +496,12 @@ const file_user_presence_v1_user_presence_proto_rawDesc = "" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\"Q\n" +
 	"\x14IsUserOnlineResponse\x12\x16\n" +
 	"\x06online\x18\x01 \x01(\bR\x06online\x12!\n" +
-	"\fdevice_count\x18\x02 \x01(\x05R\vdeviceCount2\x9d\x03\n" +
-	"\x13UserPresenceService\x12]\n" +
-	"\fDeviceOnline\x12%.user_presence.v1.DeviceOnlineRequest\x1a&.user_presence.v1.DeviceOnlineResponse\x12f\n" +
-	"\x0fDeviceHeartbeat\x12(.user_presence.v1.DeviceHeartbeatRequest\x1a).user_presence.v1.DeviceHeartbeatResponse\x12`\n" +
-	"\rDeviceOffline\x12&.user_presence.v1.DeviceOfflineRequest\x1a'.user_presence.v1.DeviceOfflineResponse\x12]\n" +
-	"\fIsUserOnline\x12%.user_presence.v1.IsUserOnlineRequest\x1a&.user_presence.v1.IsUserOnlineResponseBjZhgithub.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1b\x06proto3"
+	"\fdevice_count\x18\x02 \x01(\x05R\vdeviceCount2\x85\x03\n" +
+	"\x13UserPresenceService\x12W\n" +
+	"\fDeviceOnline\x12\".user_presence.DeviceOnlineRequest\x1a#.user_presence.DeviceOnlineResponse\x12`\n" +
+	"\x0fDeviceHeartbeat\x12%.user_presence.DeviceHeartbeatRequest\x1a&.user_presence.DeviceHeartbeatResponse\x12Z\n" +
+	"\rDeviceOffline\x12#.user_presence.DeviceOfflineRequest\x1a$.user_presence.DeviceOfflineResponse\x12W\n" +
+	"\fIsUserOnline\x12\".user_presence.IsUserOnlineRequest\x1a#.user_presence.IsUserOnlineResponseBjZhgithub.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1b\x06proto3"
 
 var (
 	file_user_presence_v1_user_presence_proto_rawDescOnce sync.Once
@@ -502,24 +517,24 @@ func file_user_presence_v1_user_presence_proto_rawDescGZIP() []byte {
 
 var file_user_presence_v1_user_presence_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_user_presence_v1_user_presence_proto_goTypes = []any{
-	(*DeviceOnlineRequest)(nil),     // 0: user_presence.v1.DeviceOnlineRequest
-	(*DeviceOnlineResponse)(nil),    // 1: user_presence.v1.DeviceOnlineResponse
-	(*DeviceHeartbeatRequest)(nil),  // 2: user_presence.v1.DeviceHeartbeatRequest
-	(*DeviceHeartbeatResponse)(nil), // 3: user_presence.v1.DeviceHeartbeatResponse
-	(*DeviceOfflineRequest)(nil),    // 4: user_presence.v1.DeviceOfflineRequest
-	(*DeviceOfflineResponse)(nil),   // 5: user_presence.v1.DeviceOfflineResponse
-	(*IsUserOnlineRequest)(nil),     // 6: user_presence.v1.IsUserOnlineRequest
-	(*IsUserOnlineResponse)(nil),    // 7: user_presence.v1.IsUserOnlineResponse
+	(*DeviceOnlineRequest)(nil),     // 0: user_presence.DeviceOnlineRequest
+	(*DeviceOnlineResponse)(nil),    // 1: user_presence.DeviceOnlineResponse
+	(*DeviceHeartbeatRequest)(nil),  // 2: user_presence.DeviceHeartbeatRequest
+	(*DeviceHeartbeatResponse)(nil), // 3: user_presence.DeviceHeartbeatResponse
+	(*DeviceOfflineRequest)(nil),    // 4: user_presence.DeviceOfflineRequest
+	(*DeviceOfflineResponse)(nil),   // 5: user_presence.DeviceOfflineResponse
+	(*IsUserOnlineRequest)(nil),     // 6: user_presence.IsUserOnlineRequest
+	(*IsUserOnlineResponse)(nil),    // 7: user_presence.IsUserOnlineResponse
 }
 var file_user_presence_v1_user_presence_proto_depIdxs = []int32{
-	0, // 0: user_presence.v1.UserPresenceService.DeviceOnline:input_type -> user_presence.v1.DeviceOnlineRequest
-	2, // 1: user_presence.v1.UserPresenceService.DeviceHeartbeat:input_type -> user_presence.v1.DeviceHeartbeatRequest
-	4, // 2: user_presence.v1.UserPresenceService.DeviceOffline:input_type -> user_presence.v1.DeviceOfflineRequest
-	6, // 3: user_presence.v1.UserPresenceService.IsUserOnline:input_type -> user_presence.v1.IsUserOnlineRequest
-	1, // 4: user_presence.v1.UserPresenceService.DeviceOnline:output_type -> user_presence.v1.DeviceOnlineResponse
-	3, // 5: user_presence.v1.UserPresenceService.DeviceHeartbeat:output_type -> user_presence.v1.DeviceHeartbeatResponse
-	5, // 6: user_presence.v1.UserPresenceService.DeviceOffline:output_type -> user_presence.v1.DeviceOfflineResponse
-	7, // 7: user_presence.v1.UserPresenceService.IsUserOnline:output_type -> user_presence.v1.IsUserOnlineResponse
+	0, // 0: user_presence.UserPresenceService.DeviceOnline:input_type -> user_presence.DeviceOnlineRequest
+	2, // 1: user_presence.UserPresenceService.DeviceHeartbeat:input_type -> user_presence.DeviceHeartbeatRequest
+	4, // 2: user_presence.UserPresenceService.DeviceOffline:input_type -> user_presence.DeviceOfflineRequest
+	6, // 3: user_presence.UserPresenceService.IsUserOnline:input_type -> user_presence.IsUserOnlineRequest
+	1, // 4: user_presence.UserPresenceService.DeviceOnline:output_type -> user_presence.DeviceOnlineResponse
+	3, // 5: user_presence.UserPresenceService.DeviceHeartbeat:output_type -> user_presence.DeviceHeartbeatResponse
+	5, // 6: user_presence.UserPresenceService.DeviceOffline:output_type -> user_presence.DeviceOfflineResponse
+	7, // 7: user_presence.UserPresenceService.IsUserOnline:output_type -> user_presence.IsUserOnlineResponse
 	4, // [4:8] is the sub-list for method output_type
 	0, // [0:4] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
