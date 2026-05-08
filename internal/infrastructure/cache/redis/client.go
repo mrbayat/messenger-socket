@@ -93,6 +93,16 @@ func (c *Client) Expire(ctx context.Context, key string, ttl time.Duration) (boo
 	return c.inner.WithContext(ctx).Expire(key, ttl).Result()
 }
 
+// SetCardinality returns the SCARD of the set at key. Missing key
+// returns 0 with err==nil — Redis SCARD semantics; callers can branch
+// on "any online devices?" without a separate EXISTS round-trip.
+func (c *Client) SetCardinality(ctx context.Context, key string) (int64, error) {
+	if c.inner == nil {
+		return 0, ErrClientClosed
+	}
+	return c.inner.WithContext(ctx).SCard(key).Result()
+}
+
 // IncrBatch increments every key in a single Redis pipeline — one
 // network round-trip regardless of len(keys). The per-key INCR results
 // are discarded; callers that need values back will use a different

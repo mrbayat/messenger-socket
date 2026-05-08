@@ -55,8 +55,11 @@ type IsUserOnlineRequest struct {
 }
 
 // IsUserOnlineResponse reports the user's aggregate online state plus
-// the device count for richer UI hints.
+// the device count for richer UI hints. LastSeenAt is a Unix timestamp
+// in milliseconds — 0 if the upstream service has no recorded last
+// seen for this user (proto3 zero default).
 type IsUserOnlineResponse struct {
 	Online      bool
 	DeviceCount int32
+	LastSeenAt  int64
 }

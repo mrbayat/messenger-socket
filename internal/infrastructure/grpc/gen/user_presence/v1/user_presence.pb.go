@@ -414,9 +414,12 @@ func (x *IsUserOnlineRequest) GetUserId() string {
 }
 
 type IsUserOnlineResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Online        bool                   `protobuf:"varint,1,opt,name=online,proto3" json:"online,omitempty"`
-	DeviceCount   int32                  `protobuf:"varint,2,opt,name=device_count,json=deviceCount,proto3" json:"device_count,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Online      bool                   `protobuf:"varint,1,opt,name=online,proto3" json:"online,omitempty"`
+	DeviceCount int32                  `protobuf:"varint,2,opt,name=device_count,json=deviceCount,proto3" json:"device_count,omitempty"`
+	// Unix timestamp in milliseconds. 0 if the upstream service has no
+	// recorded last-seen for this user (proto3 default).
+	LastSeenAtMs  int64 `protobuf:"varint,3,opt,name=last_seen_at_ms,json=lastSeenAtMs,proto3" json:"last_seen_at_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -465,6 +468,13 @@ func (x *IsUserOnlineResponse) GetDeviceCount() int32 {
 	return 0
 }
 
+func (x *IsUserOnlineResponse) GetLastSeenAtMs() int64 {
+	if x != nil {
+		return x.LastSeenAtMs
+	}
+	return 0
+}
+
 var File_user_presence_v1_user_presence_proto protoreflect.FileDescriptor
 
 const file_user_presence_v1_user_presence_proto_rawDesc = "" +
@@ -493,10 +503,11 @@ const file_user_presence_v1_user_presence_proto_rawDesc = "" +
 	"\x15DeviceOfflineResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\".\n" +
 	"\x13IsUserOnlineRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"Q\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"x\n" +
 	"\x14IsUserOnlineResponse\x12\x16\n" +
 	"\x06online\x18\x01 \x01(\bR\x06online\x12!\n" +
-	"\fdevice_count\x18\x02 \x01(\x05R\vdeviceCount2\x85\x03\n" +
+	"\fdevice_count\x18\x02 \x01(\x05R\vdeviceCount\x12%\n" +
+	"\x0flast_seen_at_ms\x18\x03 \x01(\x03R\flastSeenAtMs2\x85\x03\n" +
 	"\x13UserPresenceService\x12W\n" +
 	"\fDeviceOnline\x12\".user_presence.DeviceOnlineRequest\x1a#.user_presence.DeviceOnlineResponse\x12`\n" +
 	"\x0fDeviceHeartbeat\x12%.user_presence.DeviceHeartbeatRequest\x1a&.user_presence.DeviceHeartbeatResponse\x12Z\n" +

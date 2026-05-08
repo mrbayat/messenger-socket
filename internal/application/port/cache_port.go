@@ -45,4 +45,10 @@ type Cache interface {
 	// Per-key INCR results are intentionally discarded: the hot
 	// "increment unread on new message" path doesn't need them.
 	IncrBatch(ctx context.Context, keys []string) error
+
+	// SetCardinality returns the number of members in the SET stored
+	// at key (Redis SCARD). Returns 0 with err==nil for a missing key
+	// — that matches Redis semantics and lets callers branch on
+	// "online devices" without a separate exists-check round-trip.
+	SetCardinality(ctx context.Context, key string) (int64, error)
 }

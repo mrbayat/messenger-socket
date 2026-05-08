@@ -77,4 +77,7 @@ message IsUserOnlineRequest {
 message IsUserOnlineResponse {
   bool online = 1;
   int32 device_count = 2;
+  // Unix timestamp in milliseconds. 0 if the upstream service has no
+  // recorded last-seen for this user (proto3 default).
+  int64 last_seen_at_ms = 3;
 }

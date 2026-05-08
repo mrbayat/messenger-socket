@@ -111,5 +111,6 @@ func (c *Client) IsUserOnline(ctx context.Context, req presence.IsUserOnlineRequ
 	return presence.IsUserOnlineResponse{
 		Online:      resp.GetOnline(),
 		DeviceCount: resp.GetDeviceCount(),
+		LastSeenAt:  resp.GetLastSeenAtMs(),
 	}, nil
 }
