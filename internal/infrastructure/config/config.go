@@ -17,6 +17,7 @@ type Config struct {
 	Redis    RedisConfig
 	Kafka    KafkaConfig
 	SocketIO SocketIOConfig
+	GRPC     GRPCConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -35,6 +36,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.SocketIO.Validate(); err != nil {
+		return err
+	}
+	if err := c.GRPC.Validate(); err != nil {
 		return err
 	}
 	return nil
@@ -57,6 +61,25 @@ var envKeys = []string{
 	"SOCKETIO_MAX_HTTP_BUFFER_SIZE", "SOCKETIO_TRANSPORT_WEBSOCKET_ONLY",
 	"SOCKETIO_CORS_ALLOWED_ORIGINS", "SOCKETIO_CORS_ALLOW_CREDENTIALS",
 	"SOCKETIO_ADAPTER_CHANNEL_PREFIX",
+	"USER_PRESENCE_GRPC_HOST", "USER_PRESENCE_GRPC_PORT",
+	"USER_PRESENCE_GRPC_API_KEY", "USER_PRESENCE_GRPC_TIMEOUT",
+	"USER_PRESENCE_GRPC_KEEPALIVE_TIME", "USER_PRESENCE_GRPC_KEEPALIVE_TIMEOUT",
+	"USER_PRESENCE_GRPC_INSECURE",
+}
+
+// loadGRPCService reads one gRPC service block from v using the given
+// env prefix (e.g. "USER_PRESENCE_GRPC"). Adding a new service is a
+// single call in Load() — no schema change in this file.
+func loadGRPCService(v *viper.Viper, prefix string) GRPCServiceConfig {
+	return GRPCServiceConfig{
+		Host:             v.GetString(prefix + "_HOST"),
+		Port:             v.GetInt(prefix + "_PORT"),
+		APIKey:           v.GetString(prefix + "_API_KEY"),
+		Timeout:          v.GetDuration(prefix + "_TIMEOUT"),
+		KeepaliveTime:    v.GetDuration(prefix + "_KEEPALIVE_TIME"),
+		KeepaliveTimeout: v.GetDuration(prefix + "_KEEPALIVE_TIMEOUT"),
+		Insecure:         v.GetBool(prefix + "_INSECURE"),
+	}
 }
 
 // Load reads configuration from `.env` (when present) and the OS environment,
@@ -105,6 +128,11 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("config: decode socketio: %w", err)
 	}
 
+	// gRPC services use per-service env prefixes that don't fit cleanly into
+	// mapstructure tags, so we read each block via the helper. Adding a
+	// service = one extra line here.
+	cfg.GRPC.UserPresence = loadGRPCService(v, "USER_PRESENCE_GRPC")
+
 	cfg.Kafka.Brokers = trimAll(cfg.Kafka.Brokers)
 	cfg.SocketIO.CORSAllowedOrigins = trimAll(cfg.SocketIO.CORSAllowedOrigins)
 
@@ -133,3 +161,4 @@ func PostgresCfg(c *Config) PostgresConfig { return c.Postgres }
 func RedisCfg(c *Config) RedisConfig       { return c.Redis }
 func KafkaCfg(c *Config) KafkaConfig       { return c.Kafka }
 func SocketIOCfg(c *Config) SocketIOConfig { return c.SocketIO }
+func GRPCCfg(c *Config) GRPCConfig         { return c.GRPC }

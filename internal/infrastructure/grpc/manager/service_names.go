@@ -1,0 +1,9 @@
+package manager
+
+// ServiceName values are the canonical keys the manager uses to look up
+// connections. Each gRPC service the gateway calls gets one constant
+// here. Adding a new service = one constant + one Register call in
+// the manager constructor + one provider for its ClientConn.
+const (
+	UserPresence = "user_presence"
+)

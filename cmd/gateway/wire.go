@@ -11,6 +11,8 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	userpresenceclient "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_presence"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/messaging/kafka"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/persistence/postgres"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
@@ -27,6 +29,7 @@ var configSet = wire.NewSet(
 	config.RedisCfg,
 	config.KafkaCfg,
 	config.SocketIOCfg,
+	config.GRPCCfg,
 )
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
@@ -66,9 +69,20 @@ var handlersSet = wire.NewSet(
 	provideRegistrars,
 )
 
+// grpcSet wires the gRPC connection manager and every per-service
+// client adapter. Adding a new gRPC service: append its New
+// constructor and the matching wire.Bind for its port. Nothing else
+// in this file needs to change.
+var grpcSet = wire.NewSet(
+	manager.New,
+
+	userpresenceclient.New,
+	wire.Bind(new(port.UserPresenceClient), new(*userpresenceclient.Client)),
+)
+
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
 
 func initializeApp(ctx context.Context) (*app, func(), error) {
-	wire.Build(configSet, infraSet, gatewaySet, handlersSet, appSet)
+	wire.Build(configSet, infraSet, gatewaySet, handlersSet, grpcSet, appSet)
 	return nil, nil, nil
 }

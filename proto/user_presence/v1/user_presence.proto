@@ -1,0 +1,75 @@
+// user_presence service contract.
+//
+// Versioned at v1 — schema-breaking changes go to v2 alongside this file
+// rather than mutating the existing one, so peer services can roll out
+// independently.
+//
+// Generated Go code lands at:
+//   internal/infrastructure/grpc/gen/user_presence/v1/
+//
+// This contract intentionally uses snake_case field names and minimal
+// schemas. The exact fields the production user-presence service expects
+// can be aligned in a follow-up; the gateway-side adapter only translates
+// between the proto types and our domain types and is unaffected by
+// additive field changes.
+syntax = "proto3";
+
+package user_presence.v1;
+
+option go_package = "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1";
+
+service UserPresenceService {
+  // Mark a device as online for a user. Idempotent — re-calling for the
+  // same (user_id, device_id) refreshes the entry rather than failing.
+  rpc DeviceOnline(DeviceOnlineRequest) returns (DeviceOnlineResponse);
+
+  // Refresh a device's last-seen timestamp.
+  rpc DeviceHeartbeat(DeviceHeartbeatRequest) returns (DeviceHeartbeatResponse);
+
+  // Mark a device as offline.
+  rpc DeviceOffline(DeviceOfflineRequest) returns (DeviceOfflineResponse);
+
+  // Reports whether a user has at least one device currently online,
+  // along with the device count for richer UI hints.
+  rpc IsUserOnline(IsUserOnlineRequest) returns (IsUserOnlineResponse);
+}
+
+message DeviceOnlineRequest {
+  string user_id = 1;
+  string device_id = 2;
+  string device_type = 3; // e.g. "mobile", "web", "desktop"
+  string platform = 4;    // e.g. "ios", "android", "web"
+  int64 connected_at_ms = 5;
+}
+
+message DeviceOnlineResponse {
+  bool success = 1;
+}
+
+message DeviceHeartbeatRequest {
+  string user_id = 1;
+  string device_id = 2;
+  int64 timestamp_ms = 3;
+}
+
+message DeviceHeartbeatResponse {
+  bool success = 1;
+}
+
+message DeviceOfflineRequest {
+  string user_id = 1;
+  string device_id = 2;
+}
+
+message DeviceOfflineResponse {
+  bool success = 1;
+}
+
+message IsUserOnlineRequest {
+  string user_id = 1;
+}
+
+message IsUserOnlineResponse {
+  bool online = 1;
+  int32 device_count = 2;
+}

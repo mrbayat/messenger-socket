@@ -13,6 +13,8 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_presence"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/messaging/kafka"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/persistence/postgres"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
@@ -66,6 +68,26 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	server := socketio.NewServer(appConfig, socketIOConfig, adapterConstructor)
 	socketServer := provideSocketIOServer(server)
 	emitter := socketio.NewEmitter(socketServer)
+	grpcConfig := config.GRPCCfg(configConfig)
+	connectionManager, cleanup6, err := manager.New(grpcConfig)
+	if err != nil {
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	userpresenceClient, err := userpresence.New(connectionManager, grpcConfig)
+	if err != nil {
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
 	useCase := heartbeat.NewUseCase(emitter)
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	v := provideRegistrars(heartbeatHandler)
@@ -78,9 +100,12 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		SocketIO:        server,
 		SocketIOAdapter: redisAdapter,
 		Emitter:         emitter,
+		GRPCManager:     connectionManager,
+		UserPresence:    userpresenceClient,
 		Registrars:      v,
 	}
 	return mainApp, func() {
+		cleanup6()
 		cleanup5()
 		cleanup4()
 		cleanup3()
@@ -93,7 +118,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 
 // configSet provides the root Config and pulls each sub-config out so
 // individual adapters depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg)
+var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg)
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
 var infraSet = wire.NewSet(postgres.New, wire.Bind(new(port.Database), new(*postgres.Pool)), redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)))
@@ -106,5 +131,11 @@ var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.Ne
 // []Registrar that main installs after Wire builds the graph. Adding a
 // new event = one constructor here + provideRegistrars.
 var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, provideRegistrars)
+
+// grpcSet wires the gRPC connection manager and every per-service
+// client adapter. Adding a new gRPC service: append its New
+// constructor and the matching wire.Bind for its port. Nothing else
+// in this file needs to change.
+var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.UserPresenceClient), new(*userpresence.Client)))
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
