@@ -45,6 +45,24 @@ func (c *Client) HealthCheck(ctx context.Context) error {
 	return c.inner.WithContext(ctx).Ping().Err()
 }
 
+// Get fetches the bytes stored at key. found is false on a clean miss
+// (Redis nil reply) with err==nil so callers can branch on hit/miss
+// without importing the go-redis sentinel. Network/protocol errors
+// surface via err.
+func (c *Client) Get(ctx context.Context, key string) ([]byte, bool, error) {
+	if c.inner == nil {
+		return nil, false, ErrClientClosed
+	}
+	b, err := c.inner.WithContext(ctx).Get(key).Bytes()
+	if err != nil {
+		if err == goredis.Nil {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return b, true, nil
+}
+
 // Close releases pooled connections. Safe to call multiple times.
 func (c *Client) Close() error {
 	if c.inner == nil {

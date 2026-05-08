@@ -10,6 +10,7 @@ import (
 	"context"
 	"github.com/google/wire"
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
@@ -111,6 +112,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
+	service := account.NewService(client, useraccountClient)
 	useCase := heartbeat.NewUseCase(emitter, userpresenceClient, runner)
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	v := provideRegistrars(heartbeatHandler)
@@ -127,6 +129,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		UserPresence:    userpresenceClient,
 		UserAccount:     useraccountClient,
 		AsyncRunner:     runner,
+		AccountService:  service,
 		Registrars:      v,
 	}
 	return mainApp, func() {
@@ -168,5 +171,11 @@ var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.User
 // port. The use case depends only on the port; replacing the pool with
 // a queue-backed runner later is one swap here.
 var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*async.Runner)))
+
+// applicationServicesSet wires the reusable application-layer services
+// (cache-first orchestrators that compose ports). Future consumers
+// inject the interface; future services append a constructor + binding
+// here.
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)))
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

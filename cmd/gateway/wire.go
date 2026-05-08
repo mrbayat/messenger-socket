@@ -8,6 +8,7 @@ import (
 	"github.com/google/wire"
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
+	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
@@ -94,9 +95,18 @@ var asyncSet = wire.NewSet(
 	wire.Bind(new(port.AsyncRunner), new(*async.Runner)),
 )
 
+// applicationServicesSet wires the reusable application-layer services
+// (cache-first orchestrators that compose ports). Future consumers
+// inject the interface; future services append a constructor + binding
+// here.
+var applicationServicesSet = wire.NewSet(
+	accountsvc.NewService,
+	wire.Bind(new(accountsvc.UserAccountService), new(*accountsvc.Service)),
+)
+
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
 
 func initializeApp(ctx context.Context) (*app, func(), error) {
-	wire.Build(configSet, infraSet, gatewaySet, handlersSet, grpcSet, asyncSet, appSet)
+	wire.Build(configSet, infraSet, gatewaySet, handlersSet, grpcSet, asyncSet, applicationServicesSet, appSet)
 	return nil, nil, nil
 }

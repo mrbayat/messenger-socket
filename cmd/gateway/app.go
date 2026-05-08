@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
+	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	grpcmanager "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
@@ -31,6 +32,8 @@ type app struct {
 	UserAccount  port.UserAccountClient
 
 	AsyncRunner *async.Runner
+
+	AccountService accountsvc.UserAccountService
 
 	Registrars []socketiohandler.Registrar
 }
