@@ -12,13 +12,14 @@ import (
 // Config is the top-level configuration object aggregating one struct per
 // concern. Use Load to build it from env / .env.
 type Config struct {
-	App         AppConfig
-	Postgres    PostgresConfig
-	Redis       RedisConfig
-	Kafka       KafkaConfig
-	SocketIO    SocketIOConfig
-	GRPC        GRPCConfig
-	AsyncRunner AsyncRunnerConfig
+	App               AppConfig
+	Postgres          PostgresConfig
+	Redis             RedisConfig
+	Kafka             KafkaConfig
+	SocketIO          SocketIOConfig
+	GRPC              GRPCConfig
+	AsyncRunner       AsyncRunnerConfig
+	ActiveChatSession ActiveChatSessionConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -43,6 +44,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.AsyncRunner.Validate(); err != nil {
+		return err
+	}
+	if err := c.ActiveChatSession.Validate(); err != nil {
 		return err
 	}
 	return nil
@@ -75,6 +79,7 @@ var envKeys = []string{
 	"USER_ACCOUNT_GRPC_INSECURE",
 	"ASYNC_RUNNER_TASK_TIMEOUT", "ASYNC_RUNNER_SHUTDOWN_GRACE",
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
+	"ACTIVE_CHAT_SESSION_TTL",
 }
 
 // loadGRPCService reads one gRPC service block from v using the given
@@ -140,6 +145,9 @@ func Load() (*Config, error) {
 	if err := v.Unmarshal(&cfg.AsyncRunner, decode); err != nil {
 		return nil, fmt.Errorf("config: decode async-runner: %w", err)
 	}
+	if err := v.Unmarshal(&cfg.ActiveChatSession, decode); err != nil {
+		return nil, fmt.Errorf("config: decode active-chat-session: %w", err)
+	}
 
 	// gRPC services use per-service env prefixes that don't fit cleanly into
 	// mapstructure tags, so we read each block via the helper. Adding a
@@ -176,4 +184,5 @@ func RedisCfg(c *Config) RedisConfig       { return c.Redis }
 func KafkaCfg(c *Config) KafkaConfig       { return c.Kafka }
 func SocketIOCfg(c *Config) SocketIOConfig { return c.SocketIO }
 func GRPCCfg(c *Config) GRPCConfig                { return c.GRPC }
-func AsyncRunnerCfg(c *Config) AsyncRunnerConfig  { return c.AsyncRunner }
+func AsyncRunnerCfg(c *Config) AsyncRunnerConfig             { return c.AsyncRunner }
+func ActiveChatSessionCfg(c *Config) ActiveChatSessionConfig { return c.ActiveChatSession }

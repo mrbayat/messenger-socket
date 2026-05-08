@@ -1,14 +1,15 @@
 package port
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Cache is the application-side abstraction over the key-value cache layer.
 //
-// Phase 8 adds the read surface (Get) — write methods land in a later
-// phase when data-producing flows are wired up. Get separates "clean
-// miss" from "backend error" via the found bool so callers can apply
-// graceful-degradation policies (e.g. cache-first read) without parsing
-// driver sentinels.
+// The driver type (go-redis) never crosses this boundary; sentinel
+// values like redis.Nil are handled inside the adapter and surfaced
+// through the typed multi-return shape (e.g. Get's `found` bool).
 type Cache interface {
 	// HealthCheck pings the cache, honouring ctx for cancellation.
 	HealthCheck(ctx context.Context) error
@@ -18,7 +19,21 @@ type Cache interface {
 
 	// Get returns the bytes stored at key. found is false on a clean
 	// miss with err==nil. A non-nil err indicates a transport-level
-	// failure (connection refused, timeout, ...) and the caller should
-	// decide whether to fall through, retry, or fail the request.
+	// failure.
 	Get(ctx context.Context, key string) (value []byte, found bool, err error)
+
+	// Set writes value under key. ttl > 0 sets a per-key TTL; ttl == 0
+	// stores the value without expiry (matches Redis semantics).
+	Set(ctx context.Context, key string, value []byte, ttl time.Duration) error
+
+	// Delete removes key. Idempotent: deleting a missing key is not an
+	// error.
+	Delete(ctx context.Context, key string) error
+
+	// Expire updates the TTL on an existing key. Returns existed=true if
+	// the key was present (and the TTL was applied), false otherwise —
+	// callers use the bool to distinguish "session refreshed" from
+	// "session expired before refresh arrived" without a second
+	// round-trip.
+	Expire(ctx context.Context, key string, ttl time.Duration) (existed bool, err error)
 }

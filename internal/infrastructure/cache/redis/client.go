@@ -3,6 +3,7 @@ package redis
 import (
 	"context"
 	"fmt"
+	"time"
 
 	goredis "github.com/go-redis/redis/v7"
 
@@ -61,6 +62,35 @@ func (c *Client) Get(ctx context.Context, key string) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	return b, true, nil
+}
+
+// Set writes value under key. ttl > 0 sets the per-key TTL; ttl == 0
+// stores without expiry. Single round-trip (SET key value EX ttl).
+func (c *Client) Set(ctx context.Context, key string, value []byte, ttl time.Duration) error {
+	if c.inner == nil {
+		return ErrClientClosed
+	}
+	return c.inner.WithContext(ctx).Set(key, value, ttl).Err()
+}
+
+// Delete removes key. Returns nil if the key did not exist (Redis
+// returns a count, not an error, on missing keys).
+func (c *Client) Delete(ctx context.Context, key string) error {
+	if c.inner == nil {
+		return ErrClientClosed
+	}
+	return c.inner.WithContext(ctx).Del(key).Err()
+}
+
+// Expire updates the TTL on an existing key. The bool reports whether
+// the key existed (and therefore whether the TTL was applied) so
+// callers can distinguish refresh-success from refresh-after-expiry
+// without a second round-trip.
+func (c *Client) Expire(ctx context.Context, key string, ttl time.Duration) (bool, error) {
+	if c.inner == nil {
+		return false, ErrClientClosed
+	}
+	return c.inner.WithContext(ctx).Expire(key, ttl).Result()
 }
 
 // Close releases pooled connections. Safe to call multiple times.

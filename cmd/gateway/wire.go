@@ -9,6 +9,7 @@ import (
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
+	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
@@ -34,6 +35,7 @@ var configSet = wire.NewSet(
 	config.SocketIOCfg,
 	config.GRPCCfg,
 	config.AsyncRunnerCfg,
+	config.ActiveChatSessionCfg,
 )
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
@@ -102,6 +104,10 @@ var asyncSet = wire.NewSet(
 var applicationServicesSet = wire.NewSet(
 	accountsvc.NewService,
 	wire.Bind(new(accountsvc.UserAccountService), new(*accountsvc.Service)),
+
+	provideActiveChatSessionTTL,
+	activechatsessionsvc.NewService,
+	wire.Bind(new(activechatsessionsvc.ActiveChatSessionService), new(*activechatsessionsvc.Service)),
 )
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

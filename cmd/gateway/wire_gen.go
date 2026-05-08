@@ -11,6 +11,7 @@ import (
 	"github.com/google/wire"
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/account"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
@@ -113,24 +114,28 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		return nil, nil, err
 	}
 	service := account.NewService(client, useraccountClient)
+	activeChatSessionConfig := config.ActiveChatSessionCfg(configConfig)
+	ttl := provideActiveChatSessionTTL(activeChatSessionConfig)
+	activechatsessionService := activechatsession.NewService(client, ttl)
 	useCase := heartbeat.NewUseCase(emitter, userpresenceClient, runner)
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	v := provideRegistrars(heartbeatHandler)
 	mainApp := &app{
-		Cfg:             configConfig,
-		DB:              pool,
-		Cache:           client,
-		Publisher:       producer,
-		Consumer:        consumer,
-		SocketIO:        server,
-		SocketIOAdapter: redisAdapter,
-		Emitter:         emitter,
-		GRPCManager:     connectionManager,
-		UserPresence:    userpresenceClient,
-		UserAccount:     useraccountClient,
-		AsyncRunner:     runner,
-		AccountService:  service,
-		Registrars:      v,
+		Cfg:                      configConfig,
+		DB:                       pool,
+		Cache:                    client,
+		Publisher:                producer,
+		Consumer:                 consumer,
+		SocketIO:                 server,
+		SocketIOAdapter:          redisAdapter,
+		Emitter:                  emitter,
+		GRPCManager:              connectionManager,
+		UserPresence:             userpresenceClient,
+		UserAccount:              useraccountClient,
+		AsyncRunner:              runner,
+		AccountService:           service,
+		ActiveChatSessionService: activechatsessionService,
+		Registrars:               v,
 	}
 	return mainApp, func() {
 		cleanup7()
@@ -147,7 +152,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 
 // configSet provides the root Config and pulls each sub-config out so
 // individual adapters depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg)
+var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.ActiveChatSessionCfg)
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
 var infraSet = wire.NewSet(postgres.New, wire.Bind(new(port.Database), new(*postgres.Pool)), redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)))
@@ -176,6 +181,6 @@ var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*asyn
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
 // here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)))
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)))
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

@@ -7,6 +7,7 @@ import (
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
+	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	grpcmanager "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
@@ -33,7 +34,8 @@ type app struct {
 
 	AsyncRunner *async.Runner
 
-	AccountService accountsvc.UserAccountService
+	AccountService           accountsvc.UserAccountService
+	ActiveChatSessionService activechatsessionsvc.ActiveChatSessionService
 
 	Registrars []socketiohandler.Registrar
 }

@@ -1,6 +1,8 @@
 package main
 
 import (
+	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	socketioinfra "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
 	socketioadapter "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
@@ -25,4 +27,12 @@ func provideSocketIOServer(s *socketioinfra.Server) *socket.Server {
 // wire them in one pass. Adding a new event = add a parameter and append.
 func provideRegistrars(hb *socketiohandler.HeartbeatHandler) []socketiohandler.Registrar {
 	return []socketiohandler.Registrar{hb}
+}
+
+// provideActiveChatSessionTTL translates the infrastructure-side config
+// value into the application-layer's typed TTL alias. The conversion
+// keeps the application service free of any infrastructure import —
+// the cmd composition root is the only place that knows both shapes.
+func provideActiveChatSessionTTL(cfg config.ActiveChatSessionConfig) activechatsessionsvc.TTL {
+	return activechatsessionsvc.TTL(cfg.TTL)
 }
