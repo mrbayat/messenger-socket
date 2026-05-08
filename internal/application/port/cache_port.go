@@ -36,4 +36,13 @@ type Cache interface {
 	// "session expired before refresh arrived" without a second
 	// round-trip.
 	Expire(ctx context.Context, key string, ttl time.Duration) (existed bool, err error)
+
+	// IncrBatch issues an INCR on every key in a single network
+	// round-trip via the cache backend's pipeline primitive.
+	// Implementations must NOT issue one round-trip per key.
+	//
+	// Empty keys is a no-op (returns nil without contacting the backend).
+	// Per-key INCR results are intentionally discarded: the hot
+	// "increment unread on new message" path doesn't need them.
+	IncrBatch(ctx context.Context, keys []string) error
 }

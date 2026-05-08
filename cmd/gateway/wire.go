@@ -10,6 +10,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
+	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
@@ -108,6 +109,9 @@ var applicationServicesSet = wire.NewSet(
 	provideActiveChatSessionTTL,
 	activechatsessionsvc.NewService,
 	wire.Bind(new(activechatsessionsvc.ActiveChatSessionService), new(*activechatsessionsvc.Service)),
+
+	chatunreadsvc.NewService,
+	wire.Bind(new(chatunreadsvc.ChatUnreadService), new(*chatunreadsvc.Service)),
 )
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

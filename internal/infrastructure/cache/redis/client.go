@@ -93,6 +93,29 @@ func (c *Client) Expire(ctx context.Context, key string, ttl time.Duration) (boo
 	return c.inner.WithContext(ctx).Expire(key, ttl).Result()
 }
 
+// IncrBatch increments every key in a single Redis pipeline — one
+// network round-trip regardless of len(keys). The per-key INCR results
+// are discarded; callers that need values back will use a different
+// API in a later phase.
+//
+// A fresh pipeline is opened per call (pipelines are not safe to share
+// across goroutines, but the underlying *goredis.Client is). Per-key
+// errors surface aggregated through pipe.Exec()'s error return.
+func (c *Client) IncrBatch(ctx context.Context, keys []string) error {
+	if c.inner == nil {
+		return ErrClientClosed
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	pipe := c.inner.WithContext(ctx).Pipeline()
+	for _, k := range keys {
+		pipe.Incr(k)
+	}
+	_, err := pipe.Exec()
+	return err
+}
+
 // Close releases pooled connections. Safe to call multiple times.
 func (c *Client) Close() error {
 	if c.inner == nil {
