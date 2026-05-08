@@ -12,6 +12,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	useraccountclient "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_account"
 	userpresenceclient "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_presence"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/messaging/kafka"
@@ -80,6 +81,9 @@ var grpcSet = wire.NewSet(
 
 	userpresenceclient.New,
 	wire.Bind(new(port.UserPresenceClient), new(*userpresenceclient.Client)),
+
+	useraccountclient.New,
+	wire.Bind(new(port.UserAccountClient), new(*useraccountclient.Client)),
 )
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner

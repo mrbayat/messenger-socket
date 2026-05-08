@@ -54,11 +54,15 @@ func (c GRPCServiceConfig) Validate(prefix string) error {
 // matching env prefix, and call Validate on it from GRPCConfig.Validate.
 type GRPCConfig struct {
 	UserPresence GRPCServiceConfig
+	UserAccount  GRPCServiceConfig
 }
 
 // Validate runs each sub-config's Validate.
 func (c GRPCConfig) Validate() error {
 	if err := c.UserPresence.Validate("USER_PRESENCE_GRPC"); err != nil {
+		return err
+	}
+	if err := c.UserAccount.Validate("USER_ACCOUNT_GRPC"); err != nil {
 		return err
 	}
 	return nil

@@ -1,0 +1,58 @@
+// user_account service contract.
+//
+// Versioned at v1 in the Go output via go_package; the protobuf package
+// itself drops the suffix to match the upstream service's wire identity
+// (the wire service name is `<package>.<Service>`, so the suffix matters
+// for routing — see the Phase 6 fix that hit this exact issue).
+syntax = "proto3";
+
+package user_account;
+
+option go_package = "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/user_account/v1;user_accountv1";
+
+// UserAccountService provides methods for managing user account data.
+service UserAccountService {
+  // GetUserPrivacySettings retrieves privacy settings for a specific user.
+  rpc GetUserPrivacySettings(GetUserPrivacySettingsRequest)
+      returns (GetUserPrivacySettingsResponse);
+
+  // GetUserNotificationSettings retrieves notification settings for a
+  // specific user.
+  rpc GetUserNotificationSettings(GetUserNotificationSettingsRequest)
+      returns (GetUserNotificationSettingsResponse);
+}
+
+// Request to get user privacy settings.
+message GetUserPrivacySettingsRequest {
+  string userId = 1;
+}
+
+// Response containing user privacy settings.
+message GetUserPrivacySettingsResponse {
+  string userId = 1;
+  string lastSeenVisibility = 2;
+  string profilePhotoVisibility = 3;
+  string statusVisibility = 4;
+  bool readReceiptsEnabled = 5;
+  string callsVisibility = 6;
+  string groupsVisibility = 7;
+  bool twoStepVerificationPinEnabled = 8;
+}
+
+// Request to get user notification settings.
+message GetUserNotificationSettingsRequest {
+  string userId = 1;
+}
+
+// Response containing user notification settings.
+message GetUserNotificationSettingsResponse {
+  string userId = 1;
+  bool pushNotificationsEnabled = 2;
+  bool soundEnabled = 3;
+  bool vibrationEnabled = 4;
+  bool showPreview = 5;
+  bool muteAllChats = 6;
+  bool muteGroupChats = 7;
+  bool mutePrivateChats = 8;
+  bool doNotDisturbMode = 9;
+}

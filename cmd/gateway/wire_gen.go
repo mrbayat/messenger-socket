@@ -14,6 +14,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_account"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_presence"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/messaging/kafka"
@@ -89,6 +90,16 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
+	useraccountClient, err := useraccount.New(connectionManager, grpcConfig)
+	if err != nil {
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
 	asyncRunnerConfig := config.AsyncRunnerCfg(configConfig)
 	runner, cleanup7, err := async.New(asyncRunnerConfig)
 	if err != nil {
@@ -114,6 +125,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		Emitter:         emitter,
 		GRPCManager:     connectionManager,
 		UserPresence:    userpresenceClient,
+		UserAccount:     useraccountClient,
 		AsyncRunner:     runner,
 		Registrars:      v,
 	}
@@ -150,7 +162,7 @@ var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler,
 // client adapter. Adding a new gRPC service: append its New
 // constructor and the matching wire.Bind for its port. Nothing else
 // in this file needs to change.
-var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.UserPresenceClient), new(*userpresence.Client)))
+var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.UserPresenceClient), new(*userpresence.Client)), useraccount.New, wire.Bind(new(port.UserAccountClient), new(*useraccount.Client)))
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner
 // port. The use case depends only on the port; replacing the pool with

@@ -69,6 +69,10 @@ var envKeys = []string{
 	"USER_PRESENCE_GRPC_API_KEY", "USER_PRESENCE_GRPC_TIMEOUT",
 	"USER_PRESENCE_GRPC_KEEPALIVE_TIME", "USER_PRESENCE_GRPC_KEEPALIVE_TIMEOUT",
 	"USER_PRESENCE_GRPC_INSECURE",
+	"USER_ACCOUNT_GRPC_HOST", "USER_ACCOUNT_GRPC_PORT",
+	"USER_ACCOUNT_GRPC_API_KEY", "USER_ACCOUNT_GRPC_TIMEOUT",
+	"USER_ACCOUNT_GRPC_KEEPALIVE_TIME", "USER_ACCOUNT_GRPC_KEEPALIVE_TIMEOUT",
+	"USER_ACCOUNT_GRPC_INSECURE",
 	"ASYNC_RUNNER_TASK_TIMEOUT", "ASYNC_RUNNER_SHUTDOWN_GRACE",
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
 }
@@ -141,6 +145,7 @@ func Load() (*Config, error) {
 	// mapstructure tags, so we read each block via the helper. Adding a
 	// service = one extra line here.
 	cfg.GRPC.UserPresence = loadGRPCService(v, "USER_PRESENCE_GRPC")
+	cfg.GRPC.UserAccount = loadGRPCService(v, "USER_ACCOUNT_GRPC")
 
 	cfg.Kafka.Brokers = trimAll(cfg.Kafka.Brokers)
 	cfg.SocketIO.CORSAllowedOrigins = trimAll(cfg.SocketIO.CORSAllowedOrigins)

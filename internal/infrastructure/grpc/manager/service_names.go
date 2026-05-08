@@ -6,4 +6,5 @@ package manager
 // the manager constructor + one provider for its ClientConn.
 const (
 	UserPresence = "user_presence"
+	UserAccount  = "user_account"
 )
