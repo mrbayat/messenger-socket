@@ -11,6 +11,7 @@ import (
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
+	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
 	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
 	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
@@ -124,6 +125,9 @@ var applicationServicesSet = wire.NewSet(
 
 	usercontactsvc.NewService,
 	wire.Bind(new(usercontactsvc.UserContactService), new(*usercontactsvc.Service)),
+
+	privacypolicysvc.NewService,
+	wire.Bind(new(privacypolicysvc.PrivacyPolicyService), new(*privacypolicysvc.Service)),
 )
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
