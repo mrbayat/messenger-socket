@@ -51,4 +51,16 @@ type Cache interface {
 	// — that matches Redis semantics and lets callers branch on
 	// "online devices" without a separate exists-check round-trip.
 	SetCardinality(ctx context.Context, key string) (int64, error)
+
+	// SMembers returns every member of the SET stored at key. Missing
+	// key returns an empty slice with err==nil. Single round-trip.
+	SMembers(ctx context.Context, key string) ([]string, error)
+
+	// SMembersBatch returns the members of every SET in keys via a
+	// single network round-trip (pipelined SMEMBERS). The result is
+	// positional: out[i] corresponds to keys[i]. Empty keys input
+	// returns nil, nil.
+	//
+	// Implementations must NOT issue one round-trip per key.
+	SMembersBatch(ctx context.Context, keys []string) ([][]string, error)
 }

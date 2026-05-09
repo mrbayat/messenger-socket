@@ -103,6 +103,43 @@ func (c *Client) SetCardinality(ctx context.Context, key string) (int64, error) 
 	return c.inner.WithContext(ctx).SCard(key).Result()
 }
 
+// SMembers returns every member of the set at key in a single
+// SMEMBERS round-trip. Missing key returns an empty slice and nil
+// error.
+func (c *Client) SMembers(ctx context.Context, key string) ([]string, error) {
+	if c.inner == nil {
+		return nil, ErrClientClosed
+	}
+	return c.inner.WithContext(ctx).SMembers(key).Result()
+}
+
+// SMembersBatch reads every set in keys via a single pipelined
+// round-trip and returns each set's members positionally:
+// out[i] == members of keys[i]. A fresh pipeline is opened per call
+// (pipelines are not concurrency-safe; the underlying *goredis.Client
+// is). Per-key errors surface aggregated through pipe.Exec().
+func (c *Client) SMembersBatch(ctx context.Context, keys []string) ([][]string, error) {
+	if c.inner == nil {
+		return nil, ErrClientClosed
+	}
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	pipe := c.inner.WithContext(ctx).Pipeline()
+	cmds := make([]*goredis.StringSliceCmd, len(keys))
+	for i, k := range keys {
+		cmds[i] = pipe.SMembers(k)
+	}
+	if _, err := pipe.Exec(); err != nil {
+		return nil, err
+	}
+	out := make([][]string, len(keys))
+	for i, cmd := range cmds {
+		out[i] = cmd.Val()
+	}
+	return out, nil
+}
+
 // IncrBatch increments every key in a single Redis pipeline — one
 // network round-trip regardless of len(keys). The per-key INCR results
 // are discarded; callers that need values back will use a different

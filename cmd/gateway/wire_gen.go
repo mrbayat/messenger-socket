@@ -14,6 +14,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	userpresence2 "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
@@ -123,6 +124,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	chatunreadService := chatunread.NewService(client)
 	userblockService := userblock.NewService(client)
 	userpresenceService := userpresence2.NewService(client, userpresenceClient)
+	usercontactService := usercontact.NewService(client, userblockService)
 	useCase := heartbeat.NewUseCase(emitter, userpresenceClient, runner)
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	v := provideRegistrars(heartbeatHandler)
@@ -144,6 +146,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		ChatUnreadService:        chatunreadService,
 		UserBlockService:         userblockService,
 		UserPresenceService:      userpresenceService,
+		UserContactService:       usercontactService,
 		Registrars:               v,
 	}
 	return mainApp, func() {
@@ -190,6 +193,6 @@ var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*asyn
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
 // here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)))
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)))
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

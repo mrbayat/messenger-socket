@@ -10,6 +10,7 @@ import (
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
 	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
+	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
@@ -42,6 +43,7 @@ type app struct {
 	ChatUnreadService        chatunreadsvc.ChatUnreadService
 	UserBlockService         userblocksvc.UserBlockService
 	UserPresenceService      userpresencesvc.UserPresenceService
+	UserContactService       usercontactsvc.UserContactService
 
 	Registrars []socketiohandler.Registrar
 }
