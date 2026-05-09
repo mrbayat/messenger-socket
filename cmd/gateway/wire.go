@@ -15,6 +15,7 @@ import (
 	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
 	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
+	chatjoinuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
@@ -26,7 +27,9 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/persistence/postgres"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
 	socketioadapter "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
+	socketioroom "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/room"
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
+	chatjoinhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
 )
 
 // configSet provides the root Config and pulls each sub-config out so
@@ -59,7 +62,7 @@ var infraSet = wire.NewSet(
 )
 
 // gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
-// and the Emitter port that use cases depend on.
+// the Emitter port, and the RoomJoiner port that use cases depend on.
 var gatewaySet = wire.NewSet(
 	socketioadapter.New,
 	provideAdapterConstructor,
@@ -69,14 +72,23 @@ var gatewaySet = wire.NewSet(
 
 	socketio.NewEmitter,
 	wire.Bind(new(port.Emitter), new(*socketio.Emitter)),
+
+	socketioroom.New,
+	wire.Bind(new(port.RoomJoiner), new(*socketioroom.Joiner)),
 )
 
 // handlersSet wires every per-event handler and aggregates them into a
 // []Registrar that main installs after Wire builds the graph. Adding a
-// new event = one constructor here + provideRegistrars.
+// new event = one use case constructor + one handler constructor +
+// extending provideRegistrars to include it.
 var handlersSet = wire.NewSet(
 	heartbeat.NewUseCase,
 	socketiohandler.NewHeartbeatHandler,
+
+	chatjoinuc.NewService,
+	wire.Bind(new(chatjoinuc.UseCase), new(*chatjoinuc.Service)),
+	chatjoinhandler.NewHandler,
+
 	provideRegistrars,
 )
 

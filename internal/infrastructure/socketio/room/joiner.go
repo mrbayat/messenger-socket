@@ -1,0 +1,43 @@
+// Package room contains the concrete RoomJoiner backed by the
+// Socket.IO server. Socket.IO maintains a per-socket room keyed on
+// socket id by default, so "join socket X to room R" is expressed as
+// "broadcast-operator(target = socket-id room) → SocketsJoin(R)" — a
+// single library call that works locally and routes through the
+// Redis adapter for cluster delivery.
+package room
+
+import (
+	"context"
+
+	"github.com/zishang520/socket.io/v2/socket"
+)
+
+// Joiner implements port.RoomJoiner on top of a *socket.Server. All
+// operations target the default namespace ("/"); cluster-wide
+// delivery is handled by the Phase 4 Redis adapter without needing
+// any code here.
+type Joiner struct {
+	io *socket.Server
+}
+
+// New wraps the running Socket.IO server.
+func New(io *socket.Server) *Joiner {
+	return &Joiner{io: io}
+}
+
+// Join makes the socket identified by socketID a member of roomName.
+// Single library call; ctx is part of the contract for future
+// observability hooks but the underlying SocketsJoin is in-process
+// and synchronous.
+func (j *Joiner) Join(_ context.Context, socketID, roomName string) error {
+	if socketID == "" {
+		return ErrEmptySocketID
+	}
+	if roomName == "" {
+		return ErrEmptyRoomName
+	}
+	j.io.Of("/", nil).
+		In(socket.Room(socketID)).
+		SocketsJoin(socket.Room(roomName))
+	return nil
+}

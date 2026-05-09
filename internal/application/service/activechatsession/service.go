@@ -6,8 +6,8 @@
 // only.
 //
 // Onion: this package depends only on application ports (Cache) and
-// domain types (presence.*). The Redis driver lives behind the cache
-// adapter and never crosses this boundary.
+// domain types (chat.*, presence.*). The Redis driver lives behind
+// the cache adapter and never crosses this boundary.
 package activechatsession
 
 import (
@@ -18,6 +18,7 @@ import (
 
 	"github.com/matfa/api-gateway-websocket/internal/application/cache/keys"
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
+	"github.com/matfa/api-gateway-websocket/internal/domain/chat"
 	"github.com/matfa/api-gateway-websocket/internal/domain/presence"
 )
 
@@ -33,10 +34,10 @@ type TTL time.Duration
 // callers depend on the abstraction (and so a stub can be injected in
 // tests once those land).
 type ActiveChatSessionService interface {
-	Activate(ctx context.Context, userID, chatID string, chatType presence.ChatType) error
-	Deactivate(ctx context.Context, userID, chatID string, chatType presence.ChatType) error
-	Refresh(ctx context.Context, userID, chatID string, chatType presence.ChatType) error
-	IsActive(ctx context.Context, userID, chatID string, chatType presence.ChatType) (bool, error)
+	Activate(ctx context.Context, userID, chatID string, chatType chat.ChatType) error
+	Deactivate(ctx context.Context, userID, chatID string, chatType chat.ChatType) error
+	Refresh(ctx context.Context, userID, chatID string, chatType chat.ChatType) error
+	IsActive(ctx context.Context, userID, chatID string, chatType chat.ChatType) (bool, error)
 }
 
 // Service is the canonical implementation. Per-method per-chat-type
@@ -60,19 +61,19 @@ func NewService(cache port.Cache, ttl TTL) *Service {
 //
 // Single Redis round-trip (SET key value EX ttl). Idempotent: calling
 // twice for the same chat just refreshes the TTL.
-func (s *Service) Activate(ctx context.Context, userID, chatID string, chatType presence.ChatType) error {
+func (s *Service) Activate(ctx context.Context, userID, chatID string, chatType chat.ChatType) error {
 	if err := validate(userID, chatID, chatType); err != nil {
 		return err
 	}
 	switch chatType {
-	case presence.ChatTypeDirect:
+	case chat.ChatTypeDirect:
 		body, err := json.Marshal(presence.ActiveChatSession{ChatID: chatID, ChatType: chatType})
 		if err != nil {
 			return fmt.Errorf("activechatsession: marshal: %w", err)
 		}
 		return s.cache.Set(ctx, keys.ActiveChatDirect(userID), body, s.ttl)
 	default:
-		return presence.ErrChatTypeNotSupported
+		return chat.ErrChatTypeNotSupported
 	}
 }
 
@@ -83,15 +84,15 @@ func (s *Service) Activate(ctx context.Context, userID, chatID string, chatType 
 // chatID is currently unused for DIRECT but kept on the signature so a
 // future compare-and-delete (only deactivate if the stored chatID
 // matches) lands without an API change.
-func (s *Service) Deactivate(ctx context.Context, userID, chatID string, chatType presence.ChatType) error {
+func (s *Service) Deactivate(ctx context.Context, userID, chatID string, chatType chat.ChatType) error {
 	if err := validate(userID, chatID, chatType); err != nil {
 		return err
 	}
 	switch chatType {
-	case presence.ChatTypeDirect:
+	case chat.ChatTypeDirect:
 		return s.cache.Delete(ctx, keys.ActiveChatDirect(userID))
 	default:
-		return presence.ErrChatTypeNotSupported
+		return chat.ErrChatTypeNotSupported
 	}
 }
 
@@ -100,12 +101,12 @@ func (s *Service) Deactivate(ctx context.Context, userID, chatID string, chatTyp
 // branch on it via errors.Is to distinguish "session refreshed" from
 // "session expired before refresh arrived". Single round-trip
 // (EXPIRE), no read-modify-write race.
-func (s *Service) Refresh(ctx context.Context, userID, chatID string, chatType presence.ChatType) error {
+func (s *Service) Refresh(ctx context.Context, userID, chatID string, chatType chat.ChatType) error {
 	if err := validate(userID, chatID, chatType); err != nil {
 		return err
 	}
 	switch chatType {
-	case presence.ChatTypeDirect:
+	case chat.ChatTypeDirect:
 		existed, err := s.cache.Expire(ctx, keys.ActiveChatDirect(userID), s.ttl)
 		if err != nil {
 			return err
@@ -115,7 +116,7 @@ func (s *Service) Refresh(ctx context.Context, userID, chatID string, chatType p
 		}
 		return nil
 	default:
-		return presence.ErrChatTypeNotSupported
+		return chat.ErrChatTypeNotSupported
 	}
 }
 
@@ -125,12 +126,12 @@ func (s *Service) Refresh(ctx context.Context, userID, chatID string, chatType p
 // indicates a real problem and the caller deserves to know).
 //
 // Single round-trip (GET).
-func (s *Service) IsActive(ctx context.Context, userID, chatID string, chatType presence.ChatType) (bool, error) {
+func (s *Service) IsActive(ctx context.Context, userID, chatID string, chatType chat.ChatType) (bool, error) {
 	if err := validate(userID, chatID, chatType); err != nil {
 		return false, err
 	}
 	switch chatType {
-	case presence.ChatTypeDirect:
+	case chat.ChatTypeDirect:
 		raw, found, err := s.cache.Get(ctx, keys.ActiveChatDirect(userID))
 		if err != nil {
 			return false, err
@@ -144,13 +145,13 @@ func (s *Service) IsActive(ctx context.Context, userID, chatID string, chatType 
 		}
 		return session.ChatID == chatID, nil
 	default:
-		return false, presence.ErrChatTypeNotSupported
+		return false, chat.ErrChatTypeNotSupported
 	}
 }
 
 // validate runs the boundary checks every method needs. Centralising
 // keeps the per-method bodies focused on storage logic.
-func validate(userID, chatID string, chatType presence.ChatType) error {
+func validate(userID, chatID string, chatType chat.ChatType) error {
 	if userID == "" {
 		return presence.ErrEmptyUserID
 	}
@@ -158,7 +159,7 @@ func validate(userID, chatID string, chatType presence.ChatType) error {
 		return presence.ErrEmptyChatID
 	}
 	if !chatType.IsValid() {
-		return presence.ErrChatTypeNotSupported
+		return chat.ErrChatTypeNotSupported
 	}
 	return nil
 }

@@ -28,3 +28,15 @@ const (
 	// HeartbeatAck acknowledges a Heartbeat. Sent server → client only.
 	HeartbeatAck = "HEARTBEAT_ACK"
 )
+
+// Chat-join events.
+const (
+	// ChatJoin is sent by the client when it opens a chat. The gateway
+	// joins the requester's per-chat room, resolves privacy-gated
+	// presence, and emits ChatJoinAck on the same socket.
+	ChatJoin = "CHAT_JOIN"
+
+	// ChatJoinAck acknowledges a ChatJoin. Sent server → client only;
+	// payload carries the target user's presence (subject to privacy).
+	ChatJoinAck = "CHAT_JOIN_ACK"
+)

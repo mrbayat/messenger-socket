@@ -17,6 +17,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	userpresence2 "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
+	"github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
@@ -28,7 +29,9 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/persistence/postgres"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
+	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/room"
 	"github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
+	chatjoin2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
 )
 
 // Injectors from wire.go:
@@ -129,7 +132,10 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	privacypolicyService := privacypolicy.NewService(service, userblockService, usercontactService)
 	useCase := heartbeat.NewUseCase(emitter, userpresenceClient, runner)
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
-	v := provideRegistrars(heartbeatHandler)
+	joiner := room.New(socketServer)
+	chatjoinService := chatjoin.NewService(joiner, privacypolicyService, userpresenceService, activechatsessionService, chatunreadService, emitter, runner)
+	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
+	v := provideRegistrars(heartbeatHandler, chatjoinHandler)
 	mainApp := &app{
 		Cfg:                      configConfig,
 		DB:                       pool,
@@ -173,13 +179,14 @@ var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, conf
 var infraSet = wire.NewSet(postgres.New, wire.Bind(new(port.Database), new(*postgres.Pool)), redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)))
 
 // gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
-// and the Emitter port that use cases depend on.
-var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.NewServer, provideSocketIOServer, socketio.NewEmitter, wire.Bind(new(port.Emitter), new(*socketio.Emitter)))
+// the Emitter port, and the RoomJoiner port that use cases depend on.
+var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.NewServer, provideSocketIOServer, socketio.NewEmitter, wire.Bind(new(port.Emitter), new(*socketio.Emitter)), room.New, wire.Bind(new(port.RoomJoiner), new(*room.Joiner)))
 
 // handlersSet wires every per-event handler and aggregates them into a
 // []Registrar that main installs after Wire builds the graph. Adding a
-// new event = one constructor here + provideRegistrars.
-var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, provideRegistrars)
+// new event = one use case constructor + one handler constructor +
+// extending provideRegistrars to include it.
+var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, provideRegistrars)
 
 // grpcSet wires the gRPC connection manager and every per-service
 // client adapter. Adding a new gRPC service: append its New

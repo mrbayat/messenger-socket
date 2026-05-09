@@ -5,12 +5,11 @@ import "errors"
 // Domain-level error sentinels for the presence service. Callers branch
 // on these via errors.Is so the service never has to leak storage
 // driver types or status codes.
+//
+// ErrChatTypeNotSupported was relocated to the chat domain in Phase 16
+// (chat.ErrChatTypeNotSupported) — chat-type validity is a chat-domain
+// concern, not a presence one.
 var (
-	// ErrChatTypeNotSupported is returned when a method is called with
-	// a ChatType that the gateway does not yet implement (Phase 9
-	// supports only ChatTypeDirect).
-	ErrChatTypeNotSupported = errors.New("presence: chat type not supported")
-
 	// ErrSessionNotActive is returned by Refresh when the session has
 	// already expired (no key in the cache). Surfacing this rather than
 	// silently no-op'ing lets callers tell "I refreshed an active
