@@ -63,4 +63,13 @@ type Cache interface {
 	//
 	// Implementations must NOT issue one round-trip per key.
 	SMembersBatch(ctx context.Context, keys []string) ([][]string, error)
+
+	// MGet reads multiple keys in a single network round-trip
+	// (Redis MGET). The result is positional: out[i] is the value at
+	// keys[i], or nil for a missing key. Empty keys input returns
+	// nil, nil.
+	//
+	// Use this over SMembersBatch when the values are scalar bytes
+	// (JSON blobs, counters, etc.) rather than SETs.
+	MGet(ctx context.Context, keys []string) ([][]byte, error)
 }

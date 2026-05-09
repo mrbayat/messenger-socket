@@ -113,6 +113,36 @@ func (c *Client) SMembers(ctx context.Context, key string) ([]string, error) {
 	return c.inner.WithContext(ctx).SMembers(key).Result()
 }
 
+// MGet reads every key in a single Redis MGET round-trip. Missing
+// keys are returned as nil byte slices at their positions; the result
+// length matches len(keys). go-redis returns each value as a string
+// or nil — both shapes are normalised here so callers receive a
+// uniform [][]byte.
+func (c *Client) MGet(ctx context.Context, keys []string) ([][]byte, error) {
+	if c.inner == nil {
+		return nil, ErrClientClosed
+	}
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	vals, err := c.inner.WithContext(ctx).MGet(keys...).Result()
+	if err != nil {
+		return nil, err
+	}
+	out := make([][]byte, len(vals))
+	for i, v := range vals {
+		switch typed := v.(type) {
+		case nil:
+			// missing key — leave out[i] as nil
+		case string:
+			out[i] = []byte(typed)
+		case []byte:
+			out[i] = typed
+		}
+	}
+	return out, nil
+}
+
 // SMembersBatch reads every set in keys via a single pipelined
 // round-trip and returns each set's members positionally:
 // out[i] == members of keys[i]. A fresh pipeline is opened per call
