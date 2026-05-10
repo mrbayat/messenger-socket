@@ -11,12 +11,14 @@ import (
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
+	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
 	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
 	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
 	chatjoinuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
+	userpresenceupdateuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/userpresenceupdate"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
@@ -30,6 +32,7 @@ import (
 	socketioroom "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/room"
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 	chatjoinhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
+	userpresenceupdatehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
 )
 
 // configSet provides the root Config and pulls each sub-config out so
@@ -89,6 +92,10 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(chatjoinuc.UseCase), new(*chatjoinuc.Service)),
 	chatjoinhandler.NewHandler,
 
+	userpresenceupdateuc.NewService,
+	wire.Bind(new(userpresenceupdateuc.UseCase), new(*userpresenceupdateuc.Service)),
+	userpresenceupdatehandler.NewHandler,
+
 	provideRegistrars,
 )
 
@@ -140,6 +147,9 @@ var applicationServicesSet = wire.NewSet(
 
 	privacypolicysvc.NewService,
 	wire.Bind(new(privacypolicysvc.PrivacyPolicyService), new(*privacypolicysvc.Service)),
+
+	presenceresolversvc.NewService,
+	wire.Bind(new(presenceresolversvc.PresenceResolver), new(*presenceresolversvc.Service)),
 )
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

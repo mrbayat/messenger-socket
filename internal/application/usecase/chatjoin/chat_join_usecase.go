@@ -2,18 +2,20 @@
 // CHAT_JOIN socket event. It composes:
 //
 //   - RoomJoiner               — Socket.IO room membership (Phase 16)
-//   - PrivacyPolicyService     — last-seen visibility gate (Phase 15)
-//   - UserPresenceService      — presence resolution (Phase 12)
+//   - PresenceResolver         — privacy-aware presence view (Phase 17)
 //   - ActiveChatSessionService — active-chat tracking (Phase 9, async)
 //   - ChatUnreadService        — reset unread (Phase 10, async)
 //   - Emitter                  — outbound socket emit (Phase 4)
 //   - AsyncRunner              — fire-and-forget background scheduling (Phase 6)
 //
+// Phase 17 pulled the inline "CanViewLastSeen + GetUserPresence + map"
+// block out of this use case and into the shared PresenceResolver, so
+// every presence-aware event now reuses one implementation. The
+// payload's presence field is presence.ResolvedPresence directly —
+// hidden shape on deny / failure.
+//
 // Onion: depends only on application-layer ports/services and domain
 // types. Socket.IO types never reach this package.
-//
-// Architecturally this is the prototype every future chat event
-// (CHAT_LEAVE, CHAT_TYPING, CHAT_MESSAGE, ...) will follow.
 package chatjoin
 
 import (
@@ -25,9 +27,9 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/response"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
-	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
-	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
+	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat"
+	"github.com/matfa/api-gateway-websocket/internal/domain/chat/chatevent"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
 	"github.com/matfa/api-gateway-websocket/internal/domain/event"
 )
@@ -46,19 +48,17 @@ type UseCase interface {
 // Service is the canonical implementation.
 type Service struct {
 	rooms      port.RoomJoiner
-	privacy    privacypolicysvc.PrivacyPolicyService
-	presence   userpresencesvc.UserPresenceService
+	resolver   presenceresolversvc.PresenceResolver
 	activeChat activechatsessionsvc.ActiveChatSessionService
 	chatUnread chatunreadsvc.ChatUnreadService
 	emit       port.Emitter
 	async      port.AsyncRunner
 }
 
-// NewService wires the use case from its seven ports.
+// NewService wires the use case from its six ports.
 func NewService(
 	rooms port.RoomJoiner,
-	privacy privacypolicysvc.PrivacyPolicyService,
-	presence userpresencesvc.UserPresenceService,
+	resolver presenceresolversvc.PresenceResolver,
 	activeChat activechatsessionsvc.ActiveChatSessionService,
 	chatUnread chatunreadsvc.ChatUnreadService,
 	emit port.Emitter,
@@ -66,8 +66,7 @@ func NewService(
 ) *Service {
 	return &Service{
 		rooms:      rooms,
-		privacy:    privacy,
-		presence:   presence,
+		resolver:   resolver,
 		activeChat: activeChat,
 		chatUnread: chatUnread,
 		emit:       emit,
@@ -80,84 +79,59 @@ func NewService(
 // case so a single grep finds every placeholder when auth lands.
 const placeholderUserID = "test-user"
 
-// Handle runs the 6-step flow:
+// Handle runs the full flow:
 //
-//  1. Validate → return Error ACK on failure (no I/O).
-//  2. Reject GROUP/CHANNEL → Error ACK.
-//  3. Join the requester's per-chat room via RoomJoiner.
-//  4. Privacy gate: CanViewLastSeen(requester, receiver).
-//  5. Presence resolve (only if visibility allowed).
-//  6. Emit ACK.
-//  7. Schedule Activate ‖ ResetUnread via AsyncRunner (fire-and-forget).
-//
-// The handler's ctx is used for steps 1-6 (synchronous path); the
-// background closure receives a fresh app-scoped ctx from the
-// AsyncRunner so it survives the request ctx cancelling on handler
-// return.
+//	1. Validate → return Error ACK on failure (no I/O).
+//	2. Reject GROUP/CHANNEL → Error ACK.
+//	3. Join the requester's per-chat room via RoomJoiner.
+//	4. Resolve privacy-gated presence via PresenceResolver
+//	   (replaces the Phase 16 inline CanViewLastSeen + GetUserPresence
+//	    + map block; one call now).
+//	5. Emit ACK with the resolved view (hidden shape on deny / failure).
+//	6. Schedule Activate ‖ ResetUnread via AsyncRunner (fire-and-forget).
 func (s *Service) Handle(ctx context.Context, socketID string, req Request) error {
 	// TODO(phase-X): replace placeholderUserID with the value from the
 	// authenticated socket session.
 	requesterID := placeholderUserID
 
-	// Step 1 — validate inbound shape.
 	if err := req.Validate(); err != nil {
 		return s.emitError(ctx, socketID, err.Error())
 	}
 
-	// Step 2 — only DIRECT is implemented this phase.
 	if req.ChatType != chat.ChatTypeDirect {
 		return s.emitError(ctx, socketID, chat.ErrChatTypeNotSupported.Error())
 	}
 
-	// Step 3 — join the requester's per-chat room. On failure, stop
-	// before paying for the privacy/presence I/O.
 	roomName := room.DirectChat(req.ChatID, requesterID)
 	if err := s.rooms.Join(ctx, socketID, roomName); err != nil {
 		return s.emitError(ctx, socketID, err.Error())
 	}
 
-	// Step 4 — privacy gate.
-	allowed, err := s.privacy.CanViewLastSeen(ctx, requesterID, req.ReceiverID)
+	// Phase 17 — single call replaces the Phase 16 four-step inline
+	// block. The resolver returns the hidden shape on visibility
+	// deny / downstream errors with err == nil; the only error this
+	// can produce is input-validation, which we already prevented by
+	// validating req above.
+	resolved, err := s.resolver.Resolve(ctx, requesterID, req.ReceiverID)
 	if err != nil {
 		return s.emitError(ctx, socketID, err.Error())
 	}
 
-	// Step 5 — presence (only if allowed).
-	ackData := chat.ChatJoinAckData{
+	ackData := chatevent.ChatJoinAckData{
 		ChatID:   req.ChatID,
 		UserID:   req.ReceiverID,
 		ChatType: req.ChatType,
-	}
-	if allowed {
-		p, err := s.presence.GetUserPresence(ctx, req.ReceiverID)
-		if err != nil {
-			return s.emitError(ctx, socketID, err.Error())
-		}
-		ackData.Presence = &chat.ChatJoinPresenceView{
-			IsOnline:      p.IsOnline,
-			LastSeenAt:    p.LastSeenAt,
-			OnlineDevices: p.OnlineDevices,
-		}
+		Presence: resolved,
 	}
 
-	// Step 6 — emit ACK to the originating socket. Bytes hit the send
-	// buffer here; the WebSocket goroutine is free to return as soon
-	// as Step 7 enqueues the background work.
 	if err := s.emit.EmitToSocket(ctx, socketID, response.Success(event.ChatJoinAck, ackData)); err != nil {
 		return err
 	}
 
-	// Step 7 — schedule fire-and-forget background ops. Activate and
+	// Schedule fire-and-forget background ops. Activate and
 	// ResetUnread run concurrently inside the runner's goroutine via
 	// errgroup; errors are intentionally discarded for now (a future
 	// observability phase wires logging here).
-	//
-	// Note on concurrency semantics: errgroup.WithContext cancels the
-	// sibling on first error — close to but not identical to JS's
-	// Promise.allSettled (which always runs both to completion). For
-	// fire-and-forget with discarded errors the difference is
-	// academic; if exact allSettled semantics matter later, swap to
-	// plain errgroup.Group without losing the API shape.
 	chatID := req.ChatID
 	chatType := req.ChatType
 	s.async.Run(func(asyncCtx context.Context) {
@@ -183,9 +157,7 @@ func (s *Service) emitError(ctx context.Context, socketID, msg string) error {
 		response.Error(event.ChatJoinAck, errorPayload{Message: msg}))
 }
 
-// errorPayload is the data shape for an error CHAT_JOIN_ACK. Defined
-// here (not in the domain) because it's the generic "something went
-// wrong" body — there is no domain meaning to it beyond the message.
+// errorPayload is the data shape for an error CHAT_JOIN_ACK.
 type errorPayload struct {
 	Message string `json:"message"`
 }

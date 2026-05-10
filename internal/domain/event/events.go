@@ -40,3 +40,13 @@ const (
 	// payload carries the target user's presence (subject to privacy).
 	ChatJoinAck = "CHAT_JOIN_ACK"
 )
+
+// Presence events.
+const (
+	// UserPresenceUpdate carries a privacy-gated presence view for a
+	// target user. Inbound and outbound names are identical (matches
+	// the cross-platform contract): the client emits the event with a
+	// userId, and the server replies with the same event name + the
+	// resolved view.
+	UserPresenceUpdate = "user:presence:update"
+)
