@@ -45,13 +45,13 @@ type UseCase interface {
 
 // Service is the canonical implementation.
 type Service struct {
-	rooms       port.RoomJoiner
-	privacy     privacypolicysvc.PrivacyPolicyService
-	presence    userpresencesvc.UserPresenceService
-	activeChat  activechatsessionsvc.ActiveChatSessionService
-	chatUnread  chatunreadsvc.ChatUnreadService
-	emit        port.Emitter
-	async       port.AsyncRunner
+	rooms      port.RoomJoiner
+	privacy    privacypolicysvc.PrivacyPolicyService
+	presence   userpresencesvc.UserPresenceService
+	activeChat activechatsessionsvc.ActiveChatSessionService
+	chatUnread chatunreadsvc.ChatUnreadService
+	emit       port.Emitter
+	async      port.AsyncRunner
 }
 
 // NewService wires the use case from its seven ports.
@@ -82,13 +82,13 @@ const placeholderUserID = "test-user"
 
 // Handle runs the 6-step flow:
 //
-//	1. Validate → return Error ACK on failure (no I/O).
-//	2. Reject GROUP/CHANNEL → Error ACK.
-//	3. Join the requester's per-chat room via RoomJoiner.
-//	4. Privacy gate: CanViewLastSeen(requester, receiver).
-//	5. Presence resolve (only if visibility allowed).
-//	6. Emit ACK.
-//	7. Schedule Activate ‖ ResetUnread via AsyncRunner (fire-and-forget).
+//  1. Validate → return Error ACK on failure (no I/O).
+//  2. Reject GROUP/CHANNEL → Error ACK.
+//  3. Join the requester's per-chat room via RoomJoiner.
+//  4. Privacy gate: CanViewLastSeen(requester, receiver).
+//  5. Presence resolve (only if visibility allowed).
+//  6. Emit ACK.
+//  7. Schedule Activate ‖ ResetUnread via AsyncRunner (fire-and-forget).
 //
 // The handler's ctx is used for steps 1-6 (synchronous path); the
 // background closure receives a fresh app-scoped ctx from the
