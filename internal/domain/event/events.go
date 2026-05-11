@@ -54,6 +54,12 @@ const (
 	// active user's personal room in a single batch broadcast.
 	// Fire-and-forget — no ACK is emitted to the sender.
 	ChatTypingStart = "CHAT_TYPING_START"
+
+	// ChatTypingEnd is the symmetric counterpart of ChatTypingStart:
+	// the client emits it when the user stops typing (explicitly,
+	// not via inactivity timeout — that's a client concern). Same
+	// fan-out path, same broadcast strategy, no messageType field.
+	ChatTypingEnd = "CHAT_TYPING_END"
 )
 
 // Presence events.

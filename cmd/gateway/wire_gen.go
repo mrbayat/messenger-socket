@@ -15,11 +15,13 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/typingbroadcaster"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	userpresence2 "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/chatleave"
+	"github.com/matfa/api-gateway-websocket/internal/application/usecase/chattypingend"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/chattypingstart"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/userpresenceupdate"
@@ -37,6 +39,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 	chatjoin2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
 	chatleave2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatleave"
+	chattypingend2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingend"
 	chattypingstart2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingstart"
 	userpresenceupdate2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
 )
@@ -145,11 +148,14 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(joiner, activechatsessionService, runner)
 	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
-	chattypingstartService := chattypingstart.NewService(activechatsessionService, emitter)
+	typingbroadcasterService := typingbroadcaster.NewService(activechatsessionService, emitter)
+	chattypingstartService := chattypingstart.NewService(typingbroadcasterService)
 	chattypingstartHandler := chattypingstart2.NewHandler(chattypingstartService)
+	chattypingendService := chattypingend.NewService(typingbroadcasterService)
+	chattypingendHandler := chattypingend2.NewHandler(chattypingendService)
 	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, emitter)
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
-	v := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, userpresenceupdateHandler)
+	v := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, userpresenceupdateHandler)
 	mainApp := &app{
 		Cfg:                      configConfig,
 		DB:                       pool,
@@ -200,7 +206,7 @@ var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.Ne
 // []Registrar that main installs after Wire builds the graph. Adding a
 // new event = one use case constructor + one handler constructor +
 // extending provideRegistrars to include it.
-var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
+var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, chattypingend.NewService, wire.Bind(new(chattypingend.UseCase), new(*chattypingend.Service)), chattypingend2.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
 
 // grpcSet wires the gRPC connection manager and every per-service
 // client adapter. Adding a new gRPC service: append its New
@@ -217,6 +223,6 @@ var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*asyn
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
 // here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)))
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)))
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

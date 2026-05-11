@@ -13,11 +13,13 @@ import (
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
 	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
+	typingbroadcastersvc "github.com/matfa/api-gateway-websocket/internal/application/service/typingbroadcaster"
 	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
 	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
 	chatjoinuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
 	chatleaveuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatleave"
+	chattypingenduc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chattypingend"
 	chattypingstartuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chattypingstart"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	userpresenceupdateuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/userpresenceupdate"
@@ -35,6 +37,7 @@ import (
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 	chatjoinhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
 	chatleavehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatleave"
+	chattypingendhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingend"
 	chattypingstarthandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingstart"
 	userpresenceupdatehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
 )
@@ -104,6 +107,10 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(chattypingstartuc.UseCase), new(*chattypingstartuc.Service)),
 	chattypingstarthandler.NewHandler,
 
+	chattypingenduc.NewService,
+	wire.Bind(new(chattypingenduc.UseCase), new(*chattypingenduc.Service)),
+	chattypingendhandler.NewHandler,
+
 	userpresenceupdateuc.NewService,
 	wire.Bind(new(userpresenceupdateuc.UseCase), new(*userpresenceupdateuc.Service)),
 	userpresenceupdatehandler.NewHandler,
@@ -162,6 +169,9 @@ var applicationServicesSet = wire.NewSet(
 
 	presenceresolversvc.NewService,
 	wire.Bind(new(presenceresolversvc.PresenceResolver), new(*presenceresolversvc.Service)),
+
+	typingbroadcastersvc.NewService,
+	wire.Bind(new(typingbroadcastersvc.TypingBroadcaster), new(*typingbroadcastersvc.Service)),
 )
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
