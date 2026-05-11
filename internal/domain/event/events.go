@@ -92,3 +92,17 @@ const (
 	// only; data adds an optional unblockedAt timestamp.
 	UserUnblocked = "USER_UNBLOCKED"
 )
+
+// User account-settings events (server-pushed from Kafka).
+const (
+	// UserUpdateProfile fires on a UserProfileUpdated action of the
+	// user-account-settings-updated topic. Self-targeted: only the
+	// owner's personal room receives it.
+	UserUpdateProfile = "user:update:profile"
+
+	// UserUpdateProfilePicture fires on a UserProfilePictureUpdated
+	// action. Fan-out to every contact of the owner — the payload
+	// carries the OWNER's userId so each contact's client knows
+	// whose avatar to refresh.
+	UserUpdateProfilePicture = "user:update:profile:picture"
+)

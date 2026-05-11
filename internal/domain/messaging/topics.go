@@ -15,6 +15,13 @@ const (
 	// below. The receiving user's personal room is the fan-out
 	// target so the affected client refreshes its state.
 	TopicUserBlockingEvents = "user-blocking-events"
+
+	// TopicUserAccountSettingsUpdated carries account-level changes
+	// (display profile, avatar, etc.). Two action variants today —
+	// see Action* constants below. The fan-out target differs per
+	// action: profile change is self-targeted; picture change fans
+	// out to every contact so their UI refreshes the avatar.
+	TopicUserAccountSettingsUpdated = "user-account-settings-updated"
 )
 
 // Consumer-group identifiers. One group per logical fan-out lane —
@@ -37,6 +44,11 @@ const (
 	// TopicUserBlockingEvents for socket fan-out (block/unblock UI
 	// updates to the affected user).
 	GroupUserBlockingSocket = "user-blocking-socket-group"
+
+	// GroupUserAccountSettingsSocket is the group consuming
+	// TopicUserAccountSettingsUpdated for socket fan-out (profile
+	// or avatar change UI refresh on self and/or contacts).
+	GroupUserAccountSettingsSocket = "user-account-settings-socket-group"
 )
 
 // Envelope action discriminators. Used when a single topic carries
@@ -49,4 +61,12 @@ const (
 	// and match the producer's contract bit-for-bit.
 	ActionUserBlocked   = "UserBlocked"
 	ActionUserUnblocked = "UserUnblocked"
+
+	// ActionUserProfileUpdated / ActionUserProfilePictureUpdated
+	// discriminate the two variants of
+	// TopicUserAccountSettingsUpdated. Both variants currently share
+	// the same data shape (UserAccountSettingsData) — only the
+	// fan-out target differs (self vs contacts).
+	ActionUserProfileUpdated        = "UserProfileUpdated"
+	ActionUserProfilePictureUpdated = "UserProfilePictureUpdated"
 )
