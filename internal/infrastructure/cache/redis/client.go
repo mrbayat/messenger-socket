@@ -7,6 +7,7 @@ import (
 
 	goredis "github.com/go-redis/redis/v7"
 
+	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 )
 
@@ -191,6 +192,83 @@ func (c *Client) IncrBatch(ctx context.Context, keys []string) error {
 	}
 	_, err := pipe.Exec()
 	return err
+}
+
+// SIsMember reports whether member is in the SET at key. A missing key
+// returns (false, nil) — Redis SISMEMBER semantics; callers branch on
+// the bool without an extra EXISTS round-trip.
+func (c *Client) SIsMember(ctx context.Context, key, member string) (bool, error) {
+	if c.inner == nil {
+		return false, ErrClientClosed
+	}
+	return c.inner.WithContext(ctx).SIsMember(key, member).Result()
+}
+
+// SAddWithExpireBatch pipelines SADD + EXPIRE for every item in one
+// round-trip. All keys receive the same ttl. Per-item results are
+// discarded — callers that needed pre-existing membership counts would
+// be using a Lua script instead.
+//
+// A fresh pipeline is opened per call (pipelines are not concurrency
+// safe; *goredis.Client is). Per-op errors surface aggregated through
+// pipe.Exec().
+func (c *Client) SAddWithExpireBatch(ctx context.Context, items []port.SAddItem, ttl time.Duration) error {
+	if c.inner == nil {
+		return ErrClientClosed
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	pipe := c.inner.WithContext(ctx).Pipeline()
+	for _, item := range items {
+		members := make([]any, len(item.Members))
+		for i, m := range item.Members {
+			members[i] = m
+		}
+		pipe.SAdd(item.Key, members...)
+		pipe.Expire(item.Key, ttl)
+	}
+	_, err := pipe.Exec()
+	return err
+}
+
+// ExpireBatch pipelines EXPIRE for every key in keys in a single
+// round-trip. Redis EXPIRE returns 0 (and applies no TTL) when the key
+// does not exist, so this method inherently behaves as "refresh only
+// if the key exists" — no XX flag plumbing required.
+func (c *Client) ExpireBatch(ctx context.Context, keys []string, ttl time.Duration) error {
+	if c.inner == nil {
+		return ErrClientClosed
+	}
+	if len(keys) == 0 {
+		return nil
+	}
+	pipe := c.inner.WithContext(ctx).Pipeline()
+	for _, k := range keys {
+		pipe.Expire(k, ttl)
+	}
+	_, err := pipe.Exec()
+	return err
+}
+
+// Eval runs a Lua script atomically on the Redis server. keys are
+// bound to KEYS[]; args to ARGV[]. The script's numeric return value
+// is surfaced as int64; a nil-bulk reply (script returns no value) is
+// normalised to (0, nil) so callers don't have to import the goredis
+// sentinel. Non-numeric Lua returns are coerced where possible by the
+// driver, or surface as an error.
+func (c *Client) Eval(ctx context.Context, script string, keys []string, args []any) (int64, error) {
+	if c.inner == nil {
+		return 0, ErrClientClosed
+	}
+	res, err := c.inner.WithContext(ctx).Eval(script, keys, args...).Int64()
+	if err != nil {
+		if err == goredis.Nil {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return res, nil
 }
 
 // Close releases pooled connections. Safe to call multiple times.

@@ -72,4 +72,43 @@ type Cache interface {
 	// Use this over SMembersBatch when the values are scalar bytes
 	// (JSON blobs, counters, etc.) rather than SETs.
 	MGet(ctx context.Context, keys []string) ([][]byte, error)
+
+	// SIsMember reports whether member is in the SET at key. Missing
+	// key returns (false, nil) — same tri-state semantics as Get's
+	// found bool. Single round-trip (SISMEMBER).
+	SIsMember(ctx context.Context, key, member string) (bool, error)
+
+	// SAddWithExpireBatch issues SADD + EXPIRE for every item in items
+	// inside a single pipelined round-trip. Every key receives the same
+	// ttl. Used by callers that need to atomically (within one
+	// round-trip) write to multiple SETs and refresh their TTLs in one
+	// shot — the active-chat-session multi-device redesign (Phase 18)
+	// is the original consumer. Empty items is a no-op.
+	//
+	// Implementations must NOT issue one round-trip per item.
+	SAddWithExpireBatch(ctx context.Context, items []SAddItem, ttl time.Duration) error
+
+	// ExpireBatch updates the TTL on every key in keys via a single
+	// pipelined EXPIRE round-trip. Redis EXPIRE is a no-op on missing
+	// keys (returns 0), so this method gives the "refresh only if the
+	// key exists" semantics callers want without an additional XX flag
+	// — the behaviour is inherent. Empty keys is a no-op.
+	ExpireBatch(ctx context.Context, keys []string, ttl time.Duration) error
+
+	// Eval runs a Lua script server-side, atomically. keys are bound to
+	// the script's KEYS[] table; args to ARGV[]. The returned int64 is
+	// the script's numeric return value (a nil-bulk reply is normalised
+	// to 0). Used for atomic compound operations the typed pipeline
+	// primitives can't express safely (read-modify-write under
+	// concurrent writers).
+	Eval(ctx context.Context, script string, keys []string, args []any) (int64, error)
+}
+
+// SAddItem describes a single SADD target for SAddWithExpireBatch:
+// Members are added to the SET at Key. One item per SET — callers that
+// need to write to multiple SETs in a single round-trip supply one
+// item per SET.
+type SAddItem struct {
+	Key     string
+	Members []string
 }

@@ -1,16 +1,42 @@
 package keys
 
-// Presence-domain cache keys. The active-chat record lives under a
-// per-user key; future GROUP/CHANNEL membership queries will get their
-// own builders here so the prefix and shape stay in one place.
+// Presence-domain cache keys.
+//
+// Phase 9 modelled "the chat a user is currently looking at" as one
+// key per user (presence:user:{userID}:active_chat). Phase 18 replaces
+// that with a two-SET multi-device model: ChatActiveUsers tracks
+// chat-level membership; UserChatDevices tracks per-user-in-chat
+// device fan-out. Both are SETs with the same TTL; lazy cleanup keeps
+// chat-level membership in sync as a user's last device drops.
 const presencePrefix = "presence:"
 
-// ActiveChatDirect is the per-user key holding the currently-open
-// direct chat for that user. Format:
+// ChatActiveUsers is the SET of users currently active in a chat.
+// Format:
 //
-//	presence:user:{userID}:active_chat
-func ActiveChatDirect(userID string) string {
-	return presencePrefix + "user:" + userID + ":active_chat"
+//	chat:activate:{chatID}:users
+//
+// Members are userID strings. TTL is refreshed on Activate/Refresh by
+// the active-chat-session service. Single SET per chat — independent
+// of chat type — because the storage layer doesn't need the chat type
+// to answer "is userID active in chatID?".
+func ChatActiveUsers(chatID string) string {
+	return "chat:activate:" + chatID + ":users"
+}
+
+// UserChatDevices is the SET of devices a given user has active in a
+// given chat. Format:
+//
+//	use:activate:{userID}:chat:{chatID}:devices
+//
+// IMPORTANT: the literal "use:" prefix (truncated from "user:") is
+// intentional and is preserved bit-for-bit from the cross-service
+// contract. It looks like a typo but every consumer (mobile, web,
+// other services) reads the same key. Do NOT "correct" the spelling
+// without coordinating a fleet-wide migration; doing so silently
+// strands every existing membership entry under the old key. Same
+// handling as the "conversion:" prefix in unread_keys.go.
+func UserChatDevices(userID, chatID string) string {
+	return "use:activate:" + userID + ":chat:" + chatID + ":devices"
 }
 
 // PresenceDevicesOnline is the SET of currently-online device ids for

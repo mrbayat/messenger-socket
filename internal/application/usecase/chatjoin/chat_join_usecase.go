@@ -79,6 +79,13 @@ func NewService(
 // case so a single grep finds every placeholder when auth lands.
 const placeholderUserID = "test-user"
 
+// placeholderDeviceID is the hardcoded device id pending the auth
+// session integration. Phase 18 added device id as a first-class
+// active-chat-session input; until the authenticated socket session
+// carries it, a single placeholder stands in. Same TODO style as
+// placeholderUserID so one grep surfaces every site to update.
+const placeholderDeviceID = "test-device"
+
 // Handle runs the full flow:
 //
 //	1. Validate → return Error ACK on failure (no I/O).
@@ -132,12 +139,15 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// ResetUnread run concurrently inside the runner's goroutine via
 	// errgroup; errors are intentionally discarded for now (a future
 	// observability phase wires logging here).
+	//
+	// Phase 18: Activate takes deviceID instead of chatType — the
+	// storage layer is now chat-type agnostic, and the DIRECT-only
+	// gate above already discharged the chat-type concern.
 	chatID := req.ChatID
-	chatType := req.ChatType
 	s.async.Run(func(asyncCtx context.Context) {
 		g, gctx := errgroup.WithContext(asyncCtx)
 		g.Go(func() error {
-			return s.activeChat.Activate(gctx, requesterID, chatID, chatType)
+			return s.activeChat.Activate(gctx, requesterID, chatID, placeholderDeviceID)
 		})
 		g.Go(func() error {
 			return s.chatUnread.ResetUnread(gctx, requesterID, chatID)

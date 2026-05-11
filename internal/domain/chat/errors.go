@@ -15,6 +15,11 @@ var (
 	// chat id.
 	ErrEmptyChatID = errors.New("chat: empty chat id")
 
+	// ErrEmptyDeviceID is returned for any method called with an empty
+	// device id. Phase 18 made device id a first-class boundary input
+	// for multi-device-aware chat services (e.g., active-chat tracking).
+	ErrEmptyDeviceID = errors.New("chat: empty device id")
+
 	// ErrEmptyReceiverID is returned for DIRECT chat operations whose
 	// payload omits the receiver id.
 	ErrEmptyReceiverID = errors.New("chat: empty receiver id (required for DIRECT)")

@@ -10,12 +10,6 @@ import "errors"
 // (chat.ErrChatTypeNotSupported) — chat-type validity is a chat-domain
 // concern, not a presence one.
 var (
-	// ErrSessionNotActive is returned by Refresh when the session has
-	// already expired (no key in the cache). Surfacing this rather than
-	// silently no-op'ing lets callers tell "I refreshed an active
-	// session" from "the session was already gone".
-	ErrSessionNotActive = errors.New("presence: session not active")
-
 	// ErrEmptyUserID is returned when a method is called with an empty
 	// user id. Validated before any I/O.
 	ErrEmptyUserID = errors.New("presence: empty user id")
