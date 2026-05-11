@@ -47,6 +47,15 @@ const (
 	ChatLeave = "CHAT_LEAVE"
 )
 
+// Chat-typing events.
+const (
+	// ChatTypingStart is sent by the client when the user starts
+	// typing in a chat. The gateway fans the event out to every other
+	// active user's personal room in a single batch broadcast.
+	// Fire-and-forget — no ACK is emitted to the sender.
+	ChatTypingStart = "CHAT_TYPING_START"
+)
+
 // Presence events.
 const (
 	// UserPresenceUpdate carries a privacy-gated presence view for a

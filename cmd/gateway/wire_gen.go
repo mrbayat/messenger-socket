@@ -20,6 +20,7 @@ import (
 	userpresence2 "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/chatleave"
+	"github.com/matfa/api-gateway-websocket/internal/application/usecase/chattypingstart"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/userpresenceupdate"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
@@ -36,6 +37,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 	chatjoin2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
 	chatleave2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatleave"
+	chattypingstart2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingstart"
 	userpresenceupdate2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
 )
 
@@ -143,9 +145,11 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(joiner, activechatsessionService, runner)
 	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
+	chattypingstartService := chattypingstart.NewService(activechatsessionService, emitter)
+	chattypingstartHandler := chattypingstart2.NewHandler(chattypingstartService)
 	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, emitter)
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
-	v := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, userpresenceupdateHandler)
+	v := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, userpresenceupdateHandler)
 	mainApp := &app{
 		Cfg:                      configConfig,
 		DB:                       pool,
@@ -196,7 +200,7 @@ var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.Ne
 // []Registrar that main installs after Wire builds the graph. Adding a
 // new event = one use case constructor + one handler constructor +
 // extending provideRegistrars to include it.
-var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
+var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
 
 // grpcSet wires the gRPC connection manager and every per-service
 // client adapter. Adding a new gRPC service: append its New

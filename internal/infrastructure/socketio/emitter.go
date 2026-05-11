@@ -53,6 +53,37 @@ func (e *Emitter) EmitToRoom(_ context.Context, room string, payload any) error 
 	return nil
 }
 
+// EmitToRooms delivers payload to the union of the named rooms in a
+// single underlying Socket.IO broadcast.
+//
+// Implementation note (Strategy A from the typing-indicator spec):
+// the library's BroadcastOperator.To(...Room) is variadic
+// (zishang520/socket.io/v2 socket/broadcast-operator.go:67), so one
+// .To(rooms...).Emit(channel, payload) call:
+//   - marshals the payload exactly ONCE,
+//   - issues a single adapter publish (one Redis PUBLISH under the
+//     clustered Redis adapter),
+//   - lets the adapter handle the room-union fan-out internally.
+//
+// Per-room looping (.To(r).Emit(...) ×N) is forbidden — it produces
+// N marshals and N adapter calls for no gain.
+func (e *Emitter) EmitToRooms(_ context.Context, rooms []string, payload any) error {
+	if len(rooms) == 0 {
+		return nil
+	}
+	targets := make([]socket.Room, len(rooms))
+	for i, r := range rooms {
+		if r == "" {
+			return errors.New("emitter: empty room in rooms slice")
+		}
+		targets[i] = socket.Room(r)
+	}
+	if err := e.defaultNamespace().To(targets...).Emit(event.MessageChannel, payload); err != nil {
+		return fmt.Errorf("emitter: emit to %d rooms: %w", len(rooms), err)
+	}
+	return nil
+}
+
 // EmitToAll delivers payload to every connected socket.
 func (e *Emitter) EmitToAll(_ context.Context, payload any) error {
 	if err := e.defaultNamespace().Emit(event.MessageChannel, payload); err != nil {

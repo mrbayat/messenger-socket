@@ -28,6 +28,11 @@ var (
 	// the supplied value.
 	ErrInvalidChatType = errors.New("chat: invalid chat type")
 
+	// ErrInvalidMessageType is returned when MessageType.IsValid()
+	// rejects the supplied value (after applying the empty-string
+	// default).
+	ErrInvalidMessageType = errors.New("chat: invalid message type")
+
 	// ErrChatTypeNotSupported is returned when a service method is
 	// called with a chat type the gateway does not yet implement
 	// (currently only DIRECT is supported across all chat services).

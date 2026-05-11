@@ -28,6 +28,20 @@ type Emitter interface {
 	// across the cluster.
 	EmitToRoom(ctx context.Context, room string, payload any) error
 
+	// EmitToRooms delivers payload to every socket in the union of
+	// the named rooms via a single underlying broadcast — the payload
+	// is marshalled ONCE and the Socket.IO adapter fans out across
+	// the union in one operation (one Redis PUBLISH when running
+	// clustered). Implementations MUST NOT loop calling EmitToRoom
+	// per element of rooms: that pattern produces N marshals and N
+	// adapter calls and is explicitly the anti-pattern this method
+	// exists to replace.
+	//
+	// Empty rooms is a no-op (returns nil without touching the
+	// adapter). Used by multi-recipient realtime events like typing
+	// indicators where the set of targets is computed per emit.
+	EmitToRooms(ctx context.Context, rooms []string, payload any) error
+
 	// EmitToAll delivers payload to every connected socket on every
 	// instance.
 	EmitToAll(ctx context.Context, payload any) error

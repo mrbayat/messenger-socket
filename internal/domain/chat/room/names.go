@@ -29,3 +29,24 @@ func DirectChat(chatID, userID string) string {
 	b.WriteString(userID)
 	return b.String()
 }
+
+// UserPersonal returns the per-user room every one of that user's
+// sockets joins on connect. Format:
+//
+//	user:room:{userID}
+//
+// This is the canonical broadcast target for user-scoped events that
+// must reach every device of a user (typing indicators, presence
+// pushes, multi-device sync). Joining is implicit at connection time
+// (the socket adapter does it); call sites only need to BUILD the
+// name here when they want to address the room.
+//
+// Do NOT change the format without coordinating with every cross-
+// platform consumer that subscribes to user-scoped rooms.
+func UserPersonal(userID string) string {
+	var b strings.Builder
+	b.Grow(len("user:room:") + len(userID))
+	b.WriteString("user:room:")
+	b.WriteString(userID)
+	return b.String()
+}
