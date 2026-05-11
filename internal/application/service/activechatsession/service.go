@@ -48,6 +48,7 @@ type ActiveChatSessionService interface {
 	Deactivate(ctx context.Context, userID, chatID, deviceID string) error
 	Refresh(ctx context.Context, userID, chatID, deviceID string) error
 	IsActive(ctx context.Context, userID, chatID string) (bool, error)
+	ListActiveUsers(ctx context.Context, chatID, excludeUserID string) ([]string, error)
 }
 
 // Service is the canonical implementation. Stateless — all methods
@@ -145,6 +146,53 @@ func (s *Service) IsActive(ctx context.Context, userID, chatID string) (bool, er
 		return false, chat.ErrEmptyChatID
 	}
 	return s.cache.SIsMember(ctx, keys.ChatActiveUsers(chatID), userID)
+}
+
+// ListActiveUsers returns every userID currently active in chatID,
+// optionally with one userID filtered out. It reads the chat-level
+// SET in a single SMEMBERS round-trip — the right granularity for
+// the fan-out consumers this method exists for (typing indicators,
+// presence broadcasts, active-viewer counts, live-sync diffs).
+//
+// excludeUserID is optional: an empty string means "no exclusion"
+// (the typical use is "exclude the originator so we don't echo
+// events back to them"). When the SET is missing or empty, the
+// method returns a non-nil empty slice so JSON encoders emit `[]`
+// rather than `null`.
+//
+// Return type is []string rather than a set-like map because every
+// consumer iterates: there is no membership-check call site that
+// would benefit from O(1) lookups, and a slice is cheaper to
+// allocate, smaller per entry, and preserves Redis's reply order
+// for consumers that care about determinism. Revisit only if a real
+// O(1)-lookup caller appears.
+func (s *Service) ListActiveUsers(ctx context.Context, chatID, excludeUserID string) ([]string, error) {
+	if chatID == "" {
+		return nil, chat.ErrEmptyChatID
+	}
+	members, err := s.cache.SMembers(ctx, keys.ChatActiveUsers(chatID))
+	if err != nil {
+		return nil, err
+	}
+	if excludeUserID == "" {
+		if members == nil {
+			return []string{}, nil
+		}
+		return members, nil
+	}
+	// Single-pass in-place compaction: one allocation worst case
+	// (cap=len(members)), zero allocator growth events. If
+	// excludeUserID isn't in the SET, the result has the same length
+	// as members and still costs only this one allocation — cheaper
+	// than the two-pass "find index, then append-slice-trick" idiom
+	// and clearer to read.
+	filtered := make([]string, 0, len(members))
+	for _, m := range members {
+		if m != excludeUserID {
+			filtered = append(filtered, m)
+		}
+	}
+	return filtered, nil
 }
 
 // validate runs the boundary checks for the three-arg methods.
