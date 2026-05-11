@@ -1,6 +1,8 @@
 package main
 
 import (
+	usercontactsupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/usercontactsupdated"
+	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	socketioinfra "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
@@ -48,4 +50,14 @@ func provideRegistrars(
 // the cmd composition root is the only place that knows both shapes.
 func provideActiveChatSessionTTL(cfg config.ActiveChatSessionConfig) activechatsessionsvc.TTL {
 	return activechatsessionsvc.TTL(cfg.TTL)
+}
+
+// provideTopicHandlers collects every Kafka topic handler so the
+// ConsumerRunner can wire them in one pass. Adding a new Kafka
+// consumer = add a parameter and append it to the slice; nothing
+// else in the framework changes.
+func provideTopicHandlers(
+	uc *usercontactsupdatedhandler.Handler,
+) []port.TopicHandler {
+	return []port.TopicHandler{uc}
 }

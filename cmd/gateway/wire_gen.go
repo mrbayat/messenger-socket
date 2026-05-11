@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"github.com/google/wire"
+	"github.com/matfa/api-gateway-websocket/internal/application/messaging/usercontactsupdated"
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
@@ -156,6 +157,9 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, emitter)
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
 	v := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, userpresenceupdateHandler)
+	usercontactsupdatedHandler := usercontactsupdated.NewHandler(emitter)
+	topicHandlers := provideTopicHandlers(usercontactsupdatedHandler)
+	kafkaConsumerRunner := kafka.NewConsumerRunner(kafkaConfig, topicHandlers)
 	mainApp := &app{
 		Cfg:                      configConfig,
 		DB:                       pool,
@@ -169,6 +173,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		UserPresence:             userpresenceClient,
 		UserAccount:              useraccountClient,
 		AsyncRunner:              runner,
+		KafkaConsumerRunner:      kafkaConsumerRunner,
 		AccountService:           service,
 		ActiveChatSessionService: activechatsessionService,
 		ChatUnreadService:        chatunreadService,
@@ -218,6 +223,13 @@ var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.User
 // port. The use case depends only on the port; replacing the pool with
 // a queue-backed runner later is one swap here.
 var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*async.Runner)))
+
+// kafkaConsumerSet wires the reusable Kafka consumer framework: every
+// per-topic handler implementing port.TopicHandler, the aggregator
+// that gathers them into a slice, and the ConsumerRunner that owns
+// the Sarama lifecycle. Adding a new consumer = append a constructor
+// here AND a parameter to provideTopicHandlers; nothing else changes.
+var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, provideTopicHandlers, kafka.NewConsumerRunner)
 
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers

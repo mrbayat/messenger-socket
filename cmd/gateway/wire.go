@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/wire"
 
+	usercontactsupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/usercontactsupdated"
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
@@ -140,6 +141,17 @@ var asyncSet = wire.NewSet(
 	wire.Bind(new(port.AsyncRunner), new(*async.Runner)),
 )
 
+// kafkaConsumerSet wires the reusable Kafka consumer framework: every
+// per-topic handler implementing port.TopicHandler, the aggregator
+// that gathers them into a slice, and the ConsumerRunner that owns
+// the Sarama lifecycle. Adding a new consumer = append a constructor
+// here AND a parameter to provideTopicHandlers; nothing else changes.
+var kafkaConsumerSet = wire.NewSet(
+	usercontactsupdatedhandler.NewHandler,
+	provideTopicHandlers,
+	kafka.NewConsumerRunner,
+)
+
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
@@ -177,6 +189,6 @@ var applicationServicesSet = wire.NewSet(
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
 
 func initializeApp(ctx context.Context) (*app, func(), error) {
-	wire.Build(configSet, infraSet, gatewaySet, handlersSet, grpcSet, asyncSet, applicationServicesSet, appSet)
+	wire.Build(configSet, infraSet, gatewaySet, handlersSet, grpcSet, asyncSet, applicationServicesSet, kafkaConsumerSet, appSet)
 	return nil, nil, nil
 }

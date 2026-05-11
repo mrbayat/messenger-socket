@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
@@ -16,6 +18,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	grpcmanager "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
+	kafkainfra "github.com/matfa/api-gateway-websocket/internal/infrastructure/messaging/kafka"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
 	socketioadapter "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
@@ -38,6 +41,8 @@ type app struct {
 	UserAccount  port.UserAccountClient
 
 	AsyncRunner *async.Runner
+
+	KafkaConsumerRunner *kafkainfra.ConsumerRunner
 
 	AccountService           accountsvc.UserAccountService
 	ActiveChatSessionService activechatsessionsvc.ActiveChatSessionService
@@ -75,8 +80,21 @@ func (a *app) healthCheckAll(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// runUntilDone runs every long-lived component of the process under
+// a single derived context and blocks until any of them returns. The
+// errgroup wiring is the single point where new always-on
+// subsystems (Kafka consumers, future schedulers, etc.) plug in —
+// ctx cancellation from main's signal handler propagates to all of
+// them simultaneously.
+//
+// Returning errgroup's first non-nil error preserves the exit-code
+// path in main; a nil return on graceful shutdown keeps the success
+// path unchanged.
 func (a *app) runUntilDone(ctx context.Context) error {
-	return a.SocketIO.Start(ctx)
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error { return a.SocketIO.Start(gctx) })
+	g.Go(func() error { return a.KafkaConsumerRunner.Run(gctx) })
+	return g.Wait()
 }
 
 // shutdown closes resources in reverse dependency order. Close methods
