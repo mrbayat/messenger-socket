@@ -39,6 +39,12 @@ const (
 	// ChatJoinAck acknowledges a ChatJoin. Sent server → client only;
 	// payload carries the target user's presence (subject to privacy).
 	ChatJoinAck = "CHAT_JOIN_ACK"
+
+	// ChatLeave is sent by the client when it closes a chat. The
+	// gateway drops the requester from the per-chat room and
+	// deactivates the user-in-chat membership in the active-chat
+	// session store. Fire-and-forget — no ACK is emitted.
+	ChatLeave = "CHAT_LEAVE"
 )
 
 // Presence events.

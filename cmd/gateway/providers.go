@@ -7,6 +7,7 @@ import (
 	socketioadapter "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 	chatjoinhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
+	chatleavehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatleave"
 	userpresenceupdatehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
 	"github.com/zishang520/socket.io/v2/socket"
 )
@@ -31,9 +32,10 @@ func provideSocketIOServer(s *socketioinfra.Server) *socket.Server {
 func provideRegistrars(
 	hb *socketiohandler.HeartbeatHandler,
 	cj *chatjoinhandler.Handler,
+	cl *chatleavehandler.Handler,
 	upu *userpresenceupdatehandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, upu}
+	return []socketiohandler.Registrar{hb, cj, cl, upu}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config

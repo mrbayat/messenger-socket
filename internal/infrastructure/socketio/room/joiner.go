@@ -41,3 +41,20 @@ func (j *Joiner) Join(_ context.Context, socketID, roomName string) error {
 		SocketsJoin(socket.Room(roomName))
 	return nil
 }
+
+// Leave drops the socket identified by socketID from roomName. The
+// dual of Join — same shape, same broadcast-operator routing, same
+// no-op semantics if the socket was not in the room (the underlying
+// SocketsLeave is idempotent at the library level).
+func (j *Joiner) Leave(_ context.Context, socketID, roomName string) error {
+	if socketID == "" {
+		return ErrEmptySocketID
+	}
+	if roomName == "" {
+		return ErrEmptyRoomName
+	}
+	j.io.Of("/", nil).
+		In(socket.Room(socketID)).
+		SocketsLeave(socket.Room(roomName))
+	return nil
+}

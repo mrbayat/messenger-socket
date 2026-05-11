@@ -17,6 +17,7 @@ import (
 	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
 	chatjoinuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
+	chatleaveuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatleave"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
 	userpresenceupdateuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/userpresenceupdate"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
@@ -32,6 +33,7 @@ import (
 	socketioroom "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/room"
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 	chatjoinhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
+	chatleavehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatleave"
 	userpresenceupdatehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
 )
 
@@ -91,6 +93,10 @@ var handlersSet = wire.NewSet(
 	chatjoinuc.NewService,
 	wire.Bind(new(chatjoinuc.UseCase), new(*chatjoinuc.Service)),
 	chatjoinhandler.NewHandler,
+
+	chatleaveuc.NewService,
+	wire.Bind(new(chatleaveuc.UseCase), new(*chatleaveuc.Service)),
+	chatleavehandler.NewHandler,
 
 	userpresenceupdateuc.NewService,
 	wire.Bind(new(userpresenceupdateuc.UseCase), new(*userpresenceupdateuc.Service)),
