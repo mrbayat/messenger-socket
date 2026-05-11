@@ -1,6 +1,7 @@
 package main
 
 import (
+	userblockingeventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/usercontactsupdated"
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
@@ -58,6 +59,7 @@ func provideActiveChatSessionTTL(cfg config.ActiveChatSessionConfig) activechats
 // else in the framework changes.
 func provideTopicHandlers(
 	uc *usercontactsupdatedhandler.Handler,
+	ub *userblockingeventshandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc}
+	return []port.TopicHandler{uc, ub}
 }

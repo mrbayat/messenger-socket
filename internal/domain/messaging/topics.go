@@ -9,6 +9,12 @@ const (
 	// receiving user's clients should sync). Per-user fan-out into
 	// the user's personal Socket.IO room.
 	TopicUserContactsUpdated = "user-contacts-updated"
+
+	// TopicUserBlockingEvents carries block / unblock notifications.
+	// One topic, multiple action variants — see Action* constants
+	// below. The receiving user's personal room is the fan-out
+	// target so the affected client refreshes its state.
+	TopicUserBlockingEvents = "user-blocking-events"
 )
 
 // Consumer-group identifiers. One group per logical fan-out lane —
@@ -26,4 +32,21 @@ const (
 	// downstream service (e.g., a search-index updater) would use a
 	// different group name and consume the same topic independently.
 	GroupUserContactsSocket = "user-contacts-socket-group"
+
+	// GroupUserBlockingSocket is the group consuming
+	// TopicUserBlockingEvents for socket fan-out (block/unblock UI
+	// updates to the affected user).
+	GroupUserBlockingSocket = "user-blocking-socket-group"
+)
+
+// Envelope action discriminators. Used when a single topic carries
+// multiple message variants — the handler peeks the envelope's
+// Action field (after decoding with json.RawMessage as the data
+// placeholder) and dispatches to the matching concrete payload type.
+const (
+	// ActionUserBlocked / ActionUserUnblocked discriminate the two
+	// variants of TopicUserBlockingEvents. Values are case-sensitive
+	// and match the producer's contract bit-for-bit.
+	ActionUserBlocked   = "UserBlocked"
+	ActionUserUnblocked = "UserUnblocked"
 )

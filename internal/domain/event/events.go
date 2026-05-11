@@ -80,3 +80,15 @@ const (
 	// only.
 	UserSyncContacts = "user:sync:contacts"
 )
+
+// User-blocking events (server-pushed from Kafka).
+const (
+	// UserBlocked fires when someone has blocked the receiving user.
+	// Server → client only; data carries blockedId / blockerId so the
+	// receiver's UI can render the new state.
+	UserBlocked = "USER_BLOCKED"
+
+	// UserUnblocked is the mirror of UserBlocked. Server → client
+	// only; data adds an optional unblockedAt timestamp.
+	UserUnblocked = "USER_UNBLOCKED"
+)
