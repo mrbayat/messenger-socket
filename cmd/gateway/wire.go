@@ -18,6 +18,7 @@ import (
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
+	directmessagevalidatorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagevalidator"
 	outboxprocessorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
 	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
@@ -26,6 +27,8 @@ import (
 	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	usergroupssvc "github.com/matfa/api-gateway-websocket/internal/application/service/usergroups"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
+	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
+
 	chatjoinuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
 	chatleaveuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatleave"
 	chattypingenduc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chattypingend"
@@ -49,6 +52,7 @@ import (
 	chatleavehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatleave"
 	chattypingendhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingend"
 	chattypingstarthandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingstart"
+	directmessagesendhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagesend"
 	userpresenceupdatehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
 )
 
@@ -121,6 +125,10 @@ var handlersSet = wire.NewSet(
 	chattypingenduc.NewService,
 	wire.Bind(new(chattypingenduc.UseCase), new(*chattypingenduc.Service)),
 	chattypingendhandler.NewHandler,
+
+	directmessagevalidatorsvc.NewService,
+	wire.Bind(new(directmessage.DirectMessageSendValidator), new(*directmessagevalidatorsvc.Service)),
+	directmessagesendhandler.NewHandler,
 
 	userpresenceupdateuc.NewService,
 	wire.Bind(new(userpresenceupdateuc.UseCase), new(*userpresenceupdateuc.Service)),

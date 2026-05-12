@@ -20,6 +20,8 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessagevalidator"
+	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
@@ -50,6 +52,7 @@ import (
 	chatjoin2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
 	chatleave2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatleave"
 	chattypingend2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingend"
+	directmessagesend2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagesend"
 	chattypingstart2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingstart"
 	userpresenceupdate2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
 )
@@ -174,9 +177,11 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	chattypingstartHandler := chattypingstart2.NewHandler(chattypingstartService)
 	chattypingendService := chattypingend.NewService(typingbroadcasterService)
 	chattypingendHandler := chattypingend2.NewHandler(chattypingendService)
+	directmessagevalidatorService := directmessagevalidator.NewService()
+	directmessagesendHandler := directmessagesend2.NewHandler(directmessagevalidatorService, emitter)
 	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, emitter)
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
-	v := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, userpresenceupdateHandler)
+	v := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, directmessagesendHandler, userpresenceupdateHandler)
 	usercontactsupdatedHandler := usercontactsupdated.NewHandler(emitter)
 	userblockingeventsHandler := userblockingevents.NewHandler(emitter)
 	useraccountsettingsHandler := useraccountsettings.NewHandler(emitter, usercontactService)
@@ -257,7 +262,7 @@ var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.Ne
 // []Registrar that main installs after Wire builds the graph. Adding a
 // new event = one use case constructor + one handler constructor +
 // extending provideRegistrars to include it.
-var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, chattypingend.NewService, wire.Bind(new(chattypingend.UseCase), new(*chattypingend.Service)), chattypingend2.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
+var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, chattypingend.NewService, wire.Bind(new(chattypingend.UseCase), new(*chattypingend.Service)), chattypingend2.NewHandler, directmessagevalidator.NewService, wire.Bind(new(directmessage.DirectMessageSendValidator), new(*directmessagevalidator.Service)), directmessagesend2.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
 
 // grpcSet wires the gRPC connection manager and every per-service
 // client adapter. Adding a new gRPC service: append its New

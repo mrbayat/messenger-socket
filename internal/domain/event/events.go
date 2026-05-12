@@ -47,6 +47,16 @@ const (
 	ChatLeave = "CHAT_LEAVE"
 )
 
+// Direct-message events.
+const (
+	// DirectMessageSend is sent by the client to publish a direct
+	// chat message (with per-device E2E ciphertexts). In this phase
+	// the handler only validates the payload and emits a structured
+	// error response on failure; the business pipeline (outbox +
+	// fan-out) is added in a later phase.
+	DirectMessageSend = "DIRECT_MESSAGE_SEND"
+)
+
 // Chat-typing events.
 const (
 	// ChatTypingStart is sent by the client when the user starts

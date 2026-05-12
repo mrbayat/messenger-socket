@@ -13,6 +13,7 @@ const (
 	MessageTypeAudio       MessageType = "audio"
 	MessageTypeDocument    MessageType = "document"
 	MessageTypeVoice       MessageType = "voice"
+	MessageTypeLocation    MessageType = "location"
 	MessageTypeCameraVideo MessageType = "camera_video"
 )
 
@@ -25,6 +26,7 @@ func (m MessageType) IsValid() bool {
 		MessageTypeAudio,
 		MessageTypeDocument,
 		MessageTypeVoice,
+		MessageTypeLocation,
 		MessageTypeCameraVideo:
 		return true
 	default:
