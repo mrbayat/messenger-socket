@@ -14,6 +14,7 @@ import (
 	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
 	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
 	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
+	usergroupssvc "github.com/matfa/api-gateway-websocket/internal/application/service/usergroups"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
@@ -51,6 +52,7 @@ type app struct {
 	UserBlockService         userblocksvc.UserBlockService
 	UserPresenceService      userpresencesvc.UserPresenceService
 	UserContactService       usercontactsvc.UserContactService
+	UserGroupsService        usergroupssvc.UserGroupsService
 	PrivacyPolicyService     privacypolicysvc.PrivacyPolicyService
 
 	Registrars []socketiohandler.Registrar

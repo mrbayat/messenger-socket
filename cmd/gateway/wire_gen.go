@@ -25,6 +25,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/service/typingbroadcaster"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/usergroups"
 	userpresence2 "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/chatleave"
@@ -167,6 +168,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	chatleaveService := chatleave.NewService(joiner, activechatsessionService, runner)
 	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
 	typingbroadcasterService := typingbroadcaster.NewService(activechatsessionService, emitter)
+	usergroupsService := usergroups.NewService(client, groupchatClient)
 	chattypingstartService := chattypingstart.NewService(typingbroadcasterService)
 	chattypingstartHandler := chattypingstart2.NewHandler(chattypingstartService)
 	chattypingendService := chattypingend.NewService(typingbroadcasterService)
@@ -204,6 +206,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		UserBlockService:         userblockService,
 		UserPresenceService:      userpresenceService,
 		UserContactService:       usercontactService,
+		UserGroupsService:        usergroupsService,
 		PrivacyPolicyService:     privacypolicyService,
 		Registrars:               v,
 	}
@@ -259,6 +262,6 @@ var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockinge
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
 // here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)))
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), usergroups.NewService, wire.Bind(new(usergroups.UserGroupsService), new(*usergroups.Service)))
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

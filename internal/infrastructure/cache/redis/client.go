@@ -171,6 +171,25 @@ func (c *Client) SMembersBatch(ctx context.Context, keys []string) ([][]string, 
 	return out, nil
 }
 
+// HGetAll returns every field/value pair of the Hash at key in a
+// single HGETALL round-trip. Missing key returns an empty (non-nil)
+// map with err==nil — Redis HGETALL semantics. Callers using the
+// result as a set membership lookup can iterate keys cheaply; the
+// values carry optional per-member metadata.
+func (c *Client) HGetAll(ctx context.Context, key string) (map[string]string, error) {
+	if c.inner == nil {
+		return nil, ErrClientClosed
+	}
+	res, err := c.inner.WithContext(ctx).HGetAll(key).Result()
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		return map[string]string{}, nil
+	}
+	return res, nil
+}
+
 // IncrBatch increments every key in a single Redis pipeline — one
 // network round-trip regardless of len(keys). The per-key INCR results
 // are discarded; callers that need values back will use a different

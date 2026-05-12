@@ -73,6 +73,17 @@ type Cache interface {
 	// (JSON blobs, counters, etc.) rather than SETs.
 	MGet(ctx context.Context, keys []string) ([][]byte, error)
 
+	// HGetAll returns every field/value pair of the Hash at key.
+	// Missing key returns (map[string]string{}, nil) — non-nil empty
+	// map, no error — matching Redis HGETALL semantics and the
+	// project's other read methods. Single round-trip.
+	//
+	// Use this for membership-style data where the Hash key is the
+	// set member and the value optionally carries per-member
+	// metadata (role, joined-at, etc.). Callers that only need the
+	// keys discard the values cheaply.
+	HGetAll(ctx context.Context, key string) (map[string]string, error)
+
 	// SIsMember reports whether member is in the SET at key. Missing
 	// key returns (false, nil) — same tri-state semantics as Get's
 	// found bool. Single round-trip (SISMEMBER).

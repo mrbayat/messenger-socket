@@ -23,6 +23,7 @@ import (
 	typingbroadcastersvc "github.com/matfa/api-gateway-websocket/internal/application/service/typingbroadcaster"
 	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
 	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
+	usergroupssvc "github.com/matfa/api-gateway-websocket/internal/application/service/usergroups"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
 	chatjoinuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
 	chatleaveuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatleave"
@@ -200,6 +201,9 @@ var applicationServicesSet = wire.NewSet(
 
 	typingbroadcastersvc.NewService,
 	wire.Bind(new(typingbroadcastersvc.TypingBroadcaster), new(*typingbroadcastersvc.Service)),
+
+	usergroupssvc.NewService,
+	wire.Bind(new(usergroupssvc.UserGroupsService), new(*usergroupssvc.Service)),
 )
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
