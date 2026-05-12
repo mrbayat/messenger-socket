@@ -1,6 +1,7 @@
 package main
 
 import (
+	conversationupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/conversationupdated"
 	useraccountsettingshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/usercontactsupdated"
@@ -62,6 +63,7 @@ func provideTopicHandlers(
 	uc *usercontactsupdatedhandler.Handler,
 	ub *userblockingeventshandler.Handler,
 	uas *useraccountsettingshandler.Handler,
+	cu *conversationupdatedhandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas}
+	return []port.TopicHandler{uc, ub, uas, cu}
 }

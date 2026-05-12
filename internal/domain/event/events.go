@@ -106,3 +106,17 @@ const (
 	// whose avatar to refresh.
 	UserUpdateProfilePicture = "user:update:profile:picture"
 )
+
+// Conversation-update events (server-pushed from Kafka).
+const (
+	// ConversationArchive fires on an archive_changed action of the
+	// conversation_updated topic. Self-targeted to the owner's
+	// personal room. Payload carries chatId (renamed from the
+	// inbound conversationId) so the client surface stays in chat
+	// vocabulary.
+	ConversationArchive = "conversation:updated:archive:chat"
+
+	// ConversationPin fires on a pin_changed action of the same
+	// topic. Same routing and same conversationId → chatId rename.
+	ConversationPin = "conversation:updated:pin:chat"
+)

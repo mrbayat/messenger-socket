@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/wire"
 
+	conversationupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/conversationupdated"
 	useraccountsettingshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/usercontactsupdated"
@@ -152,6 +153,7 @@ var kafkaConsumerSet = wire.NewSet(
 	usercontactsupdatedhandler.NewHandler,
 	userblockingeventshandler.NewHandler,
 	useraccountsettingshandler.NewHandler,
+	conversationupdatedhandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )

@@ -9,6 +9,7 @@ package main
 import (
 	"context"
 	"github.com/google/wire"
+	"github.com/matfa/api-gateway-websocket/internal/application/messaging/conversationupdated"
 	"github.com/matfa/api-gateway-websocket/internal/application/messaging/useraccountsettings"
 	"github.com/matfa/api-gateway-websocket/internal/application/messaging/userblockingevents"
 	"github.com/matfa/api-gateway-websocket/internal/application/messaging/usercontactsupdated"
@@ -162,7 +163,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	usercontactsupdatedHandler := usercontactsupdated.NewHandler(emitter)
 	userblockingeventsHandler := userblockingevents.NewHandler(emitter)
 	useraccountsettingsHandler := useraccountsettings.NewHandler(emitter, usercontactService)
-	topicHandlers := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler)
+	conversationupdatedHandler := conversationupdated.NewHandler(emitter)
+	topicHandlers := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler)
 	kafkaConsumerRunner := kafka.NewConsumerRunner(kafkaConfig, topicHandlers)
 	mainApp := &app{
 		Cfg:                      configConfig,
@@ -233,7 +235,7 @@ var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*asyn
 // that gathers them into a slice, and the ConsumerRunner that owns
 // the Sarama lifecycle. Adding a new consumer = append a constructor
 // here AND a parameter to provideTopicHandlers; nothing else changes.
-var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, provideTopicHandlers, kafka.NewConsumerRunner)
+var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, conversationupdated.NewHandler, provideTopicHandlers, kafka.NewConsumerRunner)
 
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers

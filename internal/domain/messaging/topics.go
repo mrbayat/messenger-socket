@@ -22,6 +22,15 @@ const (
 	// action: profile change is self-targeted; picture change fans
 	// out to every contact so their UI refreshes the avatar.
 	TopicUserAccountSettingsUpdated = "user-account-settings-updated"
+
+	// TopicConversationUpdated carries conversation-level state
+	// changes (archive flag, pin flag, group metadata, group avatar).
+	// Four action variants today — two emit socket events now, two
+	// are wire-validated stubs deferred to a future phase. Inbound
+	// JSON casing is intentionally mixed (camelCase for the chat
+	// flags, snake_case for the group metadata variants) — the
+	// producer's contract.
+	TopicConversationUpdated = "conversation_updated"
 )
 
 // Consumer-group identifiers. One group per logical fan-out lane —
@@ -49,6 +58,11 @@ const (
 	// TopicUserAccountSettingsUpdated for socket fan-out (profile
 	// or avatar change UI refresh on self and/or contacts).
 	GroupUserAccountSettingsSocket = "user-account-settings-socket-group"
+
+	// GroupConversationSocket is the group consuming
+	// TopicConversationUpdated for socket fan-out (archive/pin
+	// flags now; group metadata in a future phase).
+	GroupConversationSocket = "conversation_updated-socket-group"
 )
 
 // Envelope action discriminators. Used when a single topic carries
@@ -69,4 +83,15 @@ const (
 	// fan-out target differs (self vs contacts).
 	ActionUserProfileUpdated        = "UserProfileUpdated"
 	ActionUserProfilePictureUpdated = "UserProfilePictureUpdated"
+
+	// ActionArchiveChanged / ActionPinChanged / ActionGroupEdited /
+	// ActionGroupProfilePictureUpdated discriminate the four
+	// variants of TopicConversationUpdated. Values are literal,
+	// case-sensitive, and preserve the producer's mixed-style
+	// formatting (snake_case for the first three, dot-and-hyphen
+	// for the last). Do NOT normalise.
+	ActionArchiveChanged             = "archive_changed"
+	ActionPinChanged                 = "pin_changed"
+	ActionGroupEdited                = "group_edited"
+	ActionGroupProfilePictureUpdated = "group.profile-picture.updated"
 )
