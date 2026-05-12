@@ -39,6 +39,7 @@ type app struct {
 	GRPCManager  *grpcmanager.ConnectionManager
 	UserPresence port.UserPresenceClient
 	UserAccount  port.UserAccountClient
+	UserGroups   port.UserGroupsClient
 
 	AsyncRunner *async.Runner
 

@@ -54,6 +54,7 @@ func New(cfg config.GRPCConfig) (*ConnectionManager, func(), error) {
 	m := &ConnectionManager{services: make(map[string]*entry)}
 	m.services[UserPresence] = &entry{cfg: cfg.UserPresence}
 	m.services[UserAccount] = &entry{cfg: cfg.UserAccount}
+	m.services[GroupChat] = &entry{cfg: cfg.GroupChat}
 	return m, func() { _ = m.Close() }, nil
 }
 

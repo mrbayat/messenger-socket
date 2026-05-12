@@ -33,6 +33,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	groupchatclient "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/group_chat"
 	useraccountclient "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_account"
 	userpresenceclient "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_presence"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
@@ -137,6 +138,9 @@ var grpcSet = wire.NewSet(
 
 	useraccountclient.New,
 	wire.Bind(new(port.UserAccountClient), new(*useraccountclient.Client)),
+
+	groupchatclient.New,
+	wire.Bind(new(port.UserGroupsClient), new(*groupchatclient.Client)),
 )
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner

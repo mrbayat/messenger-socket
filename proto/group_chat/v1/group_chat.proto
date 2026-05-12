@@ -1,0 +1,51 @@
+// group_chat service contract.
+//
+// Versioned at v1 — schema-breaking changes go to v2 alongside this
+// file rather than mutating the existing one, so peer services can
+// roll out independently.
+//
+// Generated Go code lands at:
+//   internal/infrastructure/grpc/gen/group_chat/v1/
+//
+// The on-the-wire protobuf package matches the real group-chat
+// service: `group_chat` (no `.v1` suffix). The Go output stays under
+// gen/group_chat/v1/ via `option go_package` so we can still ship a
+// future v2 alongside without renaming the Go import — same
+// convention as user_account and user_presence.
+syntax = "proto3";
+
+package group_chat;
+
+option go_package = "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/group_chat/v1;group_chatv1";
+
+// UserGroupsService provides read access to the group-membership
+// graph: which groups a user belongs to and which users are members
+// of a group.
+service UserGroupsService {
+  // GetUserGroups returns every groupId the user is a member of.
+  rpc GetUserGroups(GetUserGroupsRequest) returns (GetUserGroupsResponse);
+
+  // GetGroupUsers returns every member of a group with their role.
+  rpc GetGroupUsers(GetGroupUsersRequest) returns (GetGroupUsersResponse);
+}
+
+message GetUserGroupsRequest {
+  string user_id = 1;
+}
+
+message GetUserGroupsResponse {
+  repeated string group_ids = 1;
+}
+
+message GetGroupUsersRequest {
+  string group_id = 1;
+}
+
+message GroupUser {
+  string user_id = 1;
+  string role = 2;
+}
+
+message GetGroupUsersResponse {
+  repeated GroupUser users = 1;
+}
