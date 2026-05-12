@@ -22,6 +22,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/typingbroadcaster"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
@@ -185,6 +186,21 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	groupchateventsHandler := groupchatevents.NewHandler(emitter, usergroupsService)
 	topicHandlers := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler, directchateventsHandler, groupmembershipchangedHandler, groupchateventsHandler)
 	kafkaConsumerRunner := kafka.NewConsumerRunner(kafkaConfig, topicHandlers)
+	outboxRepository := postgres.NewOutboxRepository(pool)
+	syncProducer, cleanup8, err := kafka.NewSyncProducer(kafkaConfig)
+	if err != nil {
+		cleanup7()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	outboxConfig := config.OutboxCfg(configConfig)
+	outboxProcessorConfig := provideOutboxProcessorConfig(outboxConfig)
+	outboxProcessor := outboxprocessor.NewProcessor(outboxRepository, syncProducer, outboxProcessorConfig)
 	mainApp := &app{
 		Cfg:                      configConfig,
 		DB:                       pool,
@@ -200,6 +216,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		UserGroups:               groupchatClient,
 		AsyncRunner:              runner,
 		KafkaConsumerRunner:      kafkaConsumerRunner,
+		OutboxProcessor:          outboxProcessor,
+		OutboxPublisher:          syncProducer,
 		AccountService:           service,
 		ActiveChatSessionService: activechatsessionService,
 		ChatUnreadService:        chatunreadService,
@@ -211,6 +229,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		Registrars:               v,
 	}
 	return mainApp, func() {
+		cleanup8()
 		cleanup7()
 		cleanup6()
 		cleanup5()
@@ -225,7 +244,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 
 // configSet provides the root Config and pulls each sub-config out so
 // individual adapters depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.ActiveChatSessionCfg)
+var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.ActiveChatSessionCfg, config.OutboxCfg)
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
 var infraSet = wire.NewSet(postgres.New, wire.Bind(new(port.Database), new(*postgres.Pool)), redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)))
@@ -257,6 +276,12 @@ var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*asyn
 // the Sarama lifecycle. Adding a new consumer = append a constructor
 // here AND a parameter to provideTopicHandlers; nothing else changes.
 var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, conversationupdated.NewHandler, directchatevents.NewHandler, groupmembershipchanged.NewHandler, groupchatevents.NewHandler, provideTopicHandlers, kafka.NewConsumerRunner)
+
+// outboxSet wires the transactional outbox stack: the pgx-backed
+// repository, the dedicated idempotent SyncProducer, the config
+// adapter, and the Processor itself. Multi-instance safe via
+// FOR UPDATE SKIP LOCKED.
+var outboxSet = wire.NewSet(postgres.NewOutboxRepository, wire.Bind(new(port.OutboxRepository), new(*postgres.OutboxRepository)), kafka.NewSyncProducer, wire.Bind(new(port.OutboxPublisher), new(*kafka.SyncProducer)), provideOutboxProcessorConfig, outboxprocessor.NewProcessor)
 
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers

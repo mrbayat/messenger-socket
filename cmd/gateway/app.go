@@ -13,6 +13,7 @@ import (
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
 	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
 	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
+	outboxprocessorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
 	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	usergroupssvc "github.com/matfa/api-gateway-websocket/internal/application/service/usergroups"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
@@ -45,6 +46,9 @@ type app struct {
 	AsyncRunner *async.Runner
 
 	KafkaConsumerRunner *kafkainfra.ConsumerRunner
+
+	OutboxProcessor *outboxprocessorsvc.Processor
+	OutboxPublisher *kafkainfra.SyncProducer
 
 	AccountService           accountsvc.UserAccountService
 	ActiveChatSessionService activechatsessionsvc.ActiveChatSessionService
@@ -97,6 +101,7 @@ func (a *app) runUntilDone(ctx context.Context) error {
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return a.SocketIO.Start(gctx) })
 	g.Go(func() error { return a.KafkaConsumerRunner.Run(gctx) })
+	g.Go(func() error { return a.OutboxProcessor.Run(gctx) })
 	return g.Wait()
 }
 
@@ -128,6 +133,9 @@ func (a *app) shutdown() error {
 	}
 	if err := a.Publisher.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("kafka-producer: %w", err))
+	}
+	if err := a.OutboxPublisher.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("kafka-outbox-producer: %w", err))
 	}
 	if err := a.Cache.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("redis: %w", err))

@@ -5,6 +5,7 @@ import (
 	directchateventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/directchatevents"
 	groupchateventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/groupchatevents"
 	groupmembershipchangedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/groupmembershipchanged"
+	outboxprocessorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
 	useraccountsettingshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/usercontactsupdated"
@@ -56,6 +57,24 @@ func provideRegistrars(
 // the cmd composition root is the only place that knows both shapes.
 func provideActiveChatSessionTTL(cfg config.ActiveChatSessionConfig) activechatsessionsvc.TTL {
 	return activechatsessionsvc.TTL(cfg.TTL)
+}
+
+// provideOutboxProcessorConfig is the same shape: translate the
+// infrastructure OutboxConfig into the application-layer Config so
+// the outbox processor never imports the infrastructure config
+// package. Field-for-field copy; the cmd composition root is the
+// only place that knows both struct names.
+func provideOutboxProcessorConfig(cfg config.OutboxConfig) outboxprocessorsvc.Config {
+	return outboxprocessorsvc.Config{
+		BatchSize:        cfg.BatchSize,
+		PollInterval:     cfg.PollInterval,
+		WorkerCount:      cfg.WorkerCount,
+		PublishTimeout:   cfg.PublishTimeout,
+		MaxAttempts:      cfg.MaxAttempts,
+		CleanupInterval:  cfg.CleanupInterval,
+		CleanupRetention: cfg.CleanupRetention,
+		CleanupBatchSize: cfg.CleanupBatchSize,
+	}
 }
 
 // provideTopicHandlers collects every Kafka topic handler so the

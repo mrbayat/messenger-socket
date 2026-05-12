@@ -20,6 +20,7 @@ type Config struct {
 	GRPC              GRPCConfig
 	AsyncRunner       AsyncRunnerConfig
 	ActiveChatSession ActiveChatSessionConfig
+	Outbox            OutboxConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -47,6 +48,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.ActiveChatSession.Validate(); err != nil {
+		return err
+	}
+	if err := c.Outbox.Validate(); err != nil {
 		return err
 	}
 	return nil
@@ -84,6 +88,11 @@ var envKeys = []string{
 	"ASYNC_RUNNER_TASK_TIMEOUT", "ASYNC_RUNNER_SHUTDOWN_GRACE",
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
 	"ACTIVE_CHAT_SESSION_TTL",
+	"OUTBOX_BATCH_SIZE", "OUTBOX_POLL_INTERVAL",
+	"OUTBOX_WORKER_COUNT", "OUTBOX_PUBLISH_TIMEOUT",
+	"OUTBOX_MAX_ATTEMPTS",
+	"OUTBOX_CLEANUP_INTERVAL", "OUTBOX_CLEANUP_RETENTION",
+	"OUTBOX_CLEANUP_BATCH_SIZE",
 }
 
 // loadGRPCService reads one gRPC service block from v using the given
@@ -152,6 +161,9 @@ func Load() (*Config, error) {
 	if err := v.Unmarshal(&cfg.ActiveChatSession, decode); err != nil {
 		return nil, fmt.Errorf("config: decode active-chat-session: %w", err)
 	}
+	if err := v.Unmarshal(&cfg.Outbox, decode); err != nil {
+		return nil, fmt.Errorf("config: decode outbox: %w", err)
+	}
 
 	// gRPC services use per-service env prefixes that don't fit cleanly into
 	// mapstructure tags, so we read each block via the helper. Adding a
@@ -191,3 +203,4 @@ func SocketIOCfg(c *Config) SocketIOConfig { return c.SocketIO }
 func GRPCCfg(c *Config) GRPCConfig                { return c.GRPC }
 func AsyncRunnerCfg(c *Config) AsyncRunnerConfig             { return c.AsyncRunner }
 func ActiveChatSessionCfg(c *Config) ActiveChatSessionConfig { return c.ActiveChatSession }
+func OutboxCfg(c *Config) OutboxConfig                       { return c.Outbox }
