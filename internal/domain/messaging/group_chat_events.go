@@ -62,3 +62,19 @@ type GroupMessageFullySeenEvent struct {
 	MessageID string `json:"messageId"`
 	ChatID    string `json:"chatId"`
 }
+
+// GroupMessageDeletedEvent is the outbound payload for
+// EventGroupMessageDeleted. The same shape ships for both scope
+// branches (ScopeForMe and ScopeForEveryone); the scope field
+// itself discriminates on the client.
+//
+// Note: no userIds on the outbound — the recipient set has
+// already been resolved (single user for for_me; every group
+// member from UserGroupsService for for_everyone) and translated
+// into broadcast target rooms by the time this struct is
+// marshalled. Routing metadata does not belong on the wire.
+type GroupMessageDeletedEvent struct {
+	GroupID    string   `json:"groupId"`
+	MessageIDs []string `json:"messageIds"`
+	Scope      string   `json:"scope"`
+}

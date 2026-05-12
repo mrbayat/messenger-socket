@@ -182,7 +182,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	conversationupdatedHandler := conversationupdated.NewHandler(emitter)
 	directchateventsHandler := directchatevents.NewHandler(emitter)
 	groupmembershipchangedHandler := groupmembershipchanged.NewHandler(emitter)
-	groupchateventsHandler := groupchatevents.NewHandler(emitter)
+	groupchateventsHandler := groupchatevents.NewHandler(emitter, usergroupsService)
 	topicHandlers := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler, directchateventsHandler, groupmembershipchangedHandler, groupchateventsHandler)
 	kafkaConsumerRunner := kafka.NewConsumerRunner(kafkaConfig, topicHandlers)
 	mainApp := &app{

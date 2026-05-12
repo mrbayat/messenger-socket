@@ -166,3 +166,17 @@ const (
 	ActionGroupCleared         = "group_cleared"
 	ActionMessageFullyRead     = "message_fully_read"
 )
+
+// Scope discriminators carried in inbound payloads (currently the
+// group-chat messages_deleted action). The handler branches on
+// these to pick its fan-out path.
+const (
+	// ScopeForMe means "delete only for this user" — single-user
+	// emit to userIds[0]'s personal room.
+	ScopeForMe = "for_me"
+
+	// ScopeForEveryone means "delete for every group member" —
+	// recipient list resolved server-side via UserGroupsService,
+	// then batch-broadcast to each member's personal room.
+	ScopeForEveryone = "for_everyone"
+)

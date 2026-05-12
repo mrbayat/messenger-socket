@@ -23,20 +23,27 @@ import (
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	"github.com/matfa/api-gateway-websocket/internal/application/response"
+	usergroupssvc "github.com/matfa/api-gateway-websocket/internal/application/service/usergroups"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
 	"github.com/matfa/api-gateway-websocket/internal/domain/event"
 	"github.com/matfa/api-gateway-websocket/internal/domain/messaging"
 )
 
 // Handler implements port.TopicHandler for the group-chat-events
-// topic.
+// topic. userGroups is consulted only by the for_everyone branch of
+// handleGroupMessagesDeleted — the other variants don't need
+// membership resolution.
 type Handler struct {
-	emit port.Emitter
+	emit       port.Emitter
+	userGroups usergroupssvc.UserGroupsService
 }
 
-// NewHandler wires the handler from its single dependency.
-func NewHandler(emit port.Emitter) *Handler {
-	return &Handler{emit: emit}
+// NewHandler wires the handler from its dependencies.
+func NewHandler(emit port.Emitter, userGroups usergroupssvc.UserGroupsService) *Handler {
+	return &Handler{
+		emit:       emit,
+		userGroups: userGroups,
+	}
 }
 
 // Topic returns the Kafka topic this handler consumes.
@@ -76,29 +83,104 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	}
 }
 
-// handleGroupMessagesDeleted decodes the messages_deleted payload
-// for wire-contract validation and returns nil. This is a
-// parse-only stub in this phase — the realtime fan-out is
-// deferred. Decoding now (rather than just returning nil
-// unconditionally) means a producer-side schema bug surfaces here
-// loudly instead of landing as a silent zero-valued struct when the
-// future implementation goes in.
+// handleGroupMessagesDeleted dispatches by the payload's scope and
+// fans the deletion event out via EmitToRooms in exactly one batch
+// per logical broadcast.
 //
-// TODO: implement realtime group deleted messages synchronization
-// and undelivered propagation. Future phase: fan-out to every user
-// in p.UserIDs via room.UserPersonal + h.emit.EmitToRooms in one
-// batch broadcast — directly mirror the direct-chat-events
-// handler's messages_deleted shape (pre-sized rooms slice,
-// defensive empty-ID skip, single EmitToRooms call). Define the
-// outbound event struct (stripping userIds), the event-name
-// constant in domain/event, and remove this TODO once shipped.
-func (h *Handler) handleGroupMessagesDeleted(_ context.Context, data json.RawMessage) error {
+//	scope == "for_me"        → single-user emit to userIds[0]'s personal room
+//	scope == "for_everyone"  → resolve members via UserGroupsService,
+//	                           batch-broadcast to every member's personal room
+//
+// Both branches share the same event name (event.GroupMessageDeleted)
+// and outbound payload (messaging.GroupMessageDeletedEvent) — the
+// scope field itself discriminates on the client. The userIds field
+// is consulted ONLY in for_me (as the single target); for_everyone
+// ignores it and trusts the membership service.
+//
+// TODO: persist undelivered group message deletion events for
+// offline synchronization. When a target recipient has no active
+// socket connection, the deletion is dropped for them. Future
+// phase: queue/persist for delivery on next connect, consistent
+// with the cross-consumer offline-sync TODO pattern.
+func (h *Handler) handleGroupMessagesDeleted(ctx context.Context, data json.RawMessage) error {
 	var p messaging.GroupMessagesDeletedData
 	if err := json.Unmarshal(data, &p); err != nil {
 		return fmt.Errorf("group-chat-events: decode messages_deleted: %w", err)
 	}
-	_ = p
-	return nil
+	if p.GroupID == "" || len(p.MessageIDs) == 0 {
+		return errors.New("group-chat-events: missing groupId or messageIds in messages_deleted")
+	}
+
+	out := messaging.GroupMessageDeletedEvent{
+		GroupID:    p.GroupID,
+		MessageIDs: p.MessageIDs,
+		Scope:      p.Scope,
+	}
+
+	switch p.Scope {
+	case messaging.ScopeForMe:
+		return h.broadcastDeletedForMe(ctx, p, out)
+	case messaging.ScopeForEveryone:
+		return h.broadcastDeletedForEveryone(ctx, p, out)
+	default:
+		return fmt.Errorf("group-chat-events: unknown scope %q in messages_deleted", p.Scope)
+	}
+}
+
+// broadcastDeletedForMe emits to a single user — the for_me scope's
+// only target — via the established single-element-slice +
+// EmitToRooms pattern.
+func (h *Handler) broadcastDeletedForMe(
+	ctx context.Context,
+	p messaging.GroupMessagesDeletedData,
+	out messaging.GroupMessageDeletedEvent,
+) error {
+	if len(p.UserIDs) == 0 || p.UserIDs[0] == "" {
+		return errors.New("group-chat-events: for_me scope requires non-empty userIds[0]")
+	}
+	target := room.UserPersonal(p.UserIDs[0])
+	return h.emit.EmitToRooms(ctx, []string{target}, response.Success(event.GroupMessageDeleted, out))
+}
+
+// broadcastDeletedForEveryone resolves the full group membership via
+// UserGroupsService (Redis-first with gRPC fallback) and fans the
+// deletion out to every member's personal room in ONE batch
+// broadcast. The inbound userIds is intentionally ignored — for the
+// for_everyone scope, the membership service is the authoritative
+// recipient list; trusting the producer-supplied userIds here would
+// risk silently missing devices on a stale list.
+func (h *Handler) broadcastDeletedForEveryone(
+	ctx context.Context,
+	p messaging.GroupMessagesDeletedData,
+	out messaging.GroupMessageDeletedEvent,
+) error {
+	members, err := h.userGroups.GetGroupMembers(ctx, p.GroupID)
+	if err != nil {
+		return fmt.Errorf("group-chat-events: get group members: %w", err)
+	}
+	if len(members) == 0 {
+		// Empty group → no recipients → nothing to broadcast. Not
+		// an error.
+		return nil
+	}
+
+	rooms := make([]string, 0, len(members))
+	for uid := range members {
+		if uid == "" {
+			// Defensive: an empty userId would build "user:room:"
+			// — an invalid target. Skip.
+			continue
+		}
+		rooms = append(rooms, room.UserPersonal(uid))
+	}
+	if len(rooms) == 0 {
+		return nil
+	}
+
+	// Single batch broadcast — EmitToRooms marshals once and the
+	// adapter unions all rooms into one Redis PUBLISH. Per-user
+	// emit loop is forbidden by the codebase's broadcast rules.
+	return h.emit.EmitToRooms(ctx, rooms, response.Success(event.GroupMessageDeleted, out))
 }
 
 // handleGroupCleared emits EventGroupMessageClear to the user who

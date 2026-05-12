@@ -186,4 +186,13 @@ const (
 	// Outbound payload renames the inbound groupId to chatId,
 	// matching the conversation_updated vocabulary bridge.
 	GroupMessageFullySeen = "group:message:fully:seen"
+
+	// GroupMessageDeleted fires on a messages_deleted action of
+	// the same topic. Same event name regardless of scope — the
+	// scope field in the outbound payload discriminates between
+	// "delete just for me" and "delete for everyone in the group"
+	// on the client. Fan-out target differs per scope (single user
+	// for for_me; every group member for for_everyone) and is
+	// resolved server-side via UserGroupsService for the latter.
+	GroupMessageDeleted = "group:message:deleted"
 )
