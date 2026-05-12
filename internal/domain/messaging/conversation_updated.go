@@ -70,3 +70,23 @@ type PinChangedEvent struct {
 	IsPin  bool   `json:"isPin"`
 	ChatID string `json:"chatId"`
 }
+
+// GroupUpdateInfoEvent is the outbound payload for
+// EventGroupUpdateInfo. Vocabulary rename mirrors the chat-flag
+// events: producer sends "conversation_id" (snake_case,
+// conversation-service vocab); client API sees "groupId"
+// (camelCase, group-UI vocab). One assignment at the handler
+// boundary — no abstraction.
+type GroupUpdateInfoEvent struct {
+	GroupName   string `json:"groupName"`
+	Description string `json:"description"`
+	GroupID     string `json:"groupId"`
+}
+
+// GroupUpdateProfilePictureEvent is the outbound payload for
+// EventGroupUpdateProfilePicture. Same conversation_id → groupId
+// rename. No avatar URL on the wire — clients refresh out-of-band
+// on receipt of this event.
+type GroupUpdateProfilePictureEvent struct {
+	GroupID string `json:"groupId"`
+}

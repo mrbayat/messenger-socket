@@ -4,8 +4,8 @@
 //
 //   - archive_changed                 → emit conversation:updated:archive:chat
 //   - pin_changed                     → emit conversation:updated:pin:chat
-//   - group_edited                    → parsed-only stub (TODO)
-//   - group.profile-picture.updated   → parsed-only stub (TODO)
+//   - group_edited                    → emit group:update:info to every member
+//   - group.profile-picture.updated   → emit group:update:profile-picture to every member
 //
 // Decoding strategy mirrors the user-blocking-events template:
 // envelope peek via KafkaEnvelope[json.RawMessage], then per-case
@@ -13,9 +13,10 @@
 // unlike user-account-settings-updated where the data was shared).
 //
 // Onion: depends only on application-layer ports (Emitter) and
-// domain types (envelope, payloads, room builder, event constants).
-// Sarama types never reach this package — the framework's
-// ConsumerRunner strips them before calling Handle.
+// services (UserGroupsService), plus domain types (envelope,
+// payloads, room builder, event constants). Sarama types never
+// reach this package — the framework's ConsumerRunner strips them
+// before calling Handle.
 package conversationupdated
 
 import (
@@ -26,20 +27,28 @@ import (
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	"github.com/matfa/api-gateway-websocket/internal/application/response"
+	usergroupssvc "github.com/matfa/api-gateway-websocket/internal/application/service/usergroups"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
 	"github.com/matfa/api-gateway-websocket/internal/domain/event"
 	"github.com/matfa/api-gateway-websocket/internal/domain/messaging"
 )
 
 // Handler implements port.TopicHandler for the conversation_updated
-// topic. Stateless beyond its injected Emitter.
+// topic. userGroups is consulted only by the two group-metadata
+// handlers (handleGroupEdited and handleGroupProfilePictureUpdated),
+// which fan out to every member of the affected group; the
+// archive/pin handlers are self-targeted and don't need it.
 type Handler struct {
-	emit port.Emitter
+	emit       port.Emitter
+	userGroups usergroupssvc.UserGroupsService
 }
 
-// NewHandler wires the handler from its single dependency.
-func NewHandler(emit port.Emitter) *Handler {
-	return &Handler{emit: emit}
+// NewHandler wires the handler from its dependencies.
+func NewHandler(emit port.Emitter, userGroups usergroupssvc.UserGroupsService) *Handler {
+	return &Handler{
+		emit:       emit,
+		userGroups: userGroups,
+	}
 }
 
 // Topic returns the Kafka topic this handler consumes.
@@ -116,40 +125,90 @@ func (h *Handler) handlePinChanged(ctx context.Context, data json.RawMessage) er
 	return h.emit.EmitToRooms(ctx, []string{target}, response.Success(event.ConversationPin, out))
 }
 
-// handleGroupEdited decodes the group_edited payload for
-// wire-contract validation and returns nil. The realtime fan-out
-// is deferred to a future phase.
-//
-// TODO: implement realtime group metadata synchronization. Currently
-// this action is parsed for wire-contract validation only — a
-// malformed message fails here loudly rather than landing as a
-// silent zero-valued struct in the future implementation. The
-// future phase resolves group members (via a GroupMemberService
-// introduced at that time), builds personal-room targets, and
-// performs a single batch broadcast — same shape as the
-// user-account-settings picture-update fan-out.
-func (h *Handler) handleGroupEdited(_ context.Context, data json.RawMessage) error {
+// handleGroupEdited fans the new group name/description out to every
+// member of the group. The inbound payload's ConversationID field
+// (snake_case "conversation_id" on the wire) is renamed to GroupID
+// on outbound — same gateway-as-vocabulary-bridge pattern used by
+// the chat-flag events on this topic.
+func (h *Handler) handleGroupEdited(ctx context.Context, data json.RawMessage) error {
 	var p messaging.GroupEditedData
 	if err := json.Unmarshal(data, &p); err != nil {
 		return fmt.Errorf("conversation_updated: decode group_edited: %w", err)
 	}
-	_ = p
-	return nil
+	if p.ConversationID == "" {
+		return errors.New("conversation_updated: missing conversation_id in group_edited")
+	}
+
+	out := messaging.GroupUpdateInfoEvent{
+		GroupName:   p.GroupName,
+		Description: p.Description,
+		GroupID:     p.ConversationID, // vocabulary rename: producer's conversation_id → client's groupId
+	}
+	return h.fanoutToGroupMembers(ctx, p.ConversationID, event.GroupUpdateInfo, out)
 }
 
-// handleGroupProfilePictureUpdated decodes the
-// group.profile-picture.updated payload for wire-contract
-// validation and returns nil. Realtime fan-out deferred.
-//
-// TODO: implement realtime group profile picture synchronization.
-// Symmetric with the group_edited TODO above: same future
-// GroupMemberService lookup, same batch broadcast pattern, separate
-// outbound event-name constant when that phase ships.
-func (h *Handler) handleGroupProfilePictureUpdated(_ context.Context, data json.RawMessage) error {
+// handleGroupProfilePictureUpdated fans the avatar-changed
+// notification out to every member. Structurally identical to
+// handleGroupEdited modulo the event name and outbound payload —
+// both share the same private fan-out helper. The avatar URL
+// itself is not on the wire; clients refetch the picture
+// out-of-band on receipt.
+func (h *Handler) handleGroupProfilePictureUpdated(ctx context.Context, data json.RawMessage) error {
 	var p messaging.GroupProfilePictureUpdatedData
 	if err := json.Unmarshal(data, &p); err != nil {
 		return fmt.Errorf("conversation_updated: decode group.profile-picture.updated: %w", err)
 	}
-	_ = p
-	return nil
+	if p.ConversationID == "" {
+		return errors.New("conversation_updated: missing conversation_id in group.profile-picture.updated")
+	}
+
+	out := messaging.GroupUpdateProfilePictureEvent{
+		GroupID: p.ConversationID, // vocabulary rename
+	}
+	return h.fanoutToGroupMembers(ctx, p.ConversationID, event.GroupUpdateProfilePicture, out)
+}
+
+// fanoutToGroupMembers resolves every member of the group via
+// UserGroupsService (Redis-first with gRPC fallback), builds the
+// per-member personal-room targets, and fans the event out in ONE
+// batch broadcast. Defensive against empty user IDs from the
+// upstream; returns nil on an empty group (no error, no broadcast).
+//
+// Internal-to-this-handler by design: two call sites in this file
+// (handleGroupEdited, handleGroupProfilePictureUpdated) make
+// extracting locally the right move. Promotion to a shared helper
+// (alongside group-chat-events's near-identical
+// broadcastDeletedForEveryone) waits for a third consumer to need
+// the shape — the established "two = extract locally; three =
+// promote out" threshold.
+func (h *Handler) fanoutToGroupMembers(
+	ctx context.Context,
+	groupID string,
+	eventName string,
+	payload any,
+) error {
+	members, err := h.userGroups.GetGroupMembers(ctx, groupID)
+	if err != nil {
+		return fmt.Errorf("conversation_updated: get group members: %w", err)
+	}
+	if len(members) == 0 {
+		// Empty group → no recipients → nothing to broadcast.
+		return nil
+	}
+
+	rooms := make([]string, 0, len(members))
+	for uid := range members {
+		if uid == "" {
+			continue // defensive: empty id would build "user:room:"
+		}
+		rooms = append(rooms, room.UserPersonal(uid))
+	}
+	if len(rooms) == 0 {
+		return nil
+	}
+
+	// Single batch broadcast — EmitToRooms marshals once and the
+	// adapter unions all rooms into one Redis PUBLISH. Per-user
+	// emit loop is forbidden.
+	return h.emit.EmitToRooms(ctx, rooms, response.Success(eventName, payload))
 }

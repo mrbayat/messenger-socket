@@ -179,7 +179,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	usercontactsupdatedHandler := usercontactsupdated.NewHandler(emitter)
 	userblockingeventsHandler := userblockingevents.NewHandler(emitter)
 	useraccountsettingsHandler := useraccountsettings.NewHandler(emitter, usercontactService)
-	conversationupdatedHandler := conversationupdated.NewHandler(emitter)
+	conversationupdatedHandler := conversationupdated.NewHandler(emitter, usergroupsService)
 	directchateventsHandler := directchatevents.NewHandler(emitter)
 	groupmembershipchangedHandler := groupmembershipchanged.NewHandler(emitter)
 	groupchateventsHandler := groupchatevents.NewHandler(emitter, usergroupsService)
