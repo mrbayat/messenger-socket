@@ -170,3 +170,20 @@ const (
 	// left." Group-room emit only.
 	GroupUserLeave = "group:user:leave"
 )
+
+// Group-chat events (server-pushed from Kafka).
+const (
+	// GroupMessageClear fires on a group_cleared action of the
+	// group-chat-events topic. Self-targeted to the user who
+	// cleared the chat. Outbound payload carries groupId +
+	// conversationDeleted; userId is stripped (routing metadata).
+	GroupMessageClear = "group:message:clear"
+
+	// GroupMessageFullySeen fires on a message_fully_read action
+	// of the same topic. Targeted to the SENDER of the original
+	// message (not the readers) — the sender's client uses the
+	// receipt to update its UI from "delivered" to "seen by all."
+	// Outbound payload renames the inbound groupId to chatId,
+	// matching the conversation_updated vocabulary bridge.
+	GroupMessageFullySeen = "group:message:fully:seen"
+)

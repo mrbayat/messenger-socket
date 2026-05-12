@@ -9,6 +9,7 @@ import (
 
 	conversationupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/conversationupdated"
 	directchateventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/directchatevents"
+	groupchateventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/groupchatevents"
 	groupmembershipchangedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/groupmembershipchanged"
 	useraccountsettingshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/userblockingevents"
@@ -158,6 +159,7 @@ var kafkaConsumerSet = wire.NewSet(
 	conversationupdatedhandler.NewHandler,
 	directchateventshandler.NewHandler,
 	groupmembershipchangedhandler.NewHandler,
+	groupchateventshandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )

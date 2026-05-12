@@ -46,6 +46,14 @@ const (
 	// AND to the group room itself, each with a distinct event name
 	// and payload shape.
 	TopicGroupMembershipChanged = "group-membership-changed"
+
+	// TopicGroupChatEvents carries group-chat lifecycle events.
+	// Three action variants today — one parse-only stub
+	// (messages_deleted; realtime sync deferred) and two emit
+	// variants (group_cleared, message_fully_read). The
+	// message_fully_read variant applies a groupId → chatId
+	// vocabulary rename on outbound, matching conversation_updated.
+	TopicGroupChatEvents = "group-chat-events"
 )
 
 // Consumer-group identifiers. One group per logical fan-out lane —
@@ -89,6 +97,11 @@ const (
 	// add/remove/leave/create across user personal rooms and the
 	// group room).
 	GroupGroupMembershipSocket = "group-membership-changed-socket-group"
+
+	// GroupGroupChatSocket is the group consuming
+	// TopicGroupChatEvents for socket fan-out (group-clear and
+	// fully-read receipts).
+	GroupGroupChatSocket = "group-chat-events-socket-group"
 )
 
 // Envelope action discriminators. Used when a single topic carries
@@ -138,4 +151,18 @@ const (
 	ActionMembershipLeaved  = "membership_leaved"
 	ActionMembershipAdded   = "membership_added"
 	ActionMembershipCreated = "membership_created"
+
+	// ActionGroupMessagesDeleted / ActionGroupCleared /
+	// ActionMessageFullyRead discriminate the three variants of
+	// TopicGroupChatEvents. The first is a parse-only stub in this
+	// phase (realtime sync deferred); the latter two emit socket
+	// events.
+	//
+	// ActionGroupMessagesDeleted shares its wire value
+	// ("messages_deleted") with ActionMessagesDeleted on
+	// TopicDirectChatEvents — same producer convention, different
+	// topic scope. Each consumer keeps its own constant.
+	ActionGroupMessagesDeleted = "messages_deleted"
+	ActionGroupCleared         = "group_cleared"
+	ActionMessageFullyRead     = "message_fully_read"
 )
