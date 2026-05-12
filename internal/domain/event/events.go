@@ -136,3 +136,37 @@ const (
 	// userIds is gateway-internal routing metadata and is stripped.
 	DirectMessageDeleted = "DIRECT_MESSAGE_DELETED"
 )
+
+// Group-membership events (server-pushed from Kafka).
+//
+// Per-user events go to each affected user's personal room and
+// carry only {groupId} — the affected user is identified by the
+// target room. Group-room events go to the group room itself and
+// carry {userIds} — the group is identified by the target room.
+// Routing metadata is stripped on the wire in both directions.
+const (
+	// GroupUserSelfRemove tells a removed user "you were removed
+	// from this group." Per-user emit only.
+	GroupUserSelfRemove = "group:user:self:remove"
+
+	// GroupUserSelfLeave tells a user who left "you have left this
+	// group." Per-user emit only.
+	GroupUserSelfLeave = "group:user:self:leave"
+
+	// GroupUserAddMember tells a newly-added user "you were added
+	// to this group." Per-user emit only.
+	GroupUserAddMember = "group:user:add-member"
+
+	// GroupMembershipCreated tells initial members of a brand-new
+	// group "you are a member of this newly-created group."
+	// Per-user emit only.
+	GroupMembershipCreated = "group:membership:created"
+
+	// GroupUserRemove tells remaining group members "these users
+	// were removed." Group-room emit only.
+	GroupUserRemove = "group:user:remove"
+
+	// GroupUserLeave tells remaining group members "these users
+	// left." Group-room emit only.
+	GroupUserLeave = "group:user:leave"
+)

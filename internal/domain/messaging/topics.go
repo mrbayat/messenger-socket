@@ -38,6 +38,14 @@ const (
 	// in the payload). The recipient list is in the message itself
 	// — no participant-lookup service call needed.
 	TopicDirectChatEvents = "direct-chat-events"
+
+	// TopicGroupMembershipChanged carries group-membership lifecycle
+	// events. Four action variants share one inbound shape
+	// ({userIds, groupId}); two of them are dual-target — they
+	// broadcast separately to the affected users' personal rooms
+	// AND to the group room itself, each with a distinct event name
+	// and payload shape.
+	TopicGroupMembershipChanged = "group-membership-changed"
 )
 
 // Consumer-group identifiers. One group per logical fan-out lane —
@@ -75,6 +83,12 @@ const (
 	// TopicDirectChatEvents for socket fan-out (clear-chat and
 	// message-deletion UI refresh on the affected users).
 	GroupDirectChatSocket = "direct-chat-events-socket-group"
+
+	// GroupGroupMembershipSocket is the group consuming
+	// TopicGroupMembershipChanged for socket fan-out (membership
+	// add/remove/leave/create across user personal rooms and the
+	// group room).
+	GroupGroupMembershipSocket = "group-membership-changed-socket-group"
 )
 
 // Envelope action discriminators. Used when a single topic carries
@@ -113,4 +127,15 @@ const (
 	// recipient list is carried directly in the payload.
 	ActionChatDeleted     = "chat_deleted"
 	ActionMessagesDeleted = "messages_deleted"
+
+	// ActionMembershipRemoved / Leaved / Added / Created
+	// discriminate the four variants of
+	// TopicGroupMembershipChanged. Removed and Leaved are
+	// dual-target (per-user + group-room emit); Added and Created
+	// are per-user only. All four share the same inbound shape
+	// (GroupMembershipChangedData).
+	ActionMembershipRemoved = "membership_removed"
+	ActionMembershipLeaved  = "membership_leaved"
+	ActionMembershipAdded   = "membership_added"
+	ActionMembershipCreated = "membership_created"
 )

@@ -50,3 +50,26 @@ func UserPersonal(userID string) string {
 	b.WriteString(userID)
 	return b.String()
 }
+
+// GroupChat returns the shared room for a group chat — the single
+// broadcast target that every member of the group subscribes to.
+// Format:
+//
+//	group:chat:room:{groupID}
+//
+// Unlike DirectChat (one room per (chat, user) leg), there is ONE
+// room per group regardless of member count. Group membership
+// changes that need to inform "everyone still in the group" address
+// this room; events targeted at a specific member's devices
+// continue to use UserPersonal.
+//
+// Do NOT change the format without coordinating with every cross-
+// platform consumer that publishes into or subscribes to group
+// rooms.
+func GroupChat(groupID string) string {
+	var b strings.Builder
+	b.Grow(len("group:chat:room:") + len(groupID))
+	b.WriteString("group:chat:room:")
+	b.WriteString(groupID)
+	return b.String()
+}

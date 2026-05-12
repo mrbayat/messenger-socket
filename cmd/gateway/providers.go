@@ -3,6 +3,7 @@ package main
 import (
 	conversationupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/conversationupdated"
 	directchateventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/directchatevents"
+	groupmembershipchangedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/groupmembershipchanged"
 	useraccountsettingshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/usercontactsupdated"
@@ -66,6 +67,7 @@ func provideTopicHandlers(
 	uas *useraccountsettingshandler.Handler,
 	cu *conversationupdatedhandler.Handler,
 	dce *directchateventshandler.Handler,
+	gmc *groupmembershipchangedhandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, cu, dce}
+	return []port.TopicHandler{uc, ub, uas, cu, dce, gmc}
 }
