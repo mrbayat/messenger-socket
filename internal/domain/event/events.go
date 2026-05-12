@@ -120,3 +120,19 @@ const (
 	// topic. Same routing and same conversationId → chatId rename.
 	ConversationPin = "conversation:updated:pin:chat"
 )
+
+// Direct-chat events (server-pushed from Kafka).
+const (
+	// DirectMessageClearChat fires on a chat_deleted action of the
+	// direct-chat-events topic. Self-targeted to the owner's
+	// personal room. Outbound payload carries chatId + the
+	// conversationDeleted flag; userId is gateway-internal routing
+	// metadata and is stripped.
+	DirectMessageClearChat = "DIRECT_MESSAGE_CLEAR_CHAT"
+
+	// DirectMessageDeleted fires on a messages_deleted action of
+	// the same topic. Bulk fan-out to every userId listed in the
+	// payload. Outbound payload carries messageIds + chatId + scope;
+	// userIds is gateway-internal routing metadata and is stripped.
+	DirectMessageDeleted = "DIRECT_MESSAGE_DELETED"
+)

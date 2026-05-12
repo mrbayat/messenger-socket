@@ -31,6 +31,13 @@ const (
 	// flags, snake_case for the group metadata variants) — the
 	// producer's contract.
 	TopicConversationUpdated = "conversation_updated"
+
+	// TopicDirectChatEvents carries direct-chat lifecycle events:
+	// a user clearing a chat (single-user emit) and messages being
+	// deleted from a chat (bulk fan-out to every recipient listed
+	// in the payload). The recipient list is in the message itself
+	// — no participant-lookup service call needed.
+	TopicDirectChatEvents = "direct-chat-events"
 )
 
 // Consumer-group identifiers. One group per logical fan-out lane —
@@ -63,6 +70,11 @@ const (
 	// TopicConversationUpdated for socket fan-out (archive/pin
 	// flags now; group metadata in a future phase).
 	GroupConversationSocket = "conversation_updated-socket-group"
+
+	// GroupDirectChatSocket is the group consuming
+	// TopicDirectChatEvents for socket fan-out (clear-chat and
+	// message-deletion UI refresh on the affected users).
+	GroupDirectChatSocket = "direct-chat-events-socket-group"
 )
 
 // Envelope action discriminators. Used when a single topic carries
@@ -94,4 +106,11 @@ const (
 	ActionPinChanged                 = "pin_changed"
 	ActionGroupEdited                = "group_edited"
 	ActionGroupProfilePictureUpdated = "group.profile-picture.updated"
+
+	// ActionChatDeleted / ActionMessagesDeleted discriminate the
+	// two variants of TopicDirectChatEvents. The first is a
+	// single-user emit; the second is a bulk fan-out whose
+	// recipient list is carried directly in the payload.
+	ActionChatDeleted     = "chat_deleted"
+	ActionMessagesDeleted = "messages_deleted"
 )
