@@ -1,22 +1,36 @@
 // Package directmessagesend contains the Socket.IO event handler
-// for DIRECT_MESSAGE_SEND. In this phase the handler covers:
+// for DIRECT_MESSAGE_SEND. The orchestration is:
 //
-//   - Decode the payload.
-//   - Validate it via DirectMessageSendValidator.
-//   - On decode / validation failure: emit BAD_REQUEST via
-//     SocketErrorResponder. The responder envelope carries no detail
-//     (data is always {}); the validator's internal error is reserved
-//     for server-side observability. Return nil (handled outcome).
-//   - On validation success: build a DirectMessageSendResponseEnvelope.
-//   - Guard: if the receiver has blocked the sender → silently drop
-//     (no socket response); return nil. Standard messenger semantics —
-//     surfacing the block to the sender would leak the receiver's
-//     privacy choice via timing-or-content signals.
-//   - On block-service error: fail-open (treat as not-blocked) and
-//     continue. Block enforcement is a privacy feature; an occasional
-//     leaked message during an outage is preferable to chats appearing
-//     broken for everyone.
-//   - On success: emit the ack envelope ONLY to the originating socket.
+//  1. Decode → BAD_REQUEST on failure.
+//  2. Validate → BAD_REQUEST on failure (validator's err is
+//     observability-only; never reaches the wire).
+//  3. Build envelope (server messageId + bucket; computed exactly
+//     once per request, before the block check so retries don't
+//     regenerate ids).
+//  4. Block check (UserBlockService.IsBlocked, fail-OPEN on error).
+//
+//  5a. BLOCKED branch (receiver has blocked sender):
+//      - Run sender-device sync (sender's OTHER devices still need
+//        to see "you sent this").
+//      - Emit ack to the originating socket (block is invisible to
+//        sender per messenger UX convention — silent-drop would
+//        cause the sender's client to time out).
+//      - SKIP receiver delivery, unread, and outbox. No downstream
+//        consumer learns of the attempt; receiver sees nothing.
+//
+//  5b. NON-BLOCKED branch:
+//      - Persist outbox row — durability barrier. Failure →
+//        INTERNAL_SERVER_ERROR via WithErrorRecovery; the sender's
+//        client retries.
+//      - Emit ack to the originating socket. The durable record
+//        now exists; safe to confirm.
+//      - Fire post-ack fan-out (receiver delivery, unread,
+//        sender sync) — best-effort, doesn't gate the ack.
+//
+// The ordering invariant: persistence completes before
+// acknowledgment; acknowledgment completes before fan-out. The
+// sender's perceived latency is therefore validate + persist + ack
+// only — fan-out runs after the sender's client already saw success.
 //
 // Both ack and validation-error emits target the originating socket
 // via EmitToSocket — NOT the user's personal room (which would
@@ -207,52 +221,108 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// UserBlockService.IsBlocked's parameter order is
 	// (blockerID, blockedID); the call below honours that.
 	//
-	// On block: silent drop. No ack, no error envelope, no
-	// MESSAGE_BLOCKED-style event. Standard messenger behaviour;
-	// the sender's optimistic-send timeout will eventually mark
-	// the message undelivered. Surfacing the block (via ack
-	// absence vs. ack presence) is what an explicit emit would
-	// do; we avoid that.
-	//
-	// On block-service error: fail-OPEN — treat as not blocked
-	// and continue. Block enforcement is a privacy feature, not
-	// a security gate; an occasional message leak during a real
-	// outage is preferable to chats appearing broken for every
-	// legitimate send during the same outage. TODO(observability)
-	// the failure so we can detect a chronic outage and revisit
-	// the policy if needed.
+	// On block-service error: fail-OPEN — treat as not blocked.
+	// Block enforcement is a privacy feature, not a security gate;
+	// an occasional leak during a real outage is preferable to
+	// every legitimate send during the same outage appearing
+	// broken to the user.
+	// TODO(observability): log + metric the block-service failure
+	// so a chronic outage is detectable.
 	blocked, blockErr := h.userBlocks.IsBlocked(ctx, payload.ReceiverUserID, placeholderSenderUserID)
 	if blockErr != nil {
-		// TODO(observability): log + metric the block-service failure.
-		// Fall through to the dispatcher + ack emit (fail-open).
-	} else if blocked {
-		// TODO(observability): increment a "blocked_send_dropped" counter.
+		blocked = false
+	}
+
+	if blocked {
+		// BLOCKED branch.
+		//
+		// Receiver-side work (outbox + delivery + unread) is
+		// skipped — no downstream consumer should learn of the
+		// attempt and the receiver must not see the message
+		// (privacy guarantee).
+		//
+		// Sender-side sync STILL runs because the sender's OTHER
+		// devices need to see "you sent this" — they're the
+		// sender's own devices, the receiver's block does not
+		// apply to them. Today the dispatcher is a placeholder
+		// no-op; the integration point is preserved so the
+		// future real implementation reaches sender devices on
+		// block too.
+		//
+		// The ack STILL emits — same wire shape as a successful
+		// non-blocked send. Suppressing the ack would leak the
+		// block to the sender via timing (their client would
+		// time out instead of receiving a normal response). The
+		// "block is invisible to sender" semantic matches
+		// WhatsApp / Signal / iMessage behavior.
+		//
+		// TODO(observability): increment a "blocked_send_silenced"
+		// counter so chronic abusive-sender patterns are visible
+		// to operations (NEVER to the sender).
+		_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload))
+		_ = h.emit.EmitToSocket(ctx, socketID, envelope)
 		return nil
 	}
 
-	// Durability barrier. Persist an outbox row BEFORE any realtime
-	// emit so the message is recoverable even if the gateway crashes
-	// mid-flow. The distributed outbox processor (FOR UPDATE SKIP
-	// LOCKED claim, existing infrastructure) picks the row up and
-	// publishes to Kafka asynchronously — no producer call from this
-	// handler.
+	// NON-BLOCKED branch.
 	//
-	// Failure handling is fail-CLOSED: any error from Save returns a
-	// non-nil error from handle(), which WithErrorRecovery translates
-	// into INTERNAL_SERVER_ERROR for the sender. The sender's client
-	// retries (or surfaces "send failed" to the user); we do NOT
-	// proceed to deliver realtime to the receiver, because then the
-	// receiver would see a message that has no durable record — the
-	// worst failure shape for a chat product.
+	// 1) Persist outbox — durability barrier. The sender's ack must
+	//    NOT precede the durable record: a server crash between ack
+	//    and persist would lose a message the sender's client
+	//    believes was accepted.
+	if err := h.persistOutbox(ctx, envelope, payload); err != nil {
+		// TODO(observability): log + metric outbox-insert failure.
+		// Non-nil return routes through WithErrorRecovery and emits
+		// INTERNAL_SERVER_ERROR — the sender's client retries.
+		return err
+	}
+
+	// 2) Sender ack — durable record exists; safe to confirm.
+	//    Emit failures here are post-persist (message IS durable)
+	//    but pre-fan-out: the outbox processor will publish
+	//    regardless; the sender's client retries the un-acked
+	//    request, producing a duplicate outbox row keyed on the
+	//    same aggregate_id, which the downstream consumer dedups.
 	//
-	// Aggregate id = envelope.Data.MessageID (the server-generated
-	// UUIDv7). Single source of truth: the sender's ack, the
-	// receiver's delivery payload, and this outbox row all reference
-	// the same id. The outbox row's OWN id is a fresh UUIDv7 — if
-	// a retry path ever re-publishes the same message (same
-	// aggregate id), it produces a distinct row, and consumer-side
-	// dedup-by-aggregate_id catches the duplicate without a primary
-	// key conflict here.
+	//    Returning the error surfaces it via WithErrorRecovery so
+	//    observability sees the post-persist ack failure; the
+	//    user-visible outcome (no ack received) is identical
+	//    whether we return nil or err here, but the diagnostic
+	//    trail is better with err.
+	//
+	// TODO(observability): increment a "ack_emit_failed_post_persist"
+	// counter on emit errors so chronic socket-disconnect mid-request
+	// patterns are visible.
+	if err := h.emit.EmitToSocket(ctx, socketID, envelope); err != nil {
+		return fmt.Errorf("direct-message-send: emit ack: %w", err)
+	}
+
+	// 3) Post-ack fan-out — best-effort, doesn't gate the sender's
+	//    perceived completion. The sender's client already saw the
+	//    ack; anything below runs after.
+	h.dispatchAsyncFanout(ctx, envelope, payload)
+
+	return nil
+}
+
+// persistOutbox writes one durable outbox row for the message.
+// Status is set inside the repository's SQL ('PENDING'); the
+// distributed outbox processor (FOR UPDATE SKIP LOCKED claim,
+// existing infrastructure) picks the row up and publishes to Kafka
+// asynchronously — no producer call from here.
+//
+// Aggregate id = envelope.Data.MessageID (the server-generated
+// UUIDv7). Single source of truth: the sender's ack, the receiver's
+// delivery payload, and this outbox row all reference the same id.
+// The outbox row's OWN id is a fresh UUIDv7 — a retry path that
+// re-publishes the same message produces a distinct row keyed by
+// the same aggregate id, and consumer-side dedup-by-aggregate_id
+// catches the duplicate without a primary-key conflict here.
+func (h *Handler) persistOutbox(
+	ctx context.Context,
+	envelope directmessage.DirectMessageSendResponseEnvelope,
+	payload directmessage.DirectChatMessagePayload,
+) error {
 	outboxPayload := directmessage.DirectMessageOutboxPayload{
 		MessageID:        envelope.Data.MessageID,
 		MessageType:      payload.MessageType,
@@ -268,8 +338,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if err != nil {
 		// Marshaling a well-typed Go struct shouldn't realistically
 		// fail (no infinities, no cycles), but if it does the right
-		// move is to surface it — the alternative is silently dropping
-		// the message.
+		// move is to surface it — the alternative is silently
+		// dropping the message.
 		return fmt.Errorf("direct-message-send: marshal outbox payload: %w", err)
 	}
 	outboxRowID, err := uuid.NewV7()
@@ -282,31 +352,69 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		Topic:       directmessage.TopicDirectMessages,
 		Payload:     payloadBytes,
 	}); err != nil {
-		// TODO(observability): log + metric outbox-insert failure.
-		// Surface as non-nil so WithErrorRecovery emits
-		// INTERNAL_SERVER_ERROR to the sender. The realtime emits
-		// below DO NOT run when persistence failed.
 		return fmt.Errorf("direct-message-send: persist outbox: %w", err)
 	}
+	return nil
+}
 
-	// Per-device delivery fan-out. Ordering note: delivery happens
-	// BEFORE the sender ack — the natural mental model is "the
-	// server does the work, then confirms." The outbox row above is
-	// the durable record; the realtime emits below are best-effort
-	// layered on top.
-	//
-	// The dispatcher's contract is best-effort: per-device emit
-	// failures are isolated inside Dispatch (logged + continued),
-	// so the handler ignores the return value. A non-nil return
-	// would route through WithErrorRecovery and surface
-	// INTERNAL_SERVER_ERROR to the sender — wrong for a single
-	// device's transient adapter blip.
-	//
-	// MessageID is reused from envelope.Data.MessageID — the SAME
-	// server-generated UUIDv7 that the sender sees in their ack,
-	// so both sides correlate by one id. The dispatcher must NOT
-	// regenerate it.
-	_ = h.dispatcher.Dispatch(ctx, directmessage.DeliveryDispatchInput{
+// dispatchAsyncFanout runs the post-ack best-effort work:
+// receiver delivery, async unread processing, and sender-device
+// sync. Sequential dispatch (Shape A) — the concurrency analysis
+// is in the package-level doc comment / commit message:
+//
+//   - Sender-sync is a no-op placeholder today; running it in
+//     parallel with receiver-delivery saves zero µs.
+//   - The ack already emitted BEFORE this method runs, so post-ack
+//     timing is invisible to the sender's perceived latency.
+//   - When sender-sync becomes real, its target rooms (sender's
+//     other devices) are disjoint from receiver-delivery's;
+//     Socket.IO's adapter parallelizes per-room natively.
+//   - Goroutine + WaitGroup overhead is real on hot paths
+//     (2k extra goroutines/s at 1k msg/s) for marginal gain.
+//
+// errgroup is the WRONG primitive even if parallelism were chosen:
+// its first-error cancellation would cut short whichever dispatch
+// is still in flight when the other errors — opposite of the
+// best-effort contract each dispatcher was designed with.
+//
+// Per-dispatcher contracts:
+//
+//   - delivery.Dispatch — synchronous fan-out across receiver
+//     devices; per-device errors isolated inside the dispatcher;
+//     return error ignored (best-effort).
+//
+//   - unread.Process — INTERNALLY ASYNC. The call submits a closure
+//     to the shared AsyncRunner and returns immediately. The
+//     IsActive lookup + IncrementUnread happen on a worker
+//     goroutine with its own bounded context (independent of ctx
+//     here; the work must outlive the handler return). Calling it
+//     at this position is a no-op-cost ordering choice — placing
+//     the call structurally inside the post-ack fan-out makes the
+//     "ack does not wait on unread" dependency clear in code, even
+//     though it's already true at runtime.
+//
+//   - senderSync.Dispatch — placeholder; returns nil. The future
+//     implementation will fan out to the sender's other devices;
+//     same best-effort contract as the receiver dispatcher.
+func (h *Handler) dispatchAsyncFanout(
+	ctx context.Context,
+	envelope directmessage.DirectMessageSendResponseEnvelope,
+	payload directmessage.DirectChatMessagePayload,
+) {
+	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(envelope, payload))
+	h.unread.Process(ctx, payload.ChatID, payload.ReceiverUserID)
+	_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload))
+}
+
+// buildDeliveryInput assembles the receiver-side fan-out input from
+// the validated payload + server-generated envelope. MessageID is
+// reused from envelope.Data.MessageID so receiver and sender
+// correlate by one id; the dispatcher MUST NOT regenerate it.
+func (h *Handler) buildDeliveryInput(
+	envelope directmessage.DirectMessageSendResponseEnvelope,
+	payload directmessage.DirectChatMessagePayload,
+) directmessage.DeliveryDispatchInput {
+	return directmessage.DeliveryDispatchInput{
 		MessageID:        envelope.Data.MessageID,
 		MessageType:      payload.MessageType,
 		ReplyToMessageID: payload.ReplyToMessageID,
@@ -316,57 +424,34 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		ReceiverUserID:   payload.ReceiverUserID,
 		SenderUserID:     placeholderSenderUserID,
 		Devices:          payload.Devices,
-	})
+	}
+}
 
-	// Submit async unread processing. Non-blocking: the call returns
-	// immediately after the shared AsyncRunner enqueues the closure.
-	// The actual IsActive lookup and IncrementUnread happen on a
-	// worker goroutine with its own bounded context (derived from
-	// the application's long-lived context, NOT from `ctx` here —
-	// the unread work must outlive the handler return).
-	//
-	// Placed BEFORE the sender ack so any panic in the synchronous
-	// part of Process is caught by WithErrorRecovery before the ack
-	// goes out (defence in depth — the synchronous part is just a
-	// channel send, but ordering it before the ack costs nothing).
-	h.unread.Process(ctx, payload.ChatID, payload.ReceiverUserID)
-
-	// Sender multi-device sync — placeholder; the body is currently
-	// a no-op (returns nil). Wired now so the integration contract
-	// is locked; the implementation lands in a future phase.
-	//
-	// Position: AFTER receiver delivery + unread, BEFORE sender ack.
-	// Mirrors the receiver-delivery-before-ack ordering ("server
-	// does the work, then confirms"). When the placeholder gains a
-	// real implementation, any panic in it is caught by
-	// WithErrorRecovery before the ack goes out — consistent UX.
-	//
-	// Error ignored (`_ = ...`) consistent with the receiver
-	// dispatcher's call site: a per-device fan-out failure is not
-	// the sender's problem. The placeholder always returns nil today;
-	// keeping the call-site shape (ignore error) means the future
-	// implementation inherits the same posture without revisiting
-	// every caller.
-	_ = h.senderSync.Dispatch(ctx, directmessage.SenderDeviceSyncInput{
-		MessageID:        envelope.Data.MessageID,
-		MessageType:      payload.MessageType,
-		ReplyToMessageID: payload.ReplyToMessageID,
-		IsForward:        payload.IsForward,
-		ChatID:           payload.ChatID,
-		Timestamp:        payload.Timestamp,
-		ReceiverUserID:   payload.ReceiverUserID,
-		SenderUserID:     placeholderSenderUserID,
-		// TODO(auth): populate OriginatingDeviceID from the
-		// authenticated socket session. Empty today; the future
-		// sender-sync implementation will be reached only after
-		// auth lands, so empty is a safe placeholder.
+// buildSenderSyncInput assembles the sender-side device-sync input.
+// Used in BOTH the blocked branch (sender's other devices still
+// receive their own message) and the non-blocked post-ack fan-out
+// path. Extracted to avoid duplicating the ~9-field literal across
+// two call sites that would otherwise drift independently.
+//
+// OriginatingDeviceID is empty today; the future auth integration
+// will populate it from the authenticated socket session.
+// TODO(auth): replace with the authenticated session's device id.
+func (h *Handler) buildSenderSyncInput(
+	envelope directmessage.DirectMessageSendResponseEnvelope,
+	payload directmessage.DirectChatMessagePayload,
+) directmessage.SenderDeviceSyncInput {
+	return directmessage.SenderDeviceSyncInput{
+		MessageID:           envelope.Data.MessageID,
+		MessageType:         payload.MessageType,
+		ReplyToMessageID:    payload.ReplyToMessageID,
+		IsForward:           payload.IsForward,
+		ChatID:              payload.ChatID,
+		Timestamp:           payload.Timestamp,
+		ReceiverUserID:      payload.ReceiverUserID,
+		SenderUserID:        placeholderSenderUserID,
 		OriginatingDeviceID: "",
 		Devices:             payload.Devices,
-	})
-
-	// TODO(observability): increment a "validated+delivered+acked" counter.
-	_ = h.emit.EmitToSocket(ctx, socketID, envelope)
-	return nil
+	}
 }
 
 // decode pulls the first event argument out of Socket.IO's
