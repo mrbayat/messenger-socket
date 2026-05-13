@@ -15,6 +15,7 @@ import (
 	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	"github.com/matfa/api-gateway-websocket/internal/domain/event"
 	"github.com/matfa/api-gateway-websocket/internal/domain/presence"
+	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
 )
 
 // UseCase is the interface the handler depends on.
@@ -29,11 +30,16 @@ type UseCase interface {
 type Service struct {
 	resolver presenceresolversvc.PresenceResolver
 	emit     port.Emitter
+	errors   domainsocketio.SocketErrorResponder
 }
 
-// NewService wires the use case from its two ports.
-func NewService(resolver presenceresolversvc.PresenceResolver, emit port.Emitter) *Service {
-	return &Service{resolver: resolver, emit: emit}
+// NewService wires the use case from its three ports.
+func NewService(
+	resolver presenceresolversvc.PresenceResolver,
+	emit port.Emitter,
+	errors domainsocketio.SocketErrorResponder,
+) *Service {
+	return &Service{resolver: resolver, emit: emit, errors: errors}
 }
 
 // placeholderUserID is the hardcoded requester id pending the auth
@@ -48,16 +54,23 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// authenticated socket session.
 	requesterID := placeholderUserID
 
+	// Validation failure is a CLIENT-side bug → BAD_REQUEST. The
+	// validator's err is observability-only; never reaches the wire.
 	if err := req.Validate(); err != nil {
-		return s.emitError(ctx, socketID, err.Error())
+		// TODO(observability): log err with event + socket id.
+		_ = err
+		return s.errors.EmitBadRequest(ctx, socketID)
 	}
 
 	// The resolver folds visibility-deny and downstream errors into
-	// the hidden shape; the only error this can produce is input-
-	// validation (empty IDs), which we already prevented above.
+	// the hidden shape with err == nil. A non-nil err here means an
+	// internal failure (gRPC, resolver-internal) →
+	// INTERNAL_SERVER_ERROR.
 	resolved, err := s.resolver.Resolve(ctx, requesterID, req.UserID)
 	if err != nil {
-		return s.emitError(ctx, socketID, err.Error())
+		// TODO(observability): log err here.
+		_ = err
+		return s.errors.EmitInternalError(ctx, socketID)
 	}
 
 	data := presence.UserPresenceUpdateData{
@@ -65,17 +78,4 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		Presence: resolved,
 	}
 	return s.emit.EmitToSocket(ctx, socketID, response.Success(event.UserPresenceUpdate, data))
-}
-
-// emitError sends an Error response to the originating socket. Used
-// on the validation-failure path so the client always gets a
-// structured event rather than a silent drop.
-func (s *Service) emitError(ctx context.Context, socketID, msg string) error {
-	return s.emit.EmitToSocket(ctx, socketID,
-		response.Error(event.UserPresenceUpdate, errorPayload{Message: msg}))
-}
-
-// errorPayload is the data shape for an error user:presence:update.
-type errorPayload struct {
-	Message string `json:"message"`
 }

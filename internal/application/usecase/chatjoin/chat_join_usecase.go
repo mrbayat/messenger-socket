@@ -32,6 +32,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/chatevent"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
 	"github.com/matfa/api-gateway-websocket/internal/domain/event"
+	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
 )
 
 // UseCase is the interface the handler depends on. Keeping it as an
@@ -53,9 +54,10 @@ type Service struct {
 	chatUnread chatunreadsvc.ChatUnreadService
 	emit       port.Emitter
 	async      port.AsyncRunner
+	errors     domainsocketio.SocketErrorResponder
 }
 
-// NewService wires the use case from its six ports.
+// NewService wires the use case from its seven ports.
 func NewService(
 	rooms port.RoomJoiner,
 	resolver presenceresolversvc.PresenceResolver,
@@ -63,6 +65,7 @@ func NewService(
 	chatUnread chatunreadsvc.ChatUnreadService,
 	emit port.Emitter,
 	async port.AsyncRunner,
+	errors domainsocketio.SocketErrorResponder,
 ) *Service {
 	return &Service{
 		rooms:      rooms,
@@ -71,6 +74,7 @@ func NewService(
 		chatUnread: chatUnread,
 		emit:       emit,
 		async:      async,
+		errors:     errors,
 	}
 }
 
@@ -101,27 +105,44 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// authenticated socket session.
 	requesterID := placeholderUserID
 
+	// Validation failures are CLIENT-side bugs → BAD_REQUEST. The
+	// validator's err carries the per-field reason for server-side
+	// observability but never reaches the wire.
+	//
+	// TODO(observability): log err at INFO with the event name and
+	// socket id; the wire response stays minimal.
 	if err := req.Validate(); err != nil {
-		return s.emitError(ctx, socketID, err.Error())
+		_ = err
+		return s.errors.EmitBadRequest(ctx, socketID)
 	}
 
+	// Unsupported chat type is also a CLIENT-side bug — they sent a
+	// chat type this gateway does not handle → BAD_REQUEST.
 	if req.ChatType != chat.ChatTypeDirect {
-		return s.emitError(ctx, socketID, chat.ErrChatTypeNotSupported.Error())
+		return s.errors.EmitBadRequest(ctx, socketID)
 	}
 
+	// Room-join failures are INFRASTRUCTURE-side (Socket.IO adapter
+	// or its Redis backend) → INTERNAL_SERVER_ERROR. The client
+	// retries; no detail leaks.
 	roomName := room.DirectChat(req.ChatID, requesterID)
 	if err := s.rooms.Join(ctx, socketID, roomName); err != nil {
-		return s.emitError(ctx, socketID, err.Error())
+		// TODO(observability): log err here.
+		_ = err
+		return s.errors.EmitInternalError(ctx, socketID)
 	}
 
 	// Phase 17 — single call replaces the Phase 16 four-step inline
 	// block. The resolver returns the hidden shape on visibility
 	// deny / downstream errors with err == nil; the only error this
-	// can produce is input-validation, which we already prevented by
-	// validating req above.
+	// surfaces is input-validation, which req.Validate already
+	// prevented. Reaching here means a gRPC / resolver internal
+	// failure → INTERNAL_SERVER_ERROR.
 	resolved, err := s.resolver.Resolve(ctx, requesterID, req.ReceiverID)
 	if err != nil {
-		return s.emitError(ctx, socketID, err.Error())
+		// TODO(observability): log err here.
+		_ = err
+		return s.errors.EmitInternalError(ctx, socketID)
 	}
 
 	ackData := chatevent.ChatJoinAckData{
@@ -158,16 +179,3 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	return nil
 }
 
-// emitError sends an Error response to the originating socket. Used
-// on every fail-fast / orchestration-error path so the client always
-// gets a structured CHAT_JOIN_ACK with status=error rather than a
-// silent drop.
-func (s *Service) emitError(ctx context.Context, socketID, msg string) error {
-	return s.emit.EmitToSocket(ctx, socketID,
-		response.Error(event.ChatJoinAck, errorPayload{Message: msg}))
-}
-
-// errorPayload is the data shape for an error CHAT_JOIN_ACK.
-type errorPayload struct {
-	Message string `json:"message"`
-}

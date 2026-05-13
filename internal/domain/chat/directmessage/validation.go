@@ -44,65 +44,37 @@ type DirectChatMessagePayload struct {
 	Devices          []DeviceCiphertext `json:"devices"`
 }
 
-// Error codes are STABLE, machine-readable identifiers the client
-// uses to branch on. Human-readable rendering happens client-side
-// (or in a future presentation layer) — Message is hint-only and
-// MUST NOT be localized here.
-const (
-	ErrCodeRequired      = "REQUIRED"
-	ErrCodeInvalidEnum   = "INVALID_ENUM"
-	ErrCodeTooMany       = "TOO_MANY"
-	ErrCodeInvalidStruct = "INVALID_STRUCT"
-)
-
-// Wire-level status values carried at the top of every outbound
-// envelope for DIRECT_MESSAGE_SEND (success and failure share this
-// discriminator). Case-sensitive lowercase per spec — clients
-// exact-match these.
-const (
-	StatusSuccess = "success"
-	StatusError   = "error"
-)
-
-// ValidationError is one structured violation. Field is a JSON-path-
-// like identifier (e.g., "messageId", "devices[2].ciphertext") so
-// clients can map errors back to their input forms cleanly.
-type ValidationError struct {
-	Field   string `json:"field"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
-
-// ValidationErrorResponse is the outbound wire shape on validation
-// failure for DIRECT_MESSAGE_SEND.
-//
-// Wire-shape note: this event emits a top-level errors[] field —
-// distinct from the project's standard response envelope
-// (ResponsePayload[T]) which wraps payloads inside a `data` field.
-// This deviation is per the DIRECT_MESSAGE_SEND spec's explicit
-// requirement that the client receives the structured errors at
-// the top level. The handler bypasses response.Error for this one
-// event and emits ValidationErrorResponse directly.
-type ValidationErrorResponse struct {
-	Event  string            `json:"event"`
-	Status string            `json:"status"` // always "error"
-	Errors []ValidationError `json:"errors"`
-}
+// StatusSuccess is the wire-level status carried in the success
+// envelope. Error responses use a separate envelope (the centralised
+// SocketErrorEnvelope under domain/socketio) — no StatusError
+// constant lives here because no error path in this package builds
+// its own envelope anymore.
+const StatusSuccess = "success"
 
 // DirectMessageSendValidator is the application-side abstraction
-// over the structural validation pipeline. Returns an empty (or
-// nil) slice on success, a populated slice on failure. The slice
-// return — rather than `error` — is intentional: it lets the
-// validator accumulate multiple errors per call (the spec's
-// fail-fast-per-layer interpretation) without losing them to a
-// single Error()/Wrap() value.
+// over the structural validation pipeline. Returns nil if the
+// payload is valid, or a non-nil error describing why it was
+// rejected.
+//
+// The returned error is for INTERNAL use only — observability,
+// logs, metrics. Callers MUST NOT forward it to the client; the
+// wire-level error response is the centralised
+// SocketErrorEnvelope (event: BAD_REQUEST, data: {}). This split
+// is the security boundary: the validator can carry detailed
+// internal reasoning, the client sees only the categorical
+// "bad request" signal.
+//
+// Multiple field violations are composed with errors.Join inside
+// the implementation; the error is still a single value the
+// caller branches on as nil / non-nil.
 //
 // Validation is a pure function: no context.Context parameter, no
-// I/O, no business-state lookups. If a future phase needs receiver-
-// existence checks or blocked-user checks, those land in a separate
-// service composed AFTER this validator — never inside it.
+// I/O, no business-state lookups. If a future phase needs
+// receiver-existence checks or blocked-user checks, those land in
+// a separate service composed AFTER this validator — never
+// inside it.
 type DirectMessageSendValidator interface {
-	Validate(p DirectChatMessagePayload) []ValidationError
+	Validate(p DirectChatMessagePayload) error
 }
 
 // MessageTypeStrategy is the per-MessageType extension point.
@@ -113,7 +85,7 @@ type DirectMessageSendValidator interface {
 // exactly one strategy's Validate body.
 type MessageTypeStrategy interface {
 	MessageType() chat.MessageType
-	Validate(p DirectChatMessagePayload) []ValidationError
+	Validate(p DirectChatMessagePayload) error
 }
 
 // ─── Success-path acknowledgment (server enrichment) ─────────────
@@ -145,11 +117,11 @@ type DirectMessageSendResponseData struct {
 }
 
 // DirectMessageSendResponseEnvelope is the outbound wire shape on
-// validation success. Structurally parallel to
-// ValidationErrorResponse — both share the {event, status, ...}
-// top-level discriminator — but the payload key differs (`data`
-// vs `errors`). Two small types are cleaner than one fused type
-// with mutually-exclusive fields.
+// validation success. Error responses use the centralised
+// SocketErrorEnvelope (under domain/socketio); the success envelope
+// is the only direct-message-specific outbound shape. The
+// top-level discriminator ({event, status, data}) mirrors every
+// other response envelope in the gateway.
 type DirectMessageSendResponseEnvelope struct {
 	Event  string                        `json:"event"`
 	Status string                        `json:"status"`

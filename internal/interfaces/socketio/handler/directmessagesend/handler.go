@@ -3,8 +3,10 @@
 //
 //   - Decode the payload.
 //   - Validate it via DirectMessageSendValidator.
-//   - On validation failure: emit a structured ValidationErrorResponse
-//     to the originating socket; return nil (handled outcome).
+//   - On decode / validation failure: emit BAD_REQUEST via
+//     SocketErrorResponder. The responder envelope carries no detail
+//     (data is always {}); the validator's internal error is reserved
+//     for server-side observability. Return nil (handled outcome).
 //   - On validation success: build a DirectMessageSendResponseEnvelope.
 //   - Guard: if the receiver has blocked the sender → silently drop
 //     (no socket response); return nil. Standard messenger semantics —
@@ -93,10 +95,14 @@ const placeholderSenderUserID = "test-user"
 //                  between unread and the sender ack — mirrors the
 //                  receiver dispatcher's position relative to the
 //                  ack ("server does the work, then confirms").
-//   - responder  — INTERNAL_SERVER_ERROR emitter consumed by the
-//                  WithErrorRecovery wrapper at Bind time. NOT used
-//                  by handle() directly — the wrapper is the only
-//                  call site (centralisation mandate).
+//   - errors     — centralised SocketErrorResponder. Three methods
+//                  (EmitBadRequest / EmitInternalError /
+//                  EmitNotFound) all emit the same minimal envelope
+//                  ({event, status: "error", data: {}}). Used here
+//                  directly for decode + validation failures
+//                  (BAD_REQUEST), and indirectly via the
+//                  WithErrorRecovery wrapper for panics / unexpected
+//                  returns (INTERNAL_SERVER_ERROR).
 type Handler struct {
 	validator  directmessage.DirectMessageSendValidator
 	builder    directmessage.DirectMessageSendResponseBuilder
@@ -106,7 +112,7 @@ type Handler struct {
 	dispatcher directmessage.DirectMessageDeliveryDispatcher
 	unread     directmessage.UnreadProcessor
 	senderSync directmessage.SenderDeviceSyncDispatcher
-	responder  domainsocketio.InternalErrorResponder
+	errors     domainsocketio.SocketErrorResponder
 }
 
 // NewHandler wires the handler from its dependencies.
@@ -119,7 +125,7 @@ func NewHandler(
 	dispatcher directmessage.DirectMessageDeliveryDispatcher,
 	unread directmessage.UnreadProcessor,
 	senderSync directmessage.SenderDeviceSyncDispatcher,
-	responder domainsocketio.InternalErrorResponder,
+	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
 		validator:  validator,
@@ -130,7 +136,7 @@ func NewHandler(
 		dispatcher: dispatcher,
 		unread:     unread,
 		senderSync: senderSync,
-		responder:  responder,
+		errors:     errors,
 	}
 }
 
@@ -144,7 +150,7 @@ func (Handler) Event() string { return event.DirectMessageSend }
 // itself; centralisation lives in the wrapper.
 func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
-	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.responder, h.Event())
+	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
 		_ = wrapped(context.Background(), socketID, args)
 	})
@@ -160,20 +166,28 @@ func (h *Handler) Bind(s *socket.Socket) {
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, decodeOK := decode(args)
 	if !decodeOK {
-		// Could not unmarshal into the DTO at all — surface a single
-		// structural error rather than a stack of field-level
-		// "required" failures (those would be misleading; the bytes
-		// were never parseable). Handled outcome → return nil.
-		h.emitError(ctx, socketID, []directmessage.ValidationError{{
-			Field:   "payload",
-			Code:    directmessage.ErrCodeInvalidStruct,
-			Message: "could not decode payload",
-		}})
+		// Could not unmarshal into the DTO — client's bug. Wire
+		// response is the categorical BAD_REQUEST (data: {}); no
+		// detail about why decoding failed leaves the server.
+		// Handled outcome → return nil.
+		//
+		// TODO(observability): log the decode failure server-side
+		// (event=DIRECT_MESSAGE_SEND, socket=socketID) so a chronic
+		// client-side schema drift is detectable.
+		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
 
-	if errs := h.validator.Validate(payload); len(errs) > 0 {
-		h.emitError(ctx, socketID, errs)
+	if err := h.validator.Validate(payload); err != nil {
+		// Validator's err carries per-field detail for server-side
+		// diagnostics. NEVER forwarded to the wire — the client
+		// receives the categorical BAD_REQUEST with data: {}.
+		//
+		// TODO(observability): log err here (event, socket, err)
+		// at INFO so the field-level reasoning is searchable in
+		// logs without ever appearing on the wire.
+		_ = err
+		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
 
@@ -353,28 +367,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// TODO(observability): increment a "validated+delivered+acked" counter.
 	_ = h.emit.EmitToSocket(ctx, socketID, envelope)
 	return nil
-}
-
-// emitError sends the structured ValidationErrorResponse straight
-// to the originating socket. The response shape is intentionally
-// distinct from the project's standard ResponsePayload[T] envelope
-// — DIRECT_MESSAGE_SEND's spec requires errors[] at the wire's top
-// level, not nested inside data. Documented in
-// directmessage.ValidationErrorResponse's doc comment.
-//
-// Errors from EmitToSocket are intentionally swallowed: this is a
-// best-effort notify-the-sender path; if the socket has gone away
-// there is no point retrying. (Note: the wrapper's recover() runs
-// only on panics / non-nil returns; this silently-swallowed emit
-// error does NOT trigger INTERNAL_SERVER_ERROR — by design, since
-// the situation it indicates is the socket already being gone.)
-func (h *Handler) emitError(ctx context.Context, socketID string, errs []directmessage.ValidationError) {
-	resp := directmessage.ValidationErrorResponse{
-		Event:  event.DirectMessageSend,
-		Status: directmessage.StatusError,
-		Errors: errs,
-	}
-	_ = h.emit.EmitToSocket(ctx, socketID, resp)
 }
 
 // decode pulls the first event argument out of Socket.IO's

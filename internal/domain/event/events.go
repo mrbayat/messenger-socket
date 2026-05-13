@@ -19,19 +19,40 @@ const (
 	MessageChannel = "message"
 )
 
-// Cross-cutting server events.
+// Cross-cutting server-error events. Every error response over the
+// WebSocket wire MUST use exactly one of these three event names.
+// Payload is ALWAYS the empty object {} — the event name is the sole
+// signal the client receives. No field-level validation detail, no
+// internal error message, no stack trace, no debug metadata is ever
+// included. Server-side observability captures the detail; the
+// client gets only the categorical signal.
+//
+// Handler bodies MUST NOT build error envelopes directly. They route
+// through SocketErrorResponder (domain/socketio) — the factory there
+// is the only way to construct the envelope, and the factory cannot
+// accept data fields. The leakage paths are structurally absent, not
+// merely policed.
 const (
-	// InternalServerError is the catch-all event emitted by the
-	// handler-wrapper (WithErrorRecovery) on any panic or unexpected
-	// non-nil error return from an inner handler. Payload is
-	// intentionally empty ({}) — no internal failure detail leaks to
-	// the client; the client's only valid action is to retry.
-	//
-	// Handler bodies MUST NOT emit this event directly. They return
-	// nil for handled outcomes (success, validation failure, block
-	// rejection) and non-nil only for genuinely unexpected failures;
-	// the wrapper translates the non-nil path into this event.
+	// BadRequest is emitted when the client sent a malformed or
+	// invalid request: undecodable payload, missing required field,
+	// invalid enum, exceeded device cap, unsupported chat type,
+	// etc. The client's appropriate action is to fix the request
+	// and retry.
+	BadRequest = "BAD_REQUEST"
+
+	// InternalServerError is the catch-all for panics and
+	// unexpected server-side failures (Redis outage, gRPC failure,
+	// outbox persistence failure, etc.). Used by the
+	// WithErrorRecovery wrapper and by use cases that hit
+	// infrastructure errors. The client's only valid action is to
+	// retry.
 	InternalServerError = "INTERNAL_SERVER_ERROR"
+
+	// NotFound is emitted by the dispatcher when the client sends
+	// an event name with no registered handler. Single source of
+	// "I don't recognize that event" — a silent drop would leave
+	// clients guessing whether the server received the request.
+	NotFound = "NOT_FOUND"
 )
 
 // Heartbeat events.

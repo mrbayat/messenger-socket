@@ -11,10 +11,21 @@
 //
 // That is the entire recipe — no changes to the dispatcher, the
 // installer, or main are required.
+//
+// The installer also wires the NOT_FOUND hook: every connected socket
+// gets an OnAny listener that fires for EVERY inbound event. When the
+// event name isn't in the set of registered events, the listener
+// emits a NOT_FOUND socket-error envelope and returns. Known events
+// still hit their specific Registrar via the s.On dispatch path; the
+// OnAny listener is purely additive for unknown-event detection.
 package handler
 
 import (
+	"context"
+
 	"github.com/zishang520/socket.io/v2/socket"
+
+	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
 )
 
 // Registrar is implemented by every event handler. The installer calls
@@ -31,11 +42,34 @@ type Registrar interface {
 }
 
 // Install registers a single "connection" listener on the default
-// namespace and, on each new connection, asks every Registrar to bind
-// itself to the fresh socket. One installer call wires the entire event
-// surface; new handlers get installed automatically as they are added to
-// the registrars slice.
-func Install(io *socket.Server, registrars []Registrar) {
+// namespace and, on each new connection:
+//
+//  1. Asks every Registrar to bind itself to the fresh socket.
+//  2. Installs an OnAny listener that emits NOT_FOUND for any inbound
+//     event whose name is not in the registered set.
+//
+// One installer call wires the entire event surface; new handlers get
+// installed automatically as they are added to the registrars slice.
+//
+// The errResponder dependency is the centralised SocketErrorResponder
+// — same component used by the WithErrorRecovery wrapper and by
+// validation paths. Routing NOT_FOUND through it guarantees the wire
+// shape ({event:"NOT_FOUND", status:"error", data:{}}) matches every
+// other error response in the codebase.
+func Install(
+	io *socket.Server,
+	registrars []Registrar,
+	errResponder domainsocketio.SocketErrorResponder,
+) {
+	// Build the registered-events set once at installer time. The
+	// set is closed over by the per-socket OnAny listener below.
+	// Membership is a single map lookup — cheap enough to do on
+	// every inbound event.
+	known := make(map[string]struct{}, len(registrars))
+	for _, r := range registrars {
+		known[r.Event()] = struct{}{}
+	}
+
 	io.Of("/", nil).On("connection", func(args ...any) {
 		s, ok := args[0].(*socket.Socket)
 		if !ok {
@@ -44,5 +78,28 @@ func Install(io *socket.Server, registrars []Registrar) {
 		for _, r := range registrars {
 			r.Bind(s)
 		}
+
+		// NOT_FOUND hook. OnAny fires for every inbound event on
+		// this socket, including ones handled by a specific listener
+		// — we filter to the unknown ones. zishang520/socket.io's
+		// OnAny puts the event name as the first arg, matching
+		// Node.js Socket.IO semantics.
+		socketID := string(s.Id())
+		s.OnAny(func(evtArgs ...any) {
+			if len(evtArgs) == 0 {
+				return
+			}
+			eventName, ok := evtArgs[0].(string)
+			if !ok {
+				return
+			}
+			if _, known := known[eventName]; known {
+				return
+			}
+			// TODO(observability): log unknown-event hit at DEBUG
+			// (event name, socket id) so chronic client-side typos
+			// or version-skew are visible without leaking detail.
+			_ = errResponder.EmitNotFound(context.Background(), socketID)
+		})
 	})
 }

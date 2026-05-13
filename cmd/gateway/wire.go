@@ -23,7 +23,7 @@ import (
 	directmessagesendersyncsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagesendersync"
 	directmessageunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessageunread"
 	directmessagevalidatorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagevalidator"
-	internalerrorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/internalerror"
+	socketerrorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/socketerror"
 	outboxprocessorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
 	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
@@ -145,8 +145,8 @@ var handlersSet = wire.NewSet(
 	directmessageresponsesvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponsesvc.Service)),
 
-	internalerrorsvc.NewService,
-	wire.Bind(new(domainsocketio.InternalErrorResponder), new(*internalerrorsvc.Service)),
+	socketerrorsvc.NewService,
+	wire.Bind(new(domainsocketio.SocketErrorResponder), new(*socketerrorsvc.Service)),
 
 	directmessagedeliverysvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageDeliveryDispatcher), new(*directmessagedeliverysvc.Service)),

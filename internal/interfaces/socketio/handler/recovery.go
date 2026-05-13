@@ -71,7 +71,7 @@ type HandlerFunc func(ctx context.Context, socketID string, args []any) error
 // methods returning error and apply WithErrorRecovery in Bind.
 func WithErrorRecovery(
 	inner HandlerFunc,
-	responder domainsocketio.InternalErrorResponder,
+	responder domainsocketio.SocketErrorResponder,
 	eventName string,
 ) HandlerFunc {
 	return func(ctx context.Context, socketID string, args []any) (err error) {

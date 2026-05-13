@@ -11,12 +11,13 @@ import (
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
+	outboxprocessorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
 	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
 	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
-	outboxprocessorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
 	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	usergroupssvc "github.com/matfa/api-gateway-websocket/internal/application/service/usergroups"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
+	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	grpcmanager "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
@@ -60,6 +61,8 @@ type app struct {
 	PrivacyPolicyService     privacypolicysvc.PrivacyPolicyService
 
 	Registrars []socketiohandler.Registrar
+
+	SocketErrors domainsocketio.SocketErrorResponder
 }
 
 // healthCheckAll runs every dependency's health check serially. The
@@ -145,5 +148,5 @@ func (a *app) shutdown() error {
 }
 
 func (a *app) registerHandlers() {
-	socketiohandler.Install(a.SocketIO.IO(), a.Registrars)
+	socketiohandler.Install(a.SocketIO.IO(), a.Registrars, a.SocketErrors)
 }
