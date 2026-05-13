@@ -8,6 +8,8 @@ package async
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -95,12 +97,25 @@ func (r *Runner) worker() {
 
 // exec runs one task with a fresh, bounded context. App-level shutdown
 // cancels appCtx and the in-flight task observes ctx.Done immediately.
+//
+// Panic-safe: a recover() wraps each invocation so a panic in one
+// task does not terminate the worker goroutine (which would
+// permanently shrink the pool — workers are pre-spawned at New
+// time and never replaced). The recovered panic is written to
+// stderr until the structured-logging phase replaces it; the next
+// scheduled task continues to run on the same worker.
 func (r *Runner) exec(fn func(context.Context)) {
 	if r.appCtx.Err() != nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.appCtx, r.taskTimeout)
 	defer cancel()
+	defer func() {
+		if rec := recover(); rec != nil {
+			// TODO(observability): structured log + metric.
+			fmt.Fprintf(os.Stderr, "async runner: task panic: %v\n", rec)
+		}
+	}()
 	fn(ctx)
 }
 

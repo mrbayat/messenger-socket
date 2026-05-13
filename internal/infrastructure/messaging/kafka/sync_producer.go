@@ -2,7 +2,6 @@ package kafka
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"sync"
 
@@ -66,11 +65,14 @@ func NewSyncProducer(cfg config.KafkaConfig) (*SyncProducer, func(), error) {
 // deterministically (closing the at-least-once gap documented in
 // docs/outbox-processor.md section 1.5, Scenario B).
 //
-// Custom headers attached to the row via the headers JSONB column
-// (e.g., correlation-id, tenant-id) are merged on top so producers
-// can carry arbitrary metadata through the gateway without code
-// changes here. msg.Headers MAY be a JSON-encoded map[string]string
-// or empty / null.
+// The Kafka record carries exactly ONE header — "x-outbox-id". The
+// row-level `headers` JSONB column used to support arbitrary
+// caller-supplied metadata; it has been removed (migration
+// 002_outbox_drop_headers.sql) because no producer populated it
+// with anything beyond the default and no consumer read it. If a
+// future producer needs to carry correlation/tenant metadata, the
+// right move is to encode it INTO the payload — keeping the wire
+// header set fixed lets every consumer code-against a known shape.
 func (p *SyncProducer) Publish(ctx context.Context, msg outbox.Message) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -79,23 +81,13 @@ func (p *SyncProducer) Publish(ctx context.Context, msg outbox.Message) error {
 		return ErrProducerClosed
 	}
 
-	headers := []sarama.RecordHeader{
-		{Key: []byte("x-outbox-id"), Value: []byte(msg.ID.String())},
-	}
-	if extra, err := decodeHeaders(msg.Headers); err == nil {
-		for k, v := range extra {
-			if k == "" {
-				continue
-			}
-			headers = append(headers, sarama.RecordHeader{Key: []byte(k), Value: []byte(v)})
-		}
-	}
-
 	out := &sarama.ProducerMessage{
-		Topic:   msg.Topic,
-		Key:     sarama.StringEncoder(msg.AggregateID),
-		Value:   sarama.ByteEncoder(msg.Payload),
-		Headers: headers,
+		Topic: msg.Topic,
+		Key:   sarama.StringEncoder(msg.AggregateID),
+		Value: sarama.ByteEncoder(msg.Payload),
+		Headers: []sarama.RecordHeader{
+			{Key: []byte("x-outbox-id"), Value: []byte(msg.ID.String())},
+		},
 	}
 
 	// SendMessage blocks until the broker has acknowledged (or
@@ -163,16 +155,3 @@ func buildOutboxConfig(cfg config.KafkaConfig) *sarama.Config {
 	return c
 }
 
-// decodeHeaders parses the outbox row's `headers` JSONB column.
-// Empty / null inputs return an empty map cleanly. Non-string
-// values are skipped silently — the wire contract is map<str, str>.
-func decodeHeaders(raw []byte) (map[string]string, error) {
-	if len(raw) == 0 {
-		return nil, nil
-	}
-	var m map[string]string
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, err
-	}
-	return m, nil
-}

@@ -73,3 +73,31 @@ func GroupChat(groupID string) string {
 	b.WriteString(groupID)
 	return b.String()
 }
+
+// UserDevice returns the per-device subscription room for ONE
+// specific device of ONE specific user. Used by direct-message
+// delivery so each device of a multi-device user receives ITS OWN
+// end-to-end-encrypted ciphertext — without cross-device payload
+// mixing the way a coarser-grained UserPersonal broadcast would.
+//
+// Format:
+//
+//	user:room:{userID}:device:{deviceID}
+//
+// Compare with UserPersonal (user:room:{userID}): UserPersonal
+// fans to every device the user has; UserDevice targets one. Pick
+// UserPersonal when every device should see the event (presence
+// pushes, typing indicators, multi-device sync); pick UserDevice
+// when the payload itself varies per device (E2E ciphertexts).
+//
+// Do NOT change the format without coordinating with every cross-
+// platform consumer that subscribes to per-device rooms.
+func UserDevice(userID, deviceID string) string {
+	var b strings.Builder
+	b.Grow(len("user:room::device:") + len(userID) + len(deviceID))
+	b.WriteString("user:room:")
+	b.WriteString(userID)
+	b.WriteString(":device:")
+	b.WriteString(deviceID)
+	return b.String()
+}

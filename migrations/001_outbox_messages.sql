@@ -20,7 +20,6 @@ CREATE TABLE IF NOT EXISTS outbox_messages (
     aggregate_id TEXT         NOT NULL,                              -- Kafka partition key
     topic        TEXT         NOT NULL,
     payload      JSONB        NOT NULL,
-    headers      JSONB        NOT NULL DEFAULT '{}'::jsonb,
     status       TEXT         NOT NULL DEFAULT 'PENDING'
                               CHECK (status IN ('PENDING', 'PUBLISHED', 'FAILED')),
     attempts     INTEGER      NOT NULL DEFAULT 0,

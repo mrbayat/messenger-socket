@@ -18,7 +18,12 @@ import (
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
+	directmessagedeliverysvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagedelivery"
+	directmessageresponsesvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessageresponse"
+	directmessagesendersyncsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagesendersync"
+	directmessageunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessageunread"
 	directmessagevalidatorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagevalidator"
+	internalerrorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/internalerror"
 	outboxprocessorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
 	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
@@ -28,6 +33,7 @@ import (
 	usergroupssvc "github.com/matfa/api-gateway-websocket/internal/application/service/usergroups"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
+	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
 
 	chatjoinuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
 	chatleaveuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatleave"
@@ -37,6 +43,7 @@ import (
 	userpresenceupdateuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/userpresenceupdate"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	cacheredis "github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
+	uuidinfra "github.com/matfa/api-gateway-websocket/internal/infrastructure/uuid"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	groupchatclient "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/group_chat"
 	useraccountclient "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_account"
@@ -128,6 +135,28 @@ var handlersSet = wire.NewSet(
 
 	directmessagevalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageSendValidator), new(*directmessagevalidatorsvc.Service)),
+
+	uuidinfra.NewV7Generator,
+	wire.Bind(new(directmessage.MessageIDGenerator), new(*uuidinfra.UUIDv7Generator)),
+
+	directmessageresponsesvc.NewDayBucketCalculator,
+	wire.Bind(new(directmessage.BucketCalculator), new(*directmessageresponsesvc.DayBucketCalculator)),
+
+	directmessageresponsesvc.NewService,
+	wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponsesvc.Service)),
+
+	internalerrorsvc.NewService,
+	wire.Bind(new(domainsocketio.InternalErrorResponder), new(*internalerrorsvc.Service)),
+
+	directmessagedeliverysvc.NewService,
+	wire.Bind(new(directmessage.DirectMessageDeliveryDispatcher), new(*directmessagedeliverysvc.Service)),
+
+	directmessageunreadsvc.NewService,
+	wire.Bind(new(directmessage.UnreadProcessor), new(*directmessageunreadsvc.Service)),
+
+	directmessagesendersyncsvc.NewService,
+	wire.Bind(new(directmessage.SenderDeviceSyncDispatcher), new(*directmessagesendersyncsvc.Service)),
+
 	directmessagesendhandler.NewHandler,
 
 	userpresenceupdateuc.NewService,

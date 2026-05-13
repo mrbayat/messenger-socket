@@ -19,6 +19,21 @@ const (
 	MessageChannel = "message"
 )
 
+// Cross-cutting server events.
+const (
+	// InternalServerError is the catch-all event emitted by the
+	// handler-wrapper (WithErrorRecovery) on any panic or unexpected
+	// non-nil error return from an inner handler. Payload is
+	// intentionally empty ({}) — no internal failure detail leaks to
+	// the client; the client's only valid action is to retry.
+	//
+	// Handler bodies MUST NOT emit this event directly. They return
+	// nil for handled outcomes (success, validation failure, block
+	// rejection) and non-nil only for genuinely unexpected failures;
+	// the wrapper translates the non-nil path into this event.
+	InternalServerError = "INTERNAL_SERVER_ERROR"
+)
+
 // Heartbeat events.
 const (
 	// Heartbeat is sent by the client to verify the connection is alive.
@@ -55,6 +70,26 @@ const (
 	// error response on failure; the business pipeline (outbox +
 	// fan-out) is added in a later phase.
 	DirectMessageSend = "DIRECT_MESSAGE_SEND"
+
+	// DirectMessageSendResponse is the server-side acknowledgment of
+	// a successfully-validated DIRECT_MESSAGE_SEND request. Server →
+	// originating socket only (NOT the user's personal room — single
+	// device, the one that sent the request). Carries the
+	// server-generated messageId (UUIDv7), the time-bucket, and the
+	// client's original messageId preserved as clientMessageId so the
+	// client can correlate its optimistic-send entry with the
+	// server's authoritative record.
+	DirectMessageSendResponse = "DIRECT_MESSAGE_SEND_RESPONSE"
+
+	// DirectMessageDelivered is the per-device delivery event fanned
+	// out to each of the receiver's connected devices. Every device
+	// gets the same base payload but its OWN end-to-end-encrypted
+	// ciphertext, targeted at the device-specific room
+	// (user:room:{receiverUserId}:device:{deviceId}). The server-
+	// generated messageId carried here is the SAME id the sender
+	// sees in DIRECT_MESSAGE_SEND_RESPONSE — clients across both
+	// sides correlate by id.
+	DirectMessageDelivered = "DIRECT_MESSAGE_DELIVERED"
 )
 
 // Chat-typing events.

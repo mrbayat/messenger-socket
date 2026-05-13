@@ -29,12 +29,21 @@ func NewOutboxRepository(p *Pool) *OutboxRepository {
 // claimSQL is the canonical FOR UPDATE SKIP LOCKED claim query.
 // The partial index on (created_at) WHERE status = 'PENDING' makes
 // this O(log n) over only the unprocessed backlog.
-const claimSQL = `SELECT id, aggregate_id, topic, payload, headers, attempts
+const claimSQL = `SELECT id, aggregate_id, topic, payload, attempts
 FROM outbox_messages
 WHERE status = 'PENDING'
 ORDER BY created_at
 LIMIT $1
 FOR UPDATE SKIP LOCKED`
+
+// insertSQL is the producer-side write. Status is hard-coded to
+// 'PENDING' so callers cannot insert non-pending rows that would
+// either bypass the processor's claim filter ('PUBLISHED') or
+// permanently sit in the failure pool ('FAILED'). created_at uses
+// NOW() so claim-ordering is set by the database clock, not by
+// caller drift.
+const insertSQL = `INSERT INTO outbox_messages (id, aggregate_id, topic, payload, status, created_at)
+VALUES ($1, $2, $3, $4::jsonb, 'PENDING', NOW())`
 
 const markPublishedSQL = `UPDATE outbox_messages
 SET status = 'PUBLISHED', published_at = NOW()
@@ -69,6 +78,31 @@ func (r *OutboxRepository) Begin(ctx context.Context) (port.OutboxTx, error) {
 		return nil, fmt.Errorf("postgres: begin outbox tx: %w", err)
 	}
 	return &outboxTx{tx: tx}, nil
+}
+
+// Save implements the producer-side write. Single-statement INSERT
+// against the pool's auto-commit connection — no surrounding
+// transaction at this layer. The caller (typically a request
+// handler) treats persistence as the durability barrier: if Save
+// errors, the handler aborts before any realtime emit, and the
+// caller surfaces INTERNAL_SERVER_ERROR.
+//
+// Status is set inside the SQL ('PENDING') so the caller cannot
+// produce non-pending rows. The outbox row's id is caller-supplied
+// (a fresh UUIDv7 separate from the message's aggregate id) so a
+// retry path that re-publishes the same message (same aggregate_id)
+// produces a distinct row, and consumer-side dedup-by-aggregate_id
+// catches the duplicate.
+func (r *OutboxRepository) Save(ctx context.Context, msg outbox.Message) error {
+	if _, err := r.pool.Exec(ctx, insertSQL,
+		msg.ID,
+		msg.AggregateID,
+		msg.Topic,
+		msg.Payload,
+	); err != nil {
+		return fmt.Errorf("postgres: outbox save: %w", err)
+	}
+	return nil
 }
 
 // DeletePublishedOlderThan implements the cleanup-loop side of the
@@ -116,7 +150,6 @@ func (t *outboxTx) Claim(ctx context.Context, limit int) ([]outbox.Message, erro
 			&m.AggregateID,
 			&m.Topic,
 			&m.Payload,
-			&m.Headers,
 			&m.Attempts,
 		); err != nil {
 			return nil, fmt.Errorf("postgres: claim scan: %w", err)

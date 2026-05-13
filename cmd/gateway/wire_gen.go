@@ -20,8 +20,14 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessagedelivery"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessageresponse"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessagesendersync"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessageunread"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessagevalidator"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/internalerror"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
+	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
@@ -38,6 +44,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/usecase/userpresenceupdate"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/cache/redis"
+	uuidinfra "github.com/matfa/api-gateway-websocket/internal/infrastructure/uuid"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/group_chat"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/client/user_account"
@@ -178,7 +185,15 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	chattypingendService := chattypingend.NewService(typingbroadcasterService)
 	chattypingendHandler := chattypingend2.NewHandler(chattypingendService)
 	directmessagevalidatorService := directmessagevalidator.NewService()
-	directmessagesendHandler := directmessagesend2.NewHandler(directmessagevalidatorService, emitter)
+	uuidv7Generator := uuidinfra.NewV7Generator()
+	dayBucketCalculator := directmessageresponse.NewDayBucketCalculator()
+	directmessageresponseService := directmessageresponse.NewService(uuidv7Generator, dayBucketCalculator)
+	internalerrorService := internalerror.NewService(emitter)
+	directmessagedeliveryService := directmessagedelivery.NewService(emitter)
+	directmessageunreadService := directmessageunread.NewService(activechatsessionService, chatunreadService, runner)
+	directmessagesendersyncService := directmessagesendersync.NewService()
+	outboxRepository := postgres.NewOutboxRepository(pool)
+	directmessagesendHandler := directmessagesend2.NewHandler(directmessagevalidatorService, directmessageresponseService, emitter, userblockService, outboxRepository, directmessagedeliveryService, directmessageunreadService, directmessagesendersyncService, internalerrorService)
 	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, emitter)
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
 	v := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, directmessagesendHandler, userpresenceupdateHandler)
@@ -191,7 +206,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	groupchateventsHandler := groupchatevents.NewHandler(emitter, usergroupsService)
 	topicHandlers := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler, directchateventsHandler, groupmembershipchangedHandler, groupchateventsHandler)
 	kafkaConsumerRunner := kafka.NewConsumerRunner(kafkaConfig, topicHandlers)
-	outboxRepository := postgres.NewOutboxRepository(pool)
 	syncProducer, cleanup8, err := kafka.NewSyncProducer(kafkaConfig)
 	if err != nil {
 		cleanup7()
@@ -262,7 +276,7 @@ var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.Ne
 // []Registrar that main installs after Wire builds the graph. Adding a
 // new event = one use case constructor + one handler constructor +
 // extending provideRegistrars to include it.
-var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, chattypingend.NewService, wire.Bind(new(chattypingend.UseCase), new(*chattypingend.Service)), chattypingend2.NewHandler, directmessagevalidator.NewService, wire.Bind(new(directmessage.DirectMessageSendValidator), new(*directmessagevalidator.Service)), directmessagesend2.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
+var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, chattypingend.NewService, wire.Bind(new(chattypingend.UseCase), new(*chattypingend.Service)), chattypingend2.NewHandler, directmessagevalidator.NewService, wire.Bind(new(directmessage.DirectMessageSendValidator), new(*directmessagevalidator.Service)), uuidinfra.NewV7Generator, wire.Bind(new(directmessage.MessageIDGenerator), new(*uuidinfra.UUIDv7Generator)), directmessageresponse.NewDayBucketCalculator, wire.Bind(new(directmessage.BucketCalculator), new(*directmessageresponse.DayBucketCalculator)), directmessageresponse.NewService, wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponse.Service)), internalerror.NewService, wire.Bind(new(domainsocketio.InternalErrorResponder), new(*internalerror.Service)), directmessagedelivery.NewService, wire.Bind(new(directmessage.DirectMessageDeliveryDispatcher), new(*directmessagedelivery.Service)), directmessageunread.NewService, wire.Bind(new(directmessage.UnreadProcessor), new(*directmessageunread.Service)), directmessagesendersync.NewService, wire.Bind(new(directmessage.SenderDeviceSyncDispatcher), new(*directmessagesendersync.Service)), directmessagesend2.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
 
 // grpcSet wires the gRPC connection manager and every per-service
 // client adapter. Adding a new gRPC service: append its New

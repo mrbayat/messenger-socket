@@ -38,7 +38,6 @@ type Message struct {
 	ID          uuid.UUID `json:"id"`
 	AggregateID string    `json:"aggregateId"` // Kafka partition key
 	Topic       string    `json:"topic"`
-	Payload     []byte    `json:"payload"`  // raw JSONB bytes
-	Headers     []byte    `json:"headers"`  // raw JSONB bytes; map of header → value
+	Payload     []byte    `json:"payload"` // raw JSONB bytes
 	Attempts    int       `json:"attempts"`
 }

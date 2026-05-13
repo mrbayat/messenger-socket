@@ -47,6 +47,19 @@ type OutboxRepository interface {
 	// cleanup goroutine on a slow cadence. Bounded by limit so the
 	// per-call transaction stays short and doesn't hold long locks.
 	DeletePublishedOlderThan(ctx context.Context, retentionSeconds int, limit int) (int64, error)
+
+	// Save inserts a single PENDING outbox row. Producers call this
+	// from request-handling paths (e.g., DIRECT_MESSAGE_SEND) so the
+	// row is durable before realtime side-effects fire. The
+	// implementation MUST set status='PENDING' itself — callers
+	// don't supply a status, can't accidentally insert non-pending
+	// rows, and can't bypass the processor's claim filter.
+	//
+	// Single-statement insert; no transaction wrapping at this
+	// layer. Future phases that bundle the outbox write with a
+	// per-handler business write (e.g., a permanent `messages`
+	// table) can grow the interface with a tx-accepting variant.
+	Save(ctx context.Context, msg outbox.Message) error
 }
 
 // OutboxTx is one repository transaction. The contract: Claim
