@@ -74,6 +74,33 @@ func (c *Client) Set(ctx context.Context, key string, value []byte, ttl time.Dur
 	return c.inner.WithContext(ctx).Set(key, value, ttl).Err()
 }
 
+// SetNX writes value under key ONLY IF the key does not already
+// exist, with ttl applied in the SAME atomic operation. Returns
+// (true, nil) when the key was newly created (NX guard fired);
+// (false, nil) when the key already existed (NX guard blocked);
+// (_, err) on transport failure.
+//
+// Single Redis round-trip: SET key value NX EX ttl. The atomicity
+// is the entire point — splitting into SETNX followed by EXPIRE is
+// two round trips, and a process crash between them leaves a key
+// without TTL that PERMANENTLY blocks every future caller. The
+// project's distributed-idempotency users (MessageAckTracker,
+// future similar features) depend on this single-call shape.
+//
+// go-redis/v7 exposes the primitive as Cmdable.SetNX, which issues
+// SET key value NX EX ttl on the wire; the *BoolCmd return
+// distinguishes "we created it" from "it already existed."
+func (c *Client) SetNX(ctx context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
+	if c.inner == nil {
+		return false, ErrClientClosed
+	}
+	created, err := c.inner.WithContext(ctx).SetNX(key, value, ttl).Result()
+	if err != nil {
+		return false, err
+	}
+	return created, nil
+}
+
 // Delete removes key. Returns nil if the key did not exist (Redis
 // returns a count, not an error, on missing keys).
 func (c *Client) Delete(ctx context.Context, key string) error {

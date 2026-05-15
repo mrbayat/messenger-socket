@@ -113,6 +113,24 @@ type Cache interface {
 	// primitives can't express safely (read-modify-write under
 	// concurrent writers).
 	Eval(ctx context.Context, script string, keys []string, args []any) (int64, error)
+
+	// SetNX writes value under key ONLY IF the key does not already
+	// exist, applying ttl in the same atomic operation. Returns
+	// (true, nil) when the key was created (caller's first-write
+	// claim succeeded), (false, nil) when the key already existed
+	// (some prior caller already claimed it), or (_, err) on a
+	// transport failure.
+	//
+	// CRITICAL: implementations MUST use the single-call atomic
+	// primitive (Redis SET key value NX EX ttl). Splitting into
+	// SETNX + EXPIRE is a correctness bug: a crash between the two
+	// leaves a key with NO TTL, which permanently blocks every
+	// future caller from claiming the same key.
+	//
+	// ttl == 0 is allowed (no expiry) but the primary intended use
+	// is distributed idempotency markers with bounded lifetime —
+	// pass a non-zero TTL.
+	SetNX(ctx context.Context, key string, value []byte, ttl time.Duration) (created bool, err error)
 }
 
 // SAddItem describes a single SADD target for SAddWithExpireBatch:

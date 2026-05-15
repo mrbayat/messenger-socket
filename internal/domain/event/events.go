@@ -111,6 +111,28 @@ const (
 	// sees in DIRECT_MESSAGE_SEND_RESPONSE — clients across both
 	// sides correlate by id.
 	DirectMessageDelivered = "DIRECT_MESSAGE_DELIVERED"
+
+	// DirectMessageDeliveredAck is the receiver-side acknowledgement
+	// event. The receiver's device emits it on receipt of a
+	// DIRECT_MESSAGE_DELIVERED; the gateway echoes the same event
+	// name back to the acking socket as a structural round-trip
+	// confirmation. Both directions share this constant because the
+	// wire-level Socket.IO event name is the same — only the
+	// direction differs.
+	DirectMessageDeliveredAck = "DIRECT_MESSAGE_DELIVERED_ACK"
+
+	// DirectMessageDeliveredConfirm is broadcast to the ORIGINAL
+	// SENDER's personal room (user:room:{senderUserId}) on the
+	// first DIRECT_MESSAGE_DELIVERED_ACK from any of the receiver's
+	// devices. Carries which receiver-userId / receiver-deviceId
+	// acked so the sender's UI can render "✓✓ delivered" with
+	// per-device granularity if it cares.
+	//
+	// Idempotency: only the FIRST device of a given user to ack
+	// triggers this broadcast (gated by MessageAckTracker.MarkFirst).
+	// Subsequent acks from the same user's other devices get the
+	// local echo but do NOT re-broadcast.
+	DirectMessageDeliveredConfirm = "DIRECT_MESSAGE_DELIVERED_CONFIRM"
 )
 
 // Chat-typing events.

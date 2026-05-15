@@ -18,11 +18,13 @@ import (
 	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
+	directmessagedeliveredackvalidatorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagedeliveredackvalidator"
 	directmessagedeliverysvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagedelivery"
 	directmessageresponsesvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessageresponse"
 	directmessagesendersyncsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagesendersync"
 	directmessageunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessageunread"
 	directmessagevalidatorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagevalidator"
+	messageacktrackersvc "github.com/matfa/api-gateway-websocket/internal/application/service/messageacktracker"
 	socketerrorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/socketerror"
 	outboxprocessorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
 	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
@@ -57,6 +59,7 @@ import (
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 	chatjoinhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
 	chatleavehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatleave"
+	directmessagedeliveredackhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagedeliveredack"
 	chattypingendhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingend"
 	chattypingstarthandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingstart"
 	directmessagesendhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagesend"
@@ -158,6 +161,14 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(directmessage.SenderDeviceSyncDispatcher), new(*directmessagesendersyncsvc.Service)),
 
 	directmessagesendhandler.NewHandler,
+
+	directmessagedeliveredackvalidatorsvc.NewService,
+	wire.Bind(new(directmessage.DirectMessageDeliveredAckValidator), new(*directmessagedeliveredackvalidatorsvc.Service)),
+
+	messageacktrackersvc.NewService,
+	wire.Bind(new(directmessage.MessageAckTracker), new(*messageacktrackersvc.Service)),
+
+	directmessagedeliveredackhandler.NewHandler,
 
 	userpresenceupdateuc.NewService,
 	wire.Bind(new(userpresenceupdateuc.UseCase), new(*userpresenceupdateuc.Service)),

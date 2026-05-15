@@ -21,9 +21,11 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessagedelivery"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessagedeliveredackvalidator"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessageresponse"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessagesendersync"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessageunread"
+	"github.com/matfa/api-gateway-websocket/internal/application/service/messageacktracker"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessagevalidator"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/socketerror"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
@@ -59,6 +61,7 @@ import (
 	chatjoin2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
 	chatleave2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatleave"
 	chattypingend2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingend"
+	directmessagedeliveredack2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagedeliveredack"
 	directmessagesend2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagesend"
 	chattypingstart2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingstart"
 	userpresenceupdate2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
@@ -194,9 +197,12 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	directmessagesendersyncService := directmessagesendersync.NewService()
 	outboxRepository := postgres.NewOutboxRepository(pool)
 	directmessagesendHandler := directmessagesend2.NewHandler(directmessagevalidatorService, directmessageresponseService, emitter, userblockService, outboxRepository, directmessagedeliveryService, directmessageunreadService, directmessagesendersyncService, socketerrorService)
+	directmessagedeliveredackvalidatorService := directmessagedeliveredackvalidator.NewService()
+	messageacktrackerService := messageacktracker.NewService(client)
+	directmessagedeliveredackHandler := directmessagedeliveredack2.NewHandler(directmessagedeliveredackvalidatorService, emitter, messageacktrackerService, outboxRepository, socketerrorService)
 	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, emitter, socketerrorService)
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
-	v := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, directmessagesendHandler, userpresenceupdateHandler)
+	v := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, directmessagesendHandler, directmessagedeliveredackHandler, userpresenceupdateHandler)
 	usercontactsupdatedHandler := usercontactsupdated.NewHandler(emitter)
 	userblockingeventsHandler := userblockingevents.NewHandler(emitter)
 	useraccountsettingsHandler := useraccountsettings.NewHandler(emitter, usercontactService)
@@ -277,7 +283,7 @@ var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.Ne
 // []Registrar that main installs after Wire builds the graph. Adding a
 // new event = one use case constructor + one handler constructor +
 // extending provideRegistrars to include it.
-var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, chattypingend.NewService, wire.Bind(new(chattypingend.UseCase), new(*chattypingend.Service)), chattypingend2.NewHandler, directmessagevalidator.NewService, wire.Bind(new(directmessage.DirectMessageSendValidator), new(*directmessagevalidator.Service)), uuidinfra.NewV7Generator, wire.Bind(new(directmessage.MessageIDGenerator), new(*uuidinfra.UUIDv7Generator)), directmessageresponse.NewDayBucketCalculator, wire.Bind(new(directmessage.BucketCalculator), new(*directmessageresponse.DayBucketCalculator)), directmessageresponse.NewService, wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponse.Service)), socketerror.NewService, wire.Bind(new(domainsocketio.SocketErrorResponder), new(*socketerror.Service)), directmessagedelivery.NewService, wire.Bind(new(directmessage.DirectMessageDeliveryDispatcher), new(*directmessagedelivery.Service)), directmessageunread.NewService, wire.Bind(new(directmessage.UnreadProcessor), new(*directmessageunread.Service)), directmessagesendersync.NewService, wire.Bind(new(directmessage.SenderDeviceSyncDispatcher), new(*directmessagesendersync.Service)), directmessagesend2.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
+var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, chattypingend.NewService, wire.Bind(new(chattypingend.UseCase), new(*chattypingend.Service)), chattypingend2.NewHandler, directmessagevalidator.NewService, wire.Bind(new(directmessage.DirectMessageSendValidator), new(*directmessagevalidator.Service)), uuidinfra.NewV7Generator, wire.Bind(new(directmessage.MessageIDGenerator), new(*uuidinfra.UUIDv7Generator)), directmessageresponse.NewDayBucketCalculator, wire.Bind(new(directmessage.BucketCalculator), new(*directmessageresponse.DayBucketCalculator)), directmessageresponse.NewService, wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponse.Service)), socketerror.NewService, wire.Bind(new(domainsocketio.SocketErrorResponder), new(*socketerror.Service)), directmessagedelivery.NewService, wire.Bind(new(directmessage.DirectMessageDeliveryDispatcher), new(*directmessagedelivery.Service)), directmessageunread.NewService, wire.Bind(new(directmessage.UnreadProcessor), new(*directmessageunread.Service)), directmessagesendersync.NewService, wire.Bind(new(directmessage.SenderDeviceSyncDispatcher), new(*directmessagesendersync.Service)), directmessagesend2.NewHandler, directmessagedeliveredackvalidator.NewService, wire.Bind(new(directmessage.DirectMessageDeliveredAckValidator), new(*directmessagedeliveredackvalidator.Service)), messageacktracker.NewService, wire.Bind(new(directmessage.MessageAckTracker), new(*messageacktracker.Service)), directmessagedeliveredack2.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
 
 // grpcSet wires the gRPC connection manager and every per-service
 // client adapter. Adding a new gRPC service: append its New
