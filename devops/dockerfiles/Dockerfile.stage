@@ -15,7 +15,7 @@ COPY src/ .
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
     -ldflags="-w -s -extldflags '-static'" \
     -a -installsuffix cgo \
-    -o user-account-service \
+    -o socket-gateway-service \
     ./cmd/gateway
 
 FROM registry.hamdocker.ir/matfa/docker-images/alpine:3.20-tools
@@ -25,8 +25,8 @@ COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
 
 WORKDIR /app
 
-COPY --from=builder /app/user-account-service .
+COPY --from=builder /app/socket-gateway-service .
 
 EXPOSE 80
 
-CMD ["./user-account-service"] 
+CMD ["./socket-gateway-service"] 
