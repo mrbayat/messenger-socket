@@ -26,8 +26,6 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
 	socketioadapter "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
-	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
-	identifyhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/identify"
 )
 
 // app holds the long-lived dependencies of the gateway. Populated by Wire.
@@ -69,11 +67,8 @@ type app struct {
 
 	// Permanent socket-session primitives. Stays in the app struct
 	// even after identify/ is removed — real auth uses these.
-	SessionStore socketsession.SocketSessionStore
-
-	// TODO(cleanup): temporary IDENTIFY handler — remove with the
-	// identify package. SessionStore (above) stays.
-	IdentifyHandler *identifyhandler.Handler
+	SessionStore  socketsession.SocketSessionStore
+	AuthValidator socketsession.SocketAuthValidator
 }
 
 // healthCheckAll runs every dependency's health check serially. The
@@ -164,6 +159,6 @@ func (a *app) registerHandlers() {
 		a.Registrars,
 		a.SocketErrors,
 		a.SessionStore,
-		a.IdentifyHandler,
+		a.AuthValidator,
 	)
 }

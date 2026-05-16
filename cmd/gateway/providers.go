@@ -23,6 +23,10 @@ import (
 	directmessagesendhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagesend"
 	directmessageseenackhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessageseenack"
 	userpresenceupdatehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
+	// TODO(cleanup): temporary IDENTIFY handler — remove this import,
+	// the param, and the slice entry when the identify package is
+	// deleted.
+	identifyhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/identify"
 	"github.com/zishang520/socket.io/v2/socket"
 )
 
@@ -53,8 +57,11 @@ func provideRegistrars(
 	dmda *directmessagedeliveredackhandler.Handler,
 	dmsa *directmessageseenackhandler.Handler,
 	upu *userpresenceupdatehandler.Handler,
+	// TODO(cleanup): temporary IDENTIFY handler — remove when the
+	// identify package is deleted.
+	id *identifyhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, upu}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, upu, id}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config

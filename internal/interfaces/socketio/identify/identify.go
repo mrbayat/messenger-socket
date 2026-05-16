@@ -1,67 +1,81 @@
-// Package identify implements a TEMPORARY connection-time
-// session-resolution event. Like the HELLO package, it is
-// intentionally isolated so it can be removed cleanly:
+// Package identify implements a TEMPORARY client-initiated
+// session-resolution event handler. The client emits IDENTIFY
+// after connecting; the gateway validates the session and replies
+// with IDENTIFY_ACK.
 //
-//   - Deleting this package directory
-//   - Deleting the identifyHandler.OnConnect(...) call from the
-//     connection handler
-//   - Deleting the identify handler's DI registration + the
-//     identifyHandler parameter on socketiohandler.Install
+// Removability: deleting this package + removing identifyhandler
+// from the registrars slice (provideRegistrars) + removing IDENTIFY
+// from the auth middleware's allow-list = feature gone. The
+// permanent internal/application/socketsession package
+// (SessionExtractor, SocketSessionStore, SessionReader, the auth
+// validator) STAYS — real auth will use it unchanged.
 //
-// = the IDENTIFY feature is fully gone.
+// Flow on inbound IDENTIFY event:
 //
-// Critically, this package's removal does NOT delete the permanent
-// internal/application/socketsession package — the SessionExtractor,
-// SocketSessionStore, and SessionReader live there for real auth's
-// future use, and the disconnect cleanup of the SocketSessionStore
-// inside the connection handler is permanent infrastructure that
-// stays.
+//  1. Extract session id from the handshake (auth → cookie). The
+//     handshake doesn't change for the connection's lifetime, so
+//     the extraction happens once per connection at Bind time and
+//     is closure-captured by the per-event handler.
 //
-// The flow at connect:
+//  2. Missing → emit ACCESS_DENIED, return. (The client can
+//     reconnect with proper handshake auth.)
 //
-//  1. Extract session id from handshake (auth → cookie). Uses the
-//     PERMANENT socketsession.SessionExtractor.
-//  2. Missing → silent disconnect.
-//  3. Read full session from Redis via SessionReader.
-//     - not-found → silent disconnect (expected: expired session).
-//     - error → emit INTERNAL_SERVER_ERROR + disconnect.
-//  4. Store session in the PERMANENT SocketSessionStore so other
-//     handlers can read it for the connection's lifetime.
-//  5. Join the receiver's personal + device rooms via direct
-//     socket.Join (rooms named via the permanent room strategy).
-//  6. Emit IDENTIFY_ACK last — after rooms are joined — so
-//     "ack received" reliably implies "fully set up."
+//  3. Read full session from Redis.
+//     - infra error → return non-nil → WithErrorRecovery emits
+//       INTERNAL_SERVER_ERROR.
+//     - not-found → emit ACCESS_DENIED, return.
 //
-// TODO(cleanup): remove this package and its single call site when
-// real authentication replaces it.
+//  4. Store session in the PERMANENT SocketSessionStore. After
+//     this point, the auth middleware's per-event Redis check
+//     finds a stored session and validates against Redis on
+//     every subsequent event.
+//
+//  5. Join the user's personal + device rooms via the room
+//     joiner port. Failure → return non-nil → INTERNAL_SERVER_ERROR.
+//
+//  6. Emit IDENTIFY_ACK on the standardized "message" channel
+//     with the success envelope.
+//
+// Allow-list integration: the auth middleware (registrar.go's
+// s.Use) gates EVERY event behind a valid SocketSessionStore
+// entry. IDENTIFY is the event that POPULATES the store — so it
+// must be allow-listed (bypass auth) to be reachable on a fresh
+// connection. The allow-list lives in the middleware and
+// references this package's EventIdentify constant.
+//
+// TODO(cleanup): remove this package when real authentication
+// replaces it.
 package identify
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"time"
 
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	"github.com/matfa/api-gateway-websocket/internal/application/response"
 	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
 	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
+	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 )
 
-// EventIdentifyAck is the wire-level event name emitted on a
-// successful identify. Local to this package so deleting the
-// package deletes the constant. (The inbound EventIdentify constant
-// is reserved for the future client-initiated variant if product
-// asks for it; today the gateway initiates at connect time.)
+// EventIdentify is the inbound client event name; EventIdentifyAck
+// is the outbound success acknowledgement. Both constants are LOCAL
+// to this package — when the feature is removed, the constants go
+// with it (instead of polluting the permanent event-constants file
+// in internal/domain/event/).
 const (
 	EventIdentify    = "IDENTIFY"
 	EventIdentifyAck = "IDENTIFY_ACK"
 )
 
 // Static config values returned in IDENTIFY_ACK.config. Per spec.
-// These are pure protocol constants — the gateway does NOT act on
-// them itself; the client uses them to drive its own heartbeat /
+// Pure protocol constants — the gateway does NOT act on them
+// itself; the client uses them to drive its own heartbeat /
 // reconnect behaviour.
 const (
 	identifyHeartbeatIntervalMs   = 30000
@@ -77,16 +91,16 @@ type IdentifyAckProfile struct {
 	ID string `json:"id"`
 }
 
-// IdentifyAckEnc holds encryption-handshake material. ALL fields are
-// empty strings in this phase — placeholders for a future
+// IdentifyAckEnc holds encryption-handshake material. ALL fields
+// are empty strings in this phase — placeholders for a future
 // encryption-handshake feature that this gateway doesn't yet
 // implement.
 //
 // TODO(e2ee): populate ServerEphPub / IVPrefix4 / Salt with real
 // ephemeral key material when the encryption handshake is
 // implemented. Empty strings now are intentional and explicit; a
-// fake non-empty value would be worse than empty (the client would
-// believe it has key material when it doesn't).
+// fake non-empty value would be worse than empty (the client
+// would believe it has key material when it doesn't).
 type IdentifyAckEnc struct {
 	ServerEphPub string `json:"serverEphPub"`
 	IVPrefix4    string `json:"ivPrefix4"`
@@ -103,8 +117,8 @@ type IdentifyAckConfig struct {
 }
 
 // IdentifyAckData is the data block of the IDENTIFY_ACK envelope.
-// The full wire shape (matching every other server→client frame in
-// this gateway) is response.Success(EventIdentifyAck, IdentifyAckData):
+// The full wire shape (matching every other server→client frame
+// in this gateway) is response.Success(EventIdentifyAck, IdentifyAckData):
 //
 //	{
 //	  "event": "IDENTIFY_ACK",
@@ -117,144 +131,171 @@ type IdentifyAckData struct {
 	Config  IdentifyAckConfig  `json:"config"`
 }
 
-// Handler implements the IDENTIFY connection-time flow. The five
-// dependencies are:
+// Handler implements handler.Registrar for the IDENTIFY event.
+// Stateless beyond its injected dependencies; safe for concurrent
+// use across connected sockets.
 //
-//   - extractor — permanent SessionExtractor for the handshake parse.
-//   - reader    — permanent SessionReader (Redis-backed) for the
-//     auth:session:* lookup.
-//   - store     — permanent SocketSessionStore where the session is
-//     persisted for the connection's lifetime.
-//   - errors    — permanent SocketErrorResponder for the
-//     INTERNAL_SERVER_ERROR path.
-//   - emit      — permanent port.Emitter for the IDENTIFY_ACK frame.
-//     Imported indirectly via the socket type's Emit
-//     method (which matches the project's
-//     channel="message" + envelope-in-payload contract
-//     when wrapped with response.Success below).
-//
-// Stateless once constructed; safe for concurrent use across
-// connections.
+// Dependencies (all PERMANENT; survive this package's removal):
+//   - extractor — handshake session-id extraction.
+//   - reader    — Redis-backed session reader.
+//   - store     — per-socket session store (populated here, read
+//                 by the auth middleware on every subsequent event).
+//   - emit      — outbound emit port for IDENTIFY_ACK on the
+//                 standardized "message" channel.
+//   - rooms     — room-membership port; this handler does NOT call
+//                 socket.Join directly because the handler body
+//                 receives socketID rather than *socket.Socket
+//                 (the existing project convention for event
+//                 handlers — same pattern as chatjoin).
+//   - errors    — centralised SocketErrorResponder (BAD_REQUEST /
+//                 ACCESS_DENIED / INTERNAL_SERVER_ERROR paths).
 type Handler struct {
 	extractor socketsession.SessionExtractor
 	reader    socketsession.SessionReader
 	store     socketsession.SocketSessionStore
+	emit      port.Emitter
+	rooms     port.RoomJoiner
 	errors    domainsocketio.SocketErrorResponder
 }
 
-// NewHandler wires the handler from its four dependencies. The emit
-// path uses the socket's own Emit method directly so no port.Emitter
-// is injected — matching the HELLO package's pattern (which also
-// emits via the socket directly to keep the temporary feature's
-// integration surface minimal).
+// NewHandler wires the handler from its six dependencies.
 func NewHandler(
 	extractor socketsession.SessionExtractor,
 	reader socketsession.SessionReader,
 	store socketsession.SocketSessionStore,
+	emit port.Emitter,
+	rooms port.RoomJoiner,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
 		extractor: extractor,
 		reader:    reader,
 		store:     store,
+		emit:      emit,
+		rooms:     rooms,
 		errors:    errors,
 	}
 }
 
-// OnConnect runs the IDENTIFY flow at connect time. This is the
-// ONLY function the permanent connection handler should call into
-// this package.
-//
-// Five sequential steps; the strict ordering is the
-// correctness story:
-//
-//  1. Extract session id (auth → cookie).
-//  2. Read the full session from Redis.
-//  3. Store the session in SocketSessionStore so every later event
-//     handler on this socket can read identity.
-//  4. Join the user's personal + device rooms. AFTER store-write
-//     (so concurrent events on the same socket find identity
-//     before they could conceivably receive a room-targeted frame).
-//  5. Emit IDENTIFY_ACK LAST — after rooms joined. ACK is the
-//     "you're fully set up" signal; firing it before the joins
-//     would let a fast client trigger a room-targeted reply
-//     before its socket is actually in the room.
-//
-// Disconnect paths in steps 1-3 are silent (no event) except the
-// infra-failure case in step 2 which emits INTERNAL_SERVER_ERROR
-// before disconnecting (per the standardized error path).
-func (h *Handler) OnConnect(ctx context.Context, s *socket.Socket) {
-	// Step 1 — extract session id.
-	sessionID, found := h.extractor.Extract(s)
-	if !found {
-		// TODO(observability): log "identify: no session id" at DEBUG.
-		s.Disconnect(true)
-		return
-	}
+// Event returns the event-name constant this handler binds to.
+func (Handler) Event() string { return EventIdentify }
 
-	// Step 2 — load the session from Redis.
-	session, found, err := h.reader.Read(ctx, sessionID)
-	if err != nil {
-		// Infrastructure failure (Redis down OR corrupt JSON).
-		// Emit the standardized INTERNAL_SERVER_ERROR with empty
-		// data, then disconnect. The client retries the connect.
-		// TODO(observability): log err.
-		_ = h.errors.EmitInternalError(ctx, string(s.Id()))
-		s.Disconnect(true)
-		return
-	}
-	if !found {
-		// Session genuinely doesn't exist — expected on expired
-		// sessions. Silent disconnect; no event.
-		// TODO(observability): log "identify: session not found" at DEBUG.
-		s.Disconnect(true)
-		return
-	}
+// Bind installs the IDENTIFY listener on s.
+//
+// The session id is extracted from the handshake ONCE here, at
+// bind time. The handshake (auth payload + headers) doesn't change
+// for the connection's lifetime, so re-extracting per-event would
+// be redundant work. The extracted value is closure-captured by
+// the per-event handler. A missing handshake session is allowed
+// at bind time — the per-event handler treats empty sessionID as
+// ACCESS_DENIED.
+//
+// Wrapped by WithErrorRecovery so panics / unexpected non-nil
+// returns surface as INTERNAL_SERVER_ERROR on the standardized
+// error channel.
+func (h *Handler) Bind(s *socket.Socket) {
+	socketID := string(s.Id())
+	sessionID, _ := h.extractor.Extract(s)
+	wrapped := socketiohandler.WithErrorRecovery(
+		h.handleWith(sessionID),
+		h.errors,
+		h.Event(),
+	)
+	s.On(h.Event(), func(args ...any) {
+		_ = wrapped(context.Background(), socketID, args)
+	})
+}
 
-	// Step 3 — store the session for the connection's lifetime.
-	// Other event handlers read identity from here via
-	// store.Get(socket.ID()). The disconnect hook in the permanent
-	// connection handler calls store.Delete to prevent leaks.
-	h.store.Set(string(s.Id()), session)
-	// Step 4 — join the user's rooms. Room NAMES come from the
-	// permanent room strategy (no hardcoded strings here). Using
-	// the direct socket.Join primitive — distinct from the
-	// port.RoomJoiner used by chatjoin-style flows; the at-connect
-	// case is the socket joining ITS OWN membership, which the
-	// direct call handles without the server-side broadcast
-	// operator dance.
-	s.Join(socket.Room(room.UserPersonal(session.UserID)))
-	s.Join(socket.Room(room.UserDevice(session.UserID, session.DeviceID)))
+// handleWith returns the per-event handler closure with the
+// connection's handshake-derived sessionID captured. The closure
+// signature matches socketiohandler.HandlerFunc so it composes
+// with WithErrorRecovery.
+//
+// Returns nil for every HANDLED outcome (success, missing session,
+// expired session); returns non-nil for genuinely unexpected
+// failures (Redis down, room-join failure) so the wrapper surfaces
+// INTERNAL_SERVER_ERROR.
+func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
+	return func(ctx context.Context, socketID string, _ []any) error {
+		// Step 1 — handshake must have carried a session id. The
+		// previous HELLO phase's silent-disconnect on missing
+		// session was correct for a connect-hook; for an event,
+		// the standardized response is ACCESS_DENIED.
+		if sessionID == "" {
+			// TODO(observability): log "identify: no handshake session" at DEBUG.
+			_ = h.errors.EmitAccessDenied(ctx, socketID)
+			return nil
+		}
 
-	// Step 5 — emit IDENTIFY_ACK LAST.
-	//
-	// Wire shape matches every other server→client frame: emit on
-	// the fixed event.MessageChannel ("message") with a
-	// response.Success envelope ({event, status, data}). The
-	// payload carries only profile.id; the rest of UserSessionData
-	// is server-internal and never crosses the wire.
-	ack := IdentifyAckData{
-		Profile: IdentifyAckProfile{ID: session.UserID},
-		Enc: IdentifyAckEnc{
-			// TODO(e2ee): real ephemeral key material when the
-			// encryption handshake lands. Empty strings on purpose.
-			ServerEphPub: "",
-			IVPrefix4:    "",
-			Salt:         "",
-		},
-		Config: IdentifyAckConfig{
-			Timestamp:                     time.Now().Unix(),
-			HeartbeatIntervalMilliSeconds: identifyHeartbeatIntervalMs,
-			MaxReconnects:                 identifyMaxReconnects,
-			ReconnectIntervalSeconds:      identifyReconnectIntervalSecs,
-		},
-	}
-	if err := s.Emit(event.MessageChannel, response.Success(EventIdentifyAck, ack)); err != nil {
-		// ACK emit failed (socket gone mid-flow). The session is
-		// already stored and rooms joined; nothing to roll back.
-		// The store.Delete will fire from the disconnect hook
-		// when the library closes the dead connection.
-		// TODO(observability): log emit failure.
-		_ = err
+		// Step 2 — load the session from Redis. SessionReader's
+		// three-value return keeps "infra error" and "not found"
+		// distinct:
+		//   err != nil          → INTERNAL_SERVER_ERROR (return non-nil).
+		//   found == false      → ACCESS_DENIED (revoked / expired).
+		//   found == true       → proceed.
+		session, found, err := h.reader.Read(ctx, sessionID)
+		if err != nil {
+			// TODO(observability): log err.
+			return fmt.Errorf("identify: read session: %w", err)
+		}
+		if !found {
+			// TODO(observability): log "identify: session not found" at DEBUG.
+			_ = h.errors.EmitAccessDenied(ctx, socketID)
+			return nil
+		}
+
+		// Step 3 — store the session for the connection's lifetime.
+		// AFTER this call, the auth middleware's per-event
+		// validation finds a stored session and gates subsequent
+		// events against the Redis copy.
+		h.store.Set(socketID, session)
+
+		// Step 4 — join the user's rooms via the room joiner port.
+		// The joiner uses the broadcast-operator pattern (socketID
+		// indirection) instead of direct socket.Join — matches the
+		// established chatjoin / port.RoomJoiner convention.
+		if err := h.rooms.Join(ctx, socketID, room.UserPersonal(session.UserID)); err != nil {
+			return fmt.Errorf("identify: join personal room: %w", err)
+		}
+		if err := h.rooms.Join(ctx, socketID, room.UserDevice(session.UserID, session.DeviceID)); err != nil {
+			return fmt.Errorf("identify: join device room: %w", err)
+		}
+
+		// Step 5 — emit IDENTIFY_ACK LAST. Wire shape matches every
+		// other server→client frame: emit via port.Emitter on the
+		// fixed event.MessageChannel ("message") with a
+		// response.Success envelope. The payload carries only
+		// profile.id; the rest of UserSessionData is server-internal.
+		ack := IdentifyAckData{
+			Profile: IdentifyAckProfile{ID: session.UserID},
+			Enc: IdentifyAckEnc{
+				// TODO(e2ee): real ephemeral key material when the
+				// encryption handshake lands. Empty by spec.
+				ServerEphPub: "",
+				IVPrefix4:    "",
+				Salt:         "",
+			},
+			Config: IdentifyAckConfig{
+				Timestamp:                     time.Now().Unix(),
+				HeartbeatIntervalMilliSeconds: identifyHeartbeatIntervalMs,
+				MaxReconnects:                 identifyMaxReconnects,
+				ReconnectIntervalSeconds:      identifyReconnectIntervalSecs,
+			},
+		}
+		if err := h.emit.EmitToSocket(ctx, socketID, response.Success(EventIdentifyAck, ack)); err != nil {
+			// ACK emit failed (socket gone mid-flow). Store.Set
+			// + room.Join already happened; the disconnect hook
+			// in registrar.go will fire store.Delete when the
+			// library closes the dead connection.
+			// TODO(observability): log + metric.
+			fmt.Fprintf(os.Stderr, "identify: ack emit failed: socket=%s err=%v\n", socketID, err)
+		}
+		return nil
 	}
 }
+
+// Note: the inbound IDENTIFY payload is empty today — the handshake
+// carries everything the handler needs. If a future product
+// requirement adds a payload shape (e.g., a client-supplied
+// sessionId override or e2ee key-exchange material), add a DTO +
+// decode call inside handleWith above.

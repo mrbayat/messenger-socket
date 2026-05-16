@@ -289,6 +289,12 @@ var applicationServicesSet = wire.NewSet(
 	socketsession.NewSocketSessionStore,
 	socketsession.NewSessionReader,
 
+	// Permanent authentication validator. Every protected event
+	// flows through this via the s.Use(...) middleware in
+	// socketiohandler.Install. Stateless; depends only on the
+	// store + reader above.
+	socketsession.NewSocketAuthValidator,
+
 	// TODO(cleanup): temporary IDENTIFY handler — remove with the
 	// identify package. Leaves the three socketsession.* providers
 	// above intact.

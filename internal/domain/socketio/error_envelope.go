@@ -66,6 +66,9 @@ func NewSocketErrorEnvelope(eventName string) SocketErrorEnvelope {
 //   - EmitNotFound        — dispatcher could not route the event
 //                           (no handler registered for the inbound
 //                           event name)
+//   - EmitAccessDenied    — authentication check failed (missing /
+//                           mismatched / revoked session); the
+//                           inner handler did not run
 //
 // Three explicit methods instead of one generic
 // Emit(ctx, sid, eventName) so call sites self-document the
@@ -79,4 +82,5 @@ type SocketErrorResponder interface {
 	EmitBadRequest(ctx context.Context, socketID string) error
 	EmitInternalError(ctx context.Context, socketID string) error
 	EmitNotFound(ctx context.Context, socketID string) error
+	EmitAccessDenied(ctx context.Context, socketID string) error
 }

@@ -53,6 +53,17 @@ const (
 	// "I don't recognize that event" — a silent drop would leave
 	// clients guessing whether the server received the request.
 	NotFound = "NOT_FOUND"
+
+	// AccessDenied is emitted by the authentication middleware when
+	// the socket's session is missing, mismatched, or revoked. The
+	// inner event handler does NOT run. Payload is the empty data
+	// object — the client never learns WHY (missing session vs.
+	// userID mismatch vs. server-side revocation). The actionable
+	// signal is "re-authenticate or stop." Distinct from
+	// InternalServerError (infra failure during the auth check) so
+	// a transient Redis blip doesn't masquerade as "your session
+	// was revoked."
+	AccessDenied = "ACCESS_DENIED"
 )
 
 // Heartbeat events.

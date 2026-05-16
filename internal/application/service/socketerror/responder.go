@@ -56,6 +56,15 @@ func (s *Service) EmitNotFound(ctx context.Context, socketID string) error {
 	return s.emit(ctx, socketID, event.NotFound)
 }
 
+// EmitAccessDenied emits the ACCESS_DENIED event with the empty
+// data envelope. Used by the authentication middleware when the
+// socket's session is missing, mismatched, or revoked. The empty
+// data is the security boundary — the client never learns which
+// of those three caused the denial.
+func (s *Service) EmitAccessDenied(ctx context.Context, socketID string) error {
+	return s.emit(ctx, socketID, event.AccessDenied)
+}
+
 // emit is the single point through which all error responses flow.
 // Private — guarantees no caller from outside this package can
 // supply an arbitrary event name. The envelope is built via the

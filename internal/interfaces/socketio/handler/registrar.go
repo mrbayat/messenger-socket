@@ -22,6 +22,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 
 	"github.com/zishang520/socket.io/v2/socket"
 
@@ -29,9 +30,41 @@ import (
 	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
 	// TODO(cleanup): temporary HELLO handshake feature — remove with the hello package.
 	"github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/hello"
-	// TODO(cleanup): temporary IDENTIFY handshake feature — remove with the identify package.
-	"github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/identify"
 )
+
+// authBypassEvents lists inbound event names that BYPASS the auth
+// middleware. IDENTIFY is here because it is the event that
+// POPULATES the SocketSessionStore — gating it behind a stored
+// session would be a chicken-and-egg deadlock (the very first
+// event from any client could never reach its handler).
+//
+// Every other event requires a valid stored + Redis-verified
+// session before its specific listener runs.
+//
+// String literals (not imported constants) — importing the
+// identify package here would create an import cycle (identify
+// imports this package for HandlerFunc + WithErrorRecovery). The
+// literal "IDENTIFY" mirrors the identify package's EventIdentify
+// constant exactly; the two must stay in sync.
+//
+// TODO(cleanup): remove the "IDENTIFY" entry when the identify
+// package is removed. The map itself stays (real auth-handshake
+// events, if any, may land here).
+var authBypassEvents = map[string]struct{}{
+	"IDENTIFY": {},
+}
+
+// errAuthBlocked is the sentinel error the auth middleware passes to
+// the SocketMiddleware next() callback to block a specific event
+// listener from running. Its content does NOT reach the application
+// client: the standardized error envelope (ACCESS_DENIED /
+// INTERNAL_SERVER_ERROR) was already emitted via the application
+// "message" channel BEFORE this is raised. Calling next(err) is the
+// library-level mechanism to prevent listener invocation; the
+// Socket.IO-internal error packet that ride on the reserved channel
+// is harmless noise the application client ignores (it dispatches on
+// payload.event, not on Socket.IO's internal error events).
+var errAuthBlocked = errors.New("auth middleware: blocked")
 
 // Registrar is implemented by every event handler. The installer calls
 // Bind on each new socket so the listener is wired exactly once per
@@ -66,10 +99,7 @@ func Install(
 	registrars []Registrar,
 	errResponder domainsocketio.SocketErrorResponder,
 	sessionStore socketsession.SocketSessionStore,
-	// TODO(cleanup): temporary IDENTIFY handler — remove this parameter
-	// when the identify package is deleted. sessionStore (above)
-	// stays — its disconnect cleanup is permanent infrastructure.
-	identifyHandler *identify.Handler,
+	authValidator socketsession.SocketAuthValidator,
 ) {
 	// Build the registered-events set once at installer time. The
 	// set is closed over by the per-socket OnAny listener below.
@@ -85,10 +115,88 @@ func Install(
 		if !ok {
 			return
 		}
+		// Captured once per connection — closed over by the auth
+		// middleware, the disconnect hook, and the NOT_FOUND OnAny
+		// listener below.
+		socketID := string(s.Id())
+
 		// TODO(cleanup): temporary HELLO handshake — remove with the hello package.
+		// HELLO is a connect-hook (server-initiated); IDENTIFY by
+		// contrast is a client-initiated event registered via the
+		// registrars slice below and allow-listed in the auth
+		// middleware.
 		hello.OnConnect(context.Background(), s)
-		// TODO(cleanup): temporary IDENTIFY handshake — remove with the identify package.
-		identifyHandler.OnConnect(context.Background(), s)
+
+		// Permanent authentication middleware.
+		//
+		// Installed via socket.Use so it gates EVERY event listener
+		// on this socket — registry-wide application, "secure by
+		// default" for future handlers added to the registrars
+		// slice.
+		//
+		//   - HELLO is a server-initiated connect-hook (above);
+		//     it never traverses this middleware (the middleware
+		//     fires only on inbound events).
+		//   - IDENTIFY is a client-initiated event registered via
+		//     the registrars slice. It IS reachable through this
+		//     middleware but is allow-listed in authBypassEvents:
+		//     it is the event that POPULATES the session store,
+		//     so gating it behind a stored session would deadlock.
+		//
+		// The middleware:
+		//   1. Validates the socket's session via SocketAuthValidator
+		//      (which re-reads Redis on every event for instant
+		//      revocation; see auth.go's NOTE on the future cache).
+		//   2. On AuthValid → next(nil), specific listener runs.
+		//   3. On AuthDenied → emit ACCESS_DENIED on the application
+		//      "message" channel, then next(errAuthBlocked) to stop
+		//      the listener.
+		//   4. On AuthInfraError → emit INTERNAL_SERVER_ERROR, then
+		//      next(errAuthBlocked).
+		//
+		// The next(err) call blocks the listener at the library
+		// level; the Socket.IO-internal error packet that ride on
+		// the reserved channel is acceptable noise. The application
+		// client dispatches on payload.event over the "message"
+		// channel and sees only the standardized envelope.
+		s.Use(func(evtArgs []any, next func(error)) {
+			// Allow-list bypass. IDENTIFY is the event that
+			// populates the SocketSessionStore — gating it behind
+			// a stored session would be a chicken-and-egg
+			// deadlock. zishang520/socket.io's SocketMiddleware
+			// passes the event name as evtArgs[0]; matching the
+			// OnAny contract used below.
+			if len(evtArgs) > 0 {
+				if name, ok := evtArgs[0].(string); ok {
+					if _, bypass := authBypassEvents[name]; bypass {
+						next(nil)
+						return
+					}
+				}
+			}
+
+			_, result := authValidator.Validate(context.Background(), socketID)
+			switch result {
+			case socketsession.AuthValid:
+				next(nil)
+			case socketsession.AuthDenied:
+				// TODO(observability): log auth denial at DEBUG
+				// (event name from args[0], socket id, reason
+				// from inside Validate via a future error-detail
+				// return).
+				_ = errResponder.EmitAccessDenied(context.Background(), socketID)
+				next(errAuthBlocked)
+			case socketsession.AuthInfraError:
+				// TODO(observability): log infra error at WARN —
+				// chronic occurrence signals Redis health issue.
+				_ = errResponder.EmitInternalError(context.Background(), socketID)
+				next(errAuthBlocked)
+			default:
+				// Unreachable if the enum is exhaustive — defensive.
+				_ = errResponder.EmitInternalError(context.Background(), socketID)
+				next(errAuthBlocked)
+			}
+		})
 
 		// Permanent: clean up the per-socket session entry when the
 		// connection drops. The SocketSessionStore is an in-memory
@@ -96,8 +204,8 @@ func Install(
 		// grow unbounded (one entry per connection ever made).
 		// Stays even after identify/ is removed (real auth will
 		// also Set into the store at connect; the disconnect
-		// cleanup is reusable across both).
-		socketID := string(s.Id())
+		// cleanup is reusable across both). socketID is captured
+		// at the top of this connection callback (reused here).
 		s.On("disconnect", func(_ ...any) {
 			sessionStore.Delete(socketID)
 		})
