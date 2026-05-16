@@ -1,0 +1,14 @@
+services:
+  socket-gateway-service:
+    image: APPLICATION_IMAGE
+    container_name: socket-gateway-service
+    restart: always
+    networks:
+      - shared_network
+    volumes:
+      - ./.env:/app/.env
+      - ./logs:/app/logs
+      
+networks:
+  shared_network:
+    external: true
