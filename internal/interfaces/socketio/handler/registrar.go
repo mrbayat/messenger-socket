@@ -26,6 +26,8 @@ import (
 	"github.com/zishang520/socket.io/v2/socket"
 
 	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
+	// TODO(cleanup): temporary HELLO handshake feature — remove with the hello package.
+	"github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/hello"
 )
 
 // Registrar is implemented by every event handler. The installer calls
@@ -75,6 +77,8 @@ func Install(
 		if !ok {
 			return
 		}
+		// TODO(cleanup): temporary HELLO handshake — remove with the hello package.
+		hello.OnConnect(context.Background(), s)
 		for _, r := range registrars {
 			r.Bind(s)
 		}
