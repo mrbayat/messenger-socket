@@ -339,7 +339,7 @@ func (h *Handler) persistOutbox(
 		Timestamp:        payload.Timestamp,
 		ReceiverUserID:   payload.ReceiverUserID,
 		SenderUserID:     senderUserID,
-		Devices:          payload.Devices,
+		Envelopes:        payload.Envelopes,
 	}
 	payloadBytes, err := json.Marshal(outboxPayload)
 	if err != nil {
@@ -432,7 +432,7 @@ func (h *Handler) buildDeliveryInput(
 		Timestamp:        payload.Timestamp,
 		ReceiverUserID:   payload.ReceiverUserID,
 		SenderUserID:     senderUserID,
-		Devices:          payload.Devices,
+		Envelopes:        payload.Envelopes,
 	}
 }
 
@@ -462,7 +462,7 @@ func (h *Handler) buildSenderSyncInput(
 		ReceiverUserID:      payload.ReceiverUserID,
 		SenderUserID:        senderUserID,
 		OriginatingDeviceID: senderDeviceID,
-		Devices:             payload.Devices,
+		Envelopes:           payload.Envelopes,
 	}
 }
 

@@ -35,20 +35,21 @@ const TopicDirectMessages = "direct-messages"
 //     outbox would leak it to every downstream service, which has
 //     no business knowing the sender's local id.
 //
-// `Devices` carries ALL ciphertexts from the validated input — one
-// entry per receiver device (and, eventually, per sender device
-// too; see TODO(e2ee) on SenderDeviceSyncInput). Future Kafka
-// consumers may split this further or store device records
-// separately; the outbox payload preserves the full input shape so
-// no upstream information is lost on persist.
+// `Envelopes` carries ALL ciphertexts from the validated input — one
+// entry per target device, spanning BOTH the receiver's devices
+// (IsSenderCompanion == false) AND the sender's own companion
+// devices (IsSenderCompanion == true). The outbox stores the full
+// array so downstream Kafka consumers get the complete multi-device
+// picture; consumers that only care about one kind filter on
+// IsSenderCompanion themselves.
 type DirectMessageOutboxPayload struct {
-	MessageID        string             `json:"messageId"`
-	MessageType      chat.MessageType   `json:"messageType"`
-	ReplyToMessageID string             `json:"replyToMessageId,omitempty"`
-	IsForward        bool               `json:"isForward,omitempty"`
-	ChatID           string             `json:"chatId"`
-	Timestamp        int64              `json:"timestamp"`
-	ReceiverUserID   string             `json:"receiverUserId"`
-	SenderUserID     string             `json:"senderUserId"`
-	Devices          []DeviceCiphertext `json:"devices"`
+	MessageID        string            `json:"messageId"`
+	MessageType      chat.MessageType  `json:"messageType"`
+	ReplyToMessageID string            `json:"replyToMessageId,omitempty"`
+	IsForward        bool              `json:"isForward,omitempty"`
+	ChatID           string            `json:"chatId"`
+	Timestamp        int64             `json:"timestamp"`
+	ReceiverUserID   string            `json:"receiverUserId"`
+	SenderUserID     string            `json:"senderUserId"`
+	Envelopes        []MessageEnvelope `json:"envelopes"`
 }

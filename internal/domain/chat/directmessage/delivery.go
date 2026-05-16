@@ -56,10 +56,19 @@ type DeliveryDispatchInput struct {
 	Timestamp        int64
 	ReceiverUserID   string
 	SenderUserID     string
-	// Devices are the per-device ciphertexts already validated
-	// upstream (non-empty, count ≤ MaxDevicesPerMessage, each
-	// entry has non-empty receiverDeviceId and ciphertext).
-	Devices []DeviceCiphertext
+	// Envelopes are the per-device ciphertexts already validated
+	// upstream (count within Min/MaxEnvelopesPerMessage, each
+	// entry has non-empty deviceId and ciphertext).
+	//
+	// The dispatcher receives the FULL slice — receiver envelopes
+	// AND sender-companion envelopes interleaved — and filters
+	// internally: this dispatcher iterates only IsSenderCompanion
+	// == false envelopes (routes them to receiver device rooms);
+	// the sibling SenderDeviceSyncDispatcher handles the inverse.
+	// Both dispatchers seeing the full slice and filtering in their
+	// own loops is zero-allocation routing (no intermediate
+	// partitioned slices on the hot path).
+	Envelopes []MessageEnvelope
 }
 
 // DirectMessageDeliveryDispatcher fans out a DIRECT_MESSAGE_DELIVERED

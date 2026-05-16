@@ -10,18 +10,40 @@ package directmessage
 
 import "github.com/matfa/api-gateway-websocket/internal/domain/chat"
 
-// MaxDevicesPerMessage caps the per-message device count. A direct
-// chat message ships one ciphertext per recipient device; six is the
-// hard ceiling we accept from clients today (a future phase can
-// promote this to config if product needs different ceilings per
-// chat type).
-const MaxDevicesPerMessage = 6
+// Envelope-count bounds. A direct chat message ships one ciphertext
+// per target device — both receiver devices AND the sender's own
+// companion devices, discriminated per envelope by IsSenderCompanion.
+// Six is the hard total ceiling (the cap is across both kinds, not
+// per-kind). A future phase can promote these to config if product
+// needs different ceilings.
+const (
+	MinEnvelopesPerMessage = 1
+	MaxEnvelopesPerMessage = 6
+)
 
-// DeviceCiphertext is the per-device payload — one entry per
-// receiver device. Both fields are required.
-type DeviceCiphertext struct {
-	ReceiverDeviceID string `json:"receiverDeviceId"`
-	Ciphertext       string `json:"ciphertext"`
+// MessageEnvelope is a per-device end-to-end-encrypted message blob.
+// One DIRECT_MESSAGE_SEND carries multiple envelopes — one per
+// target device, spanning BOTH the receiver's devices AND the
+// sender's own companion devices.
+//
+// IsSenderCompanion discriminates routing:
+//
+//   - false → this envelope is for a RECEIVER device. Routed to
+//     user:room:{receiverUserId}:device:{deviceId}.
+//   - true  → this envelope is for one of the SENDER's OWN other
+//     devices (multi-device sync). Routed to
+//     user:room:{senderUserId}:device:{deviceId}.
+//
+// The DeviceID field is direction-NEUTRAL — its semantic meaning
+// (receiver-device-id vs. sender-companion-device-id) depends on
+// IsSenderCompanion. The old DeviceCiphertext type had a
+// receiver-only ReceiverDeviceID name; the new field is renamed
+// to reflect that the device ID's owner is one of two possible
+// users.
+type MessageEnvelope struct {
+	IsSenderCompanion bool   `json:"isSenderCompanion"`
+	DeviceID          string `json:"deviceId"`
+	Ciphertext        string `json:"ciphertext"`
 }
 
 // DirectChatMessagePayload is the inbound wire shape for
@@ -34,14 +56,14 @@ type DeviceCiphertext struct {
 // asks for. Adding a Normalize() that "sets defaults" would be a
 // no-op masquerading as a step.
 type DirectChatMessagePayload struct {
-	MessageID        string             `json:"messageId"`
-	MessageType      chat.MessageType   `json:"messageType"`
-	ReplyToMessageID string             `json:"replyToMessageId,omitempty"`
-	IsForward        bool               `json:"isForward,omitempty"`
-	ChatID           string             `json:"chatId"`
-	Timestamp        int64              `json:"timestamp"`
-	ReceiverUserID   string             `json:"receiverUserId"`
-	Devices          []DeviceCiphertext `json:"devices"`
+	MessageID        string            `json:"messageId"`
+	MessageType      chat.MessageType  `json:"messageType"`
+	ReplyToMessageID string            `json:"replyToMessageId,omitempty"`
+	IsForward        bool              `json:"isForward,omitempty"`
+	ChatID           string            `json:"chatId"`
+	Timestamp        int64             `json:"timestamp"`
+	ReceiverUserID   string            `json:"receiverUserId"`
+	Envelopes        []MessageEnvelope `json:"envelopes"`
 }
 
 // StatusSuccess is the wire-level status carried in the success

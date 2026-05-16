@@ -1,89 +1,159 @@
-// Package directmessagesendersync is the application-layer placeholder
-// for sender multi-device synchronization on DIRECT_MESSAGE_SEND.
+// Package directmessagesendersync is the application-layer
+// implementation of directmessage.SenderDeviceSyncDispatcher. It
+// fans the just-sent message out to the sender's OTHER devices —
+// every device the same user has connected EXCEPT the one that
+// originated the request — so a send from one device shows up
+// instantly on the user's other devices (desktop, web, tablet,
+// etc.). Multi-device-aware messengers (WhatsApp, Signal, iMessage)
+// rely on this for cross-device consistency.
 //
-// CURRENT PHASE: structure only. The struct is empty, the constructor
-// takes no parameters, and Dispatch's body is `return nil`. The TODO
-// inside Dispatch describes the eventual flow; the future
-// implementation will introduce dependencies (active-device lookup,
-// emitter, room builder) and fill the body. The integration point in
-// the handler, the input contract, and the DI registration all lock
-// in now so the future phase is purely additive.
+// Routing: this dispatcher iterates the FULL Envelopes slice and
+// processes only IsSenderCompanion == true entries. Each such
+// envelope's DeviceID identifies one of the sender's OWN devices;
+// the ciphertext is routed to user:room:{senderUserId}:device:
+// {deviceId} via the standard room builder. The sibling receiver
+// dispatcher (directmessagedelivery) handles the IsSenderCompanion
+// == false entries — both dispatchers see the full slice; routing
+// is by the bool flag, not by pre-partitioning.
 //
-// Onion: domain interface lives in internal/domain/chat/directmessage
-// (sender_sync.go); this package satisfies it from the application
-// layer. No infrastructure imports today (and intentionally — the
-// placeholder must not pull in dependencies it doesn't yet use).
+// Onion: depends on the application Emitter port and the domain
+// room builder. The room builder is a package-level domain
+// function (room.UserDevice) — not injected. No infrastructure
+// imports.
 package directmessagesendersync
 
 import (
 	"context"
+	"fmt"
+	"os"
 
+	"github.com/matfa/api-gateway-websocket/internal/application/port"
+	"github.com/matfa/api-gateway-websocket/internal/application/response"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
+	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
+	"github.com/matfa/api-gateway-websocket/internal/domain/event"
 )
 
-// Service implements directmessage.SenderDeviceSyncDispatcher as a
-// no-op placeholder. ZERO fields by design — adding dependencies now
-// would create unused injections, force DI rewiring when the real
-// implementation lands, and tempt readers to "save time" by sketching
-// the implementation prematurely. The empty struct + no-arg
-// constructor is the most honest shape for "the integration contract
-// exists; the behavior does not, yet."
-type Service struct{}
-
-// NewService constructs the placeholder. No dependencies today; the
-// future implementation will introduce them (and the DI graph will
-// gain edges at that point, not now).
-func NewService() *Service {
-	return &Service{}
+// Service implements directmessage.SenderDeviceSyncDispatcher.
+// Near-twin of the receiver-side directmessagedelivery.Service —
+// same per-device fan-out pattern (struct-copy-then-mutate, N
+// single-room emits, per-device failure isolation), different
+// routing target (sender's own device rooms instead of the
+// receiver's) and different filter direction
+// (IsSenderCompanion == true instead of false).
+type Service struct {
+	emit port.Emitter
 }
 
-// Dispatch is the placeholder no-op. Returns nil unconditionally.
+// NewService wires the dispatcher from its single dependency. The
+// room builder lives in domain (room.UserDevice) and is imported
+// directly — same convention as the receiver dispatcher; both
+// dispatchers have exactly one injected dependency
+// (port.Emitter).
+func NewService(emit port.Emitter) *Service {
+	return &Service{emit: emit}
+}
+
+// Dispatch fans the message out to the sender's companion devices.
 //
-// TODO: Implement sender multi-device synchronization flow.
+// Mirrors the receiver dispatcher's pattern:
 //
-// Deliver the just-sent message to all active sender devices EXCEPT
-// the originating device (in.OriginatingDeviceID — already has the
-// message because it sent the request).
+//   - Base payload built ONCE outside the loop with every field
+//     identical across devices; each iteration COPIES the base
+//     (Go value semantics) and overrides only Ciphertext. Mutating
+//     a shared struct in the loop is the aliasing trap — the
+//     last-set ciphertext could be delivered to every device
+//     depending on the adapter's marshal timing.
+//   - One emit per device. Each device's ciphertext differs, so a
+//     single multi-room broadcast can't fit (it would deliver one
+//     ciphertext to every device room). N single-room emits is
+//     the right shape for many-payloads-one-room-each.
+//   - Per-device failure isolation: a per-device emit error logs +
+//     continues. One transient adapter blip must not cascade to
+//     the other devices. Best-effort by contract.
+//   - OriginatingDeviceID exclusion: the device that submitted the
+//     DIRECT_MESSAGE_SEND already has the message. Skip it.
+//     When auth populates OriginatingDeviceID (currently the
+//     authenticated session's deviceId), the exclusion is
+//     effective. Empty OriginatingDeviceID makes the check a
+//     harmless no-op.
 //
-// Expected future implementation:
-//
-//  1. Resolve the sender's active devices via the active-device
-//     lookup service (to be introduced).
-//  2. Filter out in.OriginatingDeviceID — that device is the source
-//     and must not receive a duplicate. String-equality match;
-//     defensive against empty-string IDs.
-//  3. For each remaining sender device:
-//     a. Locate the per-device ciphertext in in.Devices (sender
-//        devices are addressed in the same per-device list as
-//        receiver devices; schema partitioning is a future-phase
-//        DTO concern — see TODO(e2ee) on SenderDeviceSyncInput).
-//     b. Build a per-device "your message synced" payload using
-//        struct-copy-then-mutate (the same anti-aliasing pattern
-//        the receiver dispatcher uses — a single shared payload
-//        re-broadcast could cause last-write-wins ciphertext
-//        delivery to every device).
-//     c. Emit via the Emitter port to UserDevice(SenderUserID,
-//        senderDeviceID) — same room shape the receiver fan-out
-//        uses; UserDevice is already defined in
-//        internal/domain/chat/room.
-//  4. For sender devices that aren't currently connected: enqueue
-//     for offline sync (cross-consumer pattern, separate phase).
-//
-// Design constraints for the future implementation:
-//
-//   - Per-device payloads (struct copy + Ciphertext override), NOT
-//     one shared payload — anti-aliasing rule, same as the receiver
-//     dispatcher.
-//   - Best-effort: per-device emit failures are isolated; one failed
-//     device must NOT abort the others.
-//   - Sync vs async (via the shared AsyncRunner) is the
-//     implementation phase's call. Sync mirrors the receiver
-//     dispatcher and is the safer default; async via AsyncRunner
-//     fits if the sender ack latency proves too high under load.
-//   - in.OriginatingDeviceID is empty today (auth not yet wired) —
-//     once auth lands, the call site populates it from the
-//     authenticated socket session.
-func (s *Service) Dispatch(_ context.Context, _ directmessage.SenderDeviceSyncInput) error {
+// Returns nil in the steady state — the handler ignores the
+// return value (best-effort contract).
+func (s *Service) Dispatch(ctx context.Context, in directmessage.SenderDeviceSyncInput) error {
+	if len(in.Envelopes) == 0 {
+		return nil
+	}
+
+	base := directmessage.DirectMessageDeliveredEvent{
+		MessageID:        in.MessageID,
+		MessageType:      in.MessageType,
+		ReplyToMessageID: in.ReplyToMessageID,
+		IsForward:        in.IsForward,
+		ChatID:           in.ChatID,
+		Timestamp:        in.Timestamp,
+		ReceiverUserID:   in.ReceiverUserID,
+		SenderUserID:     in.SenderUserID,
+	}
+
+	for _, env := range in.Envelopes {
+		if !env.IsSenderCompanion {
+			// This envelope targets a RECEIVER device — the
+			// sibling receiver dispatcher handles it. Skip here
+			// so we don't route a receiver-bound ciphertext to a
+			// sender's device room.
+			continue
+		}
+		if env.DeviceID == "" || env.Ciphertext == "" {
+			// Validation upstream should reject these; defensive
+			// skip rather than building an "" room or emitting an
+			// empty ciphertext.
+			continue
+		}
+		if in.OriginatingDeviceID != "" && env.DeviceID == in.OriginatingDeviceID {
+			// The submitting device already has the message —
+			// don't echo it back. No-op while
+			// OriginatingDeviceID is "" (pre-auth); effective
+			// once auth populates it from the authenticated
+			// socket session.
+			continue
+		}
+
+		// Struct copy — each iteration gets an independent payload.
+		payload := base
+		payload.Ciphertext = env.Ciphertext
+
+		// SENDER's own device room — note: senderUserID, NOT
+		// receiverUserID. This is the only structural difference
+		// from the receiver dispatcher's per-envelope routing.
+		target := room.UserDevice(in.SenderUserID, env.DeviceID)
+
+		// Reuses EventDirectMessageDelivered: same wire shape as
+		// the receiver-side delivery. The client distinguishes
+		// "a message arrived for me" from "my own message synced
+		// from another device" by comparing payload.senderUserId
+		// against its own user ID. If product later wants a
+		// distinct event name for companion sync, that's an
+		// additive change (new constant + change one line); the
+		// rest of this dispatcher stays.
+		if err := s.emit.EmitToRooms(
+			ctx,
+			[]string{target},
+			response.Success(event.DirectMessageDelivered, payload),
+		); err != nil {
+			// TODO(observability): log + metric the per-device
+			// emit failure with sender + device + message IDs.
+			// Continue iterating so other companion devices still
+			// receive the sync — one device's adapter blip must
+			// NOT cascade.
+			fmt.Fprintf(os.Stderr,
+				"direct-message-sender-sync: emit failed: sender=%s device=%s message=%s err=%v\n",
+				in.SenderUserID, env.DeviceID, in.MessageID, err,
+			)
+			continue
+		}
+	}
+
 	return nil
 }
 

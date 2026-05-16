@@ -36,9 +36,11 @@ func NewService(emit port.Emitter) *Service {
 	return &Service{emit: emit}
 }
 
-// Dispatch fans the delivery event out to every device in
-// in.Devices, with each device receiving its own ciphertext on
-// its own room.
+// Dispatch fans the delivery event out to every RECEIVER device in
+// in.Envelopes (IsSenderCompanion == false entries), with each
+// device receiving its own ciphertext on its own room. Sender-
+// companion envelopes (IsSenderCompanion == true) are skipped here;
+// the sibling SenderDeviceSyncDispatcher handles those.
 //
 // Implementation notes:
 //
@@ -76,14 +78,22 @@ func NewService(emit port.Emitter) *Service {
 // synchronization. When a target device-room has no active socket
 // subscriber, the per-device emit reaches an empty room and the
 // delivery is dropped for that device. Future phase: queue/persist
-// per (receiverUserId, receiverDeviceId, messageId) with a TTL
+// per (receiverUserId, deviceId, messageId) with a TTL
 // (e.g., 24h) and replay on next per-device connect. Per-device,
 // not per-user — multi-device clients converge independently.
+//
+// Envelope routing: this dispatcher iterates the FULL in.Envelopes
+// slice and SKIPS IsSenderCompanion == true entries. Those entries
+// are the sibling SenderDeviceSyncDispatcher's job (routes to the
+// sender's own device rooms). Both dispatchers seeing the full
+// slice and filtering in their own loops is zero-allocation routing
+// — no intermediate partitioned slices on the hot path.
 func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveryDispatchInput) error {
-	if len(in.Devices) == 0 {
-		// Validation upstream ensures Devices is non-empty; this
+	if len(in.Envelopes) == 0 {
+		// Validation upstream ensures Envelopes is non-empty; this
 		// guard is defensive against future callers that bypass the
-		// validator. A zero-device delivery is a no-op, not an error.
+		// validator. A zero-envelope delivery is a no-op, not an
+		// error.
 		return nil
 	}
 
@@ -98,8 +108,16 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveryDispatc
 		SenderUserID:     in.SenderUserID,
 	}
 
-	for _, dev := range in.Devices {
-		if dev.ReceiverDeviceID == "" || dev.Ciphertext == "" {
+	for _, env := range in.Envelopes {
+		if env.IsSenderCompanion {
+			// This envelope targets one of the SENDER's own
+			// companion devices — the sibling
+			// SenderDeviceSyncDispatcher handles it. Skip here so
+			// we don't route a sender-bound ciphertext to a
+			// receiver-device room (wrong recipient, broken E2EE).
+			continue
+		}
+		if env.DeviceID == "" || env.Ciphertext == "" {
 			// Validation upstream should reject these; defensive skip
 			// rather than building an "" room or emitting empty
 			// ciphertext.
@@ -110,9 +128,9 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveryDispatc
 		// independent payload. Mutating .Ciphertext on the copy
 		// does NOT affect base or any other iteration's payload.
 		payload := base
-		payload.Ciphertext = dev.Ciphertext
+		payload.Ciphertext = env.Ciphertext
 
-		target := room.UserDevice(in.ReceiverUserID, dev.ReceiverDeviceID)
+		target := room.UserDevice(in.ReceiverUserID, env.DeviceID)
 
 		// One EmitToRooms call per device, single-element rooms
 		// slice. The standard envelope wrapping (response.Success)
@@ -137,7 +155,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveryDispatc
 			// adapter blip must NOT cascade to the others.
 			fmt.Fprintf(os.Stderr,
 				"direct-message-delivery: emit failed: receiver=%s device=%s message=%s err=%v\n",
-				in.ReceiverUserID, dev.ReceiverDeviceID, in.MessageID, err,
+				in.ReceiverUserID, env.DeviceID, in.MessageID, err,
 			)
 			continue
 		}

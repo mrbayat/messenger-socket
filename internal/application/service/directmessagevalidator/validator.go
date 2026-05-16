@@ -79,7 +79,7 @@ func (s *Service) Validate(p directmessage.DirectChatMessagePayload) error {
 	if err := validateCommon(p); err != nil {
 		return err
 	}
-	if err := validateDevices(p.Devices); err != nil {
+	if err := validateEnvelopes(p.Envelopes); err != nil {
 		return err
 	}
 
@@ -126,30 +126,38 @@ func validateCommon(p directmessage.DirectChatMessagePayload) error {
 	return errors.Join(errs...)
 }
 
-// validateDevices is Layer 2: presence, count cap, per-device
-// structure. Indexed field paths (`devices[N].field`) so server-side
-// diagnostics can locate the offending entry.
+// validateEnvelopes is Layer 2: presence, count cap, per-envelope
+// structure. Indexed field paths (`envelopes[N].field`) so
+// server-side diagnostics can locate the offending entry.
 //
-// Notable: when the count exceeds MaxDevicesPerMessage we record the
-// over-cap violation AND still iterate the slice — diagnostics
-// surface count AND structure issues at once rather than peeling
-// them off across retries.
-func validateDevices(devices []directmessage.DeviceCiphertext) error {
-	if len(devices) == 0 {
-		return errors.New("devices: required and must be non-empty")
+// Notable:
+//   - When the count exceeds MaxEnvelopesPerMessage we record the
+//     over-cap violation AND still iterate the slice — diagnostics
+//     surface count AND structure issues at once rather than peeling
+//     them off across retries.
+//   - IsSenderCompanion is a bool — both values are valid; no
+//     per-field check.
+//   - Validation does NOT enforce the companion/receiver
+//     DISTRIBUTION. Zero companion envelopes (sender has only one
+//     device) or zero receiver envelopes (edge case) are
+//     structurally valid; the dispatchers handle empty subsets
+//     gracefully.
+func validateEnvelopes(envelopes []directmessage.MessageEnvelope) error {
+	if len(envelopes) < directmessage.MinEnvelopesPerMessage {
+		return errors.New("envelopes: required and must be non-empty")
 	}
 
 	var errs []error
-	if len(devices) > directmessage.MaxDevicesPerMessage {
-		errs = append(errs, fmt.Errorf("devices: count exceeds maximum of %d", directmessage.MaxDevicesPerMessage))
+	if len(envelopes) > directmessage.MaxEnvelopesPerMessage {
+		errs = append(errs, fmt.Errorf("envelopes: count exceeds maximum of %d", directmessage.MaxEnvelopesPerMessage))
 	}
 
-	for i, d := range devices {
-		if d.ReceiverDeviceID == "" {
-			errs = append(errs, fmt.Errorf("devices[%d].receiverDeviceId: required", i))
+	for i, e := range envelopes {
+		if e.DeviceID == "" {
+			errs = append(errs, fmt.Errorf("envelopes[%d].deviceId: required", i))
 		}
-		if d.Ciphertext == "" {
-			errs = append(errs, fmt.Errorf("devices[%d].ciphertext: required", i))
+		if e.Ciphertext == "" {
+			errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: required", i))
 		}
 	}
 

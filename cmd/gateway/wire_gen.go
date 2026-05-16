@@ -207,7 +207,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	directmessageresponseService := directmessageresponse.NewService(uuidv7Generator, dayBucketCalculator)
 	directmessagedeliveryService := directmessagedelivery.NewService(emitter)
 	directmessageunreadService := directmessageunread.NewService(activechatsessionService, chatunreadService, runner)
-	directmessagesendersyncService := directmessagesendersync.NewService()
+	directmessagesendersyncService := directmessagesendersync.NewService(emitter)
 	outboxRepository := postgres.NewOutboxRepository(pool)
 	directmessagesendHandler := directmessagesend2.NewHandler(directmessagevalidatorService, directmessageresponseService, emitter, userblockService, outboxRepository, directmessagedeliveryService, directmessageunreadService, directmessagesendersyncService, socketerrorService, socketSessionStore)
 	directmessagedeliveredackvalidatorService := directmessagedeliveredackvalidator.NewService()

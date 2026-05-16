@@ -21,17 +21,10 @@ import (
 //     re-deriving it from the auth session inside the dispatcher.
 //
 //   - OriginatingDeviceID: which device to EXCLUDE from the fan-out
-//     (it already has the message — it sent the request). Empty
-//     string today because the auth session that produces device IDs
-//     isn't wired yet. The future implementation will rely on auth
-//     being in place before this dispatcher is filled in.
-//
-// Devices is the SAME slice the receiver fan-out uses. In E2EE
-// messengers the sender's own devices need their own ciphertexts too,
-// typically delivered as additional entries in the per-device list.
-// The future implementation will partition Devices by which user each
-// entry belongs to. This phase doesn't have to solve the schema
-// question.
+//     (it already has the message — it sent the request). Populated
+//     from the authenticated socket session (the device that
+//     submitted DIRECT_MESSAGE_SEND). The dispatcher's loop skips
+//     any envelope whose DeviceID matches this value.
 type SenderDeviceSyncInput struct {
 	MessageID        string
 	MessageType      chat.MessageType
@@ -50,19 +43,15 @@ type SenderDeviceSyncInput struct {
 	// will be reached only after auth lands.
 	OriginatingDeviceID string
 
-	// Devices are the per-device ciphertexts from the inbound DTO.
-	// Same slice as DeliveryDispatchInput.Devices. The future
-	// implementation matches each sender device against an entry in
-	// this slice; whether sender entries are addressed via a
-	// dedicated field on the DTO or interleaved with receiver entries
-	// is a schema decision deferred to that phase.
-	//
-	// TODO(e2ee): the inbound DTO currently models receiver-only
-	// device ciphertexts. The future sender-sync implementation
-	// needs either (a) a DTO schema extension that distinguishes
-	// recipient-user per device entry, or (b) a server-side
-	// re-encryption pattern. Out of scope this phase.
-	Devices []DeviceCiphertext
+	// Envelopes are the per-device ciphertexts from the inbound DTO.
+	// SAME slice as DeliveryDispatchInput.Envelopes — the dispatcher
+	// receives the FULL slice (receiver + sender-companion envelopes
+	// interleaved) and filters internally on IsSenderCompanion. The
+	// sender-companion dispatcher iterates only IsSenderCompanion ==
+	// true envelopes; the receiver dispatcher does the inverse. Both
+	// seeing the full slice and filtering in their own loops is
+	// zero-allocation routing on the hot path.
+	Envelopes []MessageEnvelope
 }
 
 // SenderDeviceSyncDispatcher fans the just-sent message out to the
