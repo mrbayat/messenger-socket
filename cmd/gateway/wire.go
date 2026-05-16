@@ -22,6 +22,7 @@ import (
 	directmessagedeliverysvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagedelivery"
 	directmessageresponsesvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessageresponse"
 	directmessagesendersyncsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagesendersync"
+	directmessageseenackvalidatorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessageseenackvalidator"
 	directmessageunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessageunread"
 	directmessagevalidatorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagevalidator"
 	messageacktrackersvc "github.com/matfa/api-gateway-websocket/internal/application/service/messageacktracker"
@@ -60,6 +61,7 @@ import (
 	chatjoinhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
 	chatleavehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatleave"
 	directmessagedeliveredackhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagedeliveredack"
+	directmessageseenackhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessageseenack"
 	chattypingendhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingend"
 	chattypingstarthandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingstart"
 	directmessagesendhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagesend"
@@ -169,6 +171,11 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(directmessage.MessageAckTracker), new(*messageacktrackersvc.Service)),
 
 	directmessagedeliveredackhandler.NewHandler,
+
+	directmessageseenackvalidatorsvc.NewService,
+	wire.Bind(new(directmessage.DirectMessageSeenAckValidator), new(*directmessageseenackvalidatorsvc.Service)),
+
+	directmessageseenackhandler.NewHandler,
 
 	userpresenceupdateuc.NewService,
 	wire.Bind(new(userpresenceupdateuc.UseCase), new(*userpresenceupdateuc.Service)),

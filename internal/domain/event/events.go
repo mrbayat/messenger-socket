@@ -133,6 +133,33 @@ const (
 	// Subsequent acks from the same user's other devices get the
 	// local echo but do NOT re-broadcast.
 	DirectMessageDeliveredConfirm = "DIRECT_MESSAGE_DELIVERED_CONFIRM"
+
+	// DirectMessageSeenAck is the receiver-side read-receipt event.
+	// The receiver's device emits it when the user opens / scrolls
+	// past the message in the chat UI; the gateway echoes the same
+	// event name back to the acking socket as a structural
+	// round-trip confirmation. Both directions share this constant
+	// because the wire-level event name is the same; only the
+	// direction differs.
+	//
+	// Structurally parallel to DirectMessageDeliveredAck — same flow,
+	// same idempotency primitive, different AckType (AckTypeSeen).
+	DirectMessageSeenAck = "DIRECT_MESSAGE_SEEN_ACK"
+
+	// DirectMessageSeen is broadcast to the ORIGINAL SENDER's
+	// personal room on the first DIRECT_MESSAGE_SEEN_ACK from any of
+	// the receiver's devices. Minimal payload by design: just
+	// {chatId, messageId} — the sender's UI already knows the chat
+	// and message; the broadcast just flips one icon from
+	// "delivered" to "seen".
+	//
+	// NAMING ASYMMETRY with DirectMessageDeliveredConfirm: this
+	// event is INTENTIONALLY not _CONFIRM-suffixed. Per cross-
+	// platform spec, the SEEN-side broadcast is the unsuffixed
+	// DIRECT_MESSAGE_SEEN; client teams implement against this
+	// exact wire name. Do NOT "fix" the asymmetry by adding
+	// _CONFIRM — that would diverge from the published contract.
+	DirectMessageSeen = "DIRECT_MESSAGE_SEEN"
 )
 
 // Chat-typing events.
