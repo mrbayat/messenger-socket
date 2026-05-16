@@ -17,6 +17,7 @@ import (
 	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
 	usergroupssvc "github.com/matfa/api-gateway-websocket/internal/application/service/usergroups"
 	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
+	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/async"
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
@@ -25,6 +26,8 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
 	socketioadapter "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
+	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
+	identifyhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/identify"
 )
 
 // app holds the long-lived dependencies of the gateway. Populated by Wire.
@@ -63,6 +66,14 @@ type app struct {
 	Registrars []socketiohandler.Registrar
 
 	SocketErrors domainsocketio.SocketErrorResponder
+
+	// Permanent socket-session primitives. Stays in the app struct
+	// even after identify/ is removed — real auth uses these.
+	SessionStore socketsession.SocketSessionStore
+
+	// TODO(cleanup): temporary IDENTIFY handler — remove with the
+	// identify package. SessionStore (above) stays.
+	IdentifyHandler *identifyhandler.Handler
 }
 
 // healthCheckAll runs every dependency's health check serially. The
@@ -148,5 +159,11 @@ func (a *app) shutdown() error {
 }
 
 func (a *app) registerHandlers() {
-	socketiohandler.Install(a.SocketIO.IO(), a.Registrars, a.SocketErrors)
+	socketiohandler.Install(
+		a.SocketIO.IO(),
+		a.Registrars,
+		a.SocketErrors,
+		a.SessionStore,
+		a.IdentifyHandler,
+	)
 }

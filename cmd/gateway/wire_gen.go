@@ -18,6 +18,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/messaging/usercontactsupdated"
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/account"
+	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
 	"github.com/matfa/api-gateway-websocket/internal/application/service/directmessagedelivery"
@@ -67,6 +68,7 @@ import (
 	directmessageseenack2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessageseenack"
 	chattypingstart2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingstart"
 	userpresenceupdate2 "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
+	identifyhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/identify"
 )
 
 // Injectors from wire.go:
@@ -180,6 +182,12 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	joiner := room.New(socketServer)
 	presenceresolverService := presenceresolver.NewService(privacypolicyService, userpresenceService)
 	socketerrorService := socketerror.NewService(emitter)
+	// Permanent socket-session primitives.
+	sessionExtractor := socketsession.NewSessionExtractor()
+	socketSessionStore := socketsession.NewSocketSessionStore()
+	sessionReader := socketsession.NewSessionReader(client)
+	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
+	identifyHandler := identifyhandler.NewHandler(sessionExtractor, sessionReader, socketSessionStore, socketerrorService)
 	chatjoinService := chatjoin.NewService(joiner, presenceresolverService, activechatsessionService, chatunreadService, emitter, runner, socketerrorService)
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(joiner, activechatsessionService, runner)
@@ -257,6 +265,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		PrivacyPolicyService:     privacypolicyService,
 		Registrars:               v,
 		SocketErrors:             socketerrorService,
+		SessionStore:             socketSessionStore,
+		IdentifyHandler:          identifyHandler,
 	}
 	return mainApp, func() {
 		cleanup8()
@@ -317,6 +327,6 @@ var outboxSet = wire.NewSet(postgres.NewOutboxRepository, wire.Bind(new(port.Out
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
 // here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), usergroups.NewService, wire.Bind(new(usergroups.UserGroupsService), new(*usergroups.Service)))
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), usergroups.NewService, wire.Bind(new(usergroups.UserGroupsService), new(*usergroups.Service)), socketsession.NewSessionExtractor, socketsession.NewSocketSessionStore, socketsession.NewSessionReader, identifyhandler.NewHandler)
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

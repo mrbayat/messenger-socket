@@ -25,9 +25,12 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
 	// TODO(cleanup): temporary HELLO handshake feature — remove with the hello package.
 	"github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/hello"
+	// TODO(cleanup): temporary IDENTIFY handshake feature — remove with the identify package.
+	"github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/identify"
 )
 
 // Registrar is implemented by every event handler. The installer calls
@@ -62,6 +65,11 @@ func Install(
 	io *socket.Server,
 	registrars []Registrar,
 	errResponder domainsocketio.SocketErrorResponder,
+	sessionStore socketsession.SocketSessionStore,
+	// TODO(cleanup): temporary IDENTIFY handler — remove this parameter
+	// when the identify package is deleted. sessionStore (above)
+	// stays — its disconnect cleanup is permanent infrastructure.
+	identifyHandler *identify.Handler,
 ) {
 	// Build the registered-events set once at installer time. The
 	// set is closed over by the per-socket OnAny listener below.
@@ -79,6 +87,21 @@ func Install(
 		}
 		// TODO(cleanup): temporary HELLO handshake — remove with the hello package.
 		hello.OnConnect(context.Background(), s)
+		// TODO(cleanup): temporary IDENTIFY handshake — remove with the identify package.
+		identifyHandler.OnConnect(context.Background(), s)
+
+		// Permanent: clean up the per-socket session entry when the
+		// connection drops. The SocketSessionStore is an in-memory
+		// map keyed by socket id — without this cleanup it would
+		// grow unbounded (one entry per connection ever made).
+		// Stays even after identify/ is removed (real auth will
+		// also Set into the store at connect; the disconnect
+		// cleanup is reusable across both).
+		socketID := string(s.Id())
+		s.On("disconnect", func(_ ...any) {
+			sessionStore.Delete(socketID)
+		})
+
 		for _, r := range registrars {
 			r.Bind(s)
 		}
@@ -87,8 +110,8 @@ func Install(
 		// this socket, including ones handled by a specific listener
 		// — we filter to the unknown ones. zishang520/socket.io's
 		// OnAny puts the event name as the first arg, matching
-		// Node.js Socket.IO semantics.
-		socketID := string(s.Id())
+		// Node.js Socket.IO semantics. (Reusing the socketID
+		// captured above for the disconnect hook.)
 		s.OnAny(func(evtArgs ...any) {
 			if len(evtArgs) == 0 {
 				return

@@ -27,6 +27,7 @@ import (
 	directmessagevalidatorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/directmessagevalidator"
 	messageacktrackersvc "github.com/matfa/api-gateway-websocket/internal/application/service/messageacktracker"
 	socketerrorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/socketerror"
+	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	outboxprocessorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
 	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
 	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
@@ -66,6 +67,8 @@ import (
 	chattypingstarthandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingstart"
 	directmessagesendhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagesend"
 	userpresenceupdatehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
+	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
+	identifyhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/identify"
 )
 
 // configSet provides the root Config and pulls each sub-config out so
@@ -278,6 +281,18 @@ var applicationServicesSet = wire.NewSet(
 
 	usergroupssvc.NewService,
 	wire.Bind(new(usergroupssvc.UserGroupsService), new(*usergroupssvc.Service)),
+
+	// Permanent socket-session primitives. Used today by the
+	// temporary IDENTIFY (and HELLO) features; real auth will use
+	// them unchanged when it lands.
+	socketsession.NewSessionExtractor,
+	socketsession.NewSocketSessionStore,
+	socketsession.NewSessionReader,
+
+	// TODO(cleanup): temporary IDENTIFY handler — remove with the
+	// identify package. Leaves the three socketsession.* providers
+	// above intact.
+	identifyhandler.NewHandler,
 )
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

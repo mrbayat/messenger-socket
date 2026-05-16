@@ -30,6 +30,7 @@ import (
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"github.com/matfa/api-gateway-websocket/internal/application/response"
+	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	"github.com/matfa/api-gateway-websocket/internal/domain/event"
 )
 
@@ -57,10 +58,16 @@ type HelloPayload struct {
 	SessionID string `json:"sessionId"`
 }
 
-// defaultExtractor is the package-level SessionExtractor instance.
-// The extractor is stateless, so a package-level value avoids the
-// per-connection allocation of constructing a fresh one.
-var defaultExtractor SessionExtractor = NewSessionExtractor()
+// defaultExtractor is the package-level SessionExtractor instance,
+// imported from the PERMANENT socketsession package. The extractor
+// was originally implemented here for the HELLO feature; it was
+// lifted to socketsession when IDENTIFY arrived (both temporary
+// features share the same extraction logic; lifting prevents
+// IDENTIFY from depending on HELLO's removable package).
+//
+// When this hello/ package is deleted, the lifted extractor stays —
+// it is permanent shared infrastructure used by future real auth.
+var defaultExtractor socketsession.SessionExtractor = socketsession.NewSessionExtractor()
 
 // OnConnect runs the temporary HELLO handshake for a freshly
 // connected socket. This is the ONLY function the permanent
