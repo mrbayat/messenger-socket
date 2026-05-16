@@ -28,6 +28,7 @@ import (
 
 	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
+
 	// TODO(cleanup): temporary HELLO handshake feature — remove with the hello package.
 	"github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/hello"
 )
@@ -109,6 +110,9 @@ func Install(
 	for _, r := range registrars {
 		known[r.Event()] = struct{}{}
 	}
+	// DEBUG: print the registered-events set once at startup so a
+	// runtime mismatch (event constant ≠ wire name, handler not
+	// reaching the registrars slice, etc.) is visible immediately.
 
 	io.Of("/", nil).On("connection", func(args ...any) {
 		s, ok := args[0].(*socket.Socket)
@@ -226,15 +230,32 @@ func Install(
 			}
 			eventName, ok := evtArgs[0].(string)
 			if !ok {
+				// DEBUG: see why a non-string event name landed here.
 				return
 			}
-			if _, known := known[eventName]; known {
+			if _, isKnown := known[eventName]; isKnown {
+				// DEBUG: confirm known events take this branch.
 				return
 			}
+			// DEBUG: print the actual unknown event name + the full
+			// known set for comparison. If "undelivered:event:list"
+			// is showing up here, the known set is missing it (which
+			// shouldn't happen if the handler is in provideRegistrars).
 			// TODO(observability): log unknown-event hit at DEBUG
 			// (event name, socket id) so chronic client-side typos
 			// or version-skew are visible without leaking detail.
 			_ = errResponder.EmitNotFound(context.Background(), socketID)
 		})
 	})
+}
+
+// keys returns the keys of m as a slice — debug helper for printing
+// the registered-events set. TODO: remove with the diagnostic
+// prints above once the registrars set is confirmed.
+func keys(m map[string]struct{}) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
 }
