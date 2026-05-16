@@ -9,8 +9,8 @@ import (
 	"github.com/IBM/sarama"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/infrastructure/config"
 )
 
 // ConsumerRunner is the lifecycle owner for every Kafka consumer in

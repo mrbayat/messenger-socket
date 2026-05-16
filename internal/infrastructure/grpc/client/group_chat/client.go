@@ -15,11 +15,11 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/matfa/api-gateway-websocket/internal/domain/group"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
-	grpcinfra "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc"
-	pb "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/group_chat/v1"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/manager"
+	"socket-gateway-service/internal/domain/group"
+	"socket-gateway-service/internal/infrastructure/config"
+	grpcinfra "socket-gateway-service/internal/infrastructure/grpc"
+	pb "socket-gateway-service/internal/infrastructure/grpc/gen/group_chat/v1"
+	"socket-gateway-service/internal/infrastructure/grpc/manager"
 )
 
 // Client implements port.UserGroupsClient on top of the generated

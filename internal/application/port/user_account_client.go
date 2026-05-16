@@ -3,7 +3,7 @@ package port
 import (
 	"context"
 
-	"github.com/matfa/api-gateway-websocket/internal/domain/account"
+	"socket-gateway-service/internal/domain/account"
 )
 
 // UserAccountClient is the application-side abstraction over the

@@ -21,9 +21,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/cache/keys"
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/application/cache/keys"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/domain/chat/directmessage"
 )
 
 // ackMarkerTTL is the idempotency window for first-delivery markers.

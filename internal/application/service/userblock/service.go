@@ -15,9 +15,9 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/cache/keys"
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/domain/block"
+	"socket-gateway-service/internal/application/cache/keys"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/domain/block"
 )
 
 // UserBlockService is the reusable surface for "is user X blocked by

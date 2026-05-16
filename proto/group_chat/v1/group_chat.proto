@@ -16,7 +16,7 @@ syntax = "proto3";
 
 package group_chat;
 
-option go_package = "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/group_chat/v1;group_chatv1";
+option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/group_chat/v1;group_chatv1";
 
 // UserGroupsService provides read access to the group-membership
 // graph: which groups a user belongs to and which users are members

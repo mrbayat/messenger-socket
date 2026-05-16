@@ -56,14 +56,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
-	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
-	"github.com/matfa/api-gateway-websocket/internal/domain/outbox"
-	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
-	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
+	"socket-gateway-service/internal/application/port"
+	userblocksvc "socket-gateway-service/internal/application/service/userblock"
+	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/outbox"
+	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
 
 // Handler implements handler.Registrar for DIRECT_MESSAGE_SEND.

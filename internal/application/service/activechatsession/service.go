@@ -23,9 +23,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/cache/keys"
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat"
+	"socket-gateway-service/internal/application/cache/keys"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/domain/chat"
 )
 
 // TTL is the per-record cache lifetime applied to active-chat-session

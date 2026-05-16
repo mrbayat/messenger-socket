@@ -11,8 +11,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	chatleaveuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatleave"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
+	chatleaveuc "socket-gateway-service/internal/application/usecase/chatleave"
+	"socket-gateway-service/internal/domain/event"
 )
 
 // Handler binds the application-level CHAT_LEAVE event on every new

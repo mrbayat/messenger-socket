@@ -26,11 +26,11 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
-	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
+	"socket-gateway-service/internal/application/socketsession"
+	domainsocketio "socket-gateway-service/internal/domain/socketio"
 
 	// TODO(cleanup): temporary HELLO handshake feature — remove with the hello package.
-	"github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/hello"
+	"socket-gateway-service/internal/interfaces/socketio/hello"
 )
 
 // authBypassEvents lists inbound event names that BYPASS the auth

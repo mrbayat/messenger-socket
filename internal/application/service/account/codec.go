@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
+	"socket-gateway-service/internal/application/port"
 )
 
 // fetchJSON reads key from cache and unmarshals the bytes into a value

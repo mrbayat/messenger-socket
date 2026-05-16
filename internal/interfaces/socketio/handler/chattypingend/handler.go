@@ -11,8 +11,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	chattypingenduc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chattypingend"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
+	chattypingenduc "socket-gateway-service/internal/application/usecase/chattypingend"
+	"socket-gateway-service/internal/domain/event"
 )
 
 // Handler binds the application-level CHAT_TYPING_END event on every

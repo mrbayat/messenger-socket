@@ -29,9 +29,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/response"
-	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
+	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/event"
 )
 
 // EventHello is the wire-level event name emitted to the client.

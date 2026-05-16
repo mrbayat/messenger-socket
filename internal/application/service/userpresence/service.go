@@ -20,9 +20,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/cache/keys"
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/domain/presence"
+	"socket-gateway-service/internal/application/cache/keys"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/domain/presence"
 )
 
 // UserPresenceService is the reusable surface for presence lookups.

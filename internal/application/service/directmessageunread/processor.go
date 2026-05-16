@@ -15,10 +15,10 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
-	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/application/port"
+	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
+	chatunreadsvc "socket-gateway-service/internal/application/service/chatunread"
+	"socket-gateway-service/internal/domain/chat/directmessage"
 )
 
 // Service implements directmessage.UnreadProcessor.

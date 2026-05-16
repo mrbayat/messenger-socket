@@ -18,9 +18,9 @@ package socketerror
 import (
 	"context"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
-	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/domain/event"
+	domainsocketio "socket-gateway-service/internal/domain/socketio"
 )
 
 // Service implements socketio.SocketErrorResponder. Stateless once

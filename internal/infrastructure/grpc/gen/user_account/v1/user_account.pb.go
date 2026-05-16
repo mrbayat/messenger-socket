@@ -358,7 +358,7 @@ const file_user_account_v1_user_account_proto_rawDesc = "" +
 	"\x10doNotDisturbMode\x18\t \x01(\bR\x10doNotDisturbMode2\x8e\x02\n" +
 	"\x12UserAccountService\x12s\n" +
 	"\x16GetUserPrivacySettings\x12+.user_account.GetUserPrivacySettingsRequest\x1a,.user_account.GetUserPrivacySettingsResponse\x12\x82\x01\n" +
-	"\x1bGetUserNotificationSettings\x120.user_account.GetUserNotificationSettingsRequest\x1a1.user_account.GetUserNotificationSettingsResponseBhZfgithub.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/user_account/v1;user_accountv1b\x06proto3"
+	"\x1bGetUserNotificationSettings\x120.user_account.GetUserNotificationSettingsRequest\x1a1.user_account.GetUserNotificationSettingsResponseBXZVsocket-gateway-service/internal/infrastructure/grpc/gen/user_account/v1;user_accountv1b\x06proto3"
 
 var (
 	file_user_account_v1_user_account_proto_rawDescOnce sync.Once

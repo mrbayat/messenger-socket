@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
+	"socket-gateway-service/internal/application/port"
 )
 
 // sessionKeyPrefix is the Redis-key prefix for the auth service's

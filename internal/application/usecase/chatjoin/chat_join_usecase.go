@@ -23,17 +23,17 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/application/response"
-	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
-	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
-	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
-	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/chatevent"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
-	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
+	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
+	chatunreadsvc "socket-gateway-service/internal/application/service/chatunread"
+	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
+	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/chat"
+	"socket-gateway-service/internal/domain/chat/chatevent"
+	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/domain/event"
+	domainsocketio "socket-gateway-service/internal/domain/socketio"
 )
 
 // UseCase is the interface the handler depends on. Keeping it as an

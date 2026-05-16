@@ -11,8 +11,8 @@
 package chatevent
 
 import (
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat"
-	"github.com/matfa/api-gateway-websocket/internal/domain/presence"
+	"socket-gateway-service/internal/domain/chat"
+	"socket-gateway-service/internal/domain/presence"
 )
 
 // ChatJoinAckData is the wire payload carried by the CHAT_JOIN_ACK

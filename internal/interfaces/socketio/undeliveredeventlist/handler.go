@@ -32,9 +32,9 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
-	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
+	"socket-gateway-service/internal/application/port"
+	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
 
 // Event-name constants. LOCAL to this package — matches the

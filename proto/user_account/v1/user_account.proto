@@ -8,7 +8,7 @@ syntax = "proto3";
 
 package user_account;
 
-option go_package = "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/user_account/v1;user_accountv1";
+option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/user_account/v1;user_accountv1";
 
 // UserAccountService provides methods for managing user account data.
 service UserAccountService {

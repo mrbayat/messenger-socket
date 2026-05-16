@@ -1,7 +1,7 @@
 package directmessage
 
 import (
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat"
+	"socket-gateway-service/internal/domain/chat"
 )
 
 // TopicDirectMessages is the Kafka topic name that the outbox

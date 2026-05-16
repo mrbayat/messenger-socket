@@ -8,7 +8,7 @@
 // in future phases and explicitly DO NOT touch this package.
 package directmessage
 
-import "github.com/matfa/api-gateway-websocket/internal/domain/chat"
+import "socket-gateway-service/internal/domain/chat"
 
 // Envelope-count bounds. A direct chat message ships one ciphertext
 // per target device — both receiver devices AND the sender's own

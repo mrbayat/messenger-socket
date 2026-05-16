@@ -19,7 +19,7 @@ import (
 	socketioredis "github.com/zishang520/socket.io-go-redis/adapter"
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	"socket-gateway-service/internal/infrastructure/config"
 )
 
 // RedisAdapter is the wrapper that owns the v9 client created exclusively

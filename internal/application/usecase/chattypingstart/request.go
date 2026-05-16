@@ -1,6 +1,6 @@
 package chattypingstart
 
-import "github.com/matfa/api-gateway-websocket/internal/domain/chat"
+import "socket-gateway-service/internal/domain/chat"
 
 // Request is the CHAT_TYPING_START use case's strongly-typed input.
 // The Socket.IO handler decodes the inbound JSON payload into this

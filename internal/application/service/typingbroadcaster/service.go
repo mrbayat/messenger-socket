@@ -20,10 +20,10 @@ package typingbroadcaster
 import (
 	"context"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
-	"github.com/matfa/api-gateway-websocket/internal/application/response"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
+	"socket-gateway-service/internal/application/port"
+	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
+	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/domain/chat/room"
 )
 
 // TypingBroadcaster is the application-layer abstraction every

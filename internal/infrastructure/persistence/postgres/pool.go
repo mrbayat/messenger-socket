@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	"socket-gateway-service/internal/infrastructure/config"
 )
 
 // Pool is a thin wrapper around *pgxpool.Pool that satisfies the application's

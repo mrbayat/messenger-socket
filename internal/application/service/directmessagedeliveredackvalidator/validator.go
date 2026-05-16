@@ -14,7 +14,7 @@ package directmessagedeliveredackvalidator
 import (
 	"errors"
 
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/domain/chat/directmessage"
 )
 
 // Service is the canonical DirectMessageDeliveredAckValidator

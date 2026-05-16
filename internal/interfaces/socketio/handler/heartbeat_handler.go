@@ -5,8 +5,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/usecase/heartbeat"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
+	"socket-gateway-service/internal/application/usecase/heartbeat"
+	"socket-gateway-service/internal/domain/event"
 )
 
 // HeartbeatHandler binds the application-level HEARTBEAT event on every

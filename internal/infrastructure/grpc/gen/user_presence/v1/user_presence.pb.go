@@ -512,7 +512,7 @@ const file_user_presence_v1_user_presence_proto_rawDesc = "" +
 	"\fDeviceOnline\x12\".user_presence.DeviceOnlineRequest\x1a#.user_presence.DeviceOnlineResponse\x12`\n" +
 	"\x0fDeviceHeartbeat\x12%.user_presence.DeviceHeartbeatRequest\x1a&.user_presence.DeviceHeartbeatResponse\x12Z\n" +
 	"\rDeviceOffline\x12#.user_presence.DeviceOfflineRequest\x1a$.user_presence.DeviceOfflineResponse\x12W\n" +
-	"\fIsUserOnline\x12\".user_presence.IsUserOnlineRequest\x1a#.user_presence.IsUserOnlineResponseBjZhgithub.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1b\x06proto3"
+	"\fIsUserOnline\x12\".user_presence.IsUserOnlineRequest\x1a#.user_presence.IsUserOnlineResponseBZZXsocket-gateway-service/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1b\x06proto3"
 
 var (
 	file_user_presence_v1_user_presence_proto_rawDescOnce sync.Once

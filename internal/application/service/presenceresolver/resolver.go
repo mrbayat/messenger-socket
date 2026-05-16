@@ -39,9 +39,9 @@ package presenceresolver
 import (
 	"context"
 
-	privacypolicysvc "github.com/matfa/api-gateway-websocket/internal/application/service/privacypolicy"
-	userpresencesvc "github.com/matfa/api-gateway-websocket/internal/application/service/userpresence"
-	"github.com/matfa/api-gateway-websocket/internal/domain/presence"
+	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
+	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
+	"socket-gateway-service/internal/domain/presence"
 )
 
 // PresenceResolver is the reusable surface every presence-aware

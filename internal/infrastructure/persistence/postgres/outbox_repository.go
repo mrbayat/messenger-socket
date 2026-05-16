@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/domain/outbox"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/domain/outbox"
 )
 
 // OutboxRepository is the pgx-backed implementation of

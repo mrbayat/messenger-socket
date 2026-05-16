@@ -18,7 +18,7 @@ import (
 	eiotypes "github.com/zishang520/engine.io/v2/types"
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	"socket-gateway-service/internal/infrastructure/config"
 )
 
 // Server hosts the Socket.IO server on an HTTP listener. The Socket.IO

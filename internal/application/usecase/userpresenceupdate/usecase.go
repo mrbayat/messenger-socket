@@ -10,13 +10,13 @@ package userpresenceupdate
 import (
 	"context"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/application/response"
-	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
-	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
-	"github.com/matfa/api-gateway-websocket/internal/domain/presence"
-	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
+	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
+	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/presence"
+	domainsocketio "socket-gateway-service/internal/domain/socketio"
 )
 
 // UseCase is the interface the handler depends on.

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
+	domainsocketio "socket-gateway-service/internal/domain/socketio"
 )
 
 // HandlerFunc is the project's wrappable shape for one Socket.IO

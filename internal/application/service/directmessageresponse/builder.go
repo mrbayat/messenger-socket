@@ -10,8 +10,8 @@
 package directmessageresponse
 
 import (
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
+	"socket-gateway-service/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/domain/event"
 )
 
 // secondsPerDay is the bucket granularity. The spec pins this to

@@ -7,8 +7,8 @@ import (
 
 	goredis "github.com/go-redis/redis/v7"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/infrastructure/config"
 )
 
 // Client is a thin wrapper around *goredis.Client that satisfies the

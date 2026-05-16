@@ -10,7 +10,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
+	"socket-gateway-service/internal/application/port"
 )
 
 // MapError translates a gRPC error into one of the port-level error

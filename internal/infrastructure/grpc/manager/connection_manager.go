@@ -24,8 +24,8 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
 
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/interceptor"
+	"socket-gateway-service/internal/infrastructure/config"
+	"socket-gateway-service/internal/infrastructure/grpc/interceptor"
 )
 
 // ErrUnknownService is returned by Get when name was not registered.

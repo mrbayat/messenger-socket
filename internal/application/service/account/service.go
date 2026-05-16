@@ -12,9 +12,9 @@ package account
 import (
 	"context"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/cache/keys"
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/domain/account"
+	"socket-gateway-service/internal/application/cache/keys"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/domain/account"
 )
 
 // UserAccountService is the reusable application-layer surface every

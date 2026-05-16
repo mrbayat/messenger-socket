@@ -22,7 +22,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
+	"socket-gateway-service/internal/application/port"
 )
 
 // Config is the runtime tunable surface. Defaults are encoded in

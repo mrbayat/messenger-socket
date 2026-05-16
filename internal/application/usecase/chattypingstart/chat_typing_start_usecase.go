@@ -16,10 +16,10 @@ package chattypingstart
 import (
 	"context"
 
-	typingbroadcastersvc "github.com/matfa/api-gateway-websocket/internal/application/service/typingbroadcaster"
-	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/chatevent"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
+	typingbroadcastersvc "socket-gateway-service/internal/application/service/typingbroadcaster"
+	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/chat/chatevent"
+	"socket-gateway-service/internal/domain/event"
 )
 
 // UseCase is the interface the handler depends on.

@@ -7,7 +7,7 @@ import (
 	"github.com/IBM/sarama"
 	"github.com/xdg-go/scram"
 
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	"socket-gateway-service/internal/infrastructure/config"
 )
 
 // buildConfig assembles a *sarama.Config tuned for a high-throughput gateway:

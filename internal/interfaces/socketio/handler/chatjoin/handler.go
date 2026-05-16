@@ -11,8 +11,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	chatjoinuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chatjoin"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
+	chatjoinuc "socket-gateway-service/internal/application/usecase/chatjoin"
+	"socket-gateway-service/internal/domain/event"
 )
 
 // Handler binds the application-level CHAT_JOIN event on every new

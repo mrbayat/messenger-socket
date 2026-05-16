@@ -32,8 +32,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/domain/chat"
+	"socket-gateway-service/internal/domain/chat/directmessage"
 )
 
 // Service is the canonical DirectMessageSendValidator

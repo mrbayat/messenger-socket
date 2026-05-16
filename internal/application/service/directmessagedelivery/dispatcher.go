@@ -14,11 +14,11 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/application/response"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/domain/event"
 )
 
 // Service implements directmessage.DirectMessageDeliveryDispatcher.

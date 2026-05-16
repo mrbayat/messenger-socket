@@ -7,10 +7,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/application/response"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
-	"github.com/matfa/api-gateway-websocket/internal/domain/presence"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/presence"
 )
 
 // UseCase orchestrates the application-level HEARTBEAT flow:

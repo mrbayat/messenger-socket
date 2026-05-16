@@ -283,7 +283,7 @@ const file_group_chat_v1_group_chat_proto_rawDesc = "" +
 	"\x05users\x18\x01 \x03(\v2\x15.group_chat.GroupUserR\x05users2\xbf\x01\n" +
 	"\x11UserGroupsService\x12T\n" +
 	"\rGetUserGroups\x12 .group_chat.GetUserGroupsRequest\x1a!.group_chat.GetUserGroupsResponse\x12T\n" +
-	"\rGetGroupUsers\x12 .group_chat.GetGroupUsersRequest\x1a!.group_chat.GetGroupUsersResponseBdZbgithub.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/group_chat/v1;group_chatv1b\x06proto3"
+	"\rGetGroupUsers\x12 .group_chat.GetGroupUsersRequest\x1a!.group_chat.GetGroupUsersResponseBTZRsocket-gateway-service/internal/infrastructure/grpc/gen/group_chat/v1;group_chatv1b\x06proto3"
 
 var (
 	file_group_chat_v1_group_chat_proto_rawDescOnce sync.Once

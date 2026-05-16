@@ -1,4 +1,4 @@
-module github.com/matfa/api-gateway-websocket
+module socket-gateway-service
 
 go 1.25.0
 

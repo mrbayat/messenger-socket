@@ -15,9 +15,9 @@ package chatunread
 import (
 	"context"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/cache/keys"
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat"
+	"socket-gateway-service/internal/application/cache/keys"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/domain/chat"
 )
 
 // resetValue is the bytes written by ResetUnread. Pre-computed so the

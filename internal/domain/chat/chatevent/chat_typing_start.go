@@ -1,6 +1,6 @@
 package chatevent
 
-import "github.com/matfa/api-gateway-websocket/internal/domain/chat"
+import "socket-gateway-service/internal/domain/chat"
 
 // ChatTypingStartEvent is the wire payload broadcast on the
 // CHAT_TYPING_START event. JSON tags use camelCase to match the

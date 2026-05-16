@@ -31,10 +31,10 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/cache/keys"
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
-	"github.com/matfa/api-gateway-websocket/internal/domain/contact"
+	"socket-gateway-service/internal/application/cache/keys"
+	"socket-gateway-service/internal/application/port"
+	userblocksvc "socket-gateway-service/internal/application/service/userblock"
+	"socket-gateway-service/internal/domain/contact"
 )
 
 // UserContactService is the reusable surface for contact-graph

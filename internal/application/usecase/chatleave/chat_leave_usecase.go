@@ -18,10 +18,10 @@ package chatleave
 import (
 	"context"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
-	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
+	"socket-gateway-service/internal/application/port"
+	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
+	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/chat/room"
 )
 
 // UseCase is the interface the handler depends on. Keeping it as an

@@ -8,7 +8,7 @@ import (
 
 	"github.com/IBM/sarama"
 
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	"socket-gateway-service/internal/infrastructure/config"
 )
 
 // Producer wraps sarama.AsyncProducer for high-throughput publishing and

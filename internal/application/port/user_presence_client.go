@@ -3,7 +3,7 @@ package port
 import (
 	"context"
 
-	"github.com/matfa/api-gateway-websocket/internal/domain/presence"
+	"socket-gateway-service/internal/domain/presence"
 )
 
 // UserPresenceClient is the application-side abstraction over the

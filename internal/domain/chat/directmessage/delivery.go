@@ -3,7 +3,7 @@ package directmessage
 import (
 	"context"
 
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat"
+	"socket-gateway-service/internal/domain/chat"
 )
 
 // DirectMessageDeliveredEvent is the per-device delivery payload

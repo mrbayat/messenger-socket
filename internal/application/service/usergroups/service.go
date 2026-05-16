@@ -14,9 +14,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/cache/keys"
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/domain/group"
+	"socket-gateway-service/internal/application/cache/keys"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/domain/group"
 )
 
 // ErrEmptyGroupID and ErrEmptyUserID are surfaced for empty inputs

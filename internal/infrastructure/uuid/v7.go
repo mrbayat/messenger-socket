@@ -19,7 +19,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/domain/chat/directmessage"
 )
 
 // UUIDv7Generator implements directmessage.MessageIDGenerator

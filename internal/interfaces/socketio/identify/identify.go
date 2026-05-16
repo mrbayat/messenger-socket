@@ -55,12 +55,12 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/application/response"
-	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
-	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
-	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/chat/room"
+	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
 
 // EventIdentify is the inbound client event name; EventIdentifyAck

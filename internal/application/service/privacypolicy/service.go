@@ -32,11 +32,11 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	accountsvc "github.com/matfa/api-gateway-websocket/internal/application/service/account"
-	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
-	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
-	"github.com/matfa/api-gateway-websocket/internal/domain/account"
-	"github.com/matfa/api-gateway-websocket/internal/domain/contact"
+	accountsvc "socket-gateway-service/internal/application/service/account"
+	userblocksvc "socket-gateway-service/internal/application/service/userblock"
+	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
+	"socket-gateway-service/internal/domain/account"
+	"socket-gateway-service/internal/domain/contact"
 )
 
 // PrivacyPolicyService is the reusable surface every privacy-gated

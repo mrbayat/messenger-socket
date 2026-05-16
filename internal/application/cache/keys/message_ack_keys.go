@@ -3,7 +3,7 @@ package keys
 import (
 	"strings"
 
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/domain/chat/directmessage"
 )
 
 // MessageAckMarker builds the Redis key for a per-user first-delivery

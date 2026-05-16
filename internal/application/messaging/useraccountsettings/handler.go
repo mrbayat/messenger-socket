@@ -26,13 +26,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/application/response"
-	usercontactsvc "github.com/matfa/api-gateway-websocket/internal/application/service/usercontact"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
-	"github.com/matfa/api-gateway-websocket/internal/domain/contact"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
-	"github.com/matfa/api-gateway-websocket/internal/domain/messaging"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
+	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
+	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/domain/contact"
+	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/messaging"
 )
 
 // Handler implements port.TopicHandler for the

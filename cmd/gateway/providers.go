@@ -1,38 +1,38 @@
 package main
 
 import (
-	conversationupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/conversationupdated"
-	directchateventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/directchatevents"
-	groupchateventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/groupchatevents"
-	groupmembershipchangedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/groupmembershipchanged"
-	outboxprocessorsvc "github.com/matfa/api-gateway-websocket/internal/application/service/outboxprocessor"
-	useraccountsettingshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/useraccountsettings"
-	userblockingeventshandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/userblockingevents"
-	usercontactsupdatedhandler "github.com/matfa/api-gateway-websocket/internal/application/messaging/usercontactsupdated"
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
-	socketioinfra "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio"
-	socketioadapter "github.com/matfa/api-gateway-websocket/internal/infrastructure/socketio/adapter"
-	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
-	chatjoinhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatjoin"
-	chatleavehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chatleave"
-	chattypingendhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingend"
-	chattypingstarthandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/chattypingstart"
-	directmessagedeliveredackhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagedeliveredack"
-	directmessagesendhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessagesend"
-	directmessageseenackhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/directmessageseenack"
-	userpresenceupdatehandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler/userpresenceupdate"
+	conversationupdatedhandler "socket-gateway-service/internal/application/messaging/conversationupdated"
+	directchateventshandler "socket-gateway-service/internal/application/messaging/directchatevents"
+	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
+	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
+	outboxprocessorsvc "socket-gateway-service/internal/application/service/outboxprocessor"
+	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
+	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
+	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
+	"socket-gateway-service/internal/application/port"
+	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
+	"socket-gateway-service/internal/infrastructure/config"
+	socketioinfra "socket-gateway-service/internal/infrastructure/socketio"
+	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
+	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
+	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chatleave"
+	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
+	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingstart"
+	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
+	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagesend"
+	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
+	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove this import,
 	// the param, and the slice entry when the identify package is
 	// deleted.
-	identifyhandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/identify"
+	identifyhandler "socket-gateway-service/internal/interfaces/socketio/identify"
 	// TODO(cleanup): placeholder undelivered:event:list handler —
 	// remove this import, the param, and the slice entry when the
 	// undeliveredeventlist package is deleted (or when its body is
 	// replaced by the real fetch, at which point the import and
 	// registration stay; only the TODO comment is removed).
-	undeliveredeventlisthandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/undeliveredeventlist"
+	undeliveredeventlisthandler "socket-gateway-service/internal/interfaces/socketio/undeliveredeventlist"
 	"github.com/zishang520/socket.io/v2/socket"
 )
 

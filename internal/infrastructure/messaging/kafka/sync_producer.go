@@ -7,8 +7,8 @@ import (
 
 	"github.com/IBM/sarama"
 
-	"github.com/matfa/api-gateway-websocket/internal/domain/outbox"
-	"github.com/matfa/api-gateway-websocket/internal/infrastructure/config"
+	"socket-gateway-service/internal/domain/outbox"
+	"socket-gateway-service/internal/infrastructure/config"
 )
 
 // SyncProducer is the sync-producer wrapper used by the outbox

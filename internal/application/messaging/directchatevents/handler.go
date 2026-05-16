@@ -25,11 +25,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/matfa/api-gateway-websocket/internal/application/port"
-	"github.com/matfa/api-gateway-websocket/internal/application/response"
-	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
-	"github.com/matfa/api-gateway-websocket/internal/domain/messaging"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/messaging"
 )
 
 // Handler implements port.TopicHandler for the direct-chat-events

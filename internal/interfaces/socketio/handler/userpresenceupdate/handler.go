@@ -10,8 +10,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	userpresenceupdateuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/userpresenceupdate"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
+	userpresenceupdateuc "socket-gateway-service/internal/application/usecase/userpresenceupdate"
+	"socket-gateway-service/internal/domain/event"
 )
 
 // Handler binds the application-level user:presence:update event on

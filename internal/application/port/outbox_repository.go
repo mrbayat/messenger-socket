@@ -5,7 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/matfa/api-gateway-websocket/internal/domain/outbox"
+	"socket-gateway-service/internal/domain/outbox"
 )
 
 // OutboxPublisher is the application-side abstraction over the

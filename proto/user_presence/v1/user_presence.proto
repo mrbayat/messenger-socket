@@ -20,7 +20,7 @@ syntax = "proto3";
 // future v2 alongside without renaming the Go import.
 package user_presence;
 
-option go_package = "github.com/matfa/api-gateway-websocket/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1";
+option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1";
 
 service UserPresenceService {
   // Mark a device as online for a user. Idempotent — re-calling for the

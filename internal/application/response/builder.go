@@ -11,7 +11,7 @@
 package response
 
 import (
-	domain "github.com/matfa/api-gateway-websocket/internal/domain/response"
+	domain "socket-gateway-service/internal/domain/response"
 )
 
 // Empty is the canonical no-data shape. Marshalled as `{}` rather than

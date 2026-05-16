@@ -1,6 +1,6 @@
 package userpresenceupdate
 
-import "github.com/matfa/api-gateway-websocket/internal/domain/presence"
+import "socket-gateway-service/internal/domain/presence"
 
 // Request is the use case's strongly-typed input. The Socket.IO
 // handler decodes the inbound JSON payload into this shape; the use

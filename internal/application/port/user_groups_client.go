@@ -3,7 +3,7 @@ package port
 import (
 	"context"
 
-	"github.com/matfa/api-gateway-websocket/internal/domain/group"
+	"socket-gateway-service/internal/domain/group"
 )
 
 // UserGroupsClient is the application-side abstraction over the

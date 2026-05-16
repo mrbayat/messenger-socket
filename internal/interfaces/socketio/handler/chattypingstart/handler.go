@@ -11,8 +11,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	chattypingstartuc "github.com/matfa/api-gateway-websocket/internal/application/usecase/chattypingstart"
-	"github.com/matfa/api-gateway-websocket/internal/domain/event"
+	chattypingstartuc "socket-gateway-service/internal/application/usecase/chattypingstart"
+	"socket-gateway-service/internal/domain/event"
 )
 
 // Handler binds the application-level CHAT_TYPING_START event on
