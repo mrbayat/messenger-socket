@@ -17,6 +17,7 @@ import (
 	"context"
 
 	typingbroadcastersvc "github.com/matfa/api-gateway-websocket/internal/application/service/typingbroadcaster"
+	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/chatevent"
 	"github.com/matfa/api-gateway-websocket/internal/domain/event"
 )
@@ -29,37 +30,36 @@ type UseCase interface {
 // Service is the canonical implementation.
 type Service struct {
 	broadcaster typingbroadcastersvc.TypingBroadcaster
+	sessions    socketsession.SocketSessionStore
 }
 
-// NewService wires the use case from its single dependency.
-func NewService(broadcaster typingbroadcastersvc.TypingBroadcaster) *Service {
-	return &Service{broadcaster: broadcaster}
+// NewService wires the use case from its two ports.
+func NewService(
+	broadcaster typingbroadcastersvc.TypingBroadcaster,
+	sessions socketsession.SocketSessionStore,
+) *Service {
+	return &Service{broadcaster: broadcaster, sessions: sessions}
 }
-
-// placeholderUserID is the hardcoded sender id pending the auth
-// session integration. Same TODO style and value as CHAT_JOIN /
-// CHAT_LEAVE / CHAT_TYPING_END so a single grep finds every site to
-// update when auth lands.
-//
-// TODO(auth): replace placeholderUserID with the value from the
-// authenticated socket session.
-const placeholderUserID = "test-user"
 
 // Handle validates the inbound payload (applying the MessageType
 // default in place), then hands off to the shared TypingBroadcaster
 // with this event's outbound shape. Returns silently on validation
-// failure so the fire-and-forget client contract holds.
-//
-// socketID is currently unused: typing fan-out targets personal
-// rooms, not the originating socket. Keeping the parameter preserves
-// symmetry with the other chat-event use cases.
-func (s *Service) Handle(ctx context.Context, _ string, req Request) error {
+// failure or missing-session so the fire-and-forget client contract
+// holds.
+func (s *Service) Handle(ctx context.Context, socketID string, req Request) error {
 	if err := req.Validate(); err != nil {
 		// TODO(observability): increment an invalid-payload metric so
 		// malformed clients are visible without logging here.
 		return nil
 	}
-	senderID := placeholderUserID
+	// Identity from the per-socket session store. Auth middleware
+	// guarantees an entry by the time this runs; !ok branch is
+	// defensive against the disconnect-cleanup race.
+	session, ok := s.sessions.Get(socketID)
+	if !ok {
+		return nil
+	}
+	senderID := session.UserID
 	return s.broadcaster.BroadcastToOtherActiveUsers(
 		ctx,
 		req.ChatID,

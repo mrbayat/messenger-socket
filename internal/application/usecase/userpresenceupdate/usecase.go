@@ -13,6 +13,7 @@ import (
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	"github.com/matfa/api-gateway-websocket/internal/application/response"
 	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
+	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	"github.com/matfa/api-gateway-websocket/internal/domain/event"
 	"github.com/matfa/api-gateway-websocket/internal/domain/presence"
 	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
@@ -31,28 +32,29 @@ type Service struct {
 	resolver presenceresolversvc.PresenceResolver
 	emit     port.Emitter
 	errors   domainsocketio.SocketErrorResponder
+	sessions socketsession.SocketSessionStore
 }
 
-// NewService wires the use case from its three ports.
+// NewService wires the use case from its four ports.
 func NewService(
 	resolver presenceresolversvc.PresenceResolver,
 	emit port.Emitter,
 	errors domainsocketio.SocketErrorResponder,
+	sessions socketsession.SocketSessionStore,
 ) *Service {
-	return &Service{resolver: resolver, emit: emit, errors: errors}
+	return &Service{resolver: resolver, emit: emit, errors: errors, sessions: sessions}
 }
-
-// placeholderUserID is the hardcoded requester id pending the auth
-// session integration. Same TODO style as Phase 6's heartbeat /
-// Phase 16's chatjoin so a single grep finds every placeholder when
-// auth lands.
-const placeholderUserID = "test-user"
 
 // Handle runs the 3-step flow.
 func (s *Service) Handle(ctx context.Context, socketID string, req Request) error {
-	// TODO(phase-X): replace placeholderUserID with the value from the
-	// authenticated socket session.
-	requesterID := placeholderUserID
+	// Identity from the per-socket session store. Auth middleware
+	// guarantees an entry; defensive !ok branch returns nil
+	// silently (no double-ACCESS_DENIED with the middleware).
+	session, ok := s.sessions.Get(socketID)
+	if !ok {
+		return nil
+	}
+	requesterID := session.UserID
 
 	// Validation failure is a CLIENT-side bug → BAD_REQUEST. The
 	// validator's err is observability-only; never reaches the wire.

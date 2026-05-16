@@ -56,27 +56,13 @@ import (
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
+	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
 	"github.com/matfa/api-gateway-websocket/internal/domain/event"
 	"github.com/matfa/api-gateway-websocket/internal/domain/outbox"
 	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
-)
-
-// placeholderReceiverUserID / placeholderReceiverDeviceID are the
-// hardcoded receiver identity pending the auth-session integration.
-// The receiver who's acking is the OWNER of the socket — once auth
-// lands, both come from the authenticated session. Same TODO style
-// as CHAT_JOIN / DIRECT_MESSAGE_SEND placeholders so one grep finds
-// every site to update.
-//
-// TODO(auth): replace both with values from the authenticated socket
-// session. The Redis idempotency key derivation is unchanged; only
-// the value source changes.
-const (
-	placeholderReceiverUserID   = "test-user"
-	placeholderReceiverDeviceID = "test-device"
 )
 
 // Handler implements handler.Registrar for
@@ -102,6 +88,7 @@ type Handler struct {
 	tracker   directmessage.MessageAckTracker
 	outbox    port.OutboxRepository
 	errors    domainsocketio.SocketErrorResponder
+	sessions  socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
@@ -111,6 +98,7 @@ func NewHandler(
 	tracker directmessage.MessageAckTracker,
 	outboxRepo port.OutboxRepository,
 	errors domainsocketio.SocketErrorResponder,
+	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
 		validator: validator,
@@ -118,6 +106,7 @@ func NewHandler(
 		tracker:   tracker,
 		outbox:    outboxRepo,
 		errors:    errors,
+		sessions:  sessions,
 	}
 }
 
@@ -164,10 +153,18 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Receiver identity. Hardcoded pending auth — see TODO(auth)
-	// on the package-level constants.
-	receiverUserID := placeholderReceiverUserID
-	receiverDeviceID := placeholderReceiverDeviceID
+	// Receiver identity from the per-socket session store
+	// (populated by IDENTIFY, validated per-event by the auth
+	// middleware). The receiver who's acking is the OWNER of this
+	// socket. The defensive !ok branch covers the disconnect-
+	// cleanup race (auth middleware already gated; treat as
+	// silent no-op).
+	session, ok := h.sessions.Get(socketID)
+	if !ok {
+		return nil
+	}
+	receiverUserID := session.UserID
+	receiverDeviceID := session.DeviceID
 
 	// Step 1: Local ACK echo to the originating socket. Fires
 	// UNCONDITIONALLY — even for duplicate acks. The client's

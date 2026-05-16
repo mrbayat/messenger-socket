@@ -58,21 +58,13 @@ import (
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	userblocksvc "github.com/matfa/api-gateway-websocket/internal/application/service/userblock"
+	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/directmessage"
 	"github.com/matfa/api-gateway-websocket/internal/domain/event"
 	"github.com/matfa/api-gateway-websocket/internal/domain/outbox"
 	domainsocketio "github.com/matfa/api-gateway-websocket/internal/domain/socketio"
 	socketiohandler "github.com/matfa/api-gateway-websocket/internal/interfaces/socketio/handler"
 )
-
-// placeholderSenderUserID is the hardcoded sender id pending the
-// auth-session integration. Same TODO style and value as the
-// CHAT_JOIN / CHAT_LEAVE / CHAT_TYPING_* placeholders so a single
-// grep finds every site to update when auth lands.
-//
-// TODO(auth): replace placeholderSenderUserID with the value from
-// the authenticated socket session.
-const placeholderSenderUserID = "test-user"
 
 // Handler implements handler.Registrar for DIRECT_MESSAGE_SEND.
 // Stateless beyond its injected dependencies:
@@ -127,6 +119,7 @@ type Handler struct {
 	unread     directmessage.UnreadProcessor
 	senderSync directmessage.SenderDeviceSyncDispatcher
 	errors     domainsocketio.SocketErrorResponder
+	sessions   socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
@@ -140,6 +133,7 @@ func NewHandler(
 	unread directmessage.UnreadProcessor,
 	senderSync directmessage.SenderDeviceSyncDispatcher,
 	errors domainsocketio.SocketErrorResponder,
+	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
 		validator:  validator,
@@ -151,6 +145,7 @@ func NewHandler(
 		unread:     unread,
 		senderSync: senderSync,
 		errors:     errors,
+		sessions:   sessions,
 	}
 }
 
@@ -205,6 +200,17 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
+	// Identity from the per-socket session store. Auth middleware
+	// guarantees an entry by the time this runs; defensive !ok
+	// branch returns nil silently (the middleware already emitted
+	// ACCESS_DENIED; we don't double-emit).
+	session, ok := h.sessions.Get(socketID)
+	if !ok {
+		return nil
+	}
+	senderUserID := session.UserID
+	senderDeviceID := session.DeviceID
+
 	// Build the success envelope BEFORE the block check so the
 	// messageId / bucket are computed exactly once per request.
 	// (If the block check rejects we discard the envelope — wasted
@@ -217,7 +223,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	//
 	// Direction (read carefully): we are asking "has the RECEIVER
 	// (p.ReceiverUserID, the blocker) added the SENDER
-	// (placeholderSenderUserID, the blocked) to their block list?".
+	// (senderUserID, the blocked) to their block list?".
 	// UserBlockService.IsBlocked's parameter order is
 	// (blockerID, blockedID); the call below honours that.
 	//
@@ -228,7 +234,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// broken to the user.
 	// TODO(observability): log + metric the block-service failure
 	// so a chronic outage is detectable.
-	blocked, blockErr := h.userBlocks.IsBlocked(ctx, payload.ReceiverUserID, placeholderSenderUserID)
+	blocked, blockErr := h.userBlocks.IsBlocked(ctx, payload.ReceiverUserID, senderUserID)
 	if blockErr != nil {
 		blocked = false
 	}
@@ -259,7 +265,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// TODO(observability): increment a "blocked_send_silenced"
 		// counter so chronic abusive-sender patterns are visible
 		// to operations (NEVER to the sender).
-		_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload))
+		_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID))
 		_ = h.emit.EmitToSocket(ctx, socketID, envelope)
 		return nil
 	}
@@ -270,7 +276,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	//    NOT precede the durable record: a server crash between ack
 	//    and persist would lose a message the sender's client
 	//    believes was accepted.
-	if err := h.persistOutbox(ctx, envelope, payload); err != nil {
+	if err := h.persistOutbox(ctx, envelope, payload, senderUserID); err != nil {
 		// TODO(observability): log + metric outbox-insert failure.
 		// Non-nil return routes through WithErrorRecovery and emits
 		// INTERNAL_SERVER_ERROR — the sender's client retries.
@@ -300,7 +306,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// 3) Post-ack fan-out — best-effort, doesn't gate the sender's
 	//    perceived completion. The sender's client already saw the
 	//    ack; anything below runs after.
-	h.dispatchAsyncFanout(ctx, envelope, payload)
+	h.dispatchAsyncFanout(ctx, envelope, payload, senderUserID, senderDeviceID)
 
 	return nil
 }
@@ -322,6 +328,7 @@ func (h *Handler) persistOutbox(
 	ctx context.Context,
 	envelope directmessage.DirectMessageSendResponseEnvelope,
 	payload directmessage.DirectChatMessagePayload,
+	senderUserID string,
 ) error {
 	outboxPayload := directmessage.DirectMessageOutboxPayload{
 		MessageID:        envelope.Data.MessageID,
@@ -331,7 +338,7 @@ func (h *Handler) persistOutbox(
 		ChatID:           payload.ChatID,
 		Timestamp:        payload.Timestamp,
 		ReceiverUserID:   payload.ReceiverUserID,
-		SenderUserID:     placeholderSenderUserID,
+		SenderUserID:     senderUserID,
 		Devices:          payload.Devices,
 	}
 	payloadBytes, err := json.Marshal(outboxPayload)
@@ -400,10 +407,11 @@ func (h *Handler) dispatchAsyncFanout(
 	ctx context.Context,
 	envelope directmessage.DirectMessageSendResponseEnvelope,
 	payload directmessage.DirectChatMessagePayload,
+	senderUserID, senderDeviceID string,
 ) {
-	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(envelope, payload))
+	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(envelope, payload, senderUserID))
 	h.unread.Process(ctx, payload.ChatID, payload.ReceiverUserID)
-	_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload))
+	_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID))
 }
 
 // buildDeliveryInput assembles the receiver-side fan-out input from
@@ -413,6 +421,7 @@ func (h *Handler) dispatchAsyncFanout(
 func (h *Handler) buildDeliveryInput(
 	envelope directmessage.DirectMessageSendResponseEnvelope,
 	payload directmessage.DirectChatMessagePayload,
+	senderUserID string,
 ) directmessage.DeliveryDispatchInput {
 	return directmessage.DeliveryDispatchInput{
 		MessageID:        envelope.Data.MessageID,
@@ -422,7 +431,7 @@ func (h *Handler) buildDeliveryInput(
 		ChatID:           payload.ChatID,
 		Timestamp:        payload.Timestamp,
 		ReceiverUserID:   payload.ReceiverUserID,
-		SenderUserID:     placeholderSenderUserID,
+		SenderUserID:     senderUserID,
 		Devices:          payload.Devices,
 	}
 }
@@ -433,12 +442,15 @@ func (h *Handler) buildDeliveryInput(
 // path. Extracted to avoid duplicating the ~9-field literal across
 // two call sites that would otherwise drift independently.
 //
-// OriginatingDeviceID is empty today; the future auth integration
-// will populate it from the authenticated socket session.
-// TODO(auth): replace with the authenticated session's device id.
+// OriginatingDeviceID is now populated from the authenticated
+// socket session (was empty pre-auth). When sender-sync's real
+// implementation lands, it uses this to exclude the originating
+// device from the fan-out — preventing a duplicate "you sent this"
+// echo to the device that just submitted the request.
 func (h *Handler) buildSenderSyncInput(
 	envelope directmessage.DirectMessageSendResponseEnvelope,
 	payload directmessage.DirectChatMessagePayload,
+	senderUserID, senderDeviceID string,
 ) directmessage.SenderDeviceSyncInput {
 	return directmessage.SenderDeviceSyncInput{
 		MessageID:           envelope.Data.MessageID,
@@ -448,8 +460,8 @@ func (h *Handler) buildSenderSyncInput(
 		ChatID:              payload.ChatID,
 		Timestamp:           payload.Timestamp,
 		ReceiverUserID:      payload.ReceiverUserID,
-		SenderUserID:        placeholderSenderUserID,
-		OriginatingDeviceID: "",
+		SenderUserID:        senderUserID,
+		OriginatingDeviceID: senderDeviceID,
 		Devices:             payload.Devices,
 	}
 }

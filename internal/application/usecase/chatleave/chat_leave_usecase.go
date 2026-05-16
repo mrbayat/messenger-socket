@@ -20,6 +20,7 @@ import (
 
 	"github.com/matfa/api-gateway-websocket/internal/application/port"
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
+	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
 )
 
@@ -39,37 +40,23 @@ type Service struct {
 	rooms      port.RoomJoiner
 	activeChat activechatsessionsvc.ActiveChatSessionService
 	async      port.AsyncRunner
+	sessions   socketsession.SocketSessionStore
 }
 
-// NewService wires the use case from its three ports.
+// NewService wires the use case from its four ports.
 func NewService(
 	rooms port.RoomJoiner,
 	activeChat activechatsessionsvc.ActiveChatSessionService,
 	async port.AsyncRunner,
+	sessions socketsession.SocketSessionStore,
 ) *Service {
 	return &Service{
 		rooms:      rooms,
 		activeChat: activeChat,
 		async:      async,
+		sessions:   sessions,
 	}
 }
-
-// placeholderUserID is the hardcoded requester id pending the auth
-// session integration. Same TODO style and value as the CHAT_JOIN
-// placeholder so a single grep finds every site to update when auth
-// lands.
-//
-// TODO(auth): replace placeholderUserID with the value from the
-// authenticated socket session.
-const placeholderUserID = "test-user"
-
-// placeholderDeviceID is the hardcoded device id pending the auth
-// session integration. Phase 18 added device id as a first-class
-// active-chat-session input.
-//
-// TODO(auth): replace placeholderDeviceID with the value from the
-// authenticated socket session.
-const placeholderDeviceID = "test-device"
 
 // Handle runs the full flow:
 //
@@ -94,7 +81,17 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		return err
 	}
 
-	requesterID := placeholderUserID
+	// Identity from the per-socket session store (populated by
+	// IDENTIFY, validated per-event by the auth middleware). The
+	// !ok branch is defensive against the disconnect-cleanup
+	// race; treat as fire-and-forget no-op (CHAT_LEAVE has no
+	// ACK to emit anyway).
+	session, ok := s.sessions.Get(socketID)
+	if !ok {
+		return nil
+	}
+	requesterID := session.UserID
+	requesterDeviceID := session.DeviceID
 
 	// Room leave is in-process and synchronous at the Socket.IO layer
 	// (the underlying SocketsLeave routes through the Redis adapter
@@ -110,7 +107,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// values are immutable strings, so no race on the closure.
 	chatID := req.ChatID
 	s.async.Run(func(asyncCtx context.Context) {
-		_ = s.activeChat.Deactivate(asyncCtx, requesterID, chatID, placeholderDeviceID)
+		_ = s.activeChat.Deactivate(asyncCtx, requesterID, chatID, requesterDeviceID)
 	})
 
 	return nil

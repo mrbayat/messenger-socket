@@ -28,6 +28,7 @@ import (
 	activechatsessionsvc "github.com/matfa/api-gateway-websocket/internal/application/service/activechatsession"
 	chatunreadsvc "github.com/matfa/api-gateway-websocket/internal/application/service/chatunread"
 	presenceresolversvc "github.com/matfa/api-gateway-websocket/internal/application/service/presenceresolver"
+	"github.com/matfa/api-gateway-websocket/internal/application/socketsession"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/chatevent"
 	"github.com/matfa/api-gateway-websocket/internal/domain/chat/room"
@@ -48,16 +49,17 @@ type UseCase interface {
 
 // Service is the canonical implementation.
 type Service struct {
-	rooms      port.RoomJoiner
-	resolver   presenceresolversvc.PresenceResolver
-	activeChat activechatsessionsvc.ActiveChatSessionService
-	chatUnread chatunreadsvc.ChatUnreadService
-	emit       port.Emitter
-	async      port.AsyncRunner
-	errors     domainsocketio.SocketErrorResponder
+	rooms       port.RoomJoiner
+	resolver    presenceresolversvc.PresenceResolver
+	activeChat  activechatsessionsvc.ActiveChatSessionService
+	chatUnread  chatunreadsvc.ChatUnreadService
+	emit        port.Emitter
+	async       port.AsyncRunner
+	errors      domainsocketio.SocketErrorResponder
+	sessions    socketsession.SocketSessionStore
 }
 
-// NewService wires the use case from its seven ports.
+// NewService wires the use case from its eight ports.
 func NewService(
 	rooms port.RoomJoiner,
 	resolver presenceresolversvc.PresenceResolver,
@@ -66,6 +68,7 @@ func NewService(
 	emit port.Emitter,
 	async port.AsyncRunner,
 	errors domainsocketio.SocketErrorResponder,
+	sessions socketsession.SocketSessionStore,
 ) *Service {
 	return &Service{
 		rooms:      rooms,
@@ -75,20 +78,9 @@ func NewService(
 		emit:       emit,
 		async:      async,
 		errors:     errors,
+		sessions:   sessions,
 	}
 }
-
-// placeholderUserID is the hardcoded requester id pending the auth
-// session integration. Same TODO style as Phase 6's heartbeat use
-// case so a single grep finds every placeholder when auth lands.
-const placeholderUserID = "test-user"
-
-// placeholderDeviceID is the hardcoded device id pending the auth
-// session integration. Phase 18 added device id as a first-class
-// active-chat-session input; until the authenticated socket session
-// carries it, a single placeholder stands in. Same TODO style as
-// placeholderUserID so one grep surfaces every site to update.
-const placeholderDeviceID = "test-device"
 
 // Handle runs the full flow:
 //
@@ -101,9 +93,18 @@ const placeholderDeviceID = "test-device"
 //	5. Emit ACK with the resolved view (hidden shape on deny / failure).
 //	6. Schedule Activate ‖ ResetUnread via AsyncRunner (fire-and-forget).
 func (s *Service) Handle(ctx context.Context, socketID string, req Request) error {
-	// TODO(phase-X): replace placeholderUserID with the value from the
-	// authenticated socket session.
-	requesterID := placeholderUserID
+	// Identity comes from the per-socket session store, populated
+	// by IDENTIFY and validated by the auth middleware on every
+	// event. If we're here, auth passed → the store HAS an entry
+	// — the defensive `!ok` branch covers the disconnect-cleanup
+	// race (extremely rare; treat as silent no-op to avoid a
+	// double-ACCESS_DENIED with the middleware).
+	session, ok := s.sessions.Get(socketID)
+	if !ok {
+		return nil
+	}
+	requesterID := session.UserID
+	requesterDeviceID := session.DeviceID
 
 	// Validation failures are CLIENT-side bugs → BAD_REQUEST. The
 	// validator's err carries the per-field reason for server-side
@@ -168,7 +169,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	s.async.Run(func(asyncCtx context.Context) {
 		g, gctx := errgroup.WithContext(asyncCtx)
 		g.Go(func() error {
-			return s.activeChat.Activate(gctx, requesterID, chatID, placeholderDeviceID)
+			return s.activeChat.Activate(gctx, requesterID, chatID, requesterDeviceID)
 		})
 		g.Go(func() error {
 			return s.chatUnread.ResetUnread(gctx, requesterID, chatID)
