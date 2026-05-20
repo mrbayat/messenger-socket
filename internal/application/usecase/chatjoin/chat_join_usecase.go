@@ -20,6 +20,7 @@ package chatjoin
 
 import (
 	"context"
+	"fmt"
 
 	"golang.org/x/sync/errgroup"
 
@@ -49,14 +50,14 @@ type UseCase interface {
 
 // Service is the canonical implementation.
 type Service struct {
-	rooms       port.RoomJoiner
-	resolver    presenceresolversvc.PresenceResolver
-	activeChat  activechatsessionsvc.ActiveChatSessionService
-	chatUnread  chatunreadsvc.ChatUnreadService
-	emit        port.Emitter
-	async       port.AsyncRunner
-	errors      domainsocketio.SocketErrorResponder
-	sessions    socketsession.SocketSessionStore
+	rooms      port.RoomJoiner
+	resolver   presenceresolversvc.PresenceResolver
+	activeChat activechatsessionsvc.ActiveChatSessionService
+	chatUnread chatunreadsvc.ChatUnreadService
+	emit       port.Emitter
+	async      port.AsyncRunner
+	errors     domainsocketio.SocketErrorResponder
+	sessions   socketsession.SocketSessionStore
 }
 
 // NewService wires the use case from its eight ports.
@@ -84,14 +85,14 @@ func NewService(
 
 // Handle runs the full flow:
 //
-//	1. Validate → return Error ACK on failure (no I/O).
-//	2. Reject GROUP/CHANNEL → Error ACK.
-//	3. Join the requester's per-chat room via RoomJoiner.
-//	4. Resolve privacy-gated presence via PresenceResolver
-//	   (replaces the Phase 16 inline CanViewLastSeen + GetUserPresence
-//	    + map block; one call now).
-//	5. Emit ACK with the resolved view (hidden shape on deny / failure).
-//	6. Schedule Activate ‖ ResetUnread via AsyncRunner (fire-and-forget).
+//  1. Validate → return Error ACK on failure (no I/O).
+//  2. Reject GROUP/CHANNEL → Error ACK.
+//  3. Join the requester's per-chat room via RoomJoiner.
+//  4. Resolve privacy-gated presence via PresenceResolver
+//     (replaces the Phase 16 inline CanViewLastSeen + GetUserPresence
+//     + map block; one call now).
+//  5. Emit ACK with the resolved view (hidden shape on deny / failure).
+//  6. Schedule Activate ‖ ResetUnread via AsyncRunner (fire-and-forget).
 func (s *Service) Handle(ctx context.Context, socketID string, req Request) error {
 	// Identity comes from the per-socket session store, populated
 	// by IDENTIFY and validated by the auth middleware on every
@@ -106,6 +107,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	requesterID := session.UserID
 	requesterDeviceID := session.DeviceID
 
+	fmt.Println("chat_join_usecase ", requesterID, requesterDeviceID)
 	// Validation failures are CLIENT-side bugs → BAD_REQUEST. The
 	// validator's err carries the per-field reason for server-side
 	// observability but never reaches the wire.
@@ -179,4 +181,3 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 
 	return nil
 }
-
