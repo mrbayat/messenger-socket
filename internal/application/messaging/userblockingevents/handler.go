@@ -38,9 +38,6 @@ func NewHandler(emit port.Emitter) *Handler {
 // Topic returns the Kafka topic this handler consumes.
 func (*Handler) Topic() string { return messaging.TopicUserBlockingEvents }
 
-// Group returns the consumer-group id under which this handler runs.
-func (*Handler) Group() string { return messaging.GroupUserBlockingSocket }
-
 // Handle decodes the envelope, peeks at Action, and routes to the
 // correct sub-handler.
 //

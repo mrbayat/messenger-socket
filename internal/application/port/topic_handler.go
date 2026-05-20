@@ -3,10 +3,20 @@ package port
 import "context"
 
 // TopicHandler is the contract every Kafka-driven application
-// service implements. The ConsumerRunner groups registered handlers
-// by Group(), spins up one Sarama consumer-group session per
-// distinct group, and routes each inbound message to the handler
-// whose Topic() matches the message's topic.
+// service implements. The ConsumerRunner opens ONE Sarama
+// consumer-group session under the single consumer-group id
+// configured via KAFKA_CONSUMER_GROUP, subscribes to the union of
+// every registered handler's Topic(), and routes each inbound
+// message to the handler whose Topic() matches the message's
+// topic.
+//
+// Per-handler consumer-group selection is intentionally NOT part
+// of this interface — every handler shares one group, sourced from
+// config. This matches the typical "one service, one consumer
+// group" deployment shape and removes the bookkeeping of distinct
+// per-handler group ids. If a future requirement needs per-handler
+// groups (e.g., to isolate slow handlers from fast ones in their
+// own rebalance lane), reintroduce a Group() method then.
 //
 // Onion deviation note: a literal reading of the framework spec
 // passes *sarama.ConsumerMessage into Handle. That would drag a
@@ -21,12 +31,6 @@ type TopicHandler interface {
 	// Topic returns the Kafka topic this handler consumes. One
 	// handler per topic; the runner routes by topic name.
 	Topic() string
-
-	// Group returns the Kafka consumer-group id under which this
-	// handler runs. Handlers sharing a group share one consumer
-	// session subscribing to the union of their topics. Distinct
-	// groups consume independently.
-	Group() string
 
 	// Handle processes a single Kafka message's value. Errors are
 	// surfaced to the runner, which (per phase-current policy)
