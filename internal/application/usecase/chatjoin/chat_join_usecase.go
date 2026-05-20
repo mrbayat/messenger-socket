@@ -107,7 +107,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	requesterID := session.UserID
 	requesterDeviceID := session.DeviceID
 
-	fmt.Println("chat_join_usecase ", requesterID, requesterDeviceID)
+	fmt.Println("chat_join_usecase 11111", requesterID, requesterDeviceID)
 	// Validation failures are CLIENT-side bugs → BAD_REQUEST. The
 	// validator's err carries the per-field reason for server-side
 	// observability but never reaches the wire.
@@ -115,12 +115,14 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// TODO(observability): log err at INFO with the event name and
 	// socket id; the wire response stays minimal.
 	if err := req.Validate(); err != nil {
+		fmt.Println("chat_join_usecase 22222", err)
+
 		_ = err
 		return s.errors.EmitBadRequest(ctx, socketID)
 	}
-
 	// Unsupported chat type is also a CLIENT-side bug — they sent a
 	// chat type this gateway does not handle → BAD_REQUEST.
+	fmt.Println("chat_join_usecase 3333", req.ChatType, chat.ChatTypeDirect)
 	if req.ChatType != chat.ChatTypeDirect {
 		return s.errors.EmitBadRequest(ctx, socketID)
 	}
