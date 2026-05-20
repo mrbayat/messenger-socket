@@ -94,6 +94,7 @@ func NewService(
 //  5. Emit ACK with the resolved view (hidden shape on deny / failure).
 //  6. Schedule Activate ‖ ResetUnread via AsyncRunner (fire-and-forget).
 func (s *Service) Handle(ctx context.Context, socketID string, req Request) error {
+	fmt.Println("chat_join_usecase 00000", req)
 	// Identity comes from the per-socket session store, populated
 	// by IDENTIFY and validated by the auth middleware on every
 	// event. If we're here, auth passed → the store HAS an entry
