@@ -31,6 +31,7 @@ import (
 
 	// TODO(cleanup): temporary HELLO handshake feature — remove with the hello package.
 	"socket-gateway-service/internal/interfaces/socketio/hello"
+	"socket-gateway-service/pkg/logger"
 )
 
 // authBypassEvents lists inbound event names that BYPASS the auth
@@ -110,19 +111,19 @@ func Install(
 	for _, r := range registrars {
 		known[r.Event()] = struct{}{}
 	}
-	// DEBUG: print the registered-events set once at startup so a
-	// runtime mismatch (event constant ≠ wire name, handler not
-	// reaching the registrars slice, etc.) is visible immediately.
+	logger.Info("socketio installer ready", "registered_events", keys(known))
 
 	io.Of("/", nil).On("connection", func(args ...any) {
 		s, ok := args[0].(*socket.Socket)
 		if !ok {
+			logger.Warn("socketio connection arg not *socket.Socket")
 			return
 		}
 		// Captured once per connection — closed over by the auth
 		// middleware, the disconnect hook, and the NOT_FOUND OnAny
 		// listener below.
 		socketID := string(s.Id())
+		logger.Info("socket connected", "socket_id", socketID)
 
 		// TODO(cleanup): temporary HELLO handshake — remove with the hello package.
 		// HELLO is a connect-hook (server-initiated); IDENTIFY by
@@ -170,9 +171,12 @@ func Install(
 			// deadlock. zishang520/socket.io's SocketMiddleware
 			// passes the event name as evtArgs[0]; matching the
 			// OnAny contract used below.
+			var eventName string
 			if len(evtArgs) > 0 {
 				if name, ok := evtArgs[0].(string); ok {
+					eventName = name
 					if _, bypass := authBypassEvents[name]; bypass {
+						logger.Debug("auth bypass", "socket_id", socketID, "event", name)
 						next(nil)
 						return
 					}
@@ -182,21 +186,18 @@ func Install(
 			_, result := authValidator.Validate(context.Background(), socketID)
 			switch result {
 			case socketsession.AuthValid:
+				logger.Debug("auth valid", "socket_id", socketID, "event", eventName)
 				next(nil)
 			case socketsession.AuthDenied:
-				// TODO(observability): log auth denial at DEBUG
-				// (event name from args[0], socket id, reason
-				// from inside Validate via a future error-detail
-				// return).
+				logger.Info("auth denied", "socket_id", socketID, "event", eventName)
 				_ = errResponder.EmitAccessDenied(context.Background(), socketID)
 				next(errAuthBlocked)
 			case socketsession.AuthInfraError:
-				// TODO(observability): log infra error at WARN —
-				// chronic occurrence signals Redis health issue.
+				logger.Warn("auth infra error", "socket_id", socketID, "event", eventName)
 				_ = errResponder.EmitInternalError(context.Background(), socketID)
 				next(errAuthBlocked)
 			default:
-				// Unreachable if the enum is exhaustive — defensive.
+				logger.Error("auth unknown result", "socket_id", socketID, "event", eventName, "result", result)
 				_ = errResponder.EmitInternalError(context.Background(), socketID)
 				next(errAuthBlocked)
 			}
@@ -210,11 +211,17 @@ func Install(
 		// also Set into the store at connect; the disconnect
 		// cleanup is reusable across both). socketID is captured
 		// at the top of this connection callback (reused here).
-		s.On("disconnect", func(_ ...any) {
+		s.On("disconnect", func(reasonArgs ...any) {
+			var reason any
+			if len(reasonArgs) > 0 {
+				reason = reasonArgs[0]
+			}
+			logger.Info("socket disconnected", "socket_id", socketID, "reason", reason)
 			sessionStore.Delete(socketID)
 		})
 
 		for _, r := range registrars {
+			logger.Debug("registrar bound", "socket_id", socketID, "event", r.Event())
 			r.Bind(s)
 		}
 
@@ -226,24 +233,19 @@ func Install(
 		// captured above for the disconnect hook.)
 		s.OnAny(func(evtArgs ...any) {
 			if len(evtArgs) == 0 {
+				logger.Debug("OnAny empty args", "socket_id", socketID)
 				return
 			}
 			eventName, ok := evtArgs[0].(string)
 			if !ok {
-				// DEBUG: see why a non-string event name landed here.
+				logger.Warn("OnAny non-string event name", "socket_id", socketID, "raw", evtArgs[0])
 				return
 			}
 			if _, isKnown := known[eventName]; isKnown {
-				// DEBUG: confirm known events take this branch.
+				logger.Debug("event received", "socket_id", socketID, "event", eventName)
 				return
 			}
-			// DEBUG: print the actual unknown event name + the full
-			// known set for comparison. If "undelivered:event:list"
-			// is showing up here, the known set is missing it (which
-			// shouldn't happen if the handler is in provideRegistrars).
-			// TODO(observability): log unknown-event hit at DEBUG
-			// (event name, socket id) so chronic client-side typos
-			// or version-skew are visible without leaking detail.
+			logger.Info("unknown event", "socket_id", socketID, "event", eventName)
 			_ = errResponder.EmitNotFound(context.Background(), socketID)
 		})
 	})

@@ -5,6 +5,7 @@ package heartbeat
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"socket-gateway-service/internal/application/port"
@@ -51,6 +52,7 @@ func NewUseCase(
 // discarded. Retry / observability slot in by replacing the AsyncRunner
 // implementation, not the use case.
 func (u *UseCase) Handle(ctx context.Context, socketID string) error {
+	fmt.Println("heartbeat_usecase")
 	if err := u.emit.EmitToSocket(ctx, socketID,
 		response.SuccessEmpty(event.HeartbeatAck)); err != nil {
 		return err
