@@ -91,6 +91,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.SenderDeviceSyn
 		ReplyToMessageID: in.ReplyToMessageID,
 		IsForward:        in.IsForward,
 		ChatID:           in.ChatID,
+		Bucket:           in.Bucket,
 		Timestamp:        in.Timestamp,
 		ReceiverUserID:   in.ReceiverUserID,
 		SenderUserID:     in.SenderUserID,

@@ -31,9 +31,13 @@ type SenderDeviceSyncInput struct {
 	ReplyToMessageID string
 	IsForward        bool
 	ChatID           string
-	Timestamp        int64
-	ReceiverUserID   string
-	SenderUserID     string
+	// Bucket mirrors envelope.Data.Bucket — passed through verbatim
+	// so sender-companion devices see the same authoritative bucket
+	// the receiver-side dispatcher will emit.
+	Bucket         int64
+	Timestamp      int64
+	ReceiverUserID string
+	SenderUserID   string
 
 	// OriginatingDeviceID identifies the device that submitted the
 	// DIRECT_MESSAGE_SEND request. The future implementation MUST

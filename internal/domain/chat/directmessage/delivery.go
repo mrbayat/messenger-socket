@@ -14,11 +14,11 @@ import (
 //
 // JSON tags use lowerCamelCase to match the cross-platform contract.
 //
-// Notable: there is NO bucket field here. The bucket lives on the
-// sender's ack (DirectMessageSendResponseData) so the sender can
-// index the message locally; the receiver's client computes its
-// own bucket from Timestamp if it needs one. Adding it here would
-// duplicate sender-derivable state on the wire for no gain.
+// Bucket is the same server-computed day-index that appears on the
+// sender's ack (DirectMessageSendResponseData.Bucket). The receiver
+// receives it verbatim so it can index the message locally without
+// recomputing from Timestamp — keeping sender and receiver clients
+// on a single authoritative bucket value.
 //
 // Notable: there is NO clientMessageId field here. The receiver
 // has no business knowing the sender's local optimistic-send id —
@@ -30,6 +30,7 @@ type DirectMessageDeliveredEvent struct {
 	ReplyToMessageID string           `json:"replyToMessageId,omitempty"`
 	IsForward        bool             `json:"isForward,omitempty"`
 	ChatID           string           `json:"chatId"`
+	Bucket           int64            `json:"bucket"`
 	Timestamp        int64            `json:"timestamp"`
 	ReceiverUserID   string           `json:"receiverUserId"`
 	SenderUserID     string           `json:"senderUserId"`
@@ -53,9 +54,13 @@ type DeliveryDispatchInput struct {
 	ReplyToMessageID string
 	IsForward        bool
 	ChatID           string
-	Timestamp        int64
-	ReceiverUserID   string
-	SenderUserID     string
+	// Bucket mirrors envelope.Data.Bucket — passed through verbatim
+	// so the per-device DIRECT_MESSAGE_DELIVERED payload carries the
+	// same authoritative bucket the sender already saw on its ack.
+	Bucket         int64
+	Timestamp      int64
+	ReceiverUserID string
+	SenderUserID   string
 	// Envelopes are the per-device ciphertexts already validated
 	// upstream (count within Min/MaxEnvelopesPerMessage, each
 	// entry has non-empty deviceId and ciphertext).

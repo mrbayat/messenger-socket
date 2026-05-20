@@ -103,6 +103,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveryDispatc
 		ReplyToMessageID: in.ReplyToMessageID,
 		IsForward:        in.IsForward,
 		ChatID:           in.ChatID,
+		Bucket:           in.Bucket,
 		Timestamp:        in.Timestamp,
 		ReceiverUserID:   in.ReceiverUserID,
 		SenderUserID:     in.SenderUserID,
