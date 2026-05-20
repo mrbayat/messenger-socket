@@ -176,9 +176,7 @@ func (h *Handler) Bind(s *socket.Socket) {
 // in place so future code paths (e.g., outbox-write failure in a
 // later phase) can surface unexpected errors cleanly.
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
-	fmt.Println("directmessagesend 1111")
 	payload, decodeOK := decode(args)
-	fmt.Println("directmessagesend 22222", payload, decodeOK)
 
 	if !decodeOK {
 		// Could not unmarshal into the DTO — client's bug. Wire
@@ -193,7 +191,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 	if err := h.validator.Validate(payload); err != nil {
-		fmt.Println("directmessagesend 3333", err)
 		// Validator's err carries per-field detail for server-side
 		// diagnostics. NEVER forwarded to the wire — the client
 		// receives the categorical BAD_REQUEST with data: {}.

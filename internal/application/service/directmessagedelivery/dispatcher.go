@@ -144,7 +144,6 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveryDispatc
 		//
 		// matching the wire shape every other broadcast event in
 		// this codebase produces.
-		fmt.Println("DirectMessageDelivered aaa: ", payload)
 		if err := s.emit.EmitToRooms(
 			ctx,
 			[]string{target},

@@ -137,7 +137,6 @@ func (h *Handler) Bind(s *socket.Socket) {
 //     so a retry would skip side effects entirely.
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, decodeOK := decode(args)
-	fmt.Println("directmessagedeliveredack 1111", payload, decodeOK)
 	if !decodeOK {
 		// TODO(observability): log decode failure server-side.
 		_ = h.errors.EmitBadRequest(ctx, socketID)
@@ -166,7 +165,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	receiverUserID := session.UserID
 	receiverDeviceID := session.DeviceID
-	fmt.Println("directmessagedeliveredack 2222", receiverUserID, receiverDeviceID)
 	// Step 1: Local ACK echo to the originating socket. Fires
 	// UNCONDITIONALLY — even for duplicate acks. The client's
 	// retry logic shouldn't have to distinguish "you're being
@@ -177,7 +175,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		ChatID:    payload.ChatID,
 		MessageID: payload.MessageID,
 	}
-	fmt.Println("directmessagedeliveredack 333", echo)
 	if err := h.emit.EmitToSocket(ctx, socketID, ackEnvelope{
 		Event: event.DirectMessageDeliveredAck,
 		Data:  echo,
@@ -202,7 +199,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		payload.MessageID,
 		receiverUserID,
 	)
-	fmt.Println("directmessagedeliveredack 55555", first)
+
 	if err != nil {
 		// Transient Redis failure. Return non-nil so the wrapper
 		// emits INTERNAL_SERVER_ERROR; the client's ack retry will

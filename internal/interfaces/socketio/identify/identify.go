@@ -221,7 +221,6 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		// previous HELLO phase's silent-disconnect on missing
 		// session was correct for a connect-hook; for an event,
 		// the standardized response is ACCESS_DENIED.
-		fmt.Println("identify 1111111", sessionID)
 		if sessionID == "" {
 			// TODO(observability): log "identify: no handshake session" at DEBUG.
 			_ = h.errors.EmitAccessDenied(ctx, socketID)
@@ -235,7 +234,6 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		//   found == false      → ACCESS_DENIED (revoked / expired).
 		//   found == true       → proceed.
 		session, found, err := h.reader.Read(ctx, sessionID)
-		fmt.Println("identify 2222222", session, found)
 		if err != nil {
 			// TODO(observability): log err.
 			return fmt.Errorf("identify: read session: %w", err)
@@ -284,7 +282,7 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 				ReconnectIntervalSeconds:      identifyReconnectIntervalSecs,
 			},
 		}
-		fmt.Println("identify 333333333")
+
 		if err := h.emit.EmitToSocket(ctx, socketID, response.Success(EventIdentifyAck, ack)); err != nil {
 			// ACK emit failed (socket gone mid-flow). Store.Set
 			// + room.Join already happened; the disconnect hook

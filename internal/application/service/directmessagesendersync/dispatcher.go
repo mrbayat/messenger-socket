@@ -137,7 +137,6 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.SenderDeviceSyn
 		// distinct event name for companion sync, that's an
 		// additive change (new constant + change one line); the
 		// rest of this dispatcher stays.
-		fmt.Println("DirectMessageDelivered bb", payload)
 		if err := s.emit.EmitToRooms(
 			ctx,
 			[]string{target},
