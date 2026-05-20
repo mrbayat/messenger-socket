@@ -56,53 +56,17 @@ const (
 	TopicGroupChatEvents = "group-chat-events"
 )
 
-// Consumer-group identifiers. One group per logical fan-out lane —
-// distinct groups consume independently (parallel sessions), handlers
-// sharing a group share a session (one subscription, multiple topics).
+// Consumer-group identifiers are NOT defined here. The gateway uses
+// a single consumer group for every topic, sourced from
+// KAFKA_CONSUMER_GROUP via config.KafkaConfig.ConsumerGroup. One
+// Sarama consumer-group session subscribes to the union of every
+// registered handler's Topic(); messages are routed by topic name
+// inside the runner.
 //
-// Group ids are stable and survive deploys; renaming one will replay
-// the topic from the configured Offsets.Initial (currently
-// OffsetOldest in sarama_config.go) so coordinate with the deploy
-// before changing.
-const (
-	// GroupUserContactsSocket is the group consuming
-	// TopicUserContactsUpdated for the purpose of pushing the update
-	// to the receiving user's connected sockets. A different
-	// downstream service (e.g., a search-index updater) would use a
-	// different group name and consume the same topic independently.
-	GroupUserContactsSocket = "user-contacts-socket-group"
-
-	// GroupUserBlockingSocket is the group consuming
-	// TopicUserBlockingEvents for socket fan-out (block/unblock UI
-	// updates to the affected user).
-	GroupUserBlockingSocket = "user-blocking-socket-group"
-
-	// GroupUserAccountSettingsSocket is the group consuming
-	// TopicUserAccountSettingsUpdated for socket fan-out (profile
-	// or avatar change UI refresh on self and/or contacts).
-	GroupUserAccountSettingsSocket = "user-account-settings-socket-group"
-
-	// GroupConversationSocket is the group consuming
-	// TopicConversationUpdated for socket fan-out (archive/pin
-	// flags now; group metadata in a future phase).
-	GroupConversationSocket = "conversation_updated-socket-group"
-
-	// GroupDirectChatSocket is the group consuming
-	// TopicDirectChatEvents for socket fan-out (clear-chat and
-	// message-deletion UI refresh on the affected users).
-	GroupDirectChatSocket = "direct-chat-events-socket-group"
-
-	// GroupGroupMembershipSocket is the group consuming
-	// TopicGroupMembershipChanged for socket fan-out (membership
-	// add/remove/leave/create across user personal rooms and the
-	// group room).
-	GroupGroupMembershipSocket = "group-membership-changed-socket-group"
-
-	// GroupGroupChatSocket is the group consuming
-	// TopicGroupChatEvents for socket fan-out (group-clear and
-	// fully-read receipts).
-	GroupGroupChatSocket = "group-chat-events-socket-group"
-)
+// If a future requirement needs per-handler groups (e.g., to
+// isolate slow handlers in their own rebalance lane), reintroduce
+// the per-group constants AND a Group() method on TopicHandler
+// then. Today the single-group shape matches the deployment model.
 
 // Envelope action discriminators. Used when a single topic carries
 // multiple message variants — the handler peeks the envelope's

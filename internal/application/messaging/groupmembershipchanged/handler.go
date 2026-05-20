@@ -45,9 +45,6 @@ func NewHandler(emit port.Emitter) *Handler {
 // Topic returns the Kafka topic this handler consumes.
 func (*Handler) Topic() string { return messaging.TopicGroupMembershipChanged }
 
-// Group returns the consumer-group id under which this handler runs.
-func (*Handler) Group() string { return messaging.GroupGroupMembershipSocket }
-
 // Handle decodes the envelope, the (shared) data block, validates,
 // and dispatches by action. Unknown actions return an error.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {

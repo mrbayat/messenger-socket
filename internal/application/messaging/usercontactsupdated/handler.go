@@ -35,9 +35,6 @@ func NewHandler(emit port.Emitter) *Handler {
 // Topic returns the Kafka topic this handler consumes.
 func (*Handler) Topic() string { return messaging.TopicUserContactsUpdated }
 
-// Group returns the consumer-group id under which this handler runs.
-func (*Handler) Group() string { return messaging.GroupUserContactsSocket }
-
 // Handle decodes one envelope of UserContactsUpdatedData and emits
 // the contacts list to the receiving user's personal room. Returns
 // an error on decode failure or missing userId; the runner logs and

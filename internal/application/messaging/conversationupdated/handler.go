@@ -54,9 +54,6 @@ func NewHandler(emit port.Emitter, userGroups usergroupssvc.UserGroupsService) *
 // Topic returns the Kafka topic this handler consumes.
 func (*Handler) Topic() string { return messaging.TopicConversationUpdated }
 
-// Group returns the consumer-group id under which this handler runs.
-func (*Handler) Group() string { return messaging.GroupConversationSocket }
-
 // Handle decodes the envelope, peeks Action, and dispatches to the
 // matching sub-handler. Unknown actions return an error — the
 // framework's commit-on-error policy takes it from there.

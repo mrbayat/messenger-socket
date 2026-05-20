@@ -46,9 +46,6 @@ func NewHandler(emit port.Emitter) *Handler {
 // Topic returns the Kafka topic this handler consumes.
 func (*Handler) Topic() string { return messaging.TopicDirectChatEvents }
 
-// Group returns the consumer-group id under which this handler runs.
-func (*Handler) Group() string { return messaging.GroupDirectChatSocket }
-
 // Handle decodes the envelope, peeks Action, and dispatches to the
 // matching sub-handler. Unknown actions return an error.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {

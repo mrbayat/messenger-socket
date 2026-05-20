@@ -13,17 +13,19 @@ import (
 	"socket-gateway-service/internal/infrastructure/config"
 )
 
-// ConsumerRunner is the lifecycle owner for every Kafka consumer in
+// ConsumerRunner is the lifecycle owner for the Kafka consumer in
 // the process. It accepts a slice of port.TopicHandler at
-// construction (gathered by DI), groups them by Group(), and on Run
-// opens one sarama.ConsumerGroup per distinct group. Each group's
-// session subscribes to the union of its handlers' Topics and routes
-// each inbound message to the right handler by topic name.
+// construction (gathered by DI) and on Run opens ONE
+// sarama.ConsumerGroup under the consumer-group id configured via
+// KAFKA_CONSUMER_GROUP (config.KafkaConfig.ConsumerGroup). The
+// session subscribes to the union of every registered handler's
+// Topic() and routes each inbound message to the matching handler
+// by topic name.
 //
-// Run blocks until ctx cancels or any group hits a fatal Sarama
-// error. Shutdown drains in-flight messages via Sarama's own
+// Run blocks until ctx cancels or the consumer-group hits a fatal
+// Sarama error. Shutdown drains in-flight messages via Sarama's own
 // session-cleanup path (auto-commit interval bounds offset loss to
-// ~1s of in-flight work) and returns when every group has closed.
+// ~1s of in-flight work) and returns when the group has closed.
 //
 // Adding a new consumer is mechanical: implement port.TopicHandler,
 // register it in DI's provideTopicHandlers slice. No change to this
@@ -43,85 +45,83 @@ func NewConsumerRunner(cfg config.KafkaConfig, handlers []port.TopicHandler) *Co
 }
 
 // Run is the long-lived entry point invoked from the bootstrap
-// goroutine group. Each registered handler-group becomes one
-// sarama.ConsumerGroup; each group runs its consume loop in an
-// errgroup-managed goroutine. Run returns when ctx is cancelled
-// (clean) or any group reports a fatal error.
+// goroutine group. ONE sarama.ConsumerGroup is opened under
+// r.cfg.ConsumerGroup (KAFKA_CONSUMER_GROUP env), subscribing to
+// the union of every registered handler's Topic(). The consume
+// loop runs in an errgroup-managed goroutine; an error-drain
+// goroutine reads the group's async error channel so it does not
+// back-pressure the consumer. Run returns when ctx is cancelled
+// (clean) or the group reports a fatal error.
 func (r *ConsumerRunner) Run(ctx context.Context) error {
 	if len(r.handlers) == 0 {
 		<-ctx.Done()
 		return nil
 	}
 
-	// Group handlers by their Group() id. Handlers sharing a group
-	// will share one sarama ConsumerGroup session and one Consume
-	// invocation subscribing to the union of their topics.
-	byGroup := make(map[string][]port.TopicHandler)
+	// Single consumer group for every handler — id sourced from
+	// config (KAFKA_CONSUMER_GROUP). One session, one Consume
+	// invocation subscribing to the union of every handler's topic.
+	groupID := r.cfg.ConsumerGroup
+
+	topics := make([]string, 0, len(r.handlers))
+	handlersByTopic := make(map[string]port.TopicHandler, len(r.handlers))
 	for _, h := range r.handlers {
-		byGroup[h.Group()] = append(byGroup[h.Group()], h)
+		topics = append(topics, h.Topic())
+		handlersByTopic[h.Topic()] = h
 	}
 
 	saramaCfg := buildConfig(r.cfg)
+	cg, err := sarama.NewConsumerGroup(r.cfg.Brokers, groupID, saramaCfg)
+	if err != nil {
+		return fmt.Errorf("kafka runner: new group %s: %w", groupID, err)
+	}
+
+	sess := &sessionHandler{byTopic: handlersByTopic}
 
 	g, gctx := errgroup.WithContext(ctx)
-	for groupID, handlers := range byGroup {
-		cg, err := sarama.NewConsumerGroup(r.cfg.Brokers, groupID, saramaCfg)
-		if err != nil {
-			return fmt.Errorf("kafka runner: new group %s: %w", groupID, err)
-		}
 
-		topics := make([]string, 0, len(handlers))
-		handlersByTopic := make(map[string]port.TopicHandler, len(handlers))
-		for _, h := range handlers {
-			topics = append(topics, h.Topic())
-			handlersByTopic[h.Topic()] = h
-		}
-
-		sess := &sessionHandler{byTopic: handlersByTopic}
-
-		// Consume loop: sarama.ConsumerGroup.Consume returns each time
-		// a rebalance occurs; we loop until ctx is cancelled or a
-		// fatal error escapes the library. Closing the group via
-		// defer ensures broker session teardown on every exit path.
-		g.Go(func() error {
-			defer func() {
-				_ = cg.Close()
-			}()
-			for {
-				if err := cg.Consume(gctx, topics, sess); err != nil {
-					if errors.Is(err, sarama.ErrClosedConsumerGroup) {
-						return nil
-					}
-					return fmt.Errorf("kafka runner: consume %s: %w", groupID, err)
-				}
-				if gctx.Err() != nil {
+	// Consume loop: sarama.ConsumerGroup.Consume returns each time
+	// a rebalance occurs; we loop until ctx is cancelled or a
+	// fatal error escapes the library. Closing the group via
+	// defer ensures broker session teardown on every exit path.
+	g.Go(func() error {
+		defer func() {
+			_ = cg.Close()
+		}()
+		for {
+			if err := cg.Consume(gctx, topics, sess); err != nil {
+				if errors.Is(err, sarama.ErrClosedConsumerGroup) {
 					return nil
 				}
+				return fmt.Errorf("kafka runner: consume %s: %w", groupID, err)
 			}
-		})
+			if gctx.Err() != nil {
+				return nil
+			}
+		}
+	})
 
-		// Drain the group's async error channel. Config.Consumer.Return.Errors
-		// is set in buildConfig; without a reader the channel would
-		// back-pressure the consumer. For now, write to stderr —
-		// TODO(observability) replaces this with the structured logger
-		// when the logging phase lands. We do NOT propagate these to
-		// the errgroup: rebalance-related errors are transient and
-		// killing the whole runner on one of them is too aggressive.
-		g.Go(func() error {
-			for {
-				select {
-				case <-gctx.Done():
+	// Drain the group's async error channel. Config.Consumer.Return.Errors
+	// is set in buildConfig; without a reader the channel would
+	// back-pressure the consumer. For now, write to stderr —
+	// TODO(observability) replaces this with the structured logger
+	// when the logging phase lands. We do NOT propagate these to
+	// the errgroup: rebalance-related errors are transient and
+	// killing the whole runner on one of them is too aggressive.
+	g.Go(func() error {
+		for {
+			select {
+			case <-gctx.Done():
+				return nil
+			case err, ok := <-cg.Errors():
+				if !ok {
 					return nil
-				case err, ok := <-cg.Errors():
-					if !ok {
-						return nil
-					}
-					// TODO(observability): structured log with group+err.
-					fmt.Fprintf(os.Stderr, "kafka runner: group=%s err=%v\n", groupID, err)
 				}
+				// TODO(observability): structured log with group+err.
+				fmt.Fprintf(os.Stderr, "kafka runner: group=%s err=%v\n", groupID, err)
 			}
-		})
-	}
+		}
+	})
 
 	return g.Wait()
 }

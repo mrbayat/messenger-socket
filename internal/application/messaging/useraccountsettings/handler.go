@@ -52,9 +52,6 @@ func NewHandler(emit port.Emitter, contacts usercontactsvc.UserContactService) *
 // Topic returns the Kafka topic this handler consumes.
 func (*Handler) Topic() string { return messaging.TopicUserAccountSettingsUpdated }
 
-// Group returns the consumer-group id under which this handler runs.
-func (*Handler) Group() string { return messaging.GroupUserAccountSettingsSocket }
-
 // Handle decodes the envelope, the (shared) data block, validates,
 // and dispatches by action.
 //

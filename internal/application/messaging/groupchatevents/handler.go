@@ -49,9 +49,6 @@ func NewHandler(emit port.Emitter, userGroups usergroupssvc.UserGroupsService) *
 // Topic returns the Kafka topic this handler consumes.
 func (*Handler) Topic() string { return messaging.TopicGroupChatEvents }
 
-// Group returns the consumer-group id under which this handler runs.
-func (*Handler) Group() string { return messaging.GroupGroupChatSocket }
-
 // Handle decodes the envelope and dispatches by action.
 //
 // TODO: implement offline undelivered realtime synchronization for
