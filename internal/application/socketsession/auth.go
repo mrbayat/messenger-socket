@@ -2,6 +2,7 @@ package socketsession
 
 import (
 	"context"
+	"fmt"
 )
 
 // AuthValidationResult is the categorical outcome of authenticating
@@ -108,7 +109,9 @@ func (v *socketAuthValidator) Validate(
 	// Step 1 — the socket must have a session stored. Missing
 	// entry = socket never completed IDENTIFY, or its session was
 	// cleared on disconnect/elsewhere.
+	fmt.Println("socketAuthValidator 111", socketID)
 	stored, ok := v.store.Get(socketID)
+	fmt.Println("socketAuthValidator 222", stored, ok)
 	if !ok {
 		return UserSessionData{}, AuthDenied
 	}
@@ -121,6 +124,7 @@ func (v *socketAuthValidator) Validate(
 	//   (zero, false, nil) — not in Redis (revoked / expired).
 	//   (zero, false, err) — transport failure or corrupt JSON.
 	fresh, found, err := v.reader.Read(ctx, stored.SessionID)
+	fmt.Println("socketAuthValidator 333", fresh, found, err)
 	if err != nil {
 		// Infrastructure failure. NOT an auth denial; the user may
 		// be perfectly legitimate. The middleware translates this
