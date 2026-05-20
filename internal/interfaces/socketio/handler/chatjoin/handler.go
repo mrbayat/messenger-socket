@@ -8,6 +8,7 @@ package chatjoin
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/zishang520/socket.io/v2/socket"
 
@@ -53,22 +54,41 @@ func (h *Handler) Bind(s *socket.Socket) {
 }
 
 // decode pulls the first event argument out of Socket.IO's variadic
-// args and unmarshals it into the use case's Request type. Socket.IO
-// clients emit `socket.emit("CHAT_JOIN", { chatId, chatType,
-// receiverId })`, so args[0] is the JS object — already decoded by
-// the library into a Go map / struct via JSON. We round-trip through
-// json.Marshal to land it in the strongly-typed Request.
+// args and unmarshals it into the use case's Request type.
+//
+// Clients may send either a plain object or a JSON string from
+// JSON.stringify, e.g. socket.emit("CHAT_JOIN", JSON.stringify({ ... })).
+// When args[0] is a string ([]byte or string), we json.Unmarshal it
+// directly into Request. Otherwise we round-trip through json.Marshal
+// (JS object decoded by the engine into a map/slice tree).
 func decode(args []any) (chatjoinuc.Request, bool) {
 	var req chatjoinuc.Request
+	fmt.Println("chatjoin decode", req)
+
 	if len(args) == 0 {
 		return req, false
 	}
-	raw, err := json.Marshal(args[0])
-	if err != nil {
-		return req, false
+	switch v := args[0].(type) {
+	case string:
+		fmt.Println("chatjoin decode string", req)
+		if err := json.Unmarshal([]byte(v), &req); err != nil {
+			return req, false
+		}
+		return req, true
+	case []byte:
+		fmt.Println("chatjoin decode byte", req)
+		if err := json.Unmarshal(v, &req); err != nil {
+			return req, false
+		}
+		return req, true
+	default:
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return req, false
+		}
+		if err := json.Unmarshal(raw, &req); err != nil {
+			return req, false
+		}
+		return req, true
 	}
-	if err := json.Unmarshal(raw, &req); err != nil {
-		return req, false
-	}
-	return req, true
 }
