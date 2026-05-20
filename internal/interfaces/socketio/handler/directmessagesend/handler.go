@@ -2,30 +2,33 @@
 // for DIRECT_MESSAGE_SEND. The orchestration is:
 //
 //  1. Decode → BAD_REQUEST on failure.
+//
 //  2. Validate → BAD_REQUEST on failure (validator's err is
 //     observability-only; never reaches the wire).
+//
 //  3. Build envelope (server messageId + bucket; computed exactly
 //     once per request, before the block check so retries don't
 //     regenerate ids).
+//
 //  4. Block check (UserBlockService.IsBlocked, fail-OPEN on error).
 //
-//  5a. BLOCKED branch (receiver has blocked sender):
-//      - Run sender-device sync (sender's OTHER devices still need
-//        to see "you sent this").
-//      - Emit ack to the originating socket (block is invisible to
-//        sender per messenger UX convention — silent-drop would
-//        cause the sender's client to time out).
-//      - SKIP receiver delivery, unread, and outbox. No downstream
-//        consumer learns of the attempt; receiver sees nothing.
+//     5a. BLOCKED branch (receiver has blocked sender):
+//     - Run sender-device sync (sender's OTHER devices still need
+//     to see "you sent this").
+//     - Emit ack to the originating socket (block is invisible to
+//     sender per messenger UX convention — silent-drop would
+//     cause the sender's client to time out).
+//     - SKIP receiver delivery, unread, and outbox. No downstream
+//     consumer learns of the attempt; receiver sees nothing.
 //
-//  5b. NON-BLOCKED branch:
-//      - Persist outbox row — durability barrier. Failure →
-//        INTERNAL_SERVER_ERROR via WithErrorRecovery; the sender's
-//        client retries.
-//      - Emit ack to the originating socket. The durable record
-//        now exists; safe to confirm.
-//      - Fire post-ack fan-out (receiver delivery, unread,
-//        sender sync) — best-effort, doesn't gate the ack.
+//     5b. NON-BLOCKED branch:
+//     - Persist outbox row — durability barrier. Failure →
+//     INTERNAL_SERVER_ERROR via WithErrorRecovery; the sender's
+//     client retries.
+//     - Emit ack to the originating socket. The durable record
+//     now exists; safe to confirm.
+//     - Fire post-ack fan-out (receiver delivery, unread,
+//     sender sync) — best-effort, doesn't gate the ack.
 //
 // The ordering invariant: persistence completes before
 // acknowledgment; acknowledgment completes before fan-out. The
@@ -71,44 +74,44 @@ import (
 //
 //   - validator  — fails fast on malformed payloads
 //   - builder    — assembles the success-path acknowledgment envelope
-//                  (generates the server-side UUIDv7 messageId ONCE
-//                  per request; the same id is reused for the
-//                  receiver-side delivery fan-out below)
+//     (generates the server-side UUIDv7 messageId ONCE
+//     per request; the same id is reused for the
+//     receiver-side delivery fan-out below)
 //   - emit       — single-socket emit (validation-error + success-ack)
 //   - userBlocks — block-list lookup; one Redis round-trip on the
-//                  privacy-sensitive guard
+//     privacy-sensitive guard
 //   - outbox     — outbox-row writer (port.OutboxRepository). Called
-//                  AFTER block-check, BEFORE any realtime emit. The
-//                  durability barrier: persistence failure aborts
-//                  the handler so the sender sees
-//                  INTERNAL_SERVER_ERROR instead of a successful ack
-//                  for a message that wasn't recorded. The existing
-//                  distributed outbox processor picks the row up and
-//                  publishes to Kafka asynchronously.
+//     AFTER block-check, BEFORE any realtime emit. The
+//     durability barrier: persistence failure aborts
+//     the handler so the sender sees
+//     INTERNAL_SERVER_ERROR instead of a successful ack
+//     for a message that wasn't recorded. The existing
+//     distributed outbox processor picks the row up and
+//     publishes to Kafka asynchronously.
 //   - dispatcher — per-device delivery fan-out to the receiver. One
-//                  emit per device with per-device ciphertext on a
-//                  per-device room. Best-effort; per-device failures
-//                  are isolated inside the dispatcher.
+//     emit per device with per-device ciphertext on a
+//     per-device room. Best-effort; per-device failures
+//     are isolated inside the dispatcher.
 //   - unread     — async unread-counter maintenance. Submits the
-//                  IsActive check + IncrementUnread call to the
-//                  shared AsyncRunner so the realtime path never
-//                  waits on Redis. Process returns immediately;
-//                  the actual work runs on a worker goroutine.
+//     IsActive check + IncrementUnread call to the
+//     shared AsyncRunner so the realtime path never
+//     waits on Redis. Process returns immediately;
+//     the actual work runs on a worker goroutine.
 //   - senderSync — sender multi-device sync placeholder. Today a
-//                  no-op (empty struct, returns nil); the contract
-//                  is locked here so the future implementation
-//                  phase is additive. Wired into the handler flow
-//                  between unread and the sender ack — mirrors the
-//                  receiver dispatcher's position relative to the
-//                  ack ("server does the work, then confirms").
+//     no-op (empty struct, returns nil); the contract
+//     is locked here so the future implementation
+//     phase is additive. Wired into the handler flow
+//     between unread and the sender ack — mirrors the
+//     receiver dispatcher's position relative to the
+//     ack ("server does the work, then confirms").
 //   - errors     — centralised SocketErrorResponder. Three methods
-//                  (EmitBadRequest / EmitInternalError /
-//                  EmitNotFound) all emit the same minimal envelope
-//                  ({event, status: "error", data: {}}). Used here
-//                  directly for decode + validation failures
-//                  (BAD_REQUEST), and indirectly via the
-//                  WithErrorRecovery wrapper for panics / unexpected
-//                  returns (INTERNAL_SERVER_ERROR).
+//     (EmitBadRequest / EmitInternalError /
+//     EmitNotFound) all emit the same minimal envelope
+//     ({event, status: "error", data: {}}). Used here
+//     directly for decode + validation failures
+//     (BAD_REQUEST), and indirectly via the
+//     WithErrorRecovery wrapper for panics / unexpected
+//     returns (INTERNAL_SERVER_ERROR).
 type Handler struct {
 	validator  directmessage.DirectMessageSendValidator
 	builder    directmessage.DirectMessageSendResponseBuilder
@@ -173,7 +176,10 @@ func (h *Handler) Bind(s *socket.Socket) {
 // in place so future code paths (e.g., outbox-write failure in a
 // later phase) can surface unexpected errors cleanly.
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
+	fmt.Println("directmessagesend 1111")
 	payload, decodeOK := decode(args)
+	fmt.Println("directmessagesend 22222", payload, decodeOK)
+
 	if !decodeOK {
 		// Could not unmarshal into the DTO — client's bug. Wire
 		// response is the categorical BAD_REQUEST (data: {}); no
@@ -186,8 +192,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-
 	if err := h.validator.Validate(payload); err != nil {
+		fmt.Println("directmessagesend 3333", err)
 		// Validator's err carries per-field detail for server-side
 		// diagnostics. NEVER forwarded to the wire — the client
 		// receives the categorical BAD_REQUEST with data: {}.
