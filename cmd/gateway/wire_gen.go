@@ -18,37 +18,36 @@ import (
 	"socket-gateway-service/internal/application/messaging/usercontactsupdated"
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/account"
-	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/application/service/activechatsession"
 	"socket-gateway-service/internal/application/service/chatunread"
-	"socket-gateway-service/internal/application/service/directmessagedelivery"
 	"socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
+	"socket-gateway-service/internal/application/service/directmessagedelivery"
 	"socket-gateway-service/internal/application/service/directmessageresponse"
 	"socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	"socket-gateway-service/internal/application/service/directmessagesendersync"
 	"socket-gateway-service/internal/application/service/directmessageunread"
-	"socket-gateway-service/internal/application/service/messageacktracker"
 	"socket-gateway-service/internal/application/service/directmessagevalidator"
-	"socket-gateway-service/internal/application/service/socketerror"
-	"socket-gateway-service/internal/domain/chat/directmessage"
-	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	"socket-gateway-service/internal/application/service/messageacktracker"
+	"socket-gateway-service/internal/application/service/outboxprocessor"
 	"socket-gateway-service/internal/application/service/presenceresolver"
 	"socket-gateway-service/internal/application/service/privacypolicy"
-	"socket-gateway-service/internal/application/service/outboxprocessor"
+	"socket-gateway-service/internal/application/service/socketerror"
 	"socket-gateway-service/internal/application/service/typingbroadcaster"
 	"socket-gateway-service/internal/application/service/userblock"
 	"socket-gateway-service/internal/application/service/usercontact"
 	"socket-gateway-service/internal/application/service/usergroups"
 	userpresence2 "socket-gateway-service/internal/application/service/userpresence"
+	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/application/usecase/chatjoin"
 	"socket-gateway-service/internal/application/usecase/chatleave"
 	"socket-gateway-service/internal/application/usecase/chattypingend"
 	"socket-gateway-service/internal/application/usecase/chattypingstart"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	"socket-gateway-service/internal/application/usecase/userpresenceupdate"
+	"socket-gateway-service/internal/domain/chat/directmessage"
+	socketio2 "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/infrastructure/async"
 	"socket-gateway-service/internal/infrastructure/cache/redis"
-	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	"socket-gateway-service/internal/infrastructure/config"
 	"socket-gateway-service/internal/infrastructure/grpc/client/group_chat"
 	"socket-gateway-service/internal/infrastructure/grpc/client/user_account"
@@ -59,17 +58,18 @@ import (
 	"socket-gateway-service/internal/infrastructure/socketio"
 	"socket-gateway-service/internal/infrastructure/socketio/adapter"
 	"socket-gateway-service/internal/infrastructure/socketio/room"
+	"socket-gateway-service/internal/infrastructure/uuid"
 	"socket-gateway-service/internal/interfaces/socketio/handler"
 	chatjoin2 "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
 	chatleave2 "socket-gateway-service/internal/interfaces/socketio/handler/chatleave"
 	chattypingend2 "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
-	directmessagedeliveredack2 "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
-	directmessagesend2 "socket-gateway-service/internal/interfaces/socketio/handler/directmessagesend"
-	directmessageseenack2 "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
 	chattypingstart2 "socket-gateway-service/internal/interfaces/socketio/handler/chattypingstart"
+	"socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
+	"socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
+	"socket-gateway-service/internal/interfaces/socketio/handler/directmessagesend"
 	userpresenceupdate2 "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
-	identifyhandler "socket-gateway-service/internal/interfaces/socketio/identify"
-	undeliveredeventlisthandler "socket-gateway-service/internal/interfaces/socketio/undeliveredeventlist"
+	"socket-gateway-service/internal/interfaces/socketio/identify"
+	"socket-gateway-service/internal/interfaces/socketio/undeliveredeventlist"
 )
 
 // Injectors from wire.go:
@@ -169,64 +169,19 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	service := account.NewService(client, useraccountClient)
-	activeChatSessionConfig := config.ActiveChatSessionCfg(configConfig)
-	ttl := provideActiveChatSessionTTL(activeChatSessionConfig)
-	activechatsessionService := activechatsession.NewService(client, ttl)
-	chatunreadService := chatunread.NewService(client)
-	userblockService := userblock.NewService(client)
-	userpresenceService := userpresence2.NewService(client, userpresenceClient)
-	usercontactService := usercontact.NewService(client, userblockService)
-	privacypolicyService := privacypolicy.NewService(service, userblockService, usercontactService)
-	useCase := heartbeat.NewUseCase(emitter, userpresenceClient, runner)
-	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
-	joiner := room.New(socketServer)
-	presenceresolverService := presenceresolver.NewService(privacypolicyService, userpresenceService)
-	socketerrorService := socketerror.NewService(emitter)
-	// Permanent socket-session primitives.
-	sessionExtractor := socketsession.NewSessionExtractor()
-	socketSessionStore := socketsession.NewSocketSessionStore()
-	sessionReader := socketsession.NewSessionReader(client)
-	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, sessionReader)
-	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
-	identifyHandler := identifyhandler.NewHandler(sessionExtractor, sessionReader, socketSessionStore, emitter, joiner, socketerrorService)
-	undeliveredeventlistHandler := undeliveredeventlisthandler.NewHandler(emitter, socketerrorService)
-	chatjoinService := chatjoin.NewService(joiner, presenceresolverService, activechatsessionService, chatunreadService, emitter, runner, socketerrorService, socketSessionStore)
-	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
-	chatleaveService := chatleave.NewService(joiner, activechatsessionService, runner, socketSessionStore)
-	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
-	typingbroadcasterService := typingbroadcaster.NewService(activechatsessionService, emitter)
-	usergroupsService := usergroups.NewService(client, groupchatClient)
-	chattypingstartService := chattypingstart.NewService(typingbroadcasterService, socketSessionStore)
-	chattypingstartHandler := chattypingstart2.NewHandler(chattypingstartService)
-	chattypingendService := chattypingend.NewService(typingbroadcasterService, socketSessionStore)
-	chattypingendHandler := chattypingend2.NewHandler(chattypingendService)
-	directmessagevalidatorService := directmessagevalidator.NewService()
-	uuidv7Generator := uuidinfra.NewV7Generator()
-	dayBucketCalculator := directmessageresponse.NewDayBucketCalculator()
-	directmessageresponseService := directmessageresponse.NewService(uuidv7Generator, dayBucketCalculator)
-	directmessagedeliveryService := directmessagedelivery.NewService(emitter)
-	directmessageunreadService := directmessageunread.NewService(activechatsessionService, chatunreadService, runner)
-	directmessagesendersyncService := directmessagesendersync.NewService(emitter)
-	outboxRepository := postgres.NewOutboxRepository(pool)
-	directmessagesendHandler := directmessagesend2.NewHandler(directmessagevalidatorService, directmessageresponseService, emitter, userblockService, outboxRepository, directmessagedeliveryService, directmessageunreadService, directmessagesendersyncService, socketerrorService, socketSessionStore)
-	directmessagedeliveredackvalidatorService := directmessagedeliveredackvalidator.NewService()
-	messageacktrackerService := messageacktracker.NewService(client)
-	directmessagedeliveredackHandler := directmessagedeliveredack2.NewHandler(directmessagedeliveredackvalidatorService, emitter, messageacktrackerService, outboxRepository, socketerrorService, socketSessionStore)
-	directmessageseenackvalidatorService := directmessageseenackvalidator.NewService()
-	directmessageseenackHandler := directmessageseenack2.NewHandler(directmessageseenackvalidatorService, emitter, messageacktrackerService, outboxRepository, socketerrorService, socketSessionStore)
-	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, emitter, socketerrorService, socketSessionStore)
-	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
-	v := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, userpresenceupdateHandler, identifyHandler, undeliveredeventlistHandler)
 	usercontactsupdatedHandler := usercontactsupdated.NewHandler(emitter)
 	userblockingeventsHandler := userblockingevents.NewHandler(emitter)
+	service := userblock.NewService(client)
+	usercontactService := usercontact.NewService(client, service)
 	useraccountsettingsHandler := useraccountsettings.NewHandler(emitter, usercontactService)
+	usergroupsService := usergroups.NewService(client, groupchatClient)
 	conversationupdatedHandler := conversationupdated.NewHandler(emitter, usergroupsService)
 	directchateventsHandler := directchatevents.NewHandler(emitter)
 	groupmembershipchangedHandler := groupmembershipchanged.NewHandler(emitter)
 	groupchateventsHandler := groupchatevents.NewHandler(emitter, usergroupsService)
-	topicHandlers := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler, directchateventsHandler, groupmembershipchangedHandler, groupchateventsHandler)
-	kafkaConsumerRunner := kafka.NewConsumerRunner(kafkaConfig, topicHandlers)
+	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler, directchateventsHandler, groupmembershipchangedHandler, groupchateventsHandler)
+	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
+	outboxRepository := postgres.NewOutboxRepository(pool)
 	syncProducer, cleanup8, err := kafka.NewSyncProducer(kafkaConfig)
 	if err != nil {
 		cleanup7()
@@ -239,8 +194,51 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		return nil, nil, err
 	}
 	outboxConfig := config.OutboxCfg(configConfig)
-	outboxProcessorConfig := provideOutboxProcessorConfig(outboxConfig)
-	outboxProcessor := outboxprocessor.NewProcessor(outboxRepository, syncProducer, outboxProcessorConfig)
+	outboxprocessorConfig := provideOutboxProcessorConfig(outboxConfig)
+	processor := outboxprocessor.NewProcessor(outboxRepository, syncProducer, outboxprocessorConfig)
+	accountService := account.NewService(client, useraccountClient)
+	activeChatSessionConfig := config.ActiveChatSessionCfg(configConfig)
+	ttl := provideActiveChatSessionTTL(activeChatSessionConfig)
+	activechatsessionService := activechatsession.NewService(client, ttl)
+	chatunreadService := chatunread.NewService(client)
+	userpresenceService := userpresence2.NewService(client, userpresenceClient)
+	privacypolicyService := privacypolicy.NewService(accountService, service, usercontactService)
+	socketSessionStore := socketsession.NewSocketSessionStore()
+	useCase := heartbeat.NewUseCase(emitter, userpresenceClient, runner, socketSessionStore)
+	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
+	joiner := room.New(socketServer)
+	presenceresolverService := presenceresolver.NewService(privacypolicyService, userpresenceService)
+	socketerrorService := socketerror.NewService(emitter)
+	chatjoinService := chatjoin.NewService(joiner, presenceresolverService, activechatsessionService, chatunreadService, emitter, runner, socketerrorService, socketSessionStore)
+	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
+	chatleaveService := chatleave.NewService(joiner, activechatsessionService, runner, socketSessionStore)
+	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
+	typingbroadcasterService := typingbroadcaster.NewService(activechatsessionService, emitter)
+	chattypingstartService := chattypingstart.NewService(typingbroadcasterService, socketSessionStore)
+	chattypingstartHandler := chattypingstart2.NewHandler(chattypingstartService)
+	chattypingendService := chattypingend.NewService(typingbroadcasterService, socketSessionStore)
+	chattypingendHandler := chattypingend2.NewHandler(chattypingendService)
+	directmessagevalidatorService := directmessagevalidator.NewService()
+	uuiDv7Generator := uuid.NewV7Generator()
+	dayBucketCalculator := directmessageresponse.NewDayBucketCalculator()
+	directmessageresponseService := directmessageresponse.NewService(uuiDv7Generator, dayBucketCalculator)
+	directmessagedeliveryService := directmessagedelivery.NewService(emitter)
+	directmessageunreadService := directmessageunread.NewService(activechatsessionService, chatunreadService, runner)
+	directmessagesendersyncService := directmessagesendersync.NewService(emitter)
+	directmessagesendHandler := directmessagesend.NewHandler(directmessagevalidatorService, directmessageresponseService, emitter, service, outboxRepository, directmessagedeliveryService, directmessageunreadService, directmessagesendersyncService, socketerrorService, socketSessionStore)
+	directmessagedeliveredackvalidatorService := directmessagedeliveredackvalidator.NewService()
+	messageacktrackerService := messageacktracker.NewService(client)
+	directmessagedeliveredackHandler := directmessagedeliveredack.NewHandler(directmessagedeliveredackvalidatorService, emitter, messageacktrackerService, outboxRepository, socketerrorService, socketSessionStore)
+	directmessageseenackvalidatorService := directmessageseenackvalidator.NewService()
+	directmessageseenackHandler := directmessageseenack.NewHandler(directmessageseenackvalidatorService, emitter, messageacktrackerService, outboxRepository, socketerrorService, socketSessionStore)
+	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, emitter, socketerrorService, socketSessionStore)
+	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
+	sessionExtractor := socketsession.NewSessionExtractor()
+	sessionReader := socketsession.NewSessionReader(client)
+	identifyHandler := identify.NewHandler(sessionExtractor, sessionReader, socketSessionStore, emitter, joiner, socketerrorService)
+	undeliveredeventlistHandler := undeliveredeventlist.NewHandler(emitter, socketerrorService)
+	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, userpresenceupdateHandler, identifyHandler, undeliveredeventlistHandler)
+	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, sessionReader)
 	mainApp := &app{
 		Cfg:                      configConfig,
 		DB:                       pool,
@@ -255,18 +253,18 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		UserAccount:              useraccountClient,
 		UserGroups:               groupchatClient,
 		AsyncRunner:              runner,
-		KafkaConsumerRunner:      kafkaConsumerRunner,
-		OutboxProcessor:          outboxProcessor,
+		KafkaConsumerRunner:      consumerRunner,
+		OutboxProcessor:          processor,
 		OutboxPublisher:          syncProducer,
-		AccountService:           service,
+		AccountService:           accountService,
 		ActiveChatSessionService: activechatsessionService,
 		ChatUnreadService:        chatunreadService,
-		UserBlockService:         userblockService,
+		UserBlockService:         service,
 		UserPresenceService:      userpresenceService,
 		UserContactService:       usercontactService,
 		UserGroupsService:        usergroupsService,
 		PrivacyPolicyService:     privacypolicyService,
-		Registrars:               v,
+		Registrars:               v2,
 		SocketErrors:             socketerrorService,
 		SessionStore:             socketSessionStore,
 		AuthValidator:            socketAuthValidator,
@@ -300,7 +298,7 @@ var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.Ne
 // []Registrar that main installs after Wire builds the graph. Adding a
 // new event = one use case constructor + one handler constructor +
 // extending provideRegistrars to include it.
-var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, chattypingend.NewService, wire.Bind(new(chattypingend.UseCase), new(*chattypingend.Service)), chattypingend2.NewHandler, directmessagevalidator.NewService, wire.Bind(new(directmessage.DirectMessageSendValidator), new(*directmessagevalidator.Service)), uuidinfra.NewV7Generator, wire.Bind(new(directmessage.MessageIDGenerator), new(*uuidinfra.UUIDv7Generator)), directmessageresponse.NewDayBucketCalculator, wire.Bind(new(directmessage.BucketCalculator), new(*directmessageresponse.DayBucketCalculator)), directmessageresponse.NewService, wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponse.Service)), socketerror.NewService, wire.Bind(new(domainsocketio.SocketErrorResponder), new(*socketerror.Service)), directmessagedelivery.NewService, wire.Bind(new(directmessage.DirectMessageDeliveryDispatcher), new(*directmessagedelivery.Service)), directmessageunread.NewService, wire.Bind(new(directmessage.UnreadProcessor), new(*directmessageunread.Service)), directmessagesendersync.NewService, wire.Bind(new(directmessage.SenderDeviceSyncDispatcher), new(*directmessagesendersync.Service)), directmessagesend2.NewHandler, directmessagedeliveredackvalidator.NewService, wire.Bind(new(directmessage.DirectMessageDeliveredAckValidator), new(*directmessagedeliveredackvalidator.Service)), messageacktracker.NewService, wire.Bind(new(directmessage.MessageAckTracker), new(*messageacktracker.Service)), directmessagedeliveredack2.NewHandler, directmessageseenackvalidator.NewService, wire.Bind(new(directmessage.DirectMessageSeenAckValidator), new(*directmessageseenackvalidator.Service)), directmessageseenack2.NewHandler, undeliveredeventlisthandler.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
+var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, chattypingend.NewService, wire.Bind(new(chattypingend.UseCase), new(*chattypingend.Service)), chattypingend2.NewHandler, directmessagevalidator.NewService, wire.Bind(new(directmessage.DirectMessageSendValidator), new(*directmessagevalidator.Service)), uuid.NewV7Generator, wire.Bind(new(directmessage.MessageIDGenerator), new(*uuid.UUIDv7Generator)), directmessageresponse.NewDayBucketCalculator, wire.Bind(new(directmessage.BucketCalculator), new(*directmessageresponse.DayBucketCalculator)), directmessageresponse.NewService, wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponse.Service)), socketerror.NewService, wire.Bind(new(socketio2.SocketErrorResponder), new(*socketerror.Service)), directmessagedelivery.NewService, wire.Bind(new(directmessage.DirectMessageDeliveryDispatcher), new(*directmessagedelivery.Service)), directmessageunread.NewService, wire.Bind(new(directmessage.UnreadProcessor), new(*directmessageunread.Service)), directmessagesendersync.NewService, wire.Bind(new(directmessage.SenderDeviceSyncDispatcher), new(*directmessagesendersync.Service)), directmessagesend.NewHandler, directmessagedeliveredackvalidator.NewService, wire.Bind(new(directmessage.DirectMessageDeliveredAckValidator), new(*directmessagedeliveredackvalidator.Service)), messageacktracker.NewService, wire.Bind(new(directmessage.MessageAckTracker), new(*messageacktracker.Service)), directmessagedeliveredack.NewHandler, directmessageseenackvalidator.NewService, wire.Bind(new(directmessage.DirectMessageSeenAckValidator), new(*directmessageseenackvalidator.Service)), directmessageseenack.NewHandler, undeliveredeventlist.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, provideRegistrars)
 
 // grpcSet wires the gRPC connection manager and every per-service
 // client adapter. Adding a new gRPC service: append its New
@@ -313,6 +311,14 @@ var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.User
 // a queue-backed runner later is one swap here.
 var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*async.Runner)))
 
+// outboxSet wires the transactional outbox stack: the pgx-backed
+// repository, the dedicated idempotent SyncProducer (separate from
+// the existing AsyncProducer because outbox needs per-message
+// publish-confirms), the config adapter, and the Processor itself.
+// Multi-instance safe via FOR UPDATE SKIP LOCKED — no coordination
+// service added or referenced anywhere in this set.
+var outboxSet = wire.NewSet(postgres.NewOutboxRepository, wire.Bind(new(port.OutboxRepository), new(*postgres.OutboxRepository)), kafka.NewSyncProducer, wire.Bind(new(port.OutboxPublisher), new(*kafka.SyncProducer)), provideOutboxProcessorConfig, outboxprocessor.NewProcessor)
+
 // kafkaConsumerSet wires the reusable Kafka consumer framework: every
 // per-topic handler implementing port.TopicHandler, the aggregator
 // that gathers them into a slice, and the ConsumerRunner that owns
@@ -320,16 +326,10 @@ var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*asyn
 // here AND a parameter to provideTopicHandlers; nothing else changes.
 var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, conversationupdated.NewHandler, directchatevents.NewHandler, groupmembershipchanged.NewHandler, groupchatevents.NewHandler, provideTopicHandlers, kafka.NewConsumerRunner)
 
-// outboxSet wires the transactional outbox stack: the pgx-backed
-// repository, the dedicated idempotent SyncProducer, the config
-// adapter, and the Processor itself. Multi-instance safe via
-// FOR UPDATE SKIP LOCKED.
-var outboxSet = wire.NewSet(postgres.NewOutboxRepository, wire.Bind(new(port.OutboxRepository), new(*postgres.OutboxRepository)), kafka.NewSyncProducer, wire.Bind(new(port.OutboxPublisher), new(*kafka.SyncProducer)), provideOutboxProcessorConfig, outboxprocessor.NewProcessor)
-
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
 // here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), usergroups.NewService, wire.Bind(new(usergroups.UserGroupsService), new(*usergroups.Service)), socketsession.NewSessionExtractor, socketsession.NewSocketSessionStore, socketsession.NewSessionReader, socketsession.NewSocketAuthValidator, identifyhandler.NewHandler)
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), usergroups.NewService, wire.Bind(new(usergroups.UserGroupsService), new(*usergroups.Service)), socketsession.NewSessionExtractor, socketsession.NewSocketSessionStore, socketsession.NewSessionReader, socketsession.NewSocketAuthValidator, identify.NewHandler)
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
