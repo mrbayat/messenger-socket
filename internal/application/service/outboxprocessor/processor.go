@@ -231,11 +231,43 @@ func (p *Processor) processBatch(ctx context.Context) (int, error) {
 	var lastErr string
 
 	for i := range msgs {
+		// Topic comes from the outbox row itself — set by whichever
+		// handler wrote the row. Today: "direct-messages" (from
+		// DIRECT_MESSAGE_SEND) and "direct-message-acks" (from the
+		// DELIVERED + SEEN ack handlers). The processor is
+		// topic-agnostic; adding a new topic = the producing handler
+		// writes a row with its topic value, no processor change.
+		//
+		// TODO(observability): histogram(publish_latency, topic,
+		// status); counter(publish_attempts_total, topic);
+		// counter(publish_success_total, topic) /
+		// publish_failure_total. Per-topic labels expose
+		// direct-messages vs direct-message-acks rates separately
+		// without changing this code.
 		if err := p.publisher.Publish(publishCtx, msgs[i]); err != nil {
+			// TODO(observability): structured log at WARN with
+			// {topic, aggregate_id, outbox_id, attempts, err}. The
+			// stderr line below is the placeholder until the
+			// logging phase lands.
+			//
+			// TODO(dead-letter): once attempts crosses MaxAttempts
+			// (the row transitions to FAILED below), persist the
+			// row to outbox_messages_dlq (or a kafka outbox-dlq
+			// topic) so operators can inspect / re-queue without
+			// scanning the live outbox table. Cross-topic concern
+			// — design once, applies uniformly to every topic.
+			fmt.Fprintf(os.Stderr,
+				"outbox: publish failed: topic=%s aggregate=%s outbox_id=%s err=%v\n",
+				msgs[i].Topic, msgs[i].AggregateID, msgs[i].ID, err,
+			)
 			failedIDs = append(failedIDs, msgs[i].ID)
 			lastErr = err.Error()
 			continue
 		}
+		// TODO(observability): structured log at DEBUG with
+		// {topic, aggregate_id, outbox_id} — enables tracing one
+		// specific message (direct-messages OR direct-message-acks)
+		// through to the broker without a separate request id.
 		publishedIDs = append(publishedIDs, msgs[i].ID)
 	}
 
@@ -245,6 +277,13 @@ func (p *Processor) processBatch(ctx context.Context) (int, error) {
 		}
 	}
 	if len(failedIDs) > 0 {
+		// TODO(poison): rows that transition from PENDING into
+		// status=FAILED here have exhausted retries. Today they stay
+		// in outbox_messages indefinitely so operators can inspect;
+		// at scale, move them to a quarantine table
+		// (outbox_messages_poison) so the live table stays clean.
+		// Cross-topic concern — uniform across direct-messages and
+		// direct-message-acks; design the quarantine pattern once.
 		if err := tx.MarkFailed(ctx, failedIDs, p.cfg.MaxAttempts, lastErr); err != nil {
 			return 0, fmt.Errorf("outbox: mark failed: %w", err)
 		}
