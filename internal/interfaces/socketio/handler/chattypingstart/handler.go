@@ -49,19 +49,32 @@ func (h *Handler) Bind(s *socket.Socket) {
 
 // decode pulls the first event argument out of Socket.IO's variadic
 // args and unmarshals it into the use case's Request type. Clients
-// emit `socket.emit("CHAT_TYPING_START", { chatId, receiverId,
-// chatType, messageType? })`.
+// may send a plain object or JSON.stringify({ chatId, receiverId,
+// chatType, messageType? }).
 func decode(args []any) (chattypingstartuc.Request, bool) {
 	var req chattypingstartuc.Request
 	if len(args) == 0 {
 		return req, false
 	}
-	raw, err := json.Marshal(args[0])
-	if err != nil {
-		return req, false
+	switch v := args[0].(type) {
+	case string:
+		if err := json.Unmarshal([]byte(v), &req); err != nil {
+			return req, false
+		}
+		return req, true
+	case []byte:
+		if err := json.Unmarshal(v, &req); err != nil {
+			return req, false
+		}
+		return req, true
+	default:
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return req, false
+		}
+		if err := json.Unmarshal(raw, &req); err != nil {
+			return req, false
+		}
+		return req, true
 	}
-	if err := json.Unmarshal(raw, &req); err != nil {
-		return req, false
-	}
-	return req, true
 }

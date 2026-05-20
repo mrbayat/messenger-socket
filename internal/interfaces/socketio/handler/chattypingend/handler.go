@@ -45,17 +45,33 @@ func (h *Handler) Bind(s *socket.Socket) {
 	})
 }
 
+// decode unmarshals the first Socket.IO event arg into Request.
+// Supports a JSON object from the engine or JSON.stringify output
+// (string / []byte).
 func decode(args []any) (chattypingenduc.Request, bool) {
 	var req chattypingenduc.Request
 	if len(args) == 0 {
 		return req, false
 	}
-	raw, err := json.Marshal(args[0])
-	if err != nil {
-		return req, false
+	switch v := args[0].(type) {
+	case string:
+		if err := json.Unmarshal([]byte(v), &req); err != nil {
+			return req, false
+		}
+		return req, true
+	case []byte:
+		if err := json.Unmarshal(v, &req); err != nil {
+			return req, false
+		}
+		return req, true
+	default:
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return req, false
+		}
+		if err := json.Unmarshal(raw, &req); err != nil {
+			return req, false
+		}
+		return req, true
 	}
-	if err := json.Unmarshal(raw, &req); err != nil {
-		return req, false
-	}
-	return req, true
 }

@@ -8,7 +8,6 @@ package chatjoin
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 
 	"github.com/zishang520/socket.io/v2/socket"
 
@@ -63,20 +62,17 @@ func (h *Handler) Bind(s *socket.Socket) {
 // (JS object decoded by the engine into a map/slice tree).
 func decode(args []any) (chatjoinuc.Request, bool) {
 	var req chatjoinuc.Request
-	fmt.Println("chatjoin decode", req)
 
 	if len(args) == 0 {
 		return req, false
 	}
 	switch v := args[0].(type) {
 	case string:
-		fmt.Println("chatjoin decode string", req)
 		if err := json.Unmarshal([]byte(v), &req); err != nil {
 			return req, false
 		}
 		return req, true
 	case []byte:
-		fmt.Println("chatjoin decode byte", req)
 		if err := json.Unmarshal(v, &req); err != nil {
 			return req, false
 		}

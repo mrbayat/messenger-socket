@@ -47,20 +47,32 @@ func (h *Handler) Bind(s *socket.Socket) {
 }
 
 // decode pulls the first event argument out of Socket.IO's variadic
-// args and unmarshals it into the use case's Request type. Same
-// round-trip-through-json.Marshal pattern as Phase 16's chatjoin
-// handler.
+// args and unmarshals it into the use case's Request type. Supports
+// JSON objects or JSON.stringify (string / []byte), same as chatjoin.
 func decode(args []any) (userpresenceupdateuc.Request, bool) {
 	var req userpresenceupdateuc.Request
 	if len(args) == 0 {
 		return req, false
 	}
-	raw, err := json.Marshal(args[0])
-	if err != nil {
-		return req, false
+	switch v := args[0].(type) {
+	case string:
+		if err := json.Unmarshal([]byte(v), &req); err != nil {
+			return req, false
+		}
+		return req, true
+	case []byte:
+		if err := json.Unmarshal(v, &req); err != nil {
+			return req, false
+		}
+		return req, true
+	default:
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return req, false
+		}
+		if err := json.Unmarshal(raw, &req); err != nil {
+			return req, false
+		}
+		return req, true
 	}
-	if err := json.Unmarshal(raw, &req); err != nil {
-		return req, false
-	}
-	return req, true
 }

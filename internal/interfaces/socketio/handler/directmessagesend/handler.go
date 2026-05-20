@@ -473,21 +473,33 @@ func (h *Handler) buildSenderSyncInput(
 }
 
 // decode pulls the first event argument out of Socket.IO's
-// variadic args and unmarshals it into the DTO. Matches the
-// round-trip-through-json pattern used by every other handler in
-// this codebase. Returns false on any decode failure so the caller
-// surfaces a single structural error rather than partial state.
+// variadic args and unmarshals it into the DTO. Supports JSON objects
+// or JSON.stringify (string / []byte). Returns false on any decode
+// failure so the caller surfaces a single structural error rather than partial state.
 func decode(args []any) (directmessage.DirectChatMessagePayload, bool) {
 	var p directmessage.DirectChatMessagePayload
 	if len(args) == 0 {
 		return p, false
 	}
-	raw, err := json.Marshal(args[0])
-	if err != nil {
-		return p, false
+	switch v := args[0].(type) {
+	case string:
+		if err := json.Unmarshal([]byte(v), &p); err != nil {
+			return p, false
+		}
+		return p, true
+	case []byte:
+		if err := json.Unmarshal(v, &p); err != nil {
+			return p, false
+		}
+		return p, true
+	default:
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return p, false
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return p, false
+		}
+		return p, true
 	}
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return p, false
-	}
-	return p, true
 }
