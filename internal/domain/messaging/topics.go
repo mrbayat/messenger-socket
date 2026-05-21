@@ -47,6 +47,14 @@ const (
 	// and payload shape.
 	TopicGroupMembershipChanged = "group-membership-changed"
 
+	// TopicUserPresence carries per-user presence transitions
+	// (ONLINE / OFFLINE) emitted by the presence service. The
+	// gateway consumes this topic to drive future presence-broadcast
+	// fan-out to the user's subscribed contacts; today the consumer
+	// is a logging-only stub (see internal/application/messaging/
+	// userpresence) with the broadcast slot reserved by TODOs.
+	TopicUserPresence = "user-presence"
+
 	// TopicUserContactsPopulate carries cache-warmup requests for the
 	// per-user contacts cache. Emitted by the gateway's IDENTIFY
 	// cache-warmup bootstrap when the contacts cache is missing for
@@ -150,6 +158,13 @@ const (
 	// per-user contacts Redis cache when the gateway reports it
 	// missing at IDENTIFY.
 	ActionPopulateContactsCache = "populate-contacts-cache"
+
+	// ActionUserPresenceUpdate is the only action discriminator on
+	// TopicUserPresence today. A single-action topic still gets a
+	// named constant so the handler's switch is symmetrical with
+	// the other consumers (and so a future second action lands as
+	// an additive change here, not a string-literal rewrite).
+	ActionUserPresenceUpdate = "user-presence-update"
 )
 
 // Scope discriminators carried in inbound payloads (currently the

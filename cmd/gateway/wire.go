@@ -14,6 +14,7 @@ import (
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
+	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
 	"socket-gateway-service/internal/application/port"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
@@ -251,6 +252,7 @@ var kafkaConsumerSet = wire.NewSet(
 	directchateventshandler.NewHandler,
 	groupmembershipchangedhandler.NewHandler,
 	groupchateventshandler.NewHandler,
+	userpresencehandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )

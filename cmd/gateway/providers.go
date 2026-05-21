@@ -9,6 +9,7 @@ import (
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
+	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
 	"socket-gateway-service/internal/application/port"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
 	"socket-gateway-service/internal/infrastructure/config"
@@ -112,6 +113,7 @@ func provideTopicHandlers(
 	dce *directchateventshandler.Handler,
 	gmc *groupmembershipchangedhandler.Handler,
 	gce *groupchateventshandler.Handler,
+	up *userpresencehandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, cu, dce, gmc, gce}
+	return []port.TopicHandler{uc, ub, uas, cu, dce, gmc, gce, up}
 }

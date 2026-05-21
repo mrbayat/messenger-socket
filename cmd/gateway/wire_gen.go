@@ -16,6 +16,7 @@ import (
 	"socket-gateway-service/internal/application/messaging/useraccountsettings"
 	"socket-gateway-service/internal/application/messaging/userblockingevents"
 	"socket-gateway-service/internal/application/messaging/usercontactsupdated"
+	userpresence2 "socket-gateway-service/internal/application/messaging/userpresence"
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/account"
 	"socket-gateway-service/internal/application/service/activechatsession"
@@ -37,7 +38,7 @@ import (
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/service/usercontact"
 	"socket-gateway-service/internal/application/service/usergroups"
-	userpresence2 "socket-gateway-service/internal/application/service/userpresence"
+	userpresence3 "socket-gateway-service/internal/application/service/userpresence"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/application/usecase/chatjoin"
 	"socket-gateway-service/internal/application/usecase/chatleave"
@@ -181,7 +182,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	directchateventsHandler := directchatevents.NewHandler(emitter)
 	groupmembershipchangedHandler := groupmembershipchanged.NewHandler(emitter)
 	groupchateventsHandler := groupchatevents.NewHandler(emitter, usergroupsService)
-	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler, directchateventsHandler, groupmembershipchangedHandler, groupchateventsHandler)
+	userpresenceHandler := userpresence2.NewHandler()
+	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler, directchateventsHandler, groupmembershipchangedHandler, groupchateventsHandler, userpresenceHandler)
 	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
 	outboxRepository := postgres.NewOutboxRepository(pool)
 	syncProducer, cleanup8, err := kafka.NewSyncProducer(kafkaConfig)
@@ -203,7 +205,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	ttl := provideActiveChatSessionTTL(activeChatSessionConfig)
 	activechatsessionService := activechatsession.NewService(client, ttl)
 	chatunreadService := chatunread.NewService(client)
-	userpresenceService := userpresence2.NewService(client, userpresenceClient)
+	userpresenceService := userpresence3.NewService(client, userpresenceClient)
 	privacypolicyService := privacypolicy.NewService(accountService, service, usercontactService)
 	socketSessionStore := socketsession.NewSocketSessionStore()
 	useCase := heartbeat.NewUseCase(emitter, userpresenceClient, runner, socketSessionStore)
@@ -329,12 +331,12 @@ var outboxSet = wire.NewSet(postgres.NewOutboxRepository, wire.Bind(new(port.Out
 // that gathers them into a slice, and the ConsumerRunner that owns
 // the Sarama lifecycle. Adding a new consumer = append a constructor
 // here AND a parameter to provideTopicHandlers; nothing else changes.
-var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, conversationupdated.NewHandler, directchatevents.NewHandler, groupmembershipchanged.NewHandler, groupchatevents.NewHandler, provideTopicHandlers, kafka.NewConsumerRunner)
+var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, conversationupdated.NewHandler, directchatevents.NewHandler, groupmembershipchanged.NewHandler, groupchatevents.NewHandler, userpresence2.NewHandler, provideTopicHandlers, kafka.NewConsumerRunner)
 
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
 // here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), usergroups.NewService, wire.Bind(new(usergroups.UserGroupsService), new(*usergroups.Service)), usercachebootstrap.NewService, wire.Bind(new(usercachebootstrap.UserCacheBootstrapService), new(*usercachebootstrap.Service)), socketsession.NewSessionExtractor, socketsession.NewSocketSessionStore, socketsession.NewSessionReader, socketsession.NewSocketAuthValidator, disconnect.NewService, wire.Bind(new(disconnect.Handler), new(*disconnect.Service)), identify.NewHandler)
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence3.NewService, wire.Bind(new(userpresence3.UserPresenceService), new(*userpresence3.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), usergroups.NewService, wire.Bind(new(usergroups.UserGroupsService), new(*usergroups.Service)), usercachebootstrap.NewService, wire.Bind(new(usercachebootstrap.UserCacheBootstrapService), new(*usercachebootstrap.Service)), socketsession.NewSessionExtractor, socketsession.NewSocketSessionStore, socketsession.NewSessionReader, socketsession.NewSocketAuthValidator, disconnect.NewService, wire.Bind(new(disconnect.Handler), new(*disconnect.Service)), identify.NewHandler)
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
