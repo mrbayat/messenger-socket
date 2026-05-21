@@ -27,6 +27,7 @@ import (
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/socketsession"
+	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 
 	// TODO(cleanup): temporary HELLO handshake feature — remove with the hello package.
@@ -102,6 +103,7 @@ func Install(
 	errResponder domainsocketio.SocketErrorResponder,
 	sessionStore socketsession.SocketSessionStore,
 	authValidator socketsession.SocketAuthValidator,
+	disconnectHandler disconnectuc.Handler,
 ) {
 	// Build the registered-events set once at installer time. The
 	// set is closed over by the per-socket OnAny listener below.
@@ -217,6 +219,15 @@ func Install(
 				reason = reasonArgs[0]
 			}
 			logger.Info("socket disconnected", "socket_id", socketID, "reason", reason)
+
+			// ORDERING IS LOAD-BEARING. Handle reads the session
+			// from the store and captures its fields into the
+			// gRPC closure's locals. If sessionStore.Delete were
+			// to run first, Handle's Get would return
+			// (zero, false) and the cleanup would silently
+			// no-op — no room leave, no DeviceOffline call.
+			// Keep Handle ABOVE Delete.
+			disconnectHandler.Handle(socketID)
 			sessionStore.Delete(socketID)
 		})
 

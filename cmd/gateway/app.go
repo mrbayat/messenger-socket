@@ -18,6 +18,7 @@ import (
 	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
 	"socket-gateway-service/internal/application/socketsession"
+	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/infrastructure/async"
 	"socket-gateway-service/internal/infrastructure/config"
@@ -69,6 +70,12 @@ type app struct {
 	// even after identify/ is removed — real auth uses these.
 	SessionStore  socketsession.SocketSessionStore
 	AuthValidator socketsession.SocketAuthValidator
+
+	// Disconnect cleanup. Reads the session, leaves rooms, fires
+	// gRPC DeviceOffline. Wired into Install so the per-socket
+	// disconnect callback can invoke it before the session is
+	// deleted from the store.
+	DisconnectHandler disconnectuc.Handler
 }
 
 // healthCheckAll runs every dependency's health check serially. The
@@ -160,5 +167,6 @@ func (a *app) registerHandlers() {
 		a.SocketErrors,
 		a.SessionStore,
 		a.AuthValidator,
+		a.DisconnectHandler,
 	)
 }

@@ -44,6 +44,7 @@ import (
 	chatleaveuc "socket-gateway-service/internal/application/usecase/chatleave"
 	chattypingenduc "socket-gateway-service/internal/application/usecase/chattypingend"
 	chattypingstartuc "socket-gateway-service/internal/application/usecase/chattypingstart"
+	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	userpresenceupdateuc "socket-gateway-service/internal/application/usecase/userpresenceupdate"
 	"socket-gateway-service/internal/infrastructure/async"
@@ -309,6 +310,13 @@ var applicationServicesSet = wire.NewSet(
 	// socketiohandler.Install. Stateless; depends only on the
 	// store + reader above.
 	socketsession.NewSocketAuthValidator,
+
+	// Permanent disconnect-cleanup handler. Reads the session,
+	// leaves rooms, fires gRPC DeviceOffline. Bound to the
+	// package's interface so the installer depends on the
+	// abstraction (testable, swappable).
+	disconnectuc.NewService,
+	wire.Bind(new(disconnectuc.Handler), new(*disconnectuc.Service)),
 
 	// TODO(cleanup): temporary IDENTIFY handler — remove with the
 	// identify package. Leaves the three socketsession.* providers
