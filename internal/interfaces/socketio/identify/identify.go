@@ -59,8 +59,10 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/domain/presence"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+	"socket-gateway-service/pkg/logger"
 )
 
 // EventIdentify is the inbound client event name; EventIdentifyAck
@@ -150,15 +152,21 @@ type IdentifyAckData struct {
 //   - errors    — centralised SocketErrorResponder (BAD_REQUEST /
 //     ACCESS_DENIED / INTERNAL_SERVER_ERROR paths).
 type Handler struct {
-	extractor socketsession.SessionExtractor
-	reader    socketsession.SessionReader
-	store     socketsession.SocketSessionStore
-	emit      port.Emitter
-	rooms     port.RoomJoiner
-	errors    domainsocketio.SocketErrorResponder
+	extractor   socketsession.SessionExtractor
+	reader      socketsession.SessionReader
+	store       socketsession.SocketSessionStore
+	emit        port.Emitter
+	rooms       port.RoomJoiner
+	errors      domainsocketio.SocketErrorResponder
+	presenceCli port.UserPresenceClient
+	async       port.AsyncRunner
 }
 
-// NewHandler wires the handler from its six dependencies.
+// NewHandler wires the handler from its dependencies. presenceCli +
+// async are used to fire a background DeviceHeartbeat after a
+// successful IDENTIFY_ACK emit, so the presence service learns about
+// the device at connect time rather than waiting for the first
+// client-driven HEARTBEAT (~30s later by the protocol config).
 func NewHandler(
 	extractor socketsession.SessionExtractor,
 	reader socketsession.SessionReader,
@@ -166,14 +174,18 @@ func NewHandler(
 	emit port.Emitter,
 	rooms port.RoomJoiner,
 	errors domainsocketio.SocketErrorResponder,
+	presenceCli port.UserPresenceClient,
+	async port.AsyncRunner,
 ) *Handler {
 	return &Handler{
-		extractor: extractor,
-		reader:    reader,
-		store:     store,
-		emit:      emit,
-		rooms:     rooms,
-		errors:    errors,
+		extractor:   extractor,
+		reader:      reader,
+		store:       store,
+		emit:        emit,
+		rooms:       rooms,
+		errors:      errors,
+		presenceCli: presenceCli,
+		async:       async,
 	}
 }
 
@@ -287,10 +299,50 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 			// ACK emit failed (socket gone mid-flow). Store.Set
 			// + room.Join already happened; the disconnect hook
 			// in registrar.go will fire store.Delete when the
-			// library closes the dead connection.
+			// library closes the dead connection. Skip the
+			// background DeviceHeartbeat: no point telling the
+			// presence service the device is alive when we just
+			// failed to talk to it.
 			// TODO(observability): log + metric.
 			fmt.Fprintf(os.Stderr, "identify: ack emit failed: socket=%s err=%v\n", socketID, err)
+			return nil
 		}
+
+		// Step 6 — ACK delivered. Fire DeviceHeartbeat in the
+		// background so the presence service registers this device
+		// immediately instead of waiting for the client's first
+		// HEARTBEAT event ~30s later. Same discipline as the
+		// heartbeat use case:
+		//   - capture identity into locals BEFORE submitting; the
+		//     closure must not read session state again (the socket
+		//     could disconnect + store.Delete could race the worker).
+		//   - the closure receives taskCtx from the runner — a fresh
+		//     background-derived context with the runner's per-task
+		//     timeout. ctx (this scope) dies the moment the handler
+		//     returns; capturing it would cancel the gRPC call.
+		//   - gRPC failure is swallowed (logged, not propagated);
+		//     the client's first HEARTBEAT will retry naturally.
+		userID := session.UserID
+		deviceID := session.DeviceID
+		sessID := session.SessionID
+		timestampMS := time.Now().UnixMilli()
+
+		cli := h.presenceCli
+		h.async.Run(func(taskCtx context.Context) {
+			req := presence.DeviceHeartbeatRequest{
+				UserID:      userID,
+				DeviceID:    deviceID,
+				SessionID:   sessID,
+				TimestampMS: timestampMS,
+			}
+			if _, err := cli.DeviceHeartbeat(taskCtx, req); err != nil {
+				// TODO(observability): structured log + metric
+				// (gRPC code label). Best-effort: the next
+				// HEARTBEAT IS the retry.
+				logger.Warn("identify: gRPC DeviceHeartbeat failed",
+					"user_id", userID, "device_id", deviceID, "err", err)
+			}
+		})
 		return nil
 	}
 }

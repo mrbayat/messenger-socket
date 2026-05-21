@@ -235,7 +235,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
 	sessionExtractor := socketsession.NewSessionExtractor()
 	sessionReader := socketsession.NewSessionReader(client)
-	identifyHandler := identify.NewHandler(sessionExtractor, sessionReader, socketSessionStore, emitter, joiner, socketerrorService)
+	identifyHandler := identify.NewHandler(sessionExtractor, sessionReader, socketSessionStore, emitter, joiner, socketerrorService, userpresenceClient, runner)
 	undeliveredeventlistHandler := undeliveredeventlist.NewHandler(emitter, socketerrorService)
 	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, userpresenceupdateHandler, identifyHandler, undeliveredeventlistHandler)
 	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, sessionReader)
