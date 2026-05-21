@@ -74,6 +74,25 @@ func (c *Client) Set(ctx context.Context, key string, value []byte, ttl time.Dur
 	return c.inner.WithContext(ctx).Set(key, value, ttl).Err()
 }
 
+// Exists reports whether key is present, agnostic to the value type
+// (STRING, SET, HASH, …). Maps to Redis EXISTS. Returns (false, nil)
+// on a clean miss; network/protocol errors surface via err.
+//
+// EXISTS in Redis returns the count of keys that exist among its
+// arguments — for a single key, 0 (missing) or 1 (present). The bool
+// conversion below normalises that to a yes/no without leaking the
+// count to the caller (the port contract has no need for it).
+func (c *Client) Exists(ctx context.Context, key string) (bool, error) {
+	if c.inner == nil {
+		return false, ErrClientClosed
+	}
+	n, err := c.inner.WithContext(ctx).Exists(key).Result()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
 // SetNX writes value under key ONLY IF the key does not already
 // exist, with ttl applied in the SAME atomic operation. Returns
 // (true, nil) when the key was newly created (NX guard fired);

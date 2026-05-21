@@ -68,6 +68,15 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return h.handleBlocked(ctx, raw.Data)
 	case messaging.ActionUserUnblocked:
 		return h.handleUnblocked(ctx, raw.Data)
+	case messaging.ActionUserBlockedPopulate:
+		// Cache-warmup populate-request emitted by THIS gateway's
+		// IDENTIFY bootstrap and addressed to the block-list owner
+		// service. The topic is dual-purpose: realtime block /
+		// unblock notifications travel alongside populate-requests
+		// targeted at the owner service's consumer. The gateway is
+		// subscribed to the topic for the former and must ignore
+		// the latter — not error on it.
+		return nil
 	default:
 		return fmt.Errorf("user-blocking-events: unknown action %q", raw.Action)
 	}

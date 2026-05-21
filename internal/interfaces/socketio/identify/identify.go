@@ -57,6 +57,7 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/presence"
@@ -160,13 +161,15 @@ type Handler struct {
 	errors      domainsocketio.SocketErrorResponder
 	presenceCli port.UserPresenceClient
 	async       port.AsyncRunner
+	bootstrap   usercachebootstrap.UserCacheBootstrapService
 }
 
 // NewHandler wires the handler from its dependencies. presenceCli +
-// async are used to fire a background DeviceHeartbeat after a
-// successful IDENTIFY_ACK emit, so the presence service learns about
-// the device at connect time rather than waiting for the first
-// client-driven HEARTBEAT (~30s later by the protocol config).
+// async drive the post-ACK DeviceHeartbeat ping so the presence
+// service learns about the device at connect time. bootstrap drives
+// the per-user cache-warmup: it checks each registered warmup cache
+// and enqueues an outbox populate-request for any that's missing,
+// all detached from the IDENTIFY_ACK latency path.
 func NewHandler(
 	extractor socketsession.SessionExtractor,
 	reader socketsession.SessionReader,
@@ -176,6 +179,7 @@ func NewHandler(
 	errors domainsocketio.SocketErrorResponder,
 	presenceCli port.UserPresenceClient,
 	async port.AsyncRunner,
+	bootstrap usercachebootstrap.UserCacheBootstrapService,
 ) *Handler {
 	return &Handler{
 		extractor:   extractor,
@@ -186,6 +190,7 @@ func NewHandler(
 		errors:      errors,
 		presenceCli: presenceCli,
 		async:       async,
+		bootstrap:   bootstrap,
 	}
 }
 
@@ -343,6 +348,15 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 					"user_id", userID, "device_id", deviceID, "err", err)
 			}
 		})
+
+		// Step 7 — kick off per-user cache warmup. Fire-and-forget:
+		// the service submits its own task to the bounded async
+		// pool and returns immediately, so IDENTIFY_ACK latency is
+		// unaffected. Any missing warmup cache triggers an outbox
+		// populate-request to the cache's owner service. Failures
+		// inside the bootstrap don't surface here — the next
+		// IDENTIFY retries.
+		h.bootstrap.Bootstrap(ctx, userID)
 		return nil
 	}
 }

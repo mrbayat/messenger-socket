@@ -34,6 +34,7 @@ import (
 	"socket-gateway-service/internal/application/service/socketerror"
 	"socket-gateway-service/internal/application/service/typingbroadcaster"
 	"socket-gateway-service/internal/application/service/userblock"
+	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/service/usercontact"
 	"socket-gateway-service/internal/application/service/usergroups"
 	userpresence2 "socket-gateway-service/internal/application/service/userpresence"
@@ -235,7 +236,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
 	sessionExtractor := socketsession.NewSessionExtractor()
 	sessionReader := socketsession.NewSessionReader(client)
-	identifyHandler := identify.NewHandler(sessionExtractor, sessionReader, socketSessionStore, emitter, joiner, socketerrorService, userpresenceClient, runner)
+	usercachebootstrapService := usercachebootstrap.NewService(client, outboxRepository, runner)
+	identifyHandler := identify.NewHandler(sessionExtractor, sessionReader, socketSessionStore, emitter, joiner, socketerrorService, userpresenceClient, runner, usercachebootstrapService)
 	undeliveredeventlistHandler := undeliveredeventlist.NewHandler(emitter, socketerrorService)
 	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, userpresenceupdateHandler, identifyHandler, undeliveredeventlistHandler)
 	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, sessionReader)
@@ -330,6 +332,6 @@ var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockinge
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
 // here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), usergroups.NewService, wire.Bind(new(usergroups.UserGroupsService), new(*usergroups.Service)), socketsession.NewSessionExtractor, socketsession.NewSocketSessionStore, socketsession.NewSessionReader, socketsession.NewSocketAuthValidator, identify.NewHandler)
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence2.NewService, wire.Bind(new(userpresence2.UserPresenceService), new(*userpresence2.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), usergroups.NewService, wire.Bind(new(usergroups.UserGroupsService), new(*usergroups.Service)), usercachebootstrap.NewService, wire.Bind(new(usercachebootstrap.UserCacheBootstrapService), new(*usercachebootstrap.Service)), socketsession.NewSessionExtractor, socketsession.NewSocketSessionStore, socketsession.NewSessionReader, socketsession.NewSocketAuthValidator, identify.NewHandler)
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

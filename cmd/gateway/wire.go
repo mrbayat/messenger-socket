@@ -33,6 +33,7 @@ import (
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
 	typingbroadcastersvc "socket-gateway-service/internal/application/service/typingbroadcaster"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
+	usercachebootstrapsvc "socket-gateway-service/internal/application/service/usercachebootstrap"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
 	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
@@ -288,6 +289,13 @@ var applicationServicesSet = wire.NewSet(
 
 	usergroupssvc.NewService,
 	wire.Bind(new(usergroupssvc.UserGroupsService), new(*usergroupssvc.Service)),
+
+	// IDENTIFY cache-warmup bootstrap. Depends on the Cache port,
+	// OutboxRepository, and AsyncRunner — all already provided
+	// above. Bound to the package's interface so the IDENTIFY
+	// handler depends on the abstraction.
+	usercachebootstrapsvc.NewService,
+	wire.Bind(new(usercachebootstrapsvc.UserCacheBootstrapService), new(*usercachebootstrapsvc.Service)),
 
 	// Permanent socket-session primitives. Used today by the
 	// temporary IDENTIFY (and HELLO) features; real auth will use

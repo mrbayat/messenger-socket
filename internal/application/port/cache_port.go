@@ -114,6 +114,19 @@ type Cache interface {
 	// concurrent writers).
 	Eval(ctx context.Context, script string, keys []string, args []any) (int64, error)
 
+	// Exists reports whether key is present in the cache, agnostic to
+	// the value's underlying type (STRING, SET, HASH, …). Maps to the
+	// Redis EXISTS command. Returns (false, nil) on a clean miss;
+	// transport-level failures surface via err.
+	//
+	// Use this when "is the cache populated?" is the only question —
+	// e.g. the IDENTIFY cache-warmup bootstrap checks every warmup
+	// cache the same way regardless of how the cache stores its
+	// payload. For typed reads (fetch the value, fetch the SET
+	// members, fetch the cardinality), prefer the typed methods
+	// above so the caller doesn't pay a double round-trip.
+	Exists(ctx context.Context, key string) (bool, error)
+
 	// SetNX writes value under key ONLY IF the key does not already
 	// exist, applying ttl in the same atomic operation. Returns
 	// (true, nil) when the key was created (caller's first-write

@@ -47,6 +47,14 @@ const (
 	// and payload shape.
 	TopicGroupMembershipChanged = "group-membership-changed"
 
+	// TopicUserContactsPopulate carries cache-warmup requests for the
+	// per-user contacts cache. Emitted by the gateway's IDENTIFY
+	// cache-warmup bootstrap when the contacts cache is missing for
+	// the connecting user; the consumer (owner service) rebuilds the
+	// Redis cache from the source of truth. One action variant —
+	// see ActionPopulateContactsCache.
+	TopicUserContactsPopulate = "user-contacts-populate"
+
 	// TopicGroupChatEvents carries group-chat lifecycle events.
 	// Three action variants today — one parse-only stub
 	// (messages_deleted; realtime sync deferred) and two emit
@@ -129,6 +137,19 @@ const (
 	ActionGroupMessagesDeleted = "messages_deleted"
 	ActionGroupCleared         = "group_cleared"
 	ActionMessageFullyRead     = "message_fully_read"
+
+	// ActionUserBlockedPopulate is the cache-warmup-request action on
+	// TopicUserBlockingEvents. Distinct from ActionUserBlocked
+	// (which announces an actual block-graph change): "populate"
+	// asks the owner service to rebuild the per-user block-list
+	// Redis cache because the gateway found it missing at IDENTIFY.
+	ActionUserBlockedPopulate = "user-blocked-populate"
+
+	// ActionPopulateContactsCache is the cache-warmup-request action
+	// on TopicUserContactsPopulate. The owner service rebuilds the
+	// per-user contacts Redis cache when the gateway reports it
+	// missing at IDENTIFY.
+	ActionPopulateContactsCache = "populate-contacts-cache"
 )
 
 // Scope discriminators carried in inbound payloads (currently the
