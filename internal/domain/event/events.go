@@ -207,6 +207,42 @@ const (
 	// payload; _DELETED_FOR_ME is per-device fan-out within a single
 	// user's connected devices.
 	DirectMessageDeletedForMe = "DIRECT_MESSAGE_DELETED_FOR_ME"
+
+	// DirectMessageDeleteForEveryoneSync is sent by the originating
+	// (sender) device when the user deletes messages "for everyone"
+	// on that device. The payload carries per-device-encrypted
+	// tombstone ciphertexts for BOTH the receiver's devices AND the
+	// sender's own companion devices, discriminated per-item by
+	// IsSenderCompanion. The gateway routes each ciphertext to its
+	// target UserDevice room (sender-companion → senderUserId's
+	// room; receiver → receiverId's room); the originating device is
+	// excluded.
+	//
+	// Pure socket-side fanout: no DB writes, no Kafka, no outbox.
+	// The durable delete is owned by the REST DeleteMessages
+	// endpoint; this event only synchronises the realtime UI across
+	// every affected device.
+	//
+	// Dual-user variant of DirectMessageDeleteForMeSync: same
+	// fanout mechanics, two-user routing via IsSenderCompanion.
+	DirectMessageDeleteForEveryoneSync = "DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC"
+
+	// DirectMessageDeleteForEveryoneSyncAck acknowledges receipt of a
+	// DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC request to the
+	// originating socket. Minimal payload: just {chatId}.
+	DirectMessageDeleteForEveryoneSyncAck = "DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC_ACK"
+
+	// DirectMessageDeletedForEveryone is the per-device fanout event
+	// sent to every target device (receiver and sender-companion
+	// alike) with that device's tombstone ciphertext. Minimal
+	// payload: {chatId, ciphertext}. Companion + receiver devices
+	// receive the SAME shape — routing is server-side; the client
+	// only needs the ciphertext for its own device.
+	//
+	// Distinct from DirectMessageDeleted (Kafka-driven bulk fan-out)
+	// and from DirectMessageDeletedForMe (single-user companion-only
+	// fan-out). This one spans two users in a single inbound event.
+	DirectMessageDeletedForEveryone = "DIRECT_MESSAGE_DELETED_FOR_EVERYONE"
 )
 
 // Chat-typing events.
