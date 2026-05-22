@@ -19,6 +19,8 @@ import (
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
 	chatunreadsvc "socket-gateway-service/internal/application/service/chatunread"
+	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
+	directmessagedeleteformesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
 	directmessagedeliveredackvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
 	directmessageresponsesvc "socket-gateway-service/internal/application/service/directmessageresponse"
@@ -64,6 +66,7 @@ import (
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chatleave"
+	directmessagedeleteformesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeleteformesync"
 	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
@@ -185,6 +188,14 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(directmessage.DirectMessageSeenAckValidator), new(*directmessageseenackvalidatorsvc.Service)),
 
 	directmessageseenackhandler.NewHandler,
+
+	directmessagedeleteformesyncvalidatorsvc.NewService,
+	wire.Bind(new(directmessage.DirectMessageDeleteForMeSyncValidator), new(*directmessagedeleteformesyncvalidatorsvc.Service)),
+
+	directmessagedeleteformesyncsvc.NewService,
+	wire.Bind(new(directmessage.DirectMessageDeleteForMeSyncDispatcher), new(*directmessagedeleteformesyncsvc.Service)),
+
+	directmessagedeleteformesynchandler.NewHandler,
 
 	// TODO(cleanup): placeholder undelivered:event:list handler —
 	// remove with the undeliveredeventlist package.

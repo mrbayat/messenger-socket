@@ -171,6 +171,42 @@ const (
 	// exact wire name. Do NOT "fix" the asymmetry by adding
 	// _CONFIRM — that would diverge from the published contract.
 	DirectMessageSeen = "DIRECT_MESSAGE_SEEN"
+
+	// DirectMessageDeleteForMeSync is sent by the originating device
+	// when the user deletes messages "for me" on that device. The
+	// payload carries per-device-encrypted tombstone ciphertexts for
+	// the user's companion devices; the gateway fans each ciphertext
+	// out to its target device room (excluding the originating
+	// device) so every device's UI reflects the deletion.
+	//
+	// Pure socket-side fanout: no DB writes, no Kafka, no outbox.
+	// The actual DB delete is handled by the REST DeleteMessages
+	// endpoint; this event only synchronises the UI across the
+	// user's OWN devices.
+	DirectMessageDeleteForMeSync = "DIRECT_MESSAGE_DELETE_FOR_ME_SYNC"
+
+	// DirectMessageDeleteForMeSyncAck acknowledges receipt of a
+	// DIRECT_MESSAGE_DELETE_FOR_ME_SYNC request to the originating
+	// socket. Minimal payload by design: just {chatId} — the
+	// originating client already knows which messages it asked to
+	// delete; the ack confirms the gateway accepted the request.
+	DirectMessageDeleteForMeSyncAck = "DIRECT_MESSAGE_DELETE_FOR_ME_SYNC_ACK"
+
+	// DirectMessageDeletedForMe is the per-device fanout event sent
+	// to each of the user's companion devices (excluding the
+	// originating device) carrying that device's tombstone
+	// ciphertext. Minimal payload: {chatId, ciphertext}.
+	//
+	// NAMING NOTE: past-tense ("DELETED") for the outbound event
+	// vs. imperative ("DELETE_FOR_ME_SYNC") for the inbound request,
+	// matching the DIRECT_MESSAGE_SEND / DIRECT_MESSAGE_DELIVERED
+	// asymmetry. Distinct from DirectMessageDeleted (the Kafka-
+	// pushed broadcast emitted on a messages_deleted action from the
+	// direct-chat-events topic): same wire-name prefix, different
+	// scope — _DELETED is bulk fan-out to every userId in a Kafka
+	// payload; _DELETED_FOR_ME is per-device fan-out within a single
+	// user's connected devices.
+	DirectMessageDeletedForMe = "DIRECT_MESSAGE_DELETED_FOR_ME"
 )
 
 // Chat-typing events.
