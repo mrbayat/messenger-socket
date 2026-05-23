@@ -107,6 +107,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveryDispatc
 		Timestamp:        in.Timestamp,
 		ReceiverUserID:   in.ReceiverUserID,
 		SenderUserID:     in.SenderUserID,
+		SenderDeviceID:   in.SenderDeviceID,
 	}
 
 	for _, env := range in.Envelopes {

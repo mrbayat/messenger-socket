@@ -412,7 +412,7 @@ func (h *Handler) dispatchAsyncFanout(
 	payload directmessage.DirectChatMessagePayload,
 	senderUserID, senderDeviceID string,
 ) {
-	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(envelope, payload, senderUserID))
+	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(envelope, payload, senderUserID, senderDeviceID))
 	h.unread.Process(ctx, payload.ChatID, payload.ReceiverUserID)
 	_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID))
 }
@@ -421,10 +421,16 @@ func (h *Handler) dispatchAsyncFanout(
 // the validated payload + server-generated envelope. MessageID is
 // reused from envelope.Data.MessageID so receiver and sender
 // correlate by one id; the dispatcher MUST NOT regenerate it.
+//
+// senderDeviceID is the authenticated session's DeviceID, carried
+// into the dispatcher so every per-device DIRECT_MESSAGE_DELIVERED
+// payload identifies WHICH of the sender's devices originated the
+// message. Always sourced from session.DeviceID — never from the
+// inbound payload (clients cannot supply this).
 func (h *Handler) buildDeliveryInput(
 	envelope directmessage.DirectMessageSendResponseEnvelope,
 	payload directmessage.DirectChatMessagePayload,
-	senderUserID string,
+	senderUserID, senderDeviceID string,
 ) directmessage.DeliveryDispatchInput {
 	return directmessage.DeliveryDispatchInput{
 		MessageID:        envelope.Data.MessageID,
@@ -436,6 +442,7 @@ func (h *Handler) buildDeliveryInput(
 		Timestamp:        payload.Timestamp,
 		ReceiverUserID:   payload.ReceiverUserID,
 		SenderUserID:     senderUserID,
+		SenderDeviceID:   senderDeviceID,
 		Envelopes:        payload.Envelopes,
 	}
 }

@@ -95,6 +95,14 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.SenderDeviceSyn
 		Timestamp:        in.Timestamp,
 		ReceiverUserID:   in.ReceiverUserID,
 		SenderUserID:     in.SenderUserID,
+		// SenderDeviceID is the wire name for "which sender device
+		// produced the message". In this dispatcher the same value
+		// lives under in.OriginatingDeviceID — that name describes
+		// its role here (the device to exclude from the companion
+		// loop below). Both come from session.DeviceID via the
+		// handler; reused directly rather than duplicating into a
+		// separate input field.
+		SenderDeviceID: in.OriginatingDeviceID,
 	}
 
 	for _, env := range in.Envelopes {

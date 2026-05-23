@@ -34,7 +34,17 @@ type DirectMessageDeliveredEvent struct {
 	Timestamp        int64            `json:"timestamp"`
 	ReceiverUserID   string           `json:"receiverUserId"`
 	SenderUserID     string           `json:"senderUserId"`
-	Ciphertext       string           `json:"ciphertext"`
+	// SenderDeviceID identifies WHICH of the sender's devices
+	// produced the message. Populated server-side from the
+	// authenticated socket session (session.DeviceID) at the
+	// originating handler; never sourced from the inbound payload
+	// (clients do not — and cannot — supply this field; the inbound
+	// DirectChatMessagePayload has no such field). Carried on BOTH
+	// the receiver-delivery payload and the sender-companion-sync
+	// payload (the same struct is reused; both dispatchers set this
+	// on their base payload once before the per-device loop).
+	SenderDeviceID string `json:"senderDeviceId"`
+	Ciphertext     string `json:"ciphertext"`
 }
 
 // DeliveryDispatchInput is the dispatcher's input — everything
@@ -61,6 +71,20 @@ type DeliveryDispatchInput struct {
 	Timestamp      int64
 	ReceiverUserID string
 	SenderUserID   string
+	// SenderDeviceID identifies WHICH of the sender's devices
+	// produced the message. Populated by the handler from
+	// session.DeviceID (the authenticated socket session). The
+	// dispatcher writes it onto the wire payload's SenderDeviceID
+	// field on the base struct, ONCE before the per-device loop —
+	// every per-device struct-copy inherits it for free.
+	//
+	// In the sender-companion dispatcher the same value lives under
+	// SenderDeviceSyncInput.OriginatingDeviceID (which names the
+	// value's *role* in that dispatcher: the device to exclude from
+	// the companion loop). Both fields hold the same string from
+	// session.DeviceID — kept under separate names because each
+	// names the value's local meaning, not a duplication.
+	SenderDeviceID string
 	// Envelopes are the per-device ciphertexts already validated
 	// upstream (count within Min/MaxEnvelopesPerMessage, each
 	// entry has non-empty deviceId and ciphertext).
