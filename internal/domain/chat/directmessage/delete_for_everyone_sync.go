@@ -72,9 +72,18 @@ type DirectMessageDeleteForEveryoneSyncPayload struct {
 // inside an opaque blob).
 //
 // IDENTICAL shape for receiver and sender-companion devices: the
-// payload does not carry isSenderCompanion / senderUserId /
-// receiverId. The routing is server-side; clients just receive a
-// deletion tombstone for their device and apply it locally.
+// payload does not carry isSenderCompanion / receiverId. The routing
+// is server-side; clients receive a deletion tombstone for their
+// device and apply it locally.
+//
+// SenderID identifies WHICH user issued the delete-for-everyone.
+// Populated server-side from session.UserID at the dispatcher (read
+// from in.SenderUserID — the authenticated user, by definition the
+// sender of the original message being deleted). Distinct from
+// DirectMessageDeletedForMeEvent (which has no senderId because the
+// fanout there is companion-only — every recipient already knows
+// the sender is themselves). This event spans two users, so
+// receiver devices need to know which user issued the delete.
 //
 // SenderDeviceID identifies WHICH of the sender's devices originated
 // the delete. Populated server-side from session.DeviceID at the
@@ -82,11 +91,10 @@ type DirectMessageDeleteForEveryoneSyncPayload struct {
 // for its role in the exclusion loop). Never sourced from the
 // inbound payload. Identical across receiver and sender-companion
 // emits — the routing differs but the field's value is the same.
-// Consistent with the same field on DirectMessageDeliveredEvent,
-// DirectMessageClearedEvent, and DirectMessageDeletedForMeEvent.
 type DirectMessageDeletedForEveryoneEvent struct {
 	ChatID         string `json:"chatId"`
 	Ciphertext     string `json:"ciphertext"`
+	SenderID       string `json:"senderId"`
 	SenderDeviceID string `json:"senderDeviceId"`
 }
 

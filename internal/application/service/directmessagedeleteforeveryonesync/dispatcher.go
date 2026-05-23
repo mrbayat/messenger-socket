@@ -115,6 +115,14 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeleteForEveryo
 
 	base := directmessage.DirectMessageDeletedForEveryoneEvent{
 		ChatID: in.ChatID,
+		// SenderID identifies WHICH user issued the delete-for-
+		// everyone. Reuses in.SenderUserID (= session.UserID; the
+		// authenticated user, by definition the sender). Identical
+		// across receiver and companion emits — receiver devices
+		// need this to know who issued the delete; companion devices
+		// already know it's themselves but receive the same wire
+		// shape for consistency. Set ONCE on base.
+		SenderID: in.SenderUserID,
 		// SenderDeviceID identifies WHICH of the sender's devices
 		// originated the delete. Reuses in.OriginatingDeviceID (same
 		// value as session.DeviceID; the sender's authenticated
