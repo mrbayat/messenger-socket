@@ -56,6 +56,7 @@ type GRPCConfig struct {
 	UserPresence GRPCServiceConfig
 	UserAccount  GRPCServiceConfig
 	GroupChat    GRPCServiceConfig
+	Media        GRPCServiceConfig
 }
 
 // Validate runs each sub-config's Validate.
@@ -67,6 +68,9 @@ func (c GRPCConfig) Validate() error {
 		return err
 	}
 	if err := c.GroupChat.Validate("GROUP_CHAT_GRPC"); err != nil {
+		return err
+	}
+	if err := c.Media.Validate("MEDIA_GRPC"); err != nil {
 		return err
 	}
 	return nil

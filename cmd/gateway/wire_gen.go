@@ -60,6 +60,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/cache/redis"
 	"socket-gateway-service/internal/infrastructure/config"
 	"socket-gateway-service/internal/infrastructure/grpc/client/group_chat"
+	"socket-gateway-service/internal/infrastructure/grpc/client/media"
 	"socket-gateway-service/internal/infrastructure/grpc/client/user_account"
 	"socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
 	"socket-gateway-service/internal/infrastructure/grpc/manager"
@@ -153,6 +154,16 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		return nil, nil, err
 	}
 	useraccountClient, err := useraccount.New(connectionManager, grpcConfig)
+	if err != nil {
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	mediaClient, err := media.New(connectionManager, grpcConfig)
 	if err != nil {
 		cleanup6()
 		cleanup5()
@@ -280,6 +291,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		UserPresence:             userpresenceClient,
 		UserAccount:              useraccountClient,
 		UserGroups:               groupchatClient,
+		Media:                    mediaClient,
 		AsyncRunner:              runner,
 		KafkaConsumerRunner:      consumerRunner,
 		OutboxProcessor:          processor,
@@ -333,7 +345,7 @@ var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler,
 // client adapter. Adding a new gRPC service: append its New
 // constructor and the matching wire.Bind for its port. Nothing else
 // in this file needs to change.
-var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.UserPresenceClient), new(*userpresence.Client)), useraccount.New, wire.Bind(new(port.UserAccountClient), new(*useraccount.Client)), groupchat.New, wire.Bind(new(port.UserGroupsClient), new(*groupchat.Client)))
+var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.UserPresenceClient), new(*userpresence.Client)), useraccount.New, wire.Bind(new(port.UserAccountClient), new(*useraccount.Client)), groupchat.New, wire.Bind(new(port.UserGroupsClient), new(*groupchat.Client)), media.New, wire.Bind(new(port.MediaClient), new(*media.Client)))
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner
 // port. The use case depends only on the port; replacing the pool with

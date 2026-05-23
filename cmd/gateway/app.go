@@ -45,6 +45,7 @@ type app struct {
 	UserPresence port.UserPresenceClient
 	UserAccount  port.UserAccountClient
 	UserGroups   port.UserGroupsClient
+	Media        port.MediaClient
 
 	AsyncRunner *async.Runner
 

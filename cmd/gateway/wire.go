@@ -60,6 +60,7 @@ import (
 	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	"socket-gateway-service/internal/infrastructure/config"
 	groupchatclient "socket-gateway-service/internal/infrastructure/grpc/client/group_chat"
+	mediaclient "socket-gateway-service/internal/infrastructure/grpc/client/media"
 	useraccountclient "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
 	userpresenceclient "socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
 	"socket-gateway-service/internal/infrastructure/grpc/manager"
@@ -255,6 +256,9 @@ var grpcSet = wire.NewSet(
 
 	groupchatclient.New,
 	wire.Bind(new(port.UserGroupsClient), new(*groupchatclient.Client)),
+
+	mediaclient.New,
+	wire.Bind(new(port.MediaClient), new(*mediaclient.Client)),
 )
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner
