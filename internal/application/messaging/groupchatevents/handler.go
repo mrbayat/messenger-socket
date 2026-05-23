@@ -57,8 +57,8 @@ func (*Handler) Topic() string { return messaging.TopicGroupChatEvents }
 // room and the message is effectively lost for that recipient. A
 // future phase will coordinate with the cross-consumer offline-sync
 // utility (see the matching TODOs in user-contacts-updated,
-// user-blocking-events, user-account-settings-updated,
-// direct-chat-events, and conversation_updated). This consumer-
+// user-blocking-events, user-account-settings-updated, and
+// conversation_updated). This consumer-
 // level TODO covers all three actions on this topic; per-action
 // TODOs are reserved for action-specific deferred work (see
 // handleGroupMessagesDeleted).

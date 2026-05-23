@@ -8,7 +8,6 @@ import (
 	"github.com/google/wire"
 
 	conversationupdatedhandler "socket-gateway-service/internal/application/messaging/conversationupdated"
-	directchateventshandler "socket-gateway-service/internal/application/messaging/directchatevents"
 	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
 	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
@@ -271,7 +270,6 @@ var kafkaConsumerSet = wire.NewSet(
 	userblockingeventshandler.NewHandler,
 	useraccountsettingshandler.NewHandler,
 	conversationupdatedhandler.NewHandler,
-	directchateventshandler.NewHandler,
 	groupmembershipchangedhandler.NewHandler,
 	groupchateventshandler.NewHandler,
 	userpresencehandler.NewHandler,

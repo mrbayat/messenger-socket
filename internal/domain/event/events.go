@@ -200,12 +200,7 @@ const (
 	// NAMING NOTE: past-tense ("DELETED") for the outbound event
 	// vs. imperative ("DELETE_FOR_ME_SYNC") for the inbound request,
 	// matching the DIRECT_MESSAGE_SEND / DIRECT_MESSAGE_DELIVERED
-	// asymmetry. Distinct from DirectMessageDeleted (the Kafka-
-	// pushed broadcast emitted on a messages_deleted action from the
-	// direct-chat-events topic): same wire-name prefix, different
-	// scope — _DELETED is bulk fan-out to every userId in a Kafka
-	// payload; _DELETED_FOR_ME is per-device fan-out within a single
-	// user's connected devices.
+	// asymmetry.
 	DirectMessageDeletedForMe = "DIRECT_MESSAGE_DELETED_FOR_ME"
 
 	// DirectMessageDeleteForEveryoneSync is sent by the originating
@@ -239,9 +234,9 @@ const (
 	// receive the SAME shape — routing is server-side; the client
 	// only needs the ciphertext for its own device.
 	//
-	// Distinct from DirectMessageDeleted (Kafka-driven bulk fan-out)
-	// and from DirectMessageDeletedForMe (single-user companion-only
-	// fan-out). This one spans two users in a single inbound event.
+	// Distinct from DirectMessageDeletedForMe (single-user
+	// companion-only fan-out). This one spans two users in a single
+	// inbound event.
 	DirectMessageDeletedForEveryone = "DIRECT_MESSAGE_DELETED_FOR_EVERYONE"
 )
 
@@ -337,22 +332,6 @@ const (
 	// groupId (the avatar URL itself is fetched out-of-band by
 	// clients on cache-bust).
 	GroupUpdateProfilePicture = "group:update:profile-picture"
-)
-
-// Direct-chat events (server-pushed from Kafka).
-const (
-	// DirectMessageClearChat fires on a chat_deleted action of the
-	// direct-chat-events topic. Self-targeted to the owner's
-	// personal room. Outbound payload carries chatId + the
-	// conversationDeleted flag; userId is gateway-internal routing
-	// metadata and is stripped.
-	DirectMessageClearChat = "DIRECT_MESSAGE_CLEAR_CHAT"
-
-	// DirectMessageDeleted fires on a messages_deleted action of
-	// the same topic. Bulk fan-out to every userId listed in the
-	// payload. Outbound payload carries messageIds + chatId + scope;
-	// userIds is gateway-internal routing metadata and is stripped.
-	DirectMessageDeleted = "DIRECT_MESSAGE_DELETED"
 )
 
 // Group-membership events (server-pushed from Kafka).

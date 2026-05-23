@@ -2,7 +2,6 @@ package main
 
 import (
 	conversationupdatedhandler "socket-gateway-service/internal/application/messaging/conversationupdated"
-	directchateventshandler "socket-gateway-service/internal/application/messaging/directchatevents"
 	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
 	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
 	outboxprocessorsvc "socket-gateway-service/internal/application/service/outboxprocessor"
@@ -114,10 +113,9 @@ func provideTopicHandlers(
 	ub *userblockingeventshandler.Handler,
 	uas *useraccountsettingshandler.Handler,
 	cu *conversationupdatedhandler.Handler,
-	dce *directchateventshandler.Handler,
 	gmc *groupmembershipchangedhandler.Handler,
 	gce *groupchateventshandler.Handler,
 	up *userpresencehandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, cu, dce, gmc, gce, up}
+	return []port.TopicHandler{uc, ub, uas, cu, gmc, gce, up}
 }

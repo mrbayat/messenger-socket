@@ -32,13 +32,6 @@ const (
 	// producer's contract.
 	TopicConversationUpdated = "conversation_updated"
 
-	// TopicDirectChatEvents carries direct-chat lifecycle events:
-	// a user clearing a chat (single-user emit) and messages being
-	// deleted from a chat (bulk fan-out to every recipient listed
-	// in the payload). The recipient list is in the message itself
-	// — no participant-lookup service call needed.
-	TopicDirectChatEvents = "direct-chat-events"
-
 	// TopicGroupMembershipChanged carries group-membership lifecycle
 	// events. Four action variants share one inbound shape
 	// ({userIds, groupId}); two of them are dual-target — they
@@ -114,13 +107,6 @@ const (
 	ActionGroupEdited                = "group_edited"
 	ActionGroupProfilePictureUpdated = "group.profile-picture.updated"
 
-	// ActionChatDeleted / ActionMessagesDeleted discriminate the
-	// two variants of TopicDirectChatEvents. The first is a
-	// single-user emit; the second is a bulk fan-out whose
-	// recipient list is carried directly in the payload.
-	ActionChatDeleted     = "chat_deleted"
-	ActionMessagesDeleted = "messages_deleted"
-
 	// ActionMembershipRemoved / Leaved / Added / Created
 	// discriminate the four variants of
 	// TopicGroupMembershipChanged. Removed and Leaved are
@@ -137,11 +123,6 @@ const (
 	// TopicGroupChatEvents. The first is a parse-only stub in this
 	// phase (realtime sync deferred); the latter two emit socket
 	// events.
-	//
-	// ActionGroupMessagesDeleted shares its wire value
-	// ("messages_deleted") with ActionMessagesDeleted on
-	// TopicDirectChatEvents — same producer convention, different
-	// topic scope. Each consumer keeps its own constant.
 	ActionGroupMessagesDeleted = "messages_deleted"
 	ActionGroupCleared         = "group_cleared"
 	ActionMessageFullyRead     = "message_fully_read"
