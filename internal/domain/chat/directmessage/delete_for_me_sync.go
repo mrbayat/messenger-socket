@@ -55,14 +55,17 @@ type DirectMessageDeleteForMeSyncPayload struct {
 // device-specific ciphertext (which bundles the actual message-IDs
 // inside an opaque blob).
 //
-// No metadata (no userId, no originatingDeviceId, no timestamp):
-// companion devices already know who they belong to and trust the
-// ciphertext's signed contents. Adding metadata here would leak
-// gateway-internal routing details onto the wire for zero client
-// benefit.
+// SenderDeviceID identifies WHICH of the user's devices originated
+// the delete. Populated server-side from session.DeviceID at the
+// dispatcher (read from in.OriginatingDeviceID — same value, named
+// for its role in the exclusion loop). Never sourced from the
+// inbound payload. Consistent with the same field on
+// DirectMessageDeliveredEvent, DirectMessageClearedEvent, and
+// DirectMessageDeletedForEveryoneEvent.
 type DirectMessageDeletedForMeEvent struct {
-	ChatID     string `json:"chatId"`
-	Ciphertext string `json:"ciphertext"`
+	ChatID         string `json:"chatId"`
+	Ciphertext     string `json:"ciphertext"`
+	SenderDeviceID string `json:"senderDeviceId"`
 }
 
 // DirectMessageDeleteForMeSyncAckPayload is the ACK payload sent back

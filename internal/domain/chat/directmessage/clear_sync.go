@@ -38,12 +38,19 @@ type DirectMessageClearSyncDeviceCiphertext struct {
 type DirectMessageClearSyncPayload []DirectMessageClearSyncDeviceCiphertext
 
 // DirectMessageClearedEvent is the OUTBOUND per-device fanout
-// payload. EXACTLY ONE field by spec — just the device-specific
-// ciphertext. No chatId, no deviceId, no metadata. The chat being
-// cleared is encoded in the ciphertext; companion devices already
-// know who they belong to.
+// payload. The chat being cleared is encoded in the ciphertext;
+// companion devices already know who they belong to.
+//
+// SenderDeviceID identifies WHICH of the user's devices originated
+// the clear. Populated server-side from session.DeviceID at the
+// dispatcher (read from in.OriginatingDeviceID — same value, named
+// for its role in the exclusion loop). Never sourced from the
+// inbound payload (clients do not — and cannot — supply this).
+// Consistent with the same field added on DirectMessageDeliveredEvent,
+// DirectMessageDeletedForMeEvent, and DirectMessageDeletedForEveryoneEvent.
 type DirectMessageClearedEvent struct {
-	Ciphertext string `json:"ciphertext"`
+	Ciphertext     string `json:"ciphertext"`
+	SenderDeviceID string `json:"senderDeviceId"`
 }
 
 // DirectMessageClearSyncAckPayload is the ACK payload sent back to

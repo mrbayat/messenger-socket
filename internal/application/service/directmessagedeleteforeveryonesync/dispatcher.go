@@ -115,6 +115,14 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeleteForEveryo
 
 	base := directmessage.DirectMessageDeletedForEveryoneEvent{
 		ChatID: in.ChatID,
+		// SenderDeviceID identifies WHICH of the sender's devices
+		// originated the delete. Reuses in.OriginatingDeviceID (same
+		// value as session.DeviceID; the sender's authenticated
+		// device). Identical across receiver-side and companion-side
+		// emits — the routing differs (target user picked per item by
+		// IsSenderCompanion) but the field's value is the same. Set
+		// ONCE on base; every per-device struct-copy inherits it.
+		SenderDeviceID: in.OriginatingDeviceID,
 		// Ciphertext is set per-device below.
 	}
 

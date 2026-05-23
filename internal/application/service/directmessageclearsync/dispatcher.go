@@ -87,6 +87,12 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.ClearSyncDispat
 	}
 
 	base := directmessage.DirectMessageClearedEvent{
+		// SenderDeviceID identifies WHICH of the user's devices
+		// originated the clear. Reuses in.OriginatingDeviceID (same
+		// value as session.DeviceID) — named for its role on the
+		// wire vs. inside the dispatcher loop. Set ONCE on base;
+		// every per-device struct-copy inherits it for free.
+		SenderDeviceID: in.OriginatingDeviceID,
 		// Ciphertext is set per-device below.
 	}
 
