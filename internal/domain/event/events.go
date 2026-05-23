@@ -275,6 +275,44 @@ const (
 	// matching the project's DELETE_FOR_ME_SYNC / DELETED_FOR_ME
 	// asymmetry.
 	DirectMessageCleared = "DIRECT_MESSAGE_CLEARED"
+
+	// DirectMessageDeleteChatSync is sent by the originating device
+	// when the user deletes an entire direct chat on that device.
+	// The payload is a TOP-LEVEL JSON ARRAY of per-device
+	// {deviceId, ciphertext} entries — no wrapping object and no
+	// chatId at the wire level. The chat being deleted is encoded
+	// INSIDE each device's ciphertext.
+	//
+	// Pure socket-side fanout: no DB writes, no Kafka, no outbox.
+	// The durable chat-delete operation is owned by a separate REST
+	// endpoint; this event only synchronises the realtime UI across
+	// the originating user's other devices.
+	//
+	// Companion-only variant — mirrors DirectMessageClearSync's
+	// fanout mechanics, just for a different chat-level action.
+	// Distinct from DirectMessageDeleteForMeSync / ForEveryoneSync,
+	// which delete specific MESSAGES (have chatId + per-message
+	// wrapping objects); this one deletes the entire chat.
+	DirectMessageDeleteChatSync = "DIRECT_MESSAGE_DELETE_CHAT_SYNC"
+
+	// DirectMessageDeleteChatSyncAck acknowledges receipt of a
+	// DIRECT_MESSAGE_DELETE_CHAT_SYNC request to the originating
+	// socket. Empty payload by spec — data is {}.
+	DirectMessageDeleteChatSyncAck = "DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK"
+
+	// DirectMessageChatDeleted is the per-device fanout event sent
+	// to each of the user's companion devices (excluding the
+	// originating device) carrying that device's ciphertext plus the
+	// authenticated session's senderDeviceId. Payload:
+	// {ciphertext, senderDeviceId}.
+	//
+	// NAMING NOTE: noun-adjective order ("CHAT_DELETED") for the
+	// outbound event — past-tense action with the chat noun adjacent.
+	// Distinct from the obsolete DIRECT_MESSAGE_DELETED constant
+	// (removed in the direct-chat-events consumer-removal phase);
+	// the new event name avoids reusing the obsolete one to prevent
+	// any residual-client-handler confusion.
+	DirectMessageChatDeleted = "DIRECT_MESSAGE_CHAT_DELETED"
 )
 
 // Chat-typing events.
