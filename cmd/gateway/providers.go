@@ -19,6 +19,7 @@ import (
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chatleave"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingstart"
+	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageclearsync"
 	directmessagedeleteforeveryonesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeleteforeveryonesync"
 	directmessagedeleteformesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeleteformesync"
 	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
@@ -66,6 +67,7 @@ func provideRegistrars(
 	dmsa *directmessageseenackhandler.Handler,
 	dmdfm *directmessagedeleteformesynchandler.Handler,
 	dmdfe *directmessagedeleteforeveryonesynchandler.Handler,
+	dmcs *directmessageclearsynchandler.Handler,
 	upu *userpresenceupdatehandler.Handler,
 	// TODO(cleanup): temporary IDENTIFY handler — remove when the
 	// identify package is deleted.
@@ -75,7 +77,7 @@ func provideRegistrars(
 	// deleted (or keep when the placeholder body is replaced).
 	uel *undeliveredeventlisthandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, dmdfm, dmdfe, upu, id, uel}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, upu, id, uel}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config

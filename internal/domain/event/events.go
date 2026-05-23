@@ -238,6 +238,43 @@ const (
 	// companion-only fan-out). This one spans two users in a single
 	// inbound event.
 	DirectMessageDeletedForEveryone = "DIRECT_MESSAGE_DELETED_FOR_EVERYONE"
+
+	// DirectMessageClearSync is sent by the originating device when
+	// the user clears a direct chat on that device. The payload is a
+	// TOP-LEVEL JSON ARRAY of per-device {deviceId, ciphertext}
+	// entries — there is no wrapping object and no chatId at the
+	// wire level. The chat being cleared is encoded INSIDE each
+	// device's ciphertext (the client decrypts to learn which chat
+	// to clear). The gateway routes the ciphertexts; it does not
+	// need to know which chat is affected.
+	//
+	// Pure socket-side fanout: no DB writes, no Kafka, no outbox.
+	// The durable clear-chat operation is owned by a separate REST
+	// endpoint; this event only synchronises the realtime UI across
+	// the originating user's other devices.
+	//
+	// Companion-only variant — mirrors DirectMessageDeleteForMeSync
+	// in fanout mechanics; ciphertext-only payload.
+	DirectMessageClearSync = "DIRECT_MESSAGE_CLEAR_SYNC"
+
+	// DirectMessageClearSyncAck acknowledges receipt of a
+	// DIRECT_MESSAGE_CLEAR_SYNC request to the originating socket.
+	// Empty payload by spec — data is {}. The originating client
+	// already knows what it asked to clear; the ack just confirms
+	// the gateway accepted the request.
+	DirectMessageClearSyncAck = "DIRECT_MESSAGE_CLEAR_SYNC_ACK"
+
+	// DirectMessageCleared is the per-device fanout event sent to
+	// each of the user's companion devices (excluding the
+	// originating device) carrying that device's ciphertext.
+	// Minimal payload: {ciphertext} only — no chatId, no metadata.
+	// The chat being cleared is encoded in the ciphertext.
+	//
+	// NAMING NOTE: past-tense ("CLEARED") for the outbound event
+	// vs. imperative ("CLEAR_SYNC") for the inbound request,
+	// matching the project's DELETE_FOR_ME_SYNC / DELETED_FOR_ME
+	// asymmetry.
+	DirectMessageCleared = "DIRECT_MESSAGE_CLEARED"
 )
 
 // Chat-typing events.
