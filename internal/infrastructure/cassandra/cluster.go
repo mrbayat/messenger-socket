@@ -7,8 +7,7 @@
 //
 //   - New(ctx, cfg) (*Client, func(), error) — constructor returns
 //     a cleanup callable that Wire chains into the partial-init
-//     rollback. Same convention as cache/redis.New and
-//     persistence/postgres.New.
+//     rollback. Same convention as cache/redis.New.
 //   - HealthCheck(ctx) error — method called by the app's
 //     healthCheckAll loop at startup. Same convention.
 //   - Close() error — called by the app's shutdown coordinator.

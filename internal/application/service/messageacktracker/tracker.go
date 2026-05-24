@@ -33,10 +33,8 @@ import (
 // Redis-side key accumulation stays manageable. If a re-delivery
 // happens AFTER this window (rare; would require both client and
 // server outages exceeding 48h), the second ack is treated as
-// "first" again — producing one duplicate confirm broadcast and one
-// duplicate outbox row. Both are handled idempotently downstream
-// (Kafka consumer dedups by message-id; clients dedup the broadcast
-// by message-id).
+// "first" again — producing one duplicate confirm broadcast.
+// Handled idempotently downstream (clients dedup by message-id).
 //
 // Configurable as a const — promoted to env if product wants per-
 // environment tuning.
@@ -74,9 +72,8 @@ func NewService(cache port.Cache) *Service {
 // CRITICAL: this method MUST NOT be split into a separate "check"
 // + "mark" pair. Two devices racing through a non-atomic check
 // could both observe "no marker" and both run first-delivery side
-// effects, producing duplicate confirm broadcasts and duplicate
-// outbox rows. The atomic SetNX inside port.Cache is what makes
-// the idempotency correct.
+// effects, producing duplicate confirm broadcasts. The atomic
+// SetNX inside port.Cache is what makes the idempotency correct.
 //
 // Empty inputs: defensive fast-fail with an internal error. The
 // validator should have rejected such inputs upstream; reaching

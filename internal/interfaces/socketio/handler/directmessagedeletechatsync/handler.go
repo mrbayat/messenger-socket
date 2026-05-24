@@ -21,7 +21,7 @@
 //
 //  5. ACKs the originating socket with an EMPTY payload ({}).
 //
-// Strictly socket-side: no DB writes, no Kafka, no outbox. The
+// Strictly socket-side: no DB writes, no Kafka. The
 // durable chat-delete operation is owned by a separate REST
 // endpoint; this handler only synchronises the realtime UI.
 //

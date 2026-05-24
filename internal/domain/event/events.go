@@ -42,10 +42,9 @@ const (
 
 	// InternalServerError is the catch-all for panics and
 	// unexpected server-side failures (Redis outage, gRPC failure,
-	// outbox persistence failure, etc.). Used by the
-	// WithErrorRecovery wrapper and by use cases that hit
-	// infrastructure errors. The client's only valid action is to
-	// retry.
+	// Kafka publish failure, etc.). Used by the WithErrorRecovery
+	// wrapper and by use cases that hit infrastructure errors. The
+	// client's only valid action is to retry.
 	InternalServerError = "INTERNAL_SERVER_ERROR"
 
 	// NotFound is emitted by the dispatcher when the client sends
@@ -97,10 +96,10 @@ const (
 // Direct-message events.
 const (
 	// DirectMessageSend is sent by the client to publish a direct
-	// chat message (with per-device E2E ciphertexts). In this phase
-	// the handler only validates the payload and emits a structured
-	// error response on failure; the business pipeline (outbox +
-	// fan-out) is added in a later phase.
+	// chat message (with per-device E2E ciphertexts). The handler
+	// validates the payload, emits a structured ack to the sender,
+	// and fans out per-device delivery + sender-companion sync.
+	// Realtime-only — no server-side durable record on this path.
 	DirectMessageSend = "DIRECT_MESSAGE_SEND"
 
 	// DirectMessageSendResponse is the server-side acknowledgment of
@@ -182,7 +181,7 @@ const (
 	// out to its target device room (excluding the originating
 	// device) so every device's UI reflects the deletion.
 	//
-	// Pure socket-side fanout: no DB writes, no Kafka, no outbox.
+	// Pure socket-side fanout: no DB writes, no Kafka.
 	// The actual DB delete is handled by the REST DeleteMessages
 	// endpoint; this event only synchronises the UI across the
 	// user's OWN devices.
@@ -215,7 +214,7 @@ const (
 	// room; receiver → receiverId's room); the originating device is
 	// excluded.
 	//
-	// Pure socket-side fanout: no DB writes, no Kafka, no outbox.
+	// Pure socket-side fanout: no DB writes, no Kafka.
 	// The durable delete is owned by the REST DeleteMessages
 	// endpoint; this event only synchronises the realtime UI across
 	// every affected device.
@@ -249,7 +248,7 @@ const (
 	// to clear). The gateway routes the ciphertexts; it does not
 	// need to know which chat is affected.
 	//
-	// Pure socket-side fanout: no DB writes, no Kafka, no outbox.
+	// Pure socket-side fanout: no DB writes, no Kafka.
 	// The durable clear-chat operation is owned by a separate REST
 	// endpoint; this event only synchronises the realtime UI across
 	// the originating user's other devices.
@@ -279,7 +278,7 @@ const (
 	// chatId at the wire level. The chat being deleted is encoded
 	// INSIDE each device's ciphertext.
 	//
-	// Pure socket-side fanout: no DB writes, no Kafka, no outbox.
+	// Pure socket-side fanout: no DB writes, no Kafka.
 	// The durable chat-delete operation is owned by a separate REST
 	// endpoint; this event only synchronises the realtime UI across
 	// the originating user's other devices.

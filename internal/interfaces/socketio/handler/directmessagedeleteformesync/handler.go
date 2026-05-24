@@ -19,7 +19,7 @@
 //
 //  4. ACKs the originating socket with {chatId}.
 //
-// Strictly socket-side: no DB writes, no Kafka, no outbox. The REST
+// Strictly socket-side: no DB writes, no Kafka. The REST
 // DeleteMessages endpoint owns the durable delete; this handler only
 // synchronises the realtime UI across the originating user's own
 // devices.

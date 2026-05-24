@@ -24,7 +24,7 @@
 //  5. ACKs the originating socket with an EMPTY payload ({}). The
 //     spec is explicit: no chatId, no metadata in the ack.
 //
-// Strictly socket-side: no DB writes, no Kafka, no outbox. The
+// Strictly socket-side: no DB writes, no Kafka. The
 // durable clear-chat operation is owned by a separate REST endpoint;
 // this handler only synchronises the realtime UI across the
 // originating user's own devices.

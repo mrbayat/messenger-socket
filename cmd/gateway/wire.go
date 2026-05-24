@@ -40,7 +40,6 @@ import (
 	messageacktrackersvc "socket-gateway-service/internal/application/service/messageacktracker"
 	socketerrorsvc "socket-gateway-service/internal/application/service/socketerror"
 	"socket-gateway-service/internal/application/socketsession"
-	outboxprocessorsvc "socket-gateway-service/internal/application/service/outboxprocessor"
 	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
 	typingbroadcastersvc "socket-gateway-service/internal/application/service/typingbroadcaster"
@@ -70,7 +69,6 @@ import (
 	userpresenceclient "socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
 	"socket-gateway-service/internal/infrastructure/grpc/manager"
 	"socket-gateway-service/internal/infrastructure/messaging/kafka"
-	"socket-gateway-service/internal/infrastructure/persistence/postgres"
 	"socket-gateway-service/internal/infrastructure/socketio"
 	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
 	socketioroom "socket-gateway-service/internal/infrastructure/socketio/room"
@@ -99,22 +97,17 @@ import (
 var configSet = wire.NewSet(
 	config.Load,
 	config.AppCfg,
-	config.PostgresCfg,
 	config.RedisCfg,
 	config.KafkaCfg,
 	config.SocketIOCfg,
 	config.GRPCCfg,
 	config.AsyncRunnerCfg,
 	config.ActiveChatSessionCfg,
-	config.OutboxCfg,
 	config.CassandraCfg,
 )
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
 var infraSet = wire.NewSet(
-	postgres.New,
-	wire.Bind(new(port.Database), new(*postgres.Pool)),
-
 	cacheredis.New,
 	wire.Bind(new(port.Cache), new(*cacheredis.Client)),
 
@@ -123,6 +116,9 @@ var infraSet = wire.NewSet(
 
 	kafka.NewConsumer,
 	wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)),
+
+	kafka.NewSyncProducer,
+	wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)),
 
 	cassandrainfra.New,
 )
@@ -280,23 +276,6 @@ var asyncSet = wire.NewSet(
 	wire.Bind(new(port.AsyncRunner), new(*async.Runner)),
 )
 
-// outboxSet wires the transactional outbox stack: the pgx-backed
-// repository, the dedicated idempotent SyncProducer (separate from
-// the existing AsyncProducer because outbox needs per-message
-// publish-confirms), the config adapter, and the Processor itself.
-// Multi-instance safe via FOR UPDATE SKIP LOCKED — no coordination
-// service added or referenced anywhere in this set.
-var outboxSet = wire.NewSet(
-	postgres.NewOutboxRepository,
-	wire.Bind(new(port.OutboxRepository), new(*postgres.OutboxRepository)),
-
-	kafka.NewSyncProducer,
-	wire.Bind(new(port.OutboxPublisher), new(*kafka.SyncProducer)),
-
-	provideOutboxProcessorConfig,
-	outboxprocessorsvc.NewProcessor,
-)
-
 // kafkaConsumerSet wires the reusable Kafka consumer framework: every
 // per-topic handler implementing port.TopicHandler, the aggregator
 // that gathers them into a slice, and the ConsumerRunner that owns
@@ -360,7 +339,7 @@ var applicationServicesSet = wire.NewSet(
 	devicechatsvc.NewService,
 
 	// IDENTIFY cache-warmup bootstrap. Depends on the Cache port,
-	// OutboxRepository, and AsyncRunner — all already provided
+	// KafkaPublisher, and AsyncRunner — all already provided
 	// above. Bound to the package's interface so the IDENTIFY
 	// handler depends on the abstraction.
 	usercachebootstrapsvc.NewService,
@@ -395,6 +374,6 @@ var applicationServicesSet = wire.NewSet(
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
 
 func initializeApp(ctx context.Context) (*app, func(), error) {
-	wire.Build(configSet, infraSet, gatewaySet, handlersSet, grpcSet, asyncSet, applicationServicesSet, kafkaConsumerSet, outboxSet, appSet)
+	wire.Build(configSet, infraSet, gatewaySet, handlersSet, grpcSet, asyncSet, applicationServicesSet, kafkaConsumerSet, appSet)
 	return nil, nil, nil
 }

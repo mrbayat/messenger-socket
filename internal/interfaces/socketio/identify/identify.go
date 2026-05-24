@@ -169,7 +169,7 @@ type Handler struct {
 // async drive the post-ACK DeviceHeartbeat ping so the presence
 // service learns about the device at connect time. bootstrap drives
 // the per-user cache-warmup: it checks each registered warmup cache
-// and enqueues an outbox populate-request for any that's missing,
+// and publishes a Kafka populate-request for any that's missing,
 // all detached from the IDENTIFY_ACK latency path.
 func NewHandler(
 	extractor socketsession.SessionExtractor,
@@ -361,7 +361,7 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		// Step 7 — kick off per-user cache warmup. Fire-and-forget:
 		// the service submits its own task to the bounded async
 		// pool and returns immediately, so IDENTIFY_ACK latency is
-		// unaffected. Any missing warmup cache triggers an outbox
+		// unaffected. Any missing warmup cache triggers a Kafka
 		// populate-request to the cache's owner service. Failures
 		// inside the bootstrap don't surface here — the next
 		// IDENTIFY retries.

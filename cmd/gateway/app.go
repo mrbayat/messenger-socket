@@ -11,7 +11,6 @@ import (
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
 	chatunreadsvc "socket-gateway-service/internal/application/service/chatunread"
-	outboxprocessorsvc "socket-gateway-service/internal/application/service/outboxprocessor"
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
@@ -37,10 +36,14 @@ import (
 // app holds the long-lived dependencies of the gateway. Populated by Wire.
 type app struct {
 	Cfg       *config.Config
-	DB        port.Database
 	Cache     port.Cache
 	Publisher port.EventPublisher
 	Consumer  port.EventConsumer
+	// SyncPublisher is the synchronous, publish-confirmed Kafka
+	// producer used by IDENTIFY cache-bootstrap. Held on the app
+	// struct so its lifecycle (HealthCheck, Close) is reachable
+	// from healthCheckAll / shutdown.
+	SyncPublisher *kafkainfra.SyncProducer
 
 	SocketIO        *socketio.Server
 	SocketIOAdapter *socketioadapter.RedisAdapter
@@ -66,9 +69,6 @@ type app struct {
 	AsyncRunner *async.Runner
 
 	KafkaConsumerRunner *kafkainfra.ConsumerRunner
-
-	OutboxProcessor *outboxprocessorsvc.Processor
-	OutboxPublisher *kafkainfra.SyncProducer
 
 	AccountService           accountsvc.UserAccountService
 	ActiveChatSessionService activechatsessionsvc.ActiveChatSessionService
@@ -104,11 +104,11 @@ func (a *app) healthCheckAll(ctx context.Context) error {
 		name string
 		fn   func(context.Context) error
 	}{
-		{"postgres", a.DB.HealthCheck},
 		{"redis", a.Cache.HealthCheck},
 		{"socketio-redis-adapter", a.SocketIOAdapter.HealthCheck},
 		{"kafka-producer", a.Publisher.HealthCheck},
 		{"kafka-consumer", a.Consumer.HealthCheck},
+		{"kafka-sync-producer", a.SyncPublisher.HealthCheck},
 		{"cassandra", a.Cassandra.HealthCheck},
 	}
 
@@ -135,7 +135,6 @@ func (a *app) runUntilDone(ctx context.Context) error {
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return a.SocketIO.Start(gctx) })
 	g.Go(func() error { return a.KafkaConsumerRunner.Run(gctx) })
-	g.Go(func() error { return a.OutboxProcessor.Run(gctx) })
 	return g.Wait()
 }
 
@@ -168,8 +167,8 @@ func (a *app) shutdown() error {
 	if err := a.Publisher.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("kafka-producer: %w", err))
 	}
-	if err := a.OutboxPublisher.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("kafka-outbox-producer: %w", err))
+	if err := a.SyncPublisher.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("kafka-sync-producer: %w", err))
 	}
 	if err := a.Cache.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("redis: %w", err))
@@ -177,7 +176,6 @@ func (a *app) shutdown() error {
 	if err := a.Cassandra.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("cassandra: %w", err))
 	}
-	a.DB.Close()
 	return errors.Join(errs...)
 }
 

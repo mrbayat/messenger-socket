@@ -4,7 +4,6 @@ import (
 	conversationupdatedhandler "socket-gateway-service/internal/application/messaging/conversationupdated"
 	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
 	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
-	outboxprocessorsvc "socket-gateway-service/internal/application/service/outboxprocessor"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
@@ -88,24 +87,6 @@ func provideRegistrars(
 // the cmd composition root is the only place that knows both shapes.
 func provideActiveChatSessionTTL(cfg config.ActiveChatSessionConfig) activechatsessionsvc.TTL {
 	return activechatsessionsvc.TTL(cfg.TTL)
-}
-
-// provideOutboxProcessorConfig is the same shape: translate the
-// infrastructure OutboxConfig into the application-layer Config so
-// the outbox processor never imports the infrastructure config
-// package. Field-for-field copy; the cmd composition root is the
-// only place that knows both struct names.
-func provideOutboxProcessorConfig(cfg config.OutboxConfig) outboxprocessorsvc.Config {
-	return outboxprocessorsvc.Config{
-		BatchSize:        cfg.BatchSize,
-		PollInterval:     cfg.PollInterval,
-		WorkerCount:      cfg.WorkerCount,
-		PublishTimeout:   cfg.PublishTimeout,
-		MaxAttempts:      cfg.MaxAttempts,
-		CleanupInterval:  cfg.CleanupInterval,
-		CleanupRetention: cfg.CleanupRetention,
-		CleanupBatchSize: cfg.CleanupBatchSize,
-	}
 }
 
 // provideTopicHandlers collects every Kafka topic handler so the

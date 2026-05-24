@@ -34,8 +34,8 @@ type Client struct {
 // step — surfacing misconfiguration or an unreachable cluster at
 // startup rather than at the first query.
 //
-// Mirrors cache/redis.New + persistence/postgres.New: returns a
-// cleanup callable that Wire chains into the partial-init rollback.
+// Mirrors cache/redis.New: returns a cleanup callable that Wire
+// chains into the partial-init rollback.
 //
 // Does NOT log internally — matches the project convention where
 // infra adapters return errors and main.go's startup banner /
@@ -88,8 +88,8 @@ func (c *Client) Session() *gocql.Session {
 // keyspace state). Honours the caller's context for cancellation
 // and per-call timeout.
 //
-// Same shape as redis.HealthCheck / postgres.HealthCheck so the
-// app's healthCheckAll loop can call it uniformly.
+// Same shape as redis.HealthCheck so the app's healthCheckAll
+// loop can call it uniformly.
 func (c *Client) HealthCheck(ctx context.Context) error {
 	if c.session == nil || c.session.Closed() {
 		return ErrClientClosed

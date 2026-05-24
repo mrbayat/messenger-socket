@@ -1,23 +1,23 @@
 // Package usercachebootstrap warms up per-user Redis caches at
 // IDENTIFY time. On Bootstrap, the service checks each registered
 // warmup cache for presence; for any cache that is MISSING, it
-// enqueues a transactional-outbox row addressed to the cache's
-// populate-request topic. The downstream Kafka consumer (the cache's
-// owner service) rebuilds the cache from its source of truth.
+// publishes a populate-request message directly to the cache's
+// Kafka topic. The downstream Kafka consumer (the cache's owner
+// service) rebuilds the cache from its source of truth.
 //
 // Lifetime + decoupling:
 //
 //	[WS goroutine]  IDENTIFY_ACK emit → Bootstrap(ctx, userId) → return
-//	[pool worker]   per-check EXISTS → outbox.Save for misses
+//	[pool worker]   per-check EXISTS → kafka publish for misses
 //
 // Bootstrap is fire-and-forget: it submits one task to the bounded
 // AsyncRunner and returns immediately. IDENTIFY_ACK latency is
 // unchanged. The closure works on captured locals (userID); the
-// store / cache / outbox are read inside the goroutine using
+// cache / publisher / runner are read inside the goroutine using
 // taskCtx (background-derived, runner-bounded timeout).
 //
 // Failure policy: every per-cache error path is log + continue.
-// Redis down, outbox blip, marshal failure — none disconnect the
+// Redis down, Kafka blip, marshal failure — none disconnect the
 // socket, none fail IDENTIFY. The next connect retries the bootstrap;
 // downstream consumers dedupe (out of scope here — see TODO).
 //
@@ -36,7 +36,6 @@ import (
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/domain/messaging"
-	"socket-gateway-service/internal/domain/outbox"
 	"socket-gateway-service/pkg/logger"
 )
 
@@ -49,17 +48,17 @@ type UserCacheBootstrapService interface {
 	// Bootstrap kicks off async cache warmup for userID. Returns
 	// nothing: failure modes are server-internal and recovered by
 	// the next IDENTIFY. Non-blocking — the WebSocket goroutine
-	// returns before any Redis or outbox work runs.
+	// returns before any Redis or Kafka work runs.
 	Bootstrap(ctx context.Context, userID string)
 }
 
 // Service is the concrete UserCacheBootstrapService backed by the
-// existing project primitives (Cache port, OutboxRepository port,
+// existing project primitives (Cache port, KafkaPublisher port,
 // AsyncRunner port, key builder). Stateless; safe for concurrent use.
 type Service struct {
-	cache  port.Cache
-	outbox port.OutboxRepository
-	async  port.AsyncRunner
+	cache     port.Cache
+	publisher port.KafkaPublisher
+	async     port.AsyncRunner
 }
 
 // NewService wires the bootstrap from its three ports. No timeout
@@ -68,18 +67,18 @@ type Service struct {
 // the right place to centralise that policy.
 func NewService(
 	cache port.Cache,
-	outbox port.OutboxRepository,
+	publisher port.KafkaPublisher,
 	async port.AsyncRunner,
 ) *Service {
 	return &Service{
-		cache:  cache,
-		outbox: outbox,
-		async:  async,
+		cache:     cache,
+		publisher: publisher,
+		async:     async,
 	}
 }
 
 // cacheBootstrapCheck describes one warmup cache: how to derive its
-// Redis key from the userID, and which outbox topic + action to use
+// Redis key from the userID, and which Kafka topic + action to use
 // when it is missing. The check list (see checks()) is the entire
 // extension mechanism — adding a cache = adding an entry here.
 type cacheBootstrapCheck struct {
@@ -131,14 +130,14 @@ func (s *Service) checks() []cacheBootstrapCheck {
 // Bootstrap submits one task to the AsyncRunner that iterates every
 // registered check sequentially. Sequential is the right shape for
 // two checks: the per-task budget is plenty for 2× EXISTS + 2×
-// outbox INSERT, and serialising avoids fan-out goroutines that
+// Kafka publish, and serialising avoids fan-out goroutines that
 // would dilute the runner pool's bounded-concurrency guarantee. If
 // the check list grows past ~5 the iteration can become per-check
 // submissions or an in-task errgroup.
 //
-// userID is captured by value into the closure; the store / cache /
-// outbox references on s are stable for the process lifetime, so
-// closing over the receiver is safe.
+// userID is captured by value into the closure; the cache /
+// publisher references on s are stable for the process lifetime,
+// so closing over the receiver is safe.
 //
 // Empty userID is a defensive no-op — IDENTIFY guarantees a real
 // userID by the time it reaches here, but a future caller that
@@ -158,11 +157,11 @@ func (s *Service) Bootstrap(_ context.Context, userID string) {
 	})
 }
 
-// runOne handles a single warmup cache: EXISTS check + outbox enqueue
+// runOne handles a single warmup cache: EXISTS check + Kafka publish
 // on miss. Best-effort by design — every failure mode logs and
 // returns; the next IDENTIFY retries. Errors are NEVER propagated to
-// the caller (the runner-submitted closure has no return), so an
-// outbox blip on one cache cannot affect another cache's check in
+// the caller (the runner-submitted closure has no return), so a
+// Kafka blip on one cache cannot affect another cache's check in
 // the same Bootstrap call.
 func (s *Service) runOne(ctx context.Context, check cacheBootstrapCheck, userID string) {
 	key := check.keyFor(userID)
@@ -183,9 +182,9 @@ func (s *Service) runOne(ctx context.Context, check cacheBootstrapCheck, userID 
 		return
 	}
 
-	// Cache MISSING — enqueue a populate-request outbox row. The
-	// envelope below IS the Kafka message payload (the outbox
-	// processor publishes Payload bytes verbatim to Kafka), so the
+	// Cache MISSING — publish a populate-request message directly to
+	// the cache's Kafka topic. The envelope below IS the Kafka
+	// message payload (bytes go to the broker verbatim), so the
 	// shape on the wire is exactly CachePopulateEnvelope.
 	envelopeID, err := uuid.NewV7()
 	if err != nil {
@@ -209,35 +208,18 @@ func (s *Service) runOne(ctx context.Context, check cacheBootstrapCheck, userID 
 		return
 	}
 
-	rowID, err := uuid.NewV7()
-	if err != nil {
-		// TODO(observability): metric label outcome="uuid_error".
-		logger.Error("cache bootstrap: row uuid generate failed",
-			"cache", check.name, "user_id", userID, "err", err)
-		return
-	}
-
-	// AggregateID = userID — partitions populate-requests for the
+	// aggregateID = userID — partitions populate-requests for the
 	// same user onto the same Kafka partition (so any per-user
 	// ordering downstream is preserved) while spreading distinct
 	// users across partitions for parallel consumption.
-	// Row.ID and envelope.ID are DIFFERENT UUIDs by design: the
-	// row id is the outbox table's primary key; the envelope id is
-	// the Kafka message's identifier consumers see — collapsing
-	// them would tie outbox-retry semantics to envelope identity.
-	if err := s.outbox.Save(ctx, outbox.Message{
-		ID:          rowID,
-		AggregateID: userID,
-		Topic:       check.topic,
-		Payload:     payloadBytes,
-	}); err != nil {
-		// TODO(observability): metric label outcome="outbox_error".
-		// TODO(distributed-warmup-deduplication): if the outbox
-		// frequently saves duplicate populate-requests for the
-		// same user (multi-device or rapid-reconnect), add
-		// consumer-side dedupe via a short-TTL Redis marker keyed
-		// (userId, topic). Bootstrap stays simple.
-		logger.Warn("cache bootstrap: outbox save failed",
+	if err := s.publisher.Publish(ctx, check.topic, userID, payloadBytes); err != nil {
+		// TODO(observability): metric label outcome="kafka_error".
+		// TODO(distributed-warmup-deduplication): if the cluster
+		// frequently sees duplicate populate-requests for the same
+		// user (multi-device or rapid-reconnect), add consumer-side
+		// dedupe via a short-TTL Redis marker keyed (userId, topic).
+		// Bootstrap stays simple.
+		logger.Warn("cache bootstrap: kafka publish failed",
 			"cache", check.name, "user_id", userID,
 			"topic", check.topic, "err", err)
 		return

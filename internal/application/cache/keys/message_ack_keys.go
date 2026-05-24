@@ -25,7 +25,7 @@ import (
 // subsequent device acks are duplicates from the gateway's
 // perspective — the local echo still fires (every device gets a
 // round-trip confirmation), but the sender-side confirm broadcast
-// and the outbox row only fire on the first.
+// only fires on the first.
 func MessageAckMarker(ackType directmessage.AckType, chatID, messageID, userID string) string {
 	var b strings.Builder
 	at := strings.ToLower(string(ackType))

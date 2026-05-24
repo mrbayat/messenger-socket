@@ -1,10 +1,10 @@
 package messaging
 
 // CachePopulateEnvelope is the Kafka envelope shape for cache-warmup
-// requests emitted by the gateway's IDENTIFY bootstrap. The outbox
-// row stores this JSON-serialised as its payload; the outbox
-// processor publishes the bytes to Kafka as-is, so the wire shape on
-// the topic IS this struct.
+// requests emitted by the gateway's IDENTIFY bootstrap. The cache-
+// bootstrap service marshals this struct and publishes the bytes
+// directly to Kafka via the synchronous publisher, so the wire shape
+// on the topic IS this struct.
 //
 // Generic by design — same envelope shape works for any
 // cache-populate topic (TopicUserContactsPopulate,

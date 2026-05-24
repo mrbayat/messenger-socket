@@ -13,14 +13,12 @@ import (
 // concern. Use Load to build it from env / .env.
 type Config struct {
 	App               AppConfig
-	Postgres          PostgresConfig
 	Redis             RedisConfig
 	Kafka             KafkaConfig
 	SocketIO          SocketIOConfig
 	GRPC              GRPCConfig
 	AsyncRunner       AsyncRunnerConfig
 	ActiveChatSession ActiveChatSessionConfig
-	Outbox            OutboxConfig
 	Cassandra         CassandraConfig
 }
 
@@ -28,9 +26,6 @@ type Config struct {
 // Sub-config validators are responsible for naming the offending env var.
 func (c Config) Validate() error {
 	if err := c.App.Validate(); err != nil {
-		return err
-	}
-	if err := c.Postgres.Validate(); err != nil {
 		return err
 	}
 	if err := c.Redis.Validate(); err != nil {
@@ -51,9 +46,6 @@ func (c Config) Validate() error {
 	if err := c.ActiveChatSession.Validate(); err != nil {
 		return err
 	}
-	if err := c.Outbox.Validate(); err != nil {
-		return err
-	}
 	if err := c.Cassandra.Validate(); err != nil {
 		return err
 	}
@@ -64,9 +56,6 @@ func (c Config) Validate() error {
 // us deterministic Viper bindings independent of struct-tag traversal.
 var envKeys = []string{
 	"APP_NAME", "APP_ENV", "APP_PORT",
-	"POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_USER", "POSTGRES_PASSWORD",
-	"POSTGRES_DB", "POSTGRES_MAX_CONNS", "POSTGRES_MIN_CONNS",
-	"POSTGRES_MAX_CONN_LIFETIME", "POSTGRES_MAX_CONN_IDLE_TIME",
 	"REDIS_ADDR", "REDIS_PASSWORD", "REDIS_DB",
 	"REDIS_POOL_SIZE", "REDIS_MIN_IDLE_CONNS",
 	"KAFKA_BROKERS", "KAFKA_CLIENT_ID", "KAFKA_CONSUMER_GROUP",
@@ -96,11 +85,6 @@ var envKeys = []string{
 	"ASYNC_RUNNER_TASK_TIMEOUT", "ASYNC_RUNNER_SHUTDOWN_GRACE",
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
 	"ACTIVE_CHAT_SESSION_TTL",
-	"OUTBOX_BATCH_SIZE", "OUTBOX_POLL_INTERVAL",
-	"OUTBOX_WORKER_COUNT", "OUTBOX_PUBLISH_TIMEOUT",
-	"OUTBOX_MAX_ATTEMPTS",
-	"OUTBOX_CLEANUP_INTERVAL", "OUTBOX_CLEANUP_RETENTION",
-	"OUTBOX_CLEANUP_BATCH_SIZE",
 	"CASSANDRA_HOSTS", "CASSANDRA_PORT",
 	"CASSANDRA_KEYSPACE", "CASSANDRA_DATACENTER",
 	"CASSANDRA_USERNAME", "CASSANDRA_PASSWORD",
@@ -163,9 +147,6 @@ func Load() (*Config, error) {
 	if err := v.Unmarshal(&cfg.App, decode); err != nil {
 		return nil, fmt.Errorf("config: decode app: %w", err)
 	}
-	if err := v.Unmarshal(&cfg.Postgres, decode); err != nil {
-		return nil, fmt.Errorf("config: decode postgres: %w", err)
-	}
 	if err := v.Unmarshal(&cfg.Redis, decode); err != nil {
 		return nil, fmt.Errorf("config: decode redis: %w", err)
 	}
@@ -180,9 +161,6 @@ func Load() (*Config, error) {
 	}
 	if err := v.Unmarshal(&cfg.ActiveChatSession, decode); err != nil {
 		return nil, fmt.Errorf("config: decode active-chat-session: %w", err)
-	}
-	if err := v.Unmarshal(&cfg.Outbox, decode); err != nil {
-		return nil, fmt.Errorf("config: decode outbox: %w", err)
 	}
 	if err := v.Unmarshal(&cfg.Cassandra, decode); err != nil {
 		return nil, fmt.Errorf("config: decode cassandra: %w", err)
@@ -217,16 +195,14 @@ func trimAll(in []string) []string {
 	return out
 }
 
-// AppCfg, PostgresCfg, RedisCfg, KafkaCfg, SocketIOCfg are accessors used by
-// Wire to bind sub-configs without forcing every adapter to depend on the
+// AppCfg, RedisCfg, KafkaCfg, SocketIOCfg are accessors used by Wire
+// to bind sub-configs without forcing every adapter to depend on the
 // whole Config struct.
-func AppCfg(c *Config) AppConfig           { return c.App }
-func PostgresCfg(c *Config) PostgresConfig { return c.Postgres }
-func RedisCfg(c *Config) RedisConfig       { return c.Redis }
-func KafkaCfg(c *Config) KafkaConfig       { return c.Kafka }
-func SocketIOCfg(c *Config) SocketIOConfig { return c.SocketIO }
-func GRPCCfg(c *Config) GRPCConfig                { return c.GRPC }
+func AppCfg(c *Config) AppConfig                             { return c.App }
+func RedisCfg(c *Config) RedisConfig                         { return c.Redis }
+func KafkaCfg(c *Config) KafkaConfig                         { return c.Kafka }
+func SocketIOCfg(c *Config) SocketIOConfig                   { return c.SocketIO }
+func GRPCCfg(c *Config) GRPCConfig                           { return c.GRPC }
 func AsyncRunnerCfg(c *Config) AsyncRunnerConfig             { return c.AsyncRunner }
 func ActiveChatSessionCfg(c *Config) ActiveChatSessionConfig { return c.ActiveChatSession }
-func OutboxCfg(c *Config) OutboxConfig                       { return c.Outbox }
 func CassandraCfg(c *Config) CassandraConfig                 { return c.Cassandra }

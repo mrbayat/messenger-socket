@@ -30,13 +30,11 @@
 // via EmitToSocket — NOT the user's personal room (which would
 // deliver to every device the sender has connected).
 //
-// PERSISTENCE: there is none on this path. A prior phase wrote a
-// durable outbox row that the outbox processor published to Kafka
-// for downstream Cassandra persistence; that step was removed in
-// the outbox-deprecation phase. The gateway-side direct-message
-// flow is now realtime-fanout-only — no server-side durable record
-// of sent messages exists via this code path. If product requires
-// durability, a future phase will introduce a different mechanism.
+// PERSISTENCE: there is none on this path. The gateway-side
+// direct-message flow is realtime-fanout-only — no server-side
+// durable record of sent messages exists via this code path. If
+// product requires durability, a future phase will introduce a
+// different mechanism.
 //
 // Handler-recovery contract: handle() returns nil for ALL handled
 // outcomes (success, validation rejection, block rejection).
@@ -253,8 +251,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// Emit the sender ack, then run the post-ack best-effort
 	// fan-out. There is no server-side persistence step on this
 	// path — direct-message send is realtime-fanout-only at the
-	// gateway. (A prior outbox + Kafka publish step was removed in
-	// the outbox-deprecation phase; see git history.)
+	// gateway.
 	if err := h.emit.EmitToSocket(ctx, socketID, envelope); err != nil {
 		return fmt.Errorf("direct-message-send: emit ack: %w", err)
 	}

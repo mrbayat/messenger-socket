@@ -62,7 +62,7 @@ func NewSocketErrorEnvelope(eventName string) SocketErrorEnvelope {
 //   - EmitBadRequest      — client's fault (decode failure, invalid
 //                           input, unsupported value)
 //   - EmitInternalError   — server's fault (panic, infra outage,
-//                           outbox failure, gRPC failure)
+//                           Kafka failure, gRPC failure)
 //   - EmitNotFound        — dispatcher could not route the event
 //                           (no handler registered for the inbound
 //                           event name)

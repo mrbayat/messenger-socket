@@ -44,7 +44,7 @@ func (s *Service) EmitBadRequest(ctx context.Context, socketID string) error {
 // EmitInternalError emits the INTERNAL_SERVER_ERROR event with the
 // empty data envelope. Used by the WithErrorRecovery wrapper on
 // panic / unexpected non-nil return, and by use cases that hit
-// infrastructure failures (Redis, gRPC, outbox).
+// infrastructure failures (Redis, gRPC, Kafka).
 func (s *Service) EmitInternalError(ctx context.Context, socketID string) error {
 	return s.emit(ctx, socketID, event.InternalServerError)
 }

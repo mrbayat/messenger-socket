@@ -125,7 +125,7 @@ type MessageAckTracker interface {
 	// messageID in chatID with ackType. Returns:
 	//
 	//   - (true, nil) — first ack: caller SHOULD perform
-	//     first-delivery side effects (sender broadcast + outbox).
+	//     first-delivery side effects (sender broadcast).
 	//
 	//   - (false, nil) — duplicate ack: caller SHOULD skip side
 	//     effects. The local ACK echo to the originating socket

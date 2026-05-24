@@ -24,12 +24,9 @@
 //     INTERNAL_SERVER_ERROR; client retries.
 //   - Broadcast failure → log + continue (best-effort).
 //
-// PERSISTENCE: there is none on this path. A prior phase wrote a
-// durable outbox row for the ack; that step was removed in the
-// outbox-deprecation phase. The Redis first-seen marker via
-// MessageAckTracker remains intact — idempotency for repeated
-// acks is preserved; only durable persistence of ack events is
-// removed.
+// PERSISTENCE: there is none on this path. The Redis first-seen
+// marker via MessageAckTracker handles idempotency for repeated
+// acks; no durable record of ack events is kept.
 //
 // REUSE STATEMENT: this handler shares MessageAckTracker and
 // MessageAckMarker (via the tracker) with the DELIVERED handler.
@@ -186,7 +183,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	//
 	// Best-effort. If the sender has zero connected devices the
 	// broadcast goes nowhere — no offline-sync mechanism on this
-	// path after the outbox-deprecation phase.
+	// path.
 	seenPayload := directmessage.DirectMessageSeenEvent{
 		ChatID:    payload.ChatID,
 		MessageID: payload.MessageID,

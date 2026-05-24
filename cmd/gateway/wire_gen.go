@@ -40,7 +40,6 @@ import (
 	"socket-gateway-service/internal/application/service/directmessageunread"
 	"socket-gateway-service/internal/application/service/directmessagevalidator"
 	"socket-gateway-service/internal/application/service/messageacktracker"
-	"socket-gateway-service/internal/application/service/outboxprocessor"
 	"socket-gateway-service/internal/application/service/presenceresolver"
 	"socket-gateway-service/internal/application/service/privacypolicy"
 	"socket-gateway-service/internal/application/service/socketerror"
@@ -70,7 +69,6 @@ import (
 	"socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
 	"socket-gateway-service/internal/infrastructure/grpc/manager"
 	"socket-gateway-service/internal/infrastructure/messaging/kafka"
-	"socket-gateway-service/internal/infrastructure/persistence/postgres"
 	"socket-gateway-service/internal/infrastructure/socketio"
 	"socket-gateway-service/internal/infrastructure/socketio/adapter"
 	"socket-gateway-service/internal/infrastructure/socketio/room"
@@ -99,25 +97,24 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	postgresConfig := config.PostgresCfg(configConfig)
-	pool, cleanup, err := postgres.New(ctx, postgresConfig)
+	redisConfig := config.RedisCfg(configConfig)
+	client, cleanup, err := redis.New(ctx, redisConfig)
 	if err != nil {
 		return nil, nil, err
 	}
-	redisConfig := config.RedisCfg(configConfig)
-	client, cleanup2, err := redis.New(ctx, redisConfig)
+	kafkaConfig := config.KafkaCfg(configConfig)
+	producer, cleanup2, err := kafka.NewProducer(kafkaConfig)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	kafkaConfig := config.KafkaCfg(configConfig)
-	producer, cleanup3, err := kafka.NewProducer(kafkaConfig)
+	consumer, cleanup3, err := kafka.NewConsumer(kafkaConfig)
 	if err != nil {
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	consumer, cleanup4, err := kafka.NewConsumer(kafkaConfig)
+	syncProducer, cleanup4, err := kafka.NewSyncProducer(kafkaConfig)
 	if err != nil {
 		cleanup3()
 		cleanup2()
@@ -214,22 +211,9 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	userpresenceHandler := userpresence2.NewHandler()
 	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler, groupmembershipchangedHandler, groupchateventsHandler, userpresenceHandler)
 	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
-	outboxRepository := postgres.NewOutboxRepository(pool)
-	syncProducer, cleanup8, err := kafka.NewSyncProducer(kafkaConfig)
-	if err != nil {
-		cleanup7()
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
 	cassandraConfig := config.CassandraCfg(configConfig)
-	cassandraClient, cleanup9, err := cassandrainfra.New(ctx, cassandraConfig)
+	cassandraClient, cleanup8, err := cassandrainfra.New(ctx, cassandraConfig)
 	if err != nil {
-		cleanup8()
 		cleanup7()
 		cleanup6()
 		cleanup5()
@@ -239,9 +223,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	outboxConfig := config.OutboxCfg(configConfig)
-	outboxprocessorConfig := provideOutboxProcessorConfig(outboxConfig)
-	processor := outboxprocessor.NewProcessor(outboxRepository, syncProducer, outboxprocessorConfig)
 	accountService := account.NewService(client, useraccountClient)
 	activeChatSessionConfig := config.ActiveChatSessionCfg(configConfig)
 	ttl := provideActiveChatSessionTTL(activeChatSessionConfig)
@@ -293,7 +274,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
 	sessionExtractor := socketsession.NewSessionExtractor()
 	sessionReader := socketsession.NewSessionReader(client)
-	usercachebootstrapService := usercachebootstrap.NewService(client, outboxRepository, runner)
+	usercachebootstrapService := usercachebootstrap.NewService(client, syncProducer, runner)
 	devicemessageService := devicemessage.NewService(eventdispatcherService)
 	devicechatService := devicechat.NewService(eventdispatcherService)
 	identifyHandler := identify.NewHandler(sessionExtractor, sessionReader, socketSessionStore, emitter, joiner, socketerrorService, userpresenceClient, runner, usercachebootstrapService)
@@ -303,10 +284,10 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	disconnectService := disconnect.NewService(socketSessionStore, joiner, runner, userpresenceClient)
 	mainApp := &app{
 		Cfg:                      configConfig,
-		DB:                       pool,
 		Cache:                    client,
 		Publisher:                producer,
 		Consumer:                 consumer,
+		SyncPublisher:            syncProducer,
 		SocketIO:                 server,
 		SocketIOAdapter:          redisAdapter,
 		Emitter:                  emitter,
@@ -322,8 +303,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		DeviceChat:               devicechatService,
 		AsyncRunner:              runner,
 		KafkaConsumerRunner:      consumerRunner,
-		OutboxProcessor:          processor,
-		OutboxPublisher:          syncProducer,
 		AccountService:           accountService,
 		ActiveChatSessionService: activechatsessionService,
 		ChatUnreadService:        chatunreadService,
@@ -339,7 +318,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		DisconnectHandler:        disconnectService,
 	}
 	return mainApp, func() {
-		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -355,10 +333,10 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 
 // configSet provides the root Config and pulls each sub-config out so
 // individual adapters depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.ActiveChatSessionCfg, config.OutboxCfg, config.CassandraCfg)
+var configSet = wire.NewSet(config.Load, config.AppCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.ActiveChatSessionCfg, config.CassandraCfg)
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
-var infraSet = wire.NewSet(postgres.New, wire.Bind(new(port.Database), new(*postgres.Pool)), redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)), cassandrainfra.New)
+var infraSet = wire.NewSet(redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)), kafka.NewSyncProducer, wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)), cassandrainfra.New)
 
 // gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
 // the Emitter port, and the RoomJoiner port that use cases depend on.
@@ -380,14 +358,6 @@ var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.User
 // port. The use case depends only on the port; replacing the pool with
 // a queue-backed runner later is one swap here.
 var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*async.Runner)))
-
-// outboxSet wires the transactional outbox stack: the pgx-backed
-// repository, the dedicated idempotent SyncProducer (separate from
-// the existing AsyncProducer because outbox needs per-message
-// publish-confirms), the config adapter, and the Processor itself.
-// Multi-instance safe via FOR UPDATE SKIP LOCKED — no coordination
-// service added or referenced anywhere in this set.
-var outboxSet = wire.NewSet(postgres.NewOutboxRepository, wire.Bind(new(port.OutboxRepository), new(*postgres.OutboxRepository)), kafka.NewSyncProducer, wire.Bind(new(port.OutboxPublisher), new(*kafka.SyncProducer)), provideOutboxProcessorConfig, outboxprocessor.NewProcessor)
 
 // kafkaConsumerSet wires the reusable Kafka consumer framework: every
 // per-topic handler implementing port.TopicHandler, the aggregator

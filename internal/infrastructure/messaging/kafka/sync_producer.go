@@ -7,15 +7,15 @@ import (
 
 	"github.com/IBM/sarama"
 
-	"socket-gateway-service/internal/domain/outbox"
 	"socket-gateway-service/internal/infrastructure/config"
 )
 
-// SyncProducer is the sync-producer wrapper used by the outbox
-// processor. It is intentionally separate from the existing
-// AsyncProducer (Producer above) because the outbox needs
-// per-message publish confirmation — the surrounding SQL
-// transaction must not commit until the broker has acknowledged.
+// SyncProducer is the synchronous, publish-confirmed Kafka producer.
+// Intentionally separate from the existing AsyncProducer (Producer
+// above) because some call sites need per-message publish
+// confirmation — for example, the IDENTIFY cache-bootstrap path,
+// where a silent drop would leave a user's cache cold until the
+// next reconnect.
 //
 // Sarama's SyncProducer requires Producer.Return.Successes = true;
 // the existing AsyncProducer disables that for fire-and-forget
@@ -25,8 +25,8 @@ import (
 //
 // All other config (Idempotent, RequiredAcks=WaitForAll,
 // MaxOpenRequests=1, Compression) is inherited from buildConfig
-// via buildOutboxConfig below, so the two producers share security
-// posture, retry policy, and durability guarantees.
+// via buildSyncProducerConfig below, so the two producers share
+// security posture, retry policy, and durability guarantees.
 type SyncProducer struct {
 	inner  sarama.SyncProducer
 	client sarama.Client
@@ -35,45 +35,34 @@ type SyncProducer struct {
 	closed bool
 }
 
-// NewSyncProducer constructs the outbox-side producer. Returns a
-// cleanup callback that Wire chains on partial-init failure (same
-// shape as NewProducer / NewConsumer).
+// NewSyncProducer constructs the sync producer. Returns a cleanup
+// callback that Wire chains on partial-init failure (same shape as
+// NewProducer / NewConsumer).
 func NewSyncProducer(cfg config.KafkaConfig) (*SyncProducer, func(), error) {
-	saramaCfg := buildOutboxConfig(cfg)
+	saramaCfg := buildSyncProducerConfig(cfg)
 
 	client, err := sarama.NewClient(cfg.Brokers, saramaCfg)
 	if err != nil {
-		return nil, nil, fmt.Errorf("kafka outbox producer: new client: %w", err)
+		return nil, nil, fmt.Errorf("kafka sync producer: new client: %w", err)
 	}
 
 	prod, err := sarama.NewSyncProducerFromClient(client)
 	if err != nil {
 		_ = client.Close()
-		return nil, nil, fmt.Errorf("kafka outbox producer: new sync producer: %w", err)
+		return nil, nil, fmt.Errorf("kafka sync producer: new sync producer: %w", err)
 	}
 
 	p := &SyncProducer{inner: prod, client: client}
 	return p, func() { _ = p.Close() }, nil
 }
 
-// Publish implements port.OutboxPublisher.
+// Publish implements port.KafkaPublisher.
 //
-// The Kafka message key is msg.AggregateID — that pins per-aggregate
+// The Kafka message key is aggregateID — that pins per-aggregate
 // ordering on one partition while spreading distinct aggregates
-// across partitions. The outbox row's id rides as an
-// "x-outbox-id" header so downstream consumers can deduplicate
-// deterministically (closing the at-least-once gap documented in
-// docs/outbox-processor.md section 1.5, Scenario B).
-//
-// The Kafka record carries exactly ONE header — "x-outbox-id". The
-// row-level `headers` JSONB column used to support arbitrary
-// caller-supplied metadata; it has been removed (migration
-// 002_outbox_drop_headers.sql) because no producer populated it
-// with anything beyond the default and no consumer read it. If a
-// future producer needs to carry correlation/tenant metadata, the
-// right move is to encode it INTO the payload — keeping the wire
-// header set fixed lets every consumer code-against a known shape.
-func (p *SyncProducer) Publish(ctx context.Context, msg outbox.Message) error {
+// across partitions. No headers are attached; callers that need
+// to carry correlation/tenant metadata encode it INTO the payload.
+func (p *SyncProducer) Publish(ctx context.Context, topic, aggregateID string, payload []byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -82,12 +71,9 @@ func (p *SyncProducer) Publish(ctx context.Context, msg outbox.Message) error {
 	}
 
 	out := &sarama.ProducerMessage{
-		Topic: msg.Topic,
-		Key:   sarama.StringEncoder(msg.AggregateID),
-		Value: sarama.ByteEncoder(msg.Payload),
-		Headers: []sarama.RecordHeader{
-			{Key: []byte("x-outbox-id"), Value: []byte(msg.ID.String())},
-		},
+		Topic: topic,
+		Key:   sarama.StringEncoder(aggregateID),
+		Value: sarama.ByteEncoder(payload),
 	}
 
 	// SendMessage blocks until the broker has acknowledged (or
@@ -104,7 +90,7 @@ func (p *SyncProducer) Publish(ctx context.Context, msg outbox.Message) error {
 		return ctx.Err()
 	case err := <-errc:
 		if err != nil {
-			return fmt.Errorf("kafka outbox publish: %w", err)
+			return fmt.Errorf("kafka sync publish: %w", err)
 		}
 		return nil
 	}
@@ -137,21 +123,20 @@ func (p *SyncProducer) Close() error {
 
 	switch {
 	case prodErr != nil:
-		return fmt.Errorf("kafka outbox producer: close: %w", prodErr)
+		return fmt.Errorf("kafka sync producer: close: %w", prodErr)
 	case clientErr != nil:
-		return fmt.Errorf("kafka outbox producer: close client: %w", clientErr)
+		return fmt.Errorf("kafka sync producer: close client: %w", clientErr)
 	}
 	return nil
 }
 
-// buildOutboxConfig returns a Sarama config tuned for the outbox
-// producer. It is identical to buildConfig except for the one
+// buildSyncProducerConfig returns a Sarama config tuned for the
+// sync producer. Identical to buildConfig except for the one
 // invariant SyncProducer requires: Return.Successes = true. Every
 // safety setting (Idempotent, RequiredAcks=WaitForAll,
 // MaxOpenRequests=1) is inherited unchanged.
-func buildOutboxConfig(cfg config.KafkaConfig) *sarama.Config {
+func buildSyncProducerConfig(cfg config.KafkaConfig) *sarama.Config {
 	c := buildConfig(cfg)
 	c.Producer.Return.Successes = true
 	return c
 }
-
