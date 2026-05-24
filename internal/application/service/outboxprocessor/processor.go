@@ -232,18 +232,15 @@ func (p *Processor) processBatch(ctx context.Context) (int, error) {
 
 	for i := range msgs {
 		// Topic comes from the outbox row itself — set by whichever
-		// handler wrote the row. Today: "direct-messages" (from
-		// DIRECT_MESSAGE_SEND) and "direct-message-acks" (from the
-		// DELIVERED + SEEN ack handlers). The processor is
-		// topic-agnostic; adding a new topic = the producing handler
-		// writes a row with its topic value, no processor change.
+		// handler wrote the row. The processor is topic-agnostic;
+		// adding a new topic = the producing handler writes a row
+		// with its topic value, no processor change.
 		//
 		// TODO(observability): histogram(publish_latency, topic,
 		// status); counter(publish_attempts_total, topic);
 		// counter(publish_success_total, topic) /
-		// publish_failure_total. Per-topic labels expose
-		// direct-messages vs direct-message-acks rates separately
-		// without changing this code.
+		// publish_failure_total. Per-topic labels expose per-topic
+		// rates separately without changing this code.
 		if err := p.publisher.Publish(publishCtx, msgs[i]); err != nil {
 			// TODO(observability): structured log at WARN with
 			// {topic, aggregate_id, outbox_id, attempts, err}. The

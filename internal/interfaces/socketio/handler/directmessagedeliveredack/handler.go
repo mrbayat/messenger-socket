@@ -16,14 +16,10 @@
 //     idempotency guarantee — concurrent acks from a user's
 //     multiple devices cannot both win "first."
 //
-//  4. ONLY if first-delivery:
-//     a) Broadcast DIRECT_MESSAGE_DELIVERED_CONFIRM to the
-//     original sender's personal room (every device of the
-//     sender renders "✓✓ delivered").
-//     b) Persist a row to the outbox under
-//     TopicDirectMessageAcks for downstream consumers
-//     (notification service, analytics, delivery-stats
-//     pipeline).
+//  4. ONLY if first-delivery: broadcast
+//     DIRECT_MESSAGE_DELIVERED_CONFIRM to the original sender's
+//     personal room (every device of the sender renders "✓✓
+//     delivered").
 //
 // Error-mode asymmetry:
 //
@@ -33,16 +29,14 @@
 //     gets set cleanly.
 //
 //   - Broadcast failure → best-effort, log and continue. If the
-//     sender isn't connected the broadcast naturally goes nowhere;
-//     the outbox row below is the durable record that drives
-//     downstream "tell the sender on reconnect."
+//     sender isn't connected the broadcast naturally goes nowhere.
 //
-//   - Outbox Save failure → log and return nil (NOT return error).
-//     The Redis marker is ALREADY set; if we returned the error
-//     the client would retry, the retry would see MarkFirst ==
-//     false (already marked), and the side effects would be
-//     permanently skipped — losing the outbox row forever. Better
-//     to record one drop than lose data on every retry.
+// PERSISTENCE: there is none on this path. A prior phase wrote a
+// durable outbox row for the ack; that step was removed in the
+// outbox-deprecation phase. The Redis first-delivered marker via
+// MessageAckTracker remains intact — idempotency for repeated
+// acks is preserved; only durable persistence of ack events is
+// removed.
 package directmessagedeliveredack
 
 import (
@@ -50,9 +44,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"time"
 
-	"github.com/google/uuid"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/port"
@@ -60,7 +52,6 @@ import (
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
-	"socket-gateway-service/internal/domain/outbox"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
@@ -76,8 +67,6 @@ import (
 //     methods.
 //   - tracker   — atomic first-delivery idempotency primitive
 //     (Redis SET NX EX behind port.Cache).
-//   - outbox    — durable record writer; the existing distributed
-//     outbox processor publishes to Kafka asynchronously.
 //   - errors    — centralised SocketErrorResponder for the
 //     BAD_REQUEST path (and indirectly, via the
 //     WithErrorRecovery wrapper, for INTERNAL_SERVER_ERROR
@@ -86,7 +75,6 @@ type Handler struct {
 	validator directmessage.DirectMessageDeliveredAckValidator
 	emit      port.Emitter
 	tracker   directmessage.MessageAckTracker
-	outbox    port.OutboxRepository
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
 }
@@ -96,7 +84,6 @@ func NewHandler(
 	validator directmessage.DirectMessageDeliveredAckValidator,
 	emit port.Emitter,
 	tracker directmessage.MessageAckTracker,
-	outboxRepo port.OutboxRepository,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
@@ -104,7 +91,6 @@ func NewHandler(
 		validator: validator,
 		emit:      emit,
 		tracker:   tracker,
-		outbox:    outboxRepo,
 		errors:    errors,
 		sessions:  sessions,
 	}
@@ -132,9 +118,8 @@ func (h *Handler) Bind(s *socket.Socket) {
 // translate into INTERNAL_SERVER_ERROR. Specifically:
 //
 //   - Redis MarkFirst failure: non-nil. Client retries.
-//   - All other failure modes (broadcast emit, outbox marshal /
-//     uuid / save): nil. Log + continue; the Redis marker is set
-//     so a retry would skip side effects entirely.
+//   - Broadcast emit failure: nil. Log + continue; the Redis marker
+//     is set so a retry would skip side effects entirely.
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, decodeOK := decode(args)
 	if !decodeOK {
@@ -216,20 +201,17 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Step 3 & 4: First-delivery side effects. The Redis marker is
-	// already set; if anything below fails the marker remains,
-	// which means a client retry would skip these side effects.
-	// That's the right outcome — we don't want duplicate broadcasts
-	// or duplicate outbox rows from a retry; we accept that this
-	// single attempt is the one shot.
-
-	// 3) Broadcast DELIVERED_CONFIRM to the original sender's
-	// personal room. Reaches every device the sender has connected
-	// (so every UI of the sender renders "✓✓ delivered"). Best-
-	// effort: if the sender has zero connected devices the
-	// broadcast goes nowhere — the outbox row below is the durable
-	// record that drives offline-sync's "tell the sender on
-	// reconnect" path.
+	// Step 3: First-delivery side effect. The Redis marker is
+	// already set; if the broadcast below fails the marker remains,
+	// which means a client retry would skip the broadcast. That's
+	// the right outcome — we don't want duplicate broadcasts from a
+	// retry; we accept that this single attempt is the one shot.
+	//
+	// Broadcast DELIVERED_CONFIRM to the original sender's personal
+	// room (every device of the sender renders "✓✓ delivered").
+	// Best-effort: if the sender has zero connected devices the
+	// broadcast goes nowhere — no offline-sync mechanism on this
+	// path after the outbox-deprecation phase.
 	confirmPayload := directmessage.DirectMessageDeliveredConfirmEvent{
 		ChatID:    payload.ChatID,
 		MessageID: payload.MessageID,
@@ -249,81 +231,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 			payload.SenderID, payload.MessageID, err)
 	}
 
-	// 4) Persist outbox row. Best-effort with log + continue
-	// semantics — see the package doc for the trade-off rationale.
-	// The realtime broadcast above IS the user-visible signal;
-	// downstream consumers tolerate occasional row drops in
-	// exchange for not erroring out the receiver-side ack flow.
-	h.persistAckOutbox(ctx, payload, receiverUserID, receiverDeviceID)
-
 	return nil
-}
-
-// persistAckOutbox marshals the ack outbox payload and writes one
-// outbox row. Failures are logged and swallowed — see the package
-// doc for the explicit trade-off rationale.
-//
-// AcknowledgedAt is the SERVER-RECEIVE time, captured here at the
-// moment of persistence. Downstream analytics (delivery-latency
-// computations, SLA dashboards) cannot trust client clocks for this
-// value.
-//
-// AggregateID = payload.MessageID — ack rows are keyed by the
-// message they ack so consumers join cleanly against the original
-// message's outbox row. Outbox row id is a fresh UUIDv7 (separate
-// from the message id) for primary-key uniqueness.
-func (h *Handler) persistAckOutbox(
-	ctx context.Context,
-	payload directmessage.DirectChatDeliveredAckPayload,
-	receiverUserID, receiverDeviceID string,
-) {
-	outboxPayload := directmessage.MessageAckOutboxPayload{
-		ChatID:         payload.ChatID,
-		MessageID:      payload.MessageID,
-		DeviceID:       receiverDeviceID,
-		UserID:         receiverUserID,
-		Bucket:         payload.Bucket,
-		Status:         directmessage.AckTypeDelivered,
-		AcknowledgedAt: time.Now().UTC(),
-	}
-	payloadBytes, err := json.Marshal(outboxPayload)
-	if err != nil {
-		// TODO(observability): log + metric. Realistically
-		// impossible on a well-typed Go struct.
-		fmt.Fprintf(os.Stderr,
-			"direct-message-delivered-ack: marshal outbox payload: message=%s err=%v\n",
-			payload.MessageID, err)
-		return
-	}
-
-	// Outbox row's OWN id — a fresh UUIDv7, separate from
-	// payload.MessageID (which becomes the row's AggregateID below).
-	// Keeping them distinct means a retry path that produces a
-	// duplicate row keyed on the same message-id collides on
-	// AggregateID (downstream consumer dedups) instead of on PK.
-	rowID, err := uuid.NewV7()
-	if err != nil {
-		// TODO(observability): log + metric.
-		fmt.Fprintf(os.Stderr,
-			"direct-message-delivered-ack: generate outbox row id: message=%s err=%v\n",
-			payload.MessageID, err)
-		return
-	}
-
-	if err := h.outbox.Save(ctx, outbox.Message{
-		ID:          rowID,
-		AggregateID: payload.MessageID,
-		Topic:       directmessage.TopicDirectMessageAcks,
-		Payload:     payloadBytes,
-	}); err != nil {
-		// TODO(observability): log + metric. See trade-off in pkg doc:
-		// the Redis marker is set, so retry would skip these side
-		// effects; logging records the drop while keeping the
-		// realtime broadcast invariant.
-		fmt.Fprintf(os.Stderr,
-			"direct-message-delivered-ack: persist outbox: message=%s err=%v\n",
-			payload.MessageID, err)
-	}
 }
 
 // ackEnvelope is the wire envelope every emit in this handler

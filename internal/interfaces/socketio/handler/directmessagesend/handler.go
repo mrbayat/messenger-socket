@@ -18,37 +18,30 @@
 //     - Emit ack to the originating socket (block is invisible to
 //     sender per messenger UX convention — silent-drop would
 //     cause the sender's client to time out).
-//     - SKIP receiver delivery, unread, and outbox. No downstream
-//     consumer learns of the attempt; receiver sees nothing.
+//     - SKIP receiver delivery + unread. No downstream consumer
+//     learns of the attempt; receiver sees nothing.
 //
 //     5b. NON-BLOCKED branch:
-//     - Persist outbox row — durability barrier. Failure →
-//     INTERNAL_SERVER_ERROR via WithErrorRecovery; the sender's
-//     client retries.
-//     - Emit ack to the originating socket. The durable record
-//     now exists; safe to confirm.
+//     - Emit ack to the originating socket.
 //     - Fire post-ack fan-out (receiver delivery, unread,
 //     sender sync) — best-effort, doesn't gate the ack.
-//
-// The ordering invariant: persistence completes before
-// acknowledgment; acknowledgment completes before fan-out. The
-// sender's perceived latency is therefore validate + persist + ack
-// only — fan-out runs after the sender's client already saw success.
 //
 // Both ack and validation-error emits target the originating socket
 // via EmitToSocket — NOT the user's personal room (which would
 // deliver to every device the sender has connected).
 //
-// Handler-recovery contract: handle() returns nil for ALL of the
-// above (every outcome is handled here). Non-nil is reserved for
-// genuinely unexpected failures (programming bugs, panics caught
-// upstream by WithErrorRecovery). The wrapper translates non-nil /
-// panic into INTERNAL_SERVER_ERROR — see
-// internal/interfaces/socketio/handler/recovery.go.
+// PERSISTENCE: there is none on this path. A prior phase wrote a
+// durable outbox row that the outbox processor published to Kafka
+// for downstream Cassandra persistence; that step was removed in
+// the outbox-deprecation phase. The gateway-side direct-message
+// flow is now realtime-fanout-only — no server-side durable record
+// of sent messages exists via this code path. If product requires
+// durability, a future phase will introduce a different mechanism.
 //
-// Business processing (outbox publish + receiver-side fan-out)
-// is OUT OF SCOPE this phase and lands AFTER the ack emit in a
-// future phase.
+// Handler-recovery contract: handle() returns nil for ALL handled
+// outcomes (success, validation rejection, block rejection).
+// Non-nil is reserved for genuinely unexpected failures the
+// WithErrorRecovery wrapper translates into INTERNAL_SERVER_ERROR.
 package directmessagesend
 
 import (
@@ -56,7 +49,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/google/uuid"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/port"
@@ -64,7 +56,6 @@ import (
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/event"
-	"socket-gateway-service/internal/domain/outbox"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
@@ -80,14 +71,6 @@ import (
 //   - emit       — single-socket emit (validation-error + success-ack)
 //   - userBlocks — block-list lookup; one Redis round-trip on the
 //     privacy-sensitive guard
-//   - outbox     — outbox-row writer (port.OutboxRepository). Called
-//     AFTER block-check, BEFORE any realtime emit. The
-//     durability barrier: persistence failure aborts
-//     the handler so the sender sees
-//     INTERNAL_SERVER_ERROR instead of a successful ack
-//     for a message that wasn't recorded. The existing
-//     distributed outbox processor picks the row up and
-//     publishes to Kafka asynchronously.
 //   - dispatcher — per-device delivery fan-out to the receiver. One
 //     emit per device with per-device ciphertext on a
 //     per-device room. Best-effort; per-device failures
@@ -117,7 +100,6 @@ type Handler struct {
 	builder    directmessage.DirectMessageSendResponseBuilder
 	emit       port.Emitter
 	userBlocks userblocksvc.UserBlockService
-	outbox     port.OutboxRepository
 	dispatcher directmessage.DirectMessageDeliveryDispatcher
 	unread     directmessage.UnreadProcessor
 	senderSync directmessage.SenderDeviceSyncDispatcher
@@ -131,7 +113,6 @@ func NewHandler(
 	builder directmessage.DirectMessageSendResponseBuilder,
 	emit port.Emitter,
 	userBlocks userblocksvc.UserBlockService,
-	outboxRepo port.OutboxRepository,
 	dispatcher directmessage.DirectMessageDeliveryDispatcher,
 	unread directmessage.UnreadProcessor,
 	senderSync directmessage.SenderDeviceSyncDispatcher,
@@ -143,7 +124,6 @@ func NewHandler(
 		builder:    builder,
 		emit:       emit,
 		userBlocks: userBlocks,
-		outbox:     outboxRepo,
 		dispatcher: dispatcher,
 		unread:     unread,
 		senderSync: senderSync,
@@ -171,10 +151,7 @@ func (h *Handler) Bind(s *socket.Socket) {
 // handle is the inner handler body. Returns nil for every HANDLED
 // outcome (success, validation rejection, block rejection); reserve
 // non-nil for unexpected failures (the wrapper will translate them
-// into INTERNAL_SERVER_ERROR). Today no code path returns non-nil —
-// all outcomes are explicitly handled inline — but the signature is
-// in place so future code paths (e.g., outbox-write failure in a
-// later phase) can surface unexpected errors cleanly.
+// into INTERNAL_SERVER_ERROR).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, decodeOK := decode(args)
 
@@ -245,10 +222,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if blocked {
 		// BLOCKED branch.
 		//
-		// Receiver-side work (outbox + delivery + unread) is
-		// skipped — no downstream consumer should learn of the
-		// attempt and the receiver must not see the message
-		// (privacy guarantee).
+		// Receiver-side work (delivery + unread) is skipped — the
+		// receiver must not see the message (privacy guarantee).
 		//
 		// Sender-side sync STILL runs because the sender's OTHER
 		// devices need to see "you sent this" — they're the
@@ -275,95 +250,19 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// NON-BLOCKED branch.
 	//
-	// 1) Persist outbox — durability barrier. The sender's ack must
-	//    NOT precede the durable record: a server crash between ack
-	//    and persist would lose a message the sender's client
-	//    believes was accepted.
-	if err := h.persistOutbox(ctx, envelope, payload, senderUserID); err != nil {
-		// TODO(observability): log + metric outbox-insert failure.
-		// Non-nil return routes through WithErrorRecovery and emits
-		// INTERNAL_SERVER_ERROR — the sender's client retries.
-		return err
-	}
-
-	// 2) Sender ack — durable record exists; safe to confirm.
-	//    Emit failures here are post-persist (message IS durable)
-	//    but pre-fan-out: the outbox processor will publish
-	//    regardless; the sender's client retries the un-acked
-	//    request, producing a duplicate outbox row keyed on the
-	//    same aggregate_id, which the downstream consumer dedups.
-	//
-	//    Returning the error surfaces it via WithErrorRecovery so
-	//    observability sees the post-persist ack failure; the
-	//    user-visible outcome (no ack received) is identical
-	//    whether we return nil or err here, but the diagnostic
-	//    trail is better with err.
-	//
-	// TODO(observability): increment a "ack_emit_failed_post_persist"
-	// counter on emit errors so chronic socket-disconnect mid-request
-	// patterns are visible.
+	// Emit the sender ack, then run the post-ack best-effort
+	// fan-out. There is no server-side persistence step on this
+	// path — direct-message send is realtime-fanout-only at the
+	// gateway. (A prior outbox + Kafka publish step was removed in
+	// the outbox-deprecation phase; see git history.)
 	if err := h.emit.EmitToSocket(ctx, socketID, envelope); err != nil {
 		return fmt.Errorf("direct-message-send: emit ack: %w", err)
 	}
 
-	// 3) Post-ack fan-out — best-effort, doesn't gate the sender's
-	//    perceived completion. The sender's client already saw the
-	//    ack; anything below runs after.
+	// Post-ack fan-out — best-effort, doesn't gate the sender's
+	// perceived completion.
 	h.dispatchAsyncFanout(ctx, envelope, payload, senderUserID, senderDeviceID)
 
-	return nil
-}
-
-// persistOutbox writes one durable outbox row for the message.
-// Status is set inside the repository's SQL ('PENDING'); the
-// distributed outbox processor (FOR UPDATE SKIP LOCKED claim,
-// existing infrastructure) picks the row up and publishes to Kafka
-// asynchronously — no producer call from here.
-//
-// Aggregate id = envelope.Data.MessageID (the server-generated
-// UUIDv7). Single source of truth: the sender's ack, the receiver's
-// delivery payload, and this outbox row all reference the same id.
-// The outbox row's OWN id is a fresh UUIDv7 — a retry path that
-// re-publishes the same message produces a distinct row keyed by
-// the same aggregate id, and consumer-side dedup-by-aggregate_id
-// catches the duplicate without a primary-key conflict here.
-func (h *Handler) persistOutbox(
-	ctx context.Context,
-	envelope directmessage.DirectMessageSendResponseEnvelope,
-	payload directmessage.DirectChatMessagePayload,
-	senderUserID string,
-) error {
-	outboxPayload := directmessage.DirectMessageOutboxPayload{
-		MessageID:        envelope.Data.MessageID,
-		MessageType:      payload.MessageType,
-		ReplyToMessageID: payload.ReplyToMessageID,
-		IsForward:        payload.IsForward,
-		ChatID:           payload.ChatID,
-		Timestamp:        payload.Timestamp,
-		ReceiverUserID:   payload.ReceiverUserID,
-		SenderUserID:     senderUserID,
-		Envelopes:        payload.Envelopes,
-	}
-	payloadBytes, err := json.Marshal(outboxPayload)
-	if err != nil {
-		// Marshaling a well-typed Go struct shouldn't realistically
-		// fail (no infinities, no cycles), but if it does the right
-		// move is to surface it — the alternative is silently
-		// dropping the message.
-		return fmt.Errorf("direct-message-send: marshal outbox payload: %w", err)
-	}
-	outboxRowID, err := uuid.NewV7()
-	if err != nil {
-		return fmt.Errorf("direct-message-send: generate outbox row id: %w", err)
-	}
-	if err := h.outbox.Save(ctx, outbox.Message{
-		ID:          outboxRowID,
-		AggregateID: envelope.Data.MessageID,
-		Topic:       directmessage.TopicDirectMessages,
-		Payload:     payloadBytes,
-	}); err != nil {
-		return fmt.Errorf("direct-message-send: persist outbox: %w", err)
-	}
 	return nil
 }
 

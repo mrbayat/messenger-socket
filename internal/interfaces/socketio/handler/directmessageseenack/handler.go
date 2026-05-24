@@ -11,33 +11,30 @@
 //     used by the DELIVERED handler. The AckType parameter namespaces
 //     the Redis key so DELIVERED and SEEN markers coexist for the
 //     same message without colliding.
-//  4. ONLY if first-seen:
-//     a) Broadcast DIRECT_MESSAGE_SEEN (NOT _CONFIRM — the
-//        cross-platform spec uses the unsuffixed name; do not "fix"
-//        the asymmetry with DELIVERED_CONFIRM) to the original
-//        sender's personal room. Minimal 2-field payload —
-//        chatId + messageId only.
-//     b) Persist a row to the SHARED outbox topic
-//        TopicDirectMessageAcks with Status = AckTypeSeen.
-//        Consumers branch on Status to handle DELIVERED vs SEEN.
+//  4. ONLY if first-seen: broadcast DIRECT_MESSAGE_SEEN (NOT
+//     _CONFIRM — the cross-platform spec uses the unsuffixed name;
+//     do not "fix" the asymmetry with DELIVERED_CONFIRM) to the
+//     original sender's personal room. Minimal 2-field payload —
+//     chatId + messageId only.
 //
 // Error-mode asymmetry (identical to DELIVERED handler — see its
-// package doc for full trade-off discussion):
+// package doc):
 //
 //   - Redis MarkFirst failure → return non-nil → wrapper emits
 //     INTERNAL_SERVER_ERROR; client retries.
 //   - Broadcast failure → log + continue (best-effort).
-//   - Outbox Save failure → log + return nil (best-effort). The
-//     Redis marker is ALREADY set; returning error would force a
-//     retry that would skip the side effects entirely, losing the
-//     outbox row forever.
 //
-// REUSE STATEMENT: this handler shares MessageAckTracker,
-// MessageAckOutboxPayload, MessageAckMarker (via the tracker), and
-// TopicDirectMessageAcks with the DELIVERED handler. The two
-// handlers are intentional twins; extracting a base type would
-// over-abstract for only two ack types. If a third ack type lands,
-// revisit.
+// PERSISTENCE: there is none on this path. A prior phase wrote a
+// durable outbox row for the ack; that step was removed in the
+// outbox-deprecation phase. The Redis first-seen marker via
+// MessageAckTracker remains intact — idempotency for repeated
+// acks is preserved; only durable persistence of ack events is
+// removed.
+//
+// REUSE STATEMENT: this handler shares MessageAckTracker and
+// MessageAckMarker (via the tracker) with the DELIVERED handler.
+// The two handlers are intentional twins; extracting a base type
+// would over-abstract for only two ack types.
 package directmessageseenack
 
 import (
@@ -45,9 +42,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"time"
 
-	"github.com/google/uuid"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/port"
@@ -55,7 +50,6 @@ import (
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
-	"socket-gateway-service/internal/domain/outbox"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
@@ -63,13 +57,12 @@ import (
 // Handler implements handler.Registrar for DIRECT_MESSAGE_SEEN_ACK.
 // Dependency list intentionally identical to
 // DirectMessageDeliveredAckHandler — the shared MessageAckTracker /
-// OutboxRepository / SocketErrorResponder are wired ONCE in DI and
-// injected into both handlers.
+// SocketErrorResponder are wired ONCE in DI and injected into both
+// handlers.
 type Handler struct {
 	validator directmessage.DirectMessageSeenAckValidator
 	emit      port.Emitter
 	tracker   directmessage.MessageAckTracker
-	outbox    port.OutboxRepository
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
 }
@@ -79,7 +72,6 @@ func NewHandler(
 	validator directmessage.DirectMessageSeenAckValidator,
 	emit port.Emitter,
 	tracker directmessage.MessageAckTracker,
-	outboxRepo port.OutboxRepository,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
@@ -87,7 +79,6 @@ func NewHandler(
 		validator: validator,
 		emit:      emit,
 		tracker:   tracker,
-		outbox:    outboxRepo,
 		errors:    errors,
 		sessions:  sessions,
 	}
@@ -110,8 +101,7 @@ func (h *Handler) Bind(s *socket.Socket) {
 // handle is the inner handler body. Returns nil for every HANDLED
 // outcome (success, validation rejection, duplicate ack); reserves
 // non-nil for Redis MarkFirst failure (the only path that triggers
-// INTERNAL_SERVER_ERROR — broadcast and outbox failures are
-// log-and-continue per the trade-off discussion in the package doc).
+// INTERNAL_SERVER_ERROR — broadcast failures are log-and-continue).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, decodeOK := decode(args)
 	if !decodeOK {
@@ -139,7 +129,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 	receiverUserID := session.UserID
-	receiverDeviceID := session.DeviceID
 
 	// Step 1: Local ACK echo to the originating socket. Fires
 	// UNCONDITIONALLY — every ack gets a server response so the
@@ -196,9 +185,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// icon transition.
 	//
 	// Best-effort. If the sender has zero connected devices the
-	// broadcast goes nowhere — the outbox row below is the durable
-	// record that drives offline-sync "tell the sender on
-	// reconnect."
+	// broadcast goes nowhere — no offline-sync mechanism on this
+	// path after the outbox-deprecation phase.
 	seenPayload := directmessage.DirectMessageSeenEvent{
 		ChatID:    payload.ChatID,
 		MessageID: payload.MessageID,
@@ -214,76 +202,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 			payload.SenderID, payload.MessageID, err)
 	}
 
-	// Step 4: Persist outbox row. Reuses MessageAckOutboxPayload
-	// from the DELIVERED phase — same struct, same topic; only the
-	// Status field's value differs (AckTypeSeen here vs
-	// AckTypeDelivered there). Downstream consumers branch on
-	// Status to fan into per-event-type pipelines.
-	h.persistAckOutbox(ctx, payload, receiverUserID, receiverDeviceID)
-
 	return nil
-}
-
-// persistAckOutbox marshals the ack outbox payload and writes one
-// outbox row. Failures are logged and swallowed — see the package
-// doc (and the DELIVERED handler's package doc) for the explicit
-// trade-off rationale.
-//
-// AcknowledgedAt is the SERVER-RECEIVE time, captured here at the
-// moment of persistence. Downstream analytics (read-latency dashboards,
-// SLA metrics) cannot trust client clocks for this value.
-//
-// AggregateID = payload.MessageID — ack rows are keyed by the message
-// they ack so consumers join cleanly against the original message's
-// outbox row. Outbox row id is a fresh UUIDv7 (separate from the
-// message id) for primary-key uniqueness.
-func (h *Handler) persistAckOutbox(
-	ctx context.Context,
-	payload directmessage.DirectChatSeenAckPayload,
-	receiverUserID, receiverDeviceID string,
-) {
-	outboxPayload := directmessage.MessageAckOutboxPayload{
-		ChatID:         payload.ChatID,
-		MessageID:      payload.MessageID,
-		DeviceID:       receiverDeviceID,
-		UserID:         receiverUserID,
-		Bucket:         payload.Bucket,
-		Status:         directmessage.AckTypeSeen,
-		AcknowledgedAt: time.Now().UTC(),
-	}
-	payloadBytes, err := json.Marshal(outboxPayload)
-	if err != nil {
-		// TODO(observability): log + metric. Realistically impossible
-		// on a well-typed Go struct.
-		fmt.Fprintf(os.Stderr,
-			"direct-message-seen-ack: marshal outbox payload: message=%s err=%v\n",
-			payload.MessageID, err)
-		return
-	}
-
-	rowID, err := uuid.NewV7()
-	if err != nil {
-		// TODO(observability): log + metric.
-		fmt.Fprintf(os.Stderr,
-			"direct-message-seen-ack: generate outbox row id: message=%s err=%v\n",
-			payload.MessageID, err)
-		return
-	}
-
-	if err := h.outbox.Save(ctx, outbox.Message{
-		ID:          rowID,
-		AggregateID: payload.MessageID,
-		Topic:       directmessage.TopicDirectMessageAcks,
-		Payload:     payloadBytes,
-	}); err != nil {
-		// TODO(observability): log + metric. See trade-off in pkg doc:
-		// the Redis marker is set, so retry would skip these side
-		// effects; logging records the drop while keeping the
-		// realtime broadcast invariant.
-		fmt.Fprintf(os.Stderr,
-			"direct-message-seen-ack: persist outbox: message=%s err=%v\n",
-			payload.MessageID, err)
-	}
 }
 
 // ackEnvelope is the wire envelope every emit in this handler wraps

@@ -2,7 +2,6 @@ package directmessage
 
 import (
 	"context"
-	"time"
 )
 
 // AckType discriminates the kind of message acknowledgement. Today
@@ -32,8 +31,9 @@ type AckType string
 const (
 	// AckTypeDelivered marks a "device received the message" ack.
 	// The receiver's device emitted DIRECT_MESSAGE_DELIVERED_ACK;
-	// the server-side first-delivery side effects (sender notify +
-	// outbox) run on the first such ack from a given user.
+	// the server-side first-delivery side effect (sender notify via
+	// DIRECT_MESSAGE_DELIVERED_CONFIRM broadcast) runs on the first
+	// such ack from a given user.
 	AckTypeDelivered AckType = "DELIVERED"
 
 	// AckTypeSeen marks a "user viewed the message" ack. Reserved
@@ -42,12 +42,6 @@ const (
 	// alongside without a new file.
 	AckTypeSeen AckType = "SEEN"
 )
-
-// TopicDirectMessageAcks is the Kafka topic name the outbox processor
-// publishes message-ack rows to. Both AckTypeDelivered (today) and
-// AckTypeSeen (future) write to the same topic; downstream consumers
-// branch on the row's payload.Status field.
-const TopicDirectMessageAcks = "direct-message-acks"
 
 // DirectChatDeliveredAckPayload is the INBOUND DTO for the
 // DIRECT_MESSAGE_DELIVERED_ACK event. The receiver's device echoes
@@ -93,25 +87,6 @@ type DirectMessageDeliveredConfirmEvent struct {
 	DeviceID  string  `json:"deviceId"`
 	Bucket    int64   `json:"bucket"`
 	Status    AckType `json:"status"`
-}
-
-// MessageAckOutboxPayload is the durable record of one
-// acknowledgement, persisted as JSON in the outbox row's payload
-// column under TopicDirectMessageAcks. Downstream consumers
-// (notification service, analytics, delivery-stats pipeline)
-// consume this verbatim.
-//
-// AcknowledgedAt is the SERVER-RECEIVE time (time.Now().UTC()),
-// NOT a client-supplied value — downstream analytics depending on
-// delivery latency cannot trust client clocks.
-type MessageAckOutboxPayload struct {
-	ChatID         string    `json:"chatId"`
-	MessageID      string    `json:"messageId"`
-	DeviceID       string    `json:"deviceId"`
-	UserID         string    `json:"userId"`
-	Bucket         int64     `json:"bucket"`
-	Status         AckType   `json:"status"`
-	AcknowledgedAt time.Time `json:"acknowledgedAt"`
 }
 
 // DirectMessageDeliveredAckValidator is the application-side
