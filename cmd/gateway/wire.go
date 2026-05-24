@@ -34,6 +34,9 @@ import (
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
 	directmessageresponsesvc "socket-gateway-service/internal/application/service/directmessageresponse"
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
+	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
+	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
+	editdirectmessagevalidatorsvc "socket-gateway-service/internal/application/service/editdirectmessagevalidator"
 	directmessageseenackvalidatorsvc "socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	directmessageunreadsvc "socket-gateway-service/internal/application/service/directmessageunread"
 	directmessagevalidatorsvc "socket-gateway-service/internal/application/service/directmessagevalidator"
@@ -81,6 +84,7 @@ import (
 	directmessagedeleteformesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeleteformesync"
 	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
+	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingstart"
 	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagesend"
@@ -236,6 +240,22 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(directmessage.DirectMessageDeleteChatSyncDispatcher), new(*directmessagedeletechatsyncsvc.Service)),
 
 	directmessagedeletechatsynchandler.NewHandler,
+
+	// EDIT_DIRECT_MESSAGE — structural twin of DIRECT_MESSAGE_SEND.
+	// Validator + two dispatchers (receiver delivery + sender-
+	// companion sync); the handler runs the receiver fanout only
+	// when the receiver hasn't blocked the sender, and the sender-
+	// companion fanout always.
+	editdirectmessagevalidatorsvc.NewService,
+	wire.Bind(new(directmessage.EditDirectMessageValidator), new(*editdirectmessagevalidatorsvc.Service)),
+
+	editdirectmessagedeliverysvc.NewService,
+	wire.Bind(new(directmessage.EditDirectMessageDeliveryDispatcher), new(*editdirectmessagedeliverysvc.Service)),
+
+	editdirectmessagesendersyncsvc.NewService,
+	wire.Bind(new(directmessage.EditDirectMessageSenderSyncDispatcher), new(*editdirectmessagesendersyncsvc.Service)),
+
+	editdirectmessagehandler.NewHandler,
 
 	// TODO(cleanup): placeholder undelivered:event:list handler —
 	// remove with the undeliveredeventlist package.

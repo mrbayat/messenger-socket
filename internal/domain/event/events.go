@@ -102,6 +102,34 @@ const (
 	// Realtime-only — no server-side durable record on this path.
 	DirectMessageSend = "DIRECT_MESSAGE_SEND"
 
+	// EditDirectMessage is the inbound event the client sends to edit
+	// an existing direct-message. Same wire-name as the receiver-side
+	// fanout — directionality is the discriminator (client → server
+	// for inbound; server → receiver devices for the fanout). The
+	// handler validates, captures the authenticated sender identity,
+	// checks block-state, and fans the edit out to BOTH the receiver's
+	// devices (receiver fanout, may be blocked) AND the sender's
+	// companion devices (always runs — sender's other devices must
+	// reflect their own edit regardless of the receiver's block-state).
+	EditDirectMessage = "EDIT_DIRECT_MESSAGE"
+
+	// EditDirectMessageSync is the per-device sync event fanned out to
+	// the sender's OTHER devices when the sender edits a message.
+	// Distinct from EditDirectMessage so clients route directly
+	// instead of comparing senderUserId against their own userId.
+	// Companion devices know who they are — the companion wire
+	// payload INTENTIONALLY omits senderUserId.
+	EditDirectMessageSync = "EDIT_DIRECT_MESSAGE_SYNC"
+
+	// EditDirectMessageResponse is the server-side acknowledgment of
+	// a successfully-accepted EDIT_DIRECT_MESSAGE request. Server →
+	// originating socket only. Minimal payload by design — just
+	// {chatId, messageId} — the originating client already knows what
+	// it asked to edit; the ack just confirms the gateway accepted it.
+	// Fires even on a blocked-receiver path (block is invisible to the
+	// sender per messenger UX convention).
+	EditDirectMessageResponse = "EDIT_DIRECT_MESSAGE_RESPONSE"
+
 	// DirectMessageSendResponse is the server-side acknowledgment of
 	// a successfully-validated DIRECT_MESSAGE_SEND request. Server →
 	// originating socket only (NOT the user's personal room — single

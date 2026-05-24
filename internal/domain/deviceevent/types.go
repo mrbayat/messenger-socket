@@ -120,6 +120,27 @@ const (
 	// clients route directly on `event` rather than comparing
 	// senderUserId == currentUserId.
 	EventTypeDirectMessageSync EventType = "DIRECT_MESSAGE_SYNC"
+
+	// EventTypeDirectMessageEdited is the substrate-internal
+	// discriminator for BOTH fanouts of EDIT_DIRECT_MESSAGE:
+	//
+	//   - Receiver-side fanout — to every device of the receiver
+	//     (skipped when the receiver blocked the sender).
+	//   - Sender-companion fanout — to every other device of the
+	//     sender (always runs, excluding the originating device).
+	//
+	// One internal event_type drives both fanouts because semantically
+	// they're the same operation (a message was edited) routed to two
+	// audiences. The wire-event-name distinction lives in the per-
+	// fanout transformers:
+	//
+	//   - editdirectmessagedelivery/wire.go emits "EDIT_DIRECT_MESSAGE"
+	//   - editdirectmessagesendersync/wire.go emits "EDIT_DIRECT_MESSAGE_SYNC"
+	//
+	// The two transformers also produce DIFFERENT wire data shapes
+	// (the receiver shape carries senderUserId; the companion shape
+	// omits it — companion devices already know who they are).
+	EventTypeDirectMessageEdited EventType = "DIRECT_MESSAGE_EDITED"
 )
 
 // DeviceEvent is the standardized envelope every device receives.
@@ -263,6 +284,36 @@ type DirectMessageDeliveredPayload struct {
 	SenderUserID     string
 	SenderDeviceID   string
 	Ciphertext       string
+}
+
+// DirectMessageEditedPayload — INTERNAL per-device body for
+// EventTypeDirectMessageEdited. Used by BOTH fanouts of
+// EDIT_DIRECT_MESSAGE (receiver-side delivery + sender-companion
+// sync); the two wire transformers project this same struct into
+// two DIFFERENT public shapes (the receiver wire includes
+// senderUserId; the companion wire omits it).
+//
+// Intentionally minimal vs DirectMessageDeliveredPayload: an edit
+// does not carry a new messageType, replyToMessageId, isForward,
+// bucket, or timestamp on the wire. The ciphertext alone (per
+// device, end-to-end-encrypted) carries the new message body;
+// clients can rebind the local edit timestamp on receipt.
+//
+// Field-source mapping at the dispatcher call sites:
+//   - For receiver-side dispatch, SenderDeviceID comes from
+//     in.SenderDeviceID (the authenticated session's deviceId
+//     forwarded by the handler).
+//   - For sender-companion dispatch, SenderDeviceID comes from
+//     in.OriginatingDeviceID — same value (the sender's own
+//     authenticated device), named for its role in the
+//     sender-sync exclusion loop.
+type DirectMessageEditedPayload struct {
+	MessageID      string
+	ChatID         string
+	ReceiverUserID string
+	SenderUserID   string
+	SenderDeviceID string
+	Ciphertext     string
 }
 
 // DirectMessageDeletedForEveryonePayload — INTERNAL per-device body
