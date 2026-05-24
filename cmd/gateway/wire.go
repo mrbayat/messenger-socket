@@ -57,6 +57,7 @@ import (
 	userpresenceupdateuc "socket-gateway-service/internal/application/usecase/userpresenceupdate"
 	"socket-gateway-service/internal/infrastructure/async"
 	cacheredis "socket-gateway-service/internal/infrastructure/cache/redis"
+	cassandrainfra "socket-gateway-service/internal/infrastructure/cassandra"
 	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	"socket-gateway-service/internal/infrastructure/config"
 	groupchatclient "socket-gateway-service/internal/infrastructure/grpc/client/group_chat"
@@ -102,6 +103,7 @@ var configSet = wire.NewSet(
 	config.AsyncRunnerCfg,
 	config.ActiveChatSessionCfg,
 	config.OutboxCfg,
+	config.CassandraCfg,
 )
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
@@ -117,6 +119,8 @@ var infraSet = wire.NewSet(
 
 	kafka.NewConsumer,
 	wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)),
+
+	cassandrainfra.New,
 )
 
 // gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,

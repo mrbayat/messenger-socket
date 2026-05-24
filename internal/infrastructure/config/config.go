@@ -21,6 +21,7 @@ type Config struct {
 	AsyncRunner       AsyncRunnerConfig
 	ActiveChatSession ActiveChatSessionConfig
 	Outbox            OutboxConfig
+	Cassandra         CassandraConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -51,6 +52,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.Outbox.Validate(); err != nil {
+		return err
+	}
+	if err := c.Cassandra.Validate(); err != nil {
 		return err
 	}
 	return nil
@@ -97,6 +101,18 @@ var envKeys = []string{
 	"OUTBOX_MAX_ATTEMPTS",
 	"OUTBOX_CLEANUP_INTERVAL", "OUTBOX_CLEANUP_RETENTION",
 	"OUTBOX_CLEANUP_BATCH_SIZE",
+	"CASSANDRA_HOSTS", "CASSANDRA_PORT",
+	"CASSANDRA_KEYSPACE", "CASSANDRA_DATACENTER",
+	"CASSANDRA_USERNAME", "CASSANDRA_PASSWORD",
+	"CASSANDRA_TLS_ENABLED", "CASSANDRA_TLS_CA_PATH",
+	"CASSANDRA_TLS_CERT_PATH", "CASSANDRA_TLS_KEY_PATH",
+	"CASSANDRA_TLS_INSECURE_SKIP_VERIFY",
+	"CASSANDRA_CONSISTENCY", "CASSANDRA_SERIAL_CONSISTENCY",
+	"CASSANDRA_CONNECT_TIMEOUT", "CASSANDRA_TIMEOUT", "CASSANDRA_WRITE_TIMEOUT",
+	"CASSANDRA_NUM_CONNS",
+	"CASSANDRA_REPLICATION_FACTOR",
+	"CASSANDRA_RETRY_NUM_RETRIES",
+	"CASSANDRA_RETRY_MIN_INTERVAL", "CASSANDRA_RETRY_MAX_INTERVAL",
 }
 
 // loadGRPCService reads one gRPC service block from v using the given
@@ -168,6 +184,9 @@ func Load() (*Config, error) {
 	if err := v.Unmarshal(&cfg.Outbox, decode); err != nil {
 		return nil, fmt.Errorf("config: decode outbox: %w", err)
 	}
+	if err := v.Unmarshal(&cfg.Cassandra, decode); err != nil {
+		return nil, fmt.Errorf("config: decode cassandra: %w", err)
+	}
 
 	// gRPC services use per-service env prefixes that don't fit cleanly into
 	// mapstructure tags, so we read each block via the helper. Adding a
@@ -179,6 +198,7 @@ func Load() (*Config, error) {
 
 	cfg.Kafka.Brokers = trimAll(cfg.Kafka.Brokers)
 	cfg.SocketIO.CORSAllowedOrigins = trimAll(cfg.SocketIO.CORSAllowedOrigins)
+	cfg.Cassandra.Hosts = trimAll(cfg.Cassandra.Hosts)
 
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -209,3 +229,4 @@ func GRPCCfg(c *Config) GRPCConfig                { return c.GRPC }
 func AsyncRunnerCfg(c *Config) AsyncRunnerConfig             { return c.AsyncRunner }
 func ActiveChatSessionCfg(c *Config) ActiveChatSessionConfig { return c.ActiveChatSession }
 func OutboxCfg(c *Config) OutboxConfig                       { return c.Outbox }
+func CassandraCfg(c *Config) CassandraConfig                 { return c.Cassandra }

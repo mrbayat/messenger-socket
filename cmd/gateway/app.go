@@ -21,6 +21,7 @@ import (
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/infrastructure/async"
+	cassandrainfra "socket-gateway-service/internal/infrastructure/cassandra"
 	"socket-gateway-service/internal/infrastructure/config"
 	grpcmanager "socket-gateway-service/internal/infrastructure/grpc/manager"
 	kafkainfra "socket-gateway-service/internal/infrastructure/messaging/kafka"
@@ -46,6 +47,8 @@ type app struct {
 	UserAccount  port.UserAccountClient
 	UserGroups   port.UserGroupsClient
 	Media        port.MediaClient
+
+	Cassandra *cassandrainfra.Client
 
 	AsyncRunner *async.Runner
 
@@ -93,6 +96,7 @@ func (a *app) healthCheckAll(ctx context.Context) error {
 		{"socketio-redis-adapter", a.SocketIOAdapter.HealthCheck},
 		{"kafka-producer", a.Publisher.HealthCheck},
 		{"kafka-consumer", a.Consumer.HealthCheck},
+		{"cassandra", a.Cassandra.HealthCheck},
 	}
 
 	var errs []error
@@ -156,6 +160,9 @@ func (a *app) shutdown() error {
 	}
 	if err := a.Cache.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("redis: %w", err))
+	}
+	if err := a.Cassandra.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("cassandra: %w", err))
 	}
 	a.DB.Close()
 	return errors.Join(errs...)

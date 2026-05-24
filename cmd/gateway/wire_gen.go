@@ -58,6 +58,7 @@ import (
 	socketio2 "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/infrastructure/async"
 	"socket-gateway-service/internal/infrastructure/cache/redis"
+	cassandrainfra "socket-gateway-service/internal/infrastructure/cassandra"
 	"socket-gateway-service/internal/infrastructure/config"
 	"socket-gateway-service/internal/infrastructure/grpc/client/group_chat"
 	"socket-gateway-service/internal/infrastructure/grpc/client/media"
@@ -218,6 +219,19 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
+	cassandraConfig := config.CassandraCfg(configConfig)
+	cassandraClient, cleanup9, err := cassandrainfra.New(ctx, cassandraConfig)
+	if err != nil {
+		cleanup8()
+		cleanup7()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
 	outboxConfig := config.OutboxCfg(configConfig)
 	outboxprocessorConfig := provideOutboxProcessorConfig(outboxConfig)
 	processor := outboxprocessor.NewProcessor(outboxRepository, syncProducer, outboxprocessorConfig)
@@ -292,6 +306,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		UserAccount:              useraccountClient,
 		UserGroups:               groupchatClient,
 		Media:                    mediaClient,
+		Cassandra:                cassandraClient,
 		AsyncRunner:              runner,
 		KafkaConsumerRunner:      consumerRunner,
 		OutboxProcessor:          processor,
@@ -311,6 +326,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		DisconnectHandler:        disconnectService,
 	}
 	return mainApp, func() {
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()
@@ -326,10 +342,10 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 
 // configSet provides the root Config and pulls each sub-config out so
 // individual adapters depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.ActiveChatSessionCfg, config.OutboxCfg)
+var configSet = wire.NewSet(config.Load, config.AppCfg, config.PostgresCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.ActiveChatSessionCfg, config.OutboxCfg, config.CassandraCfg)
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
-var infraSet = wire.NewSet(postgres.New, wire.Bind(new(port.Database), new(*postgres.Pool)), redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)))
+var infraSet = wire.NewSet(postgres.New, wire.Bind(new(port.Database), new(*postgres.Pool)), redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)), cassandrainfra.New)
 
 // gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
 // the Emitter port, and the RoomJoiner port that use cases depend on.
