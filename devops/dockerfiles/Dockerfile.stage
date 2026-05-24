@@ -4,7 +4,8 @@ RUN apt-get update && apt-get install -y git ca-certificates tzdata && rm -rf /v
 
 WORKDIR /app
 
-ENV GOPROXY=https://mirror-go.runflare.com
+#ENV GOPROXY=https://mirror-go.runflare.com
+ENV GOPROXY=https://proxy.golang.org,direct
 
 COPY go.mod go.sum ./
 
