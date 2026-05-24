@@ -37,21 +37,19 @@ type DirectMessageClearSyncDeviceCiphertext struct {
 // this alias the same as on a struct.
 type DirectMessageClearSyncPayload []DirectMessageClearSyncDeviceCiphertext
 
-// DirectMessageClearedEvent is the OUTBOUND per-device fanout
-// payload. The chat being cleared is encoded in the ciphertext;
-// companion devices already know who they belong to.
+// MIGRATION NOTE: the legacy DirectMessageClearedEvent type
+// (previously the fanout payload on the legacy "message" Socket.IO
+// channel) has been removed. The clear-sync fanout now flows
+// through the Phase 1 device-event substrate
+// (eventdispatcher.Service) on the "device:event" channel; the
+// per-device payload type is deviceevent.DirectMessageClearedPayload. See
+// docs/device-events.md for the substrate architecture.
 //
-// SenderDeviceID identifies WHICH of the user's devices originated
-// the clear. Populated server-side from session.DeviceID at the
-// dispatcher (read from in.OriginatingDeviceID — same value, named
-// for its role in the exclusion loop). Never sourced from the
-// inbound payload (clients do not — and cannot — supply this).
-// Consistent with the same field added on DirectMessageDeliveredEvent,
-// DirectMessageDeletedForMeEvent, and DirectMessageDeletedForEveryoneEvent.
-type DirectMessageClearedEvent struct {
-	Ciphertext     string `json:"ciphertext"`
-	SenderDeviceID string `json:"senderDeviceId"`
-}
+// What stays here: the inbound DTO + validator + dispatcher
+// interface + dispatch input + ACK payload. The handler still
+// emits the ACK on the legacy "message" channel because ACKs are
+// ephemeral protocol confirmations, not persistent client state
+// transitions — only the latter belong on the substrate.
 
 // DirectMessageClearSyncAckPayload is the ACK payload sent back to
 // the originating socket. EMPTY by spec — marshals to {} via the

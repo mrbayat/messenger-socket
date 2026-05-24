@@ -20,6 +20,9 @@ import (
 	"socket-gateway-service/internal/application/service/account"
 	"socket-gateway-service/internal/application/service/activechatsession"
 	"socket-gateway-service/internal/application/service/chatunread"
+	"socket-gateway-service/internal/application/service/devicechat"
+	"socket-gateway-service/internal/application/service/devicemessage"
+	"socket-gateway-service/internal/application/service/devicesequence"
 	"socket-gateway-service/internal/application/service/directmessageclearsync"
 	"socket-gateway-service/internal/application/service/directmessageclearsyncvalidator"
 	"socket-gateway-service/internal/application/service/directmessagedeletechatsync"
@@ -29,6 +32,7 @@ import (
 	"socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	"socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
 	"socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
+	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/service/directmessagedelivery"
 	"socket-gateway-service/internal/application/service/directmessageresponse"
 	"socket-gateway-service/internal/application/service/directmessageseenackvalidator"
@@ -134,6 +138,9 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	server := socketio.NewServer(appConfig, socketIOConfig, adapterConstructor)
 	socketServer := provideSocketIOServer(server)
 	emitter := socketio.NewEmitter(socketServer)
+	deviceEventEmitter := socketio.NewDeviceEventEmitter(socketServer)
+	devicesequenceService := devicesequence.NewService(client)
+	eventdispatcherService := eventdispatcher.NewService(deviceEventEmitter, devicesequenceService)
 	grpcConfig := config.GRPCCfg(configConfig)
 	connectionManager, cleanup6, err := manager.New(grpcConfig)
 	if err != nil {
@@ -261,9 +268,9 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	uuiDv7Generator := uuid.NewV7Generator()
 	dayBucketCalculator := directmessageresponse.NewDayBucketCalculator()
 	directmessageresponseService := directmessageresponse.NewService(uuiDv7Generator, dayBucketCalculator)
-	directmessagedeliveryService := directmessagedelivery.NewService(emitter)
+	directmessagedeliveryService := directmessagedelivery.NewService(eventdispatcherService)
 	directmessageunreadService := directmessageunread.NewService(activechatsessionService, chatunreadService, runner)
-	directmessagesendersyncService := directmessagesendersync.NewService(emitter)
+	directmessagesendersyncService := directmessagesendersync.NewService(eventdispatcherService)
 	directmessagesendHandler := directmessagesend.NewHandler(directmessagevalidatorService, directmessageresponseService, emitter, service, directmessagedeliveryService, directmessageunreadService, directmessagesendersyncService, socketerrorService, socketSessionStore)
 	directmessagedeliveredackvalidatorService := directmessagedeliveredackvalidator.NewService()
 	messageacktrackerService := messageacktracker.NewService(client)
@@ -271,22 +278,24 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	directmessageseenackvalidatorService := directmessageseenackvalidator.NewService()
 	directmessageseenackHandler := directmessageseenack.NewHandler(directmessageseenackvalidatorService, emitter, messageacktrackerService, socketerrorService, socketSessionStore)
 	directmessagedeleteformesyncvalidatorService := directmessagedeleteformesyncvalidator.NewService()
-	directmessagedeleteformesyncService := directmessagedeleteformesync.NewService(emitter)
+	directmessagedeleteformesyncService := directmessagedeleteformesync.NewService(eventdispatcherService)
 	directmessagedeleteformesyncHandler := directmessagedeleteformesync2.NewHandler(directmessagedeleteformesyncvalidatorService, directmessagedeleteformesyncService, emitter, socketerrorService, socketSessionStore)
 	directmessagedeleteforeveryonesyncvalidatorService := directmessagedeleteforeveryonesyncvalidator.NewService()
-	directmessagedeleteforeveryonesyncService := directmessagedeleteforeveryonesync.NewService(emitter)
+	directmessagedeleteforeveryonesyncService := directmessagedeleteforeveryonesync.NewService(eventdispatcherService)
 	directmessagedeleteforeveryonesyncHandler := directmessagedeleteforeveryonesync2.NewHandler(directmessagedeleteforeveryonesyncvalidatorService, directmessagedeleteforeveryonesyncService, emitter, socketerrorService, socketSessionStore)
 	directmessageclearsyncvalidatorService := directmessageclearsyncvalidator.NewService()
-	directmessageclearsyncService := directmessageclearsync.NewService(emitter)
+	directmessageclearsyncService := directmessageclearsync.NewService(eventdispatcherService)
 	directmessageclearsyncHandler := directmessageclearsync2.NewHandler(directmessageclearsyncvalidatorService, directmessageclearsyncService, emitter, socketerrorService, socketSessionStore)
 	directmessagedeletechatsyncvalidatorService := directmessagedeletechatsyncvalidator.NewService()
-	directmessagedeletechatsyncService := directmessagedeletechatsync.NewService(emitter)
+	directmessagedeletechatsyncService := directmessagedeletechatsync.NewService(eventdispatcherService)
 	directmessagedeletechatsyncHandler := directmessagedeletechatsync2.NewHandler(directmessagedeletechatsyncvalidatorService, directmessagedeletechatsyncService, emitter, socketerrorService, socketSessionStore)
 	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, emitter, socketerrorService, socketSessionStore)
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
 	sessionExtractor := socketsession.NewSessionExtractor()
 	sessionReader := socketsession.NewSessionReader(client)
 	usercachebootstrapService := usercachebootstrap.NewService(client, outboxRepository, runner)
+	devicemessageService := devicemessage.NewService(eventdispatcherService)
+	devicechatService := devicechat.NewService(eventdispatcherService)
 	identifyHandler := identify.NewHandler(sessionExtractor, sessionReader, socketSessionStore, emitter, joiner, socketerrorService, userpresenceClient, runner, usercachebootstrapService)
 	undeliveredeventlistHandler := undeliveredeventlist.NewHandler(emitter, socketerrorService)
 	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, userpresenceupdateHandler, identifyHandler, undeliveredeventlistHandler)
@@ -307,6 +316,10 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		UserGroups:               groupchatClient,
 		Media:                    mediaClient,
 		Cassandra:                cassandraClient,
+		DeviceSequence:           devicesequenceService,
+		EventDispatcher:          eventdispatcherService,
+		DeviceMessage:            devicemessageService,
+		DeviceChat:               devicechatService,
 		AsyncRunner:              runner,
 		KafkaConsumerRunner:      consumerRunner,
 		OutboxProcessor:          processor,
@@ -349,7 +362,7 @@ var infraSet = wire.NewSet(postgres.New, wire.Bind(new(port.Database), new(*post
 
 // gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
 // the Emitter port, and the RoomJoiner port that use cases depend on.
-var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.NewServer, provideSocketIOServer, socketio.NewEmitter, wire.Bind(new(port.Emitter), new(*socketio.Emitter)), room.New, wire.Bind(new(port.RoomJoiner), new(*room.Joiner)))
+var gatewaySet = wire.NewSet(adapter.New, provideAdapterConstructor, socketio.NewServer, provideSocketIOServer, socketio.NewEmitter, wire.Bind(new(port.Emitter), new(*socketio.Emitter)), socketio.NewDeviceEventEmitter, wire.Bind(new(port.DeviceEventEmitter), new(*socketio.DeviceEventEmitter)), room.New, wire.Bind(new(port.RoomJoiner), new(*room.Joiner)))
 
 // handlersSet wires every per-event handler and aggregates them into a
 // []Registrar that main installs after Wire builds the graph. Adding a
@@ -387,6 +400,6 @@ var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockinge
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
 // here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence3.NewService, wire.Bind(new(userpresence3.UserPresenceService), new(*userpresence3.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), usergroups.NewService, wire.Bind(new(usergroups.UserGroupsService), new(*usergroups.Service)), usercachebootstrap.NewService, wire.Bind(new(usercachebootstrap.UserCacheBootstrapService), new(*usercachebootstrap.Service)), socketsession.NewSessionExtractor, socketsession.NewSocketSessionStore, socketsession.NewSessionReader, socketsession.NewSocketAuthValidator, disconnect.NewService, wire.Bind(new(disconnect.Handler), new(*disconnect.Service)), identify.NewHandler)
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), provideActiveChatSessionTTL, activechatsession.NewService, wire.Bind(new(activechatsession.ActiveChatSessionService), new(*activechatsession.Service)), chatunread.NewService, wire.Bind(new(chatunread.ChatUnreadService), new(*chatunread.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence3.NewService, wire.Bind(new(userpresence3.UserPresenceService), new(*userpresence3.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), usergroups.NewService, wire.Bind(new(usergroups.UserGroupsService), new(*usergroups.Service)), devicesequence.NewService, eventdispatcher.NewService, devicemessage.NewService, devicechat.NewService, usercachebootstrap.NewService, wire.Bind(new(usercachebootstrap.UserCacheBootstrapService), new(*usercachebootstrap.Service)), socketsession.NewSessionExtractor, socketsession.NewSocketSessionStore, socketsession.NewSessionReader, socketsession.NewSocketAuthValidator, disconnect.NewService, wire.Bind(new(disconnect.Handler), new(*disconnect.Service)), identify.NewHandler)
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

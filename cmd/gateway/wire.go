@@ -24,6 +24,10 @@ import (
 	directmessagedeletechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsyncvalidator"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	directmessagedeleteforeveryonesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
+	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
+	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
+	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
+	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	directmessagedeleteformesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
 	directmessagedeliveredackvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
@@ -134,6 +138,9 @@ var gatewaySet = wire.NewSet(
 
 	socketio.NewEmitter,
 	wire.Bind(new(port.Emitter), new(*socketio.Emitter)),
+
+	socketio.NewDeviceEventEmitter,
+	wire.Bind(new(port.DeviceEventEmitter), new(*socketio.DeviceEventEmitter)),
 
 	socketioroom.New,
 	wire.Bind(new(port.RoomJoiner), new(*socketioroom.Joiner)),
@@ -342,6 +349,15 @@ var applicationServicesSet = wire.NewSet(
 
 	usergroupssvc.NewService,
 	wire.Bind(new(usergroupssvc.UserGroupsService), new(*usergroupssvc.Service)),
+
+	// Phase 1 device-event substrate. See docs/device-events.md for
+	// the architecture. Business services depend on the dispatcher;
+	// the dispatcher depends on the sequence service + device-event
+	// emitter port. No business consumers yet.
+	devicesequencesvc.NewService,
+	eventdispatchersvc.NewService,
+	devicemessagesvc.NewService,
+	devicechatsvc.NewService,
 
 	// IDENTIFY cache-warmup bootstrap. Depends on the Cache port,
 	// OutboxRepository, and AsyncRunner — all already provided

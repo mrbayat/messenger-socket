@@ -6,46 +6,19 @@ import (
 	"socket-gateway-service/internal/domain/chat"
 )
 
-// DirectMessageDeliveredEvent is the per-device delivery payload
-// — the body of the DIRECT_MESSAGE_DELIVERED socket event. Every
-// device of the receiver gets ONE of these, with identical fields
-// across devices EXCEPT Ciphertext: that field is the device's own
-// end-to-end-encrypted blob and varies per device.
-//
-// JSON tags use lowerCamelCase to match the cross-platform contract.
-//
-// Bucket is the same server-computed day-index that appears on the
-// sender's ack (DirectMessageSendResponseData.Bucket). The receiver
-// receives it verbatim so it can index the message locally without
-// recomputing from Timestamp — keeping sender and receiver clients
-// on a single authoritative bucket value.
-//
-// Notable: there is NO clientMessageId field here. The receiver
-// has no business knowing the sender's local optimistic-send id —
-// that is sender-internal correlation state. Leaking it would be
-// privacy noise.
-type DirectMessageDeliveredEvent struct {
-	MessageID        string           `json:"messageId"`
-	MessageType      chat.MessageType `json:"messageType"`
-	ReplyToMessageID string           `json:"replyToMessageId,omitempty"`
-	IsForward        bool             `json:"isForward,omitempty"`
-	ChatID           string           `json:"chatId"`
-	Bucket           int64            `json:"bucket"`
-	Timestamp        int64            `json:"timestamp"`
-	ReceiverUserID   string           `json:"receiverUserId"`
-	SenderUserID     string           `json:"senderUserId"`
-	// SenderDeviceID identifies WHICH of the sender's devices
-	// produced the message. Populated server-side from the
-	// authenticated socket session (session.DeviceID) at the
-	// originating handler; never sourced from the inbound payload
-	// (clients do not — and cannot — supply this field; the inbound
-	// DirectChatMessagePayload has no such field). Carried on BOTH
-	// the receiver-delivery payload and the sender-companion-sync
-	// payload (the same struct is reused; both dispatchers set this
-	// on their base payload once before the per-device loop).
-	SenderDeviceID string `json:"senderDeviceId"`
-	Ciphertext     string `json:"ciphertext"`
-}
+// MIGRATION NOTE (substrate phase 8 — DIRECT_MESSAGE_SEND):
+// The legacy DirectMessageDeliveredEvent struct that used to live
+// here (previously the wire shape for both DIRECT_MESSAGE_DELIVERED
+// and DIRECT_MESSAGE_SYNC) has been REMOVED. The wire shape now
+// lives in the application layer alongside the dispatchers that
+// produce it, as DirectMessageDeliveredWirePayload in
+// internal/application/service/directmessagedelivery/wire.go (which
+// the sender-companion transformer in
+// internal/application/service/directmessagesendersync/wire.go also
+// imports — one struct, two transformers). The new struct adds
+// deviceEventSeq (the per-device monotonic sequence the substrate
+// allocates via Redis INCR); all 11 pre-existing fields and their
+// JSON tags are unchanged so the wire contract is preserved.
 
 // DeliveryDispatchInput is the dispatcher's input — everything
 // needed to build per-device payloads, decoupled from the inbound

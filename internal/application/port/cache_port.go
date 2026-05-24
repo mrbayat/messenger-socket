@@ -46,6 +46,26 @@ type Cache interface {
 	// "increment unread on new message" path doesn't need them.
 	IncrBatch(ctx context.Context, keys []string) error
 
+	// Incr atomically increments the integer value at key by 1 and
+	// returns the new value. Redis INCR semantics: the key is created
+	// with initial value 1 if missing. Single round-trip.
+	//
+	// Used by the device-sequence service to allocate monotonic
+	// per-device sequence numbers. The atomicity is the entire
+	// correctness guarantee against concurrent callers.
+	Incr(ctx context.Context, key string) (int64, error)
+
+	// IncrBatchValues is IncrBatch + return the values. Pipelines
+	// every INCR into a single round-trip and returns the new values
+	// in the SAME order as keys.
+	//
+	// Used by the device-sequence service to allocate sequence
+	// numbers for a fanout of devices in one round-trip (vs N
+	// sequential INCRs). Empty keys returns (nil, nil).
+	//
+	// Implementations must NOT issue one round-trip per key.
+	IncrBatchValues(ctx context.Context, keys []string) ([]int64, error)
+
 	// SetCardinality returns the number of members in the SET stored
 	// at key (Redis SCARD). Returns 0 with err==nil for a missing key
 	// — that matches Redis semantics and lets callers branch on

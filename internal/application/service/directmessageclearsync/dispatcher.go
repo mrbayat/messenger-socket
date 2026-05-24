@@ -2,137 +2,150 @@
 // implementation of directmessage.DirectMessageClearSyncDispatcher.
 // It fans a "clear chat" operation out to the originating user's
 // COMPANION devices — every device the same user has connected
-// EXCEPT the one that submitted the request — so a clear on one
-// device shows up instantly on the user's other devices.
+// EXCEPT the one that submitted the request.
 //
-// Routing: one emit per Ciphertexts[i], targeting
-// user:room:{userId}:device:{deviceId} via the standard room
-// builder. Each device receives its own ciphertext (one ciphertext
-// per device by spec); the originating device is excluded.
+// MIGRATED to the Phase 1 device-event substrate, with a per-event
+// wire-shape transformer to preserve the legacy client contract.
+// This dispatcher no longer touches port.Emitter or room.UserDevice
+// directly. The fanout flows entirely through eventdispatcher.Service:
 //
-// Pure socket-side fanout — no DB writes, no Kafka, no outbox. The
-// REST clear-chat endpoint (owned elsewhere) performs the durable
-// state change; this dispatcher only synchronises the realtime UI
-// across the user's devices.
+//   - One monotonic device_seq per target device (allocated by the
+//     DeviceSequenceService via Redis INCR pipeline — ONE
+//     round-trip for all devices).
+//   - "message" Socket.IO channel (project standard).
+//   - deviceevent.DeviceRoom(deviceID) target rooms.
+//   - deviceevent.DirectMessageClearedPayload as the INTERNAL T;
+//     deviceevent.DeviceEvent as the INTERNAL envelope.
+//   - toDirectMessageClearSyncWirePayload (see wire.go) maps the
+//     internal envelope to the public wire shape:
+//     {event:"DIRECT_MESSAGE_CLEAR_SYNC", status:"success",
+//      data:{deviceEventSeq, senderDeviceId, ciphertext}}.
+//     The substrate emits the transformer's output verbatim;
+//     internal substrate fields (event_type, created_at, metadata)
+//     never reach the wire for this event.
 //
-// Onion: depends on the application Emitter port and the domain
-// room builder (room.UserDevice — package-level domain function,
-// not injected). No infrastructure imports.
+// Responsibilities preserved by this dispatcher (kept here rather
+// than pushed into the generic EventDispatcher):
+//
+//   - Originating-device exclusion: the submitting device already
+//     applied the clear locally — filter it out of the device list
+//     BEFORE handing to DispatchToDevices. The generic dispatcher
+//     emits to whatever devices it's given; originating-device
+//     semantics is an application concern, not a transport concern.
+//
+//   - Defensive blank-field skip: an empty deviceId or ciphertext
+//     in the inbound list is dropped (validation upstream should
+//     catch these; this is the second line of defense).
+//
+// Persistence: there is none on this path (Phase 1 substrate is
+// fire-and-forget; offline devices are dropped). Phase 2 will add
+// persistence inside the EventDispatcher; this dispatcher will not
+// change.
 package directmessageclearsync
 
 import (
 	"context"
-	"fmt"
-	"os"
+	"time"
 
-	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/domain/chat/directmessage"
-	"socket-gateway-service/internal/domain/chat/room"
-	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/deviceevent"
 )
 
-// Service implements directmessage.DirectMessageClearSyncDispatcher.
-// Sibling of directmessagedeleteformesync.Service — same struct-copy-
-// then-mutate per-device fan-out pattern, even narrower payload
-// (just ciphertext, no chatId).
+// Service implements directmessage.DirectMessageClearSyncDispatcher
+// on top of the substrate's EventDispatcher. Single dependency:
+// the dispatcher. No direct Redis, no direct Socket.IO — matches
+// the substrate's "business services depend on EventDispatcher
+// only" rule.
 type Service struct {
-	emit port.Emitter
+	dispatcher *eventdispatcher.Service
 }
 
-// NewService wires the dispatcher from its single dependency. The
-// room builder lives in domain (room.UserDevice) and is imported
-// directly — same convention as the sibling dispatchers.
-func NewService(emit port.Emitter) *Service {
-	return &Service{emit: emit}
+// NewService wires the dispatcher.
+func NewService(dispatcher *eventdispatcher.Service) *Service {
+	return &Service{dispatcher: dispatcher}
 }
 
 // Dispatch fans the clear-chat sync out to the user's companion
-// devices.
+// devices via the substrate. Filters the originating device + blank
+// entries here (application-layer semantics), then hands the
+// per-device payload-builder map to DispatchToDevices for batched
+// sequence allocation + concurrent per-device emit.
 //
-// Mirrors the delete-for-me sibling's pattern:
+// Fire-and-forget: per-device failures are isolated inside the
+// substrate (logged + continued). This method returns nil even on
+// per-device errors — best-effort by contract, same as the prior
+// implementation.
 //
-//   - Base payload built ONCE outside the loop; each iteration COPIES
-//     the base (Go value semantics) and overrides only Ciphertext.
-//     Mutating a shared struct in the loop is the aliasing trap.
-//   - One emit per device — each device's ciphertext differs, so a
-//     single multi-room broadcast can't fit.
-//   - Per-device failure isolation: a per-device emit error logs +
-//     continues. Best-effort by contract.
-//   - OriginatingDeviceID exclusion: the submitting device already
-//     applied the clear locally; echoing it back would be a no-op
-//     duplicate.
-//
-// Sequential N single-room emits (no errgroup, no goroutines): the
-// fanout is bounded by MaxClearSyncCiphertextsPerEvent (6), each
-// emit is sub-millisecond in-process work. Sequential is the
-// established pattern across the companion-fanout phases.
-//
-// Returns nil in the steady state — best-effort contract; per-device
-// failures are swallowed internally.
-//
-// TODO(persist-offline-sync): persist the per-device ciphertext for
-// devices that are offline at the time of fanout, so they can apply
-// the clear on reconnect via the undelivered:event:list flow. Wire
-// this AND the delete-for-me-sync AND the delete-for-everyone-sync
-// to the same offline-queue path — they share the persistence
-// semantics.
-//
-// TODO(undelivered-event-replay): integrate with the existing
-// undelivered:event:list placeholder so offline devices receive
-// queued clear-chat ciphertexts alongside any other queued events.
+// PERSISTENT STATE TRANSITION: the chat clear is a client state
+// change, NOT an ephemeral protocol event. The substrate's
+// per-device device_seq + envelope shape make this clear on the
+// wire (and in Phase 2+, the persistence layer will let offline
+// devices replay missed clears on reconnect).
 func (s *Service) Dispatch(ctx context.Context, in directmessage.ClearSyncDispatchInput) error {
 	if len(in.Ciphertexts) == 0 {
 		return nil
 	}
 
-	base := directmessage.DirectMessageClearedEvent{
-		// SenderDeviceID identifies WHICH of the user's devices
-		// originated the clear. Reuses in.OriginatingDeviceID (same
-		// value as session.DeviceID) — named for its role on the
-		// wire vs. inside the dispatcher loop. Set ONCE on base;
-		// every per-device struct-copy inherits it for free.
-		SenderDeviceID: in.OriginatingDeviceID,
-		// Ciphertext is set per-device below.
-	}
+	// Single timestamp for every per-device payload — consistent
+	// view of "when the clear happened" across all recipients. The
+	// substrate also stamps the envelope's CreatedAt at dispatch
+	// time; ClearedAt is the application-level "when the clear
+	// occurred" (could diverge in future phases that buffer +
+	// replay; today they coincide).
+	clearedAt := time.Now().UnixMilli()
+
+	deviceIDs := make([]string, 0, len(in.Ciphertexts))
+	builders := make(map[string]eventdispatcher.PayloadBuilder, len(in.Ciphertexts))
 
 	for _, item := range in.Ciphertexts {
+		// Originating-device exclusion. The submitting device
+		// already applied the clear locally; echoing it back would
+		// be a duplicate. Application-layer concern — the generic
+		// EventDispatcher doesn't know about originating semantics.
 		if in.OriginatingDeviceID != "" && item.DeviceID == in.OriginatingDeviceID {
-			// The submitting device already applied the clear
-			// locally — don't echo it back.
 			continue
 		}
+		// Defensive — validation upstream should catch these.
 		if item.DeviceID == "" || item.Ciphertext == "" {
-			// Validation upstream should reject these; defensive
-			// skip rather than building an "" room or emitting an
-			// empty ciphertext.
 			continue
 		}
 
-		// Struct copy — each iteration gets an independent payload.
-		payload := base
-		payload.Ciphertext = item.Ciphertext
-
-		target := room.UserDevice(in.UserID, item.DeviceID)
-
-		if err := s.emit.EmitToRooms(
-			ctx,
-			[]string{target},
-			response.Success(event.DirectMessageCleared, payload),
-		); err != nil {
-			// TODO(observability): log + metric the per-device emit
-			// failure with userId + deviceId. Continue iterating so
-			// other companion devices still receive the sync.
-			// NOTE: NEVER log the ciphertext.
-			fmt.Fprintf(os.Stderr,
-				"direct-message-clear-sync: emit failed: user=%s device=%s err=%v\n",
-				in.UserID, item.DeviceID, err,
-			)
-			continue
+		// Capture loop vars in the builder closure.
+		dID := item.DeviceID
+		ct := item.Ciphertext
+		deviceIDs = append(deviceIDs, dID)
+		builders[dID] = func() any {
+			return deviceevent.DirectMessageClearedPayload{
+				SenderDeviceID: in.OriginatingDeviceID,
+				Ciphertext:     ct,
+				ClearedAt:      clearedAt,
+			}
 		}
 	}
 
-	return nil
+	// If every entry was excluded (e.g., a single-device user
+	// submitted a clear with only their own device in the array),
+	// there's nothing to dispatch.
+	if len(deviceIDs) == 0 {
+		return nil
+	}
+
+	// Transform the internal envelope into the legacy wire shape
+	// the client expects. Substrate emits whatever the transformer
+	// returns — the {event, status, data: {deviceEventSeq,
+	// senderDeviceId, ciphertext}} contract from before the
+	// substrate migration. See wire.go for the field-mapping
+	// details.
+	return s.dispatcher.DispatchToDevices(
+		ctx,
+		deviceIDs,
+		deviceevent.EventTypeDirectMessageCleared,
+		builders,
+		&eventdispatcher.DispatchOptions{
+			Transformer: toDirectMessageClearSyncWirePayload,
+		},
+	)
 }
 
 // Compile-time assertion: Service satisfies the domain interface.

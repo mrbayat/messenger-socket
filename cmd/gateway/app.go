@@ -21,6 +21,10 @@ import (
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/infrastructure/async"
+	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
+	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
+	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
+	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	cassandrainfra "socket-gateway-service/internal/infrastructure/cassandra"
 	"socket-gateway-service/internal/infrastructure/config"
 	grpcmanager "socket-gateway-service/internal/infrastructure/grpc/manager"
@@ -49,6 +53,15 @@ type app struct {
 	Media        port.MediaClient
 
 	Cassandra *cassandrainfra.Client
+
+	// Phase 1 device-event substrate. The dispatcher is the SOLE
+	// entry point for the new device:event channel; example services
+	// are registered so Wire materializes the graph (no consumers
+	// yet — future feature handlers will inject them).
+	DeviceSequence *devicesequencesvc.Service
+	EventDispatcher *eventdispatchersvc.Service
+	DeviceMessage  *devicemessagesvc.Service
+	DeviceChat     *devicechatsvc.Service
 
 	AsyncRunner *async.Runner
 

@@ -238,8 +238,8 @@ func (c *Client) HGetAll(ctx context.Context, key string) (map[string]string, er
 
 // IncrBatch increments every key in a single Redis pipeline — one
 // network round-trip regardless of len(keys). The per-key INCR results
-// are discarded; callers that need values back will use a different
-// API in a later phase.
+// are discarded; callers that need values back use IncrBatchValues
+// instead.
 //
 // A fresh pipeline is opened per call (pipelines are not safe to share
 // across goroutines, but the underlying *goredis.Client is). Per-key
@@ -257,6 +257,56 @@ func (c *Client) IncrBatch(ctx context.Context, keys []string) error {
 	}
 	_, err := pipe.Exec()
 	return err
+}
+
+// Incr atomically increments the integer value at key by 1 and
+// returns the new value. Redis INCR — single round-trip; key is
+// created with initial value 1 if missing.
+//
+// Used by the device-sequence service to allocate monotonic
+// per-device sequence numbers. The atomicity is the entire
+// correctness guarantee against concurrent callers.
+func (c *Client) Incr(ctx context.Context, key string) (int64, error) {
+	if c.inner == nil {
+		return 0, ErrClientClosed
+	}
+	return c.inner.WithContext(ctx).Incr(key).Result()
+}
+
+// IncrBatchValues pipelines INCR for every key in one round-trip and
+// returns the new values in the SAME order as keys. Used by the
+// device-sequence service's fanout-allocation path so a message to
+// N devices allocates N sequence numbers in ONE Redis round-trip,
+// not N.
+//
+// Empty keys returns (nil, nil). A fresh pipeline is opened per call
+// (pipelines are not concurrency-safe; the underlying *goredis.Client
+// is). The first per-key error aborts the batch via pipe.Exec()'s
+// error return.
+func (c *Client) IncrBatchValues(ctx context.Context, keys []string) ([]int64, error) {
+	if c.inner == nil {
+		return nil, ErrClientClosed
+	}
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	pipe := c.inner.WithContext(ctx).Pipeline()
+	cmds := make([]*goredis.IntCmd, len(keys))
+	for i, k := range keys {
+		cmds[i] = pipe.Incr(k)
+	}
+	if _, err := pipe.Exec(); err != nil {
+		return nil, err
+	}
+	out := make([]int64, len(keys))
+	for i, cmd := range cmds {
+		v, err := cmd.Result()
+		if err != nil {
+			return nil, err
+		}
+		out[i] = v
+	}
+	return out, nil
 }
 
 // SIsMember reports whether member is in the SET at key. A missing key

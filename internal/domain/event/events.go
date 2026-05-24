@@ -113,15 +113,18 @@ const (
 	// server's authoritative record.
 	DirectMessageSendResponse = "DIRECT_MESSAGE_SEND_RESPONSE"
 
-	// DirectMessageDelivered is the per-device delivery event fanned
-	// out to each of the receiver's connected devices. Every device
-	// gets the same base payload but its OWN end-to-end-encrypted
-	// ciphertext, targeted at the device-specific room
-	// (user:room:{receiverUserId}:device:{deviceId}). The server-
-	// generated messageId carried here is the SAME id the sender
-	// sees in DIRECT_MESSAGE_SEND_RESPONSE — clients across both
-	// sides correlate by id.
-	DirectMessageDelivered = "DIRECT_MESSAGE_DELIVERED"
+	// MIGRATION NOTE: DirectMessageDelivered and DirectMessageSync
+	// were the legacy outbound event-name constants for the
+	// DIRECT_MESSAGE_SEND fanout (receiver-side delivery + sender-
+	// companion sync). Both flows have been migrated to the Phase 1
+	// device-event substrate; the wire-name strings live in the
+	// event-specific modules
+	// (directmessagedelivery.WireEventDirectMessageDelivered,
+	//  directmessagesendersync.WireEventDirectMessageSync —
+	// same values "DIRECT_MESSAGE_DELIVERED" and
+	// "DIRECT_MESSAGE_SYNC"). The wire contract is unchanged
+	// (only deviceEventSeq added to data); these constants are no
+	// longer referenced anywhere and have been removed.
 
 	// DirectMessageDeliveredAck is the receiver-side acknowledgement
 	// event. The receiver's device emits it on receipt of a
@@ -192,16 +195,15 @@ const (
 	// delete; the ack confirms the gateway accepted the request.
 	DirectMessageDeleteForMeSyncAck = "DIRECT_MESSAGE_DELETE_FOR_ME_SYNC_ACK"
 
-	// DirectMessageDeletedForMe is the per-device fanout event sent
-	// to each of the user's companion devices (excluding the
-	// originating device) carrying that device's tombstone
-	// ciphertext. Minimal payload: {chatId, ciphertext}.
-	//
-	// NAMING NOTE: past-tense ("DELETED") for the outbound event
-	// vs. imperative ("DELETE_FOR_ME_SYNC") for the inbound request,
-	// matching the DIRECT_MESSAGE_SEND / DIRECT_MESSAGE_DELIVERED
-	// asymmetry.
-	DirectMessageDeletedForMe = "DIRECT_MESSAGE_DELETED_FOR_ME"
+	// MIGRATION NOTE: DirectMessageDeletedForMe was the legacy
+	// outbound event-name constant for the delete-for-me-sync
+	// fanout. The flow has been migrated to the Phase 1 device-
+	// event substrate; the wire-name string lives in the event-
+	// specific module
+	// (directmessagedeleteformesync.WireEventDirectMessageDeletedForMe,
+	// same value "DIRECT_MESSAGE_DELETED_FOR_ME"). The wire
+	// contract is unchanged; this constant is no longer referenced
+	// anywhere and has been removed.
 
 	// DirectMessageDeleteForEveryoneSync is sent by the originating
 	// (sender) device when the user deletes messages "for everyone"
@@ -227,17 +229,16 @@ const (
 	// originating socket. Minimal payload: just {chatId}.
 	DirectMessageDeleteForEveryoneSyncAck = "DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC_ACK"
 
-	// DirectMessageDeletedForEveryone is the per-device fanout event
-	// sent to every target device (receiver and sender-companion
-	// alike) with that device's tombstone ciphertext. Minimal
-	// payload: {chatId, ciphertext}. Companion + receiver devices
-	// receive the SAME shape — routing is server-side; the client
-	// only needs the ciphertext for its own device.
-	//
-	// Distinct from DirectMessageDeletedForMe (single-user
-	// companion-only fan-out). This one spans two users in a single
-	// inbound event.
-	DirectMessageDeletedForEveryone = "DIRECT_MESSAGE_DELETED_FOR_EVERYONE"
+	// MIGRATION NOTE: DirectMessageDeletedForEveryone was the legacy
+	// outbound event-name constant for the delete-for-everyone
+	// fanout (dual-user: receiver devices + sender-companion
+	// devices). The flow has been migrated to the Phase 1
+	// device-event substrate; the wire-name string lives in the
+	// event-specific module
+	// (directmessagedeleteforeveryonesync.WireEventDirectMessageDeletedForEveryone,
+	// same value "DIRECT_MESSAGE_DELETED_FOR_EVERYONE"). The wire
+	// contract is unchanged; this constant is no longer referenced
+	// anywhere and has been removed.
 
 	// DirectMessageClearSync is sent by the originating device when
 	// the user clears a direct chat on that device. The payload is a
@@ -264,17 +265,12 @@ const (
 	// the gateway accepted the request.
 	DirectMessageClearSyncAck = "DIRECT_MESSAGE_CLEAR_SYNC_ACK"
 
-	// DirectMessageCleared is the per-device fanout event sent to
-	// each of the user's companion devices (excluding the
-	// originating device) carrying that device's ciphertext.
-	// Minimal payload: {ciphertext} only — no chatId, no metadata.
-	// The chat being cleared is encoded in the ciphertext.
-	//
-	// NAMING NOTE: past-tense ("CLEARED") for the outbound event
-	// vs. imperative ("CLEAR_SYNC") for the inbound request,
-	// matching the project's DELETE_FOR_ME_SYNC / DELETED_FOR_ME
-	// asymmetry.
-	DirectMessageCleared = "DIRECT_MESSAGE_CLEARED"
+	// MIGRATION NOTE: DirectMessageCleared was the legacy outbound
+	// event-name constant for the clear-sync fanout on the "message"
+	// channel. The clear-sync flow has been migrated to the Phase 1
+	// device-event substrate (deviceevent.EventTypeDirectMessageCleared on
+	// the "device:event" channel); this constant is no longer
+	// emitted anywhere and has been removed.
 
 	// DirectMessageDeleteChatSync is sent by the originating device
 	// when the user deletes an entire direct chat on that device.
@@ -300,19 +296,15 @@ const (
 	// socket. Empty payload by spec — data is {}.
 	DirectMessageDeleteChatSyncAck = "DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK"
 
-	// DirectMessageChatDeleted is the per-device fanout event sent
-	// to each of the user's companion devices (excluding the
-	// originating device) carrying that device's ciphertext plus the
-	// authenticated session's senderDeviceId. Payload:
-	// {ciphertext, senderDeviceId}.
-	//
-	// NAMING NOTE: noun-adjective order ("CHAT_DELETED") for the
-	// outbound event — past-tense action with the chat noun adjacent.
-	// Distinct from the obsolete DIRECT_MESSAGE_DELETED constant
-	// (removed in the direct-chat-events consumer-removal phase);
-	// the new event name avoids reusing the obsolete one to prevent
-	// any residual-client-handler confusion.
-	DirectMessageChatDeleted = "DIRECT_MESSAGE_CHAT_DELETED"
+	// MIGRATION NOTE: DirectMessageChatDeleted was the legacy
+	// outbound event-name constant for the chat-delete-sync fanout.
+	// The chat-delete-sync flow has been migrated to the Phase 1
+	// device-event substrate; the wire-name string lives in the
+	// event-specific module
+	// (directmessagedeletechatsync.WireEventDirectMessageChatDeleted,
+	// same value "DIRECT_MESSAGE_CHAT_DELETED"). The wire contract
+	// is unchanged; this constant is no longer referenced anywhere
+	// and has been removed.
 )
 
 // Chat-typing events.

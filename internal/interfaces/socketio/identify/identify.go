@@ -60,6 +60,7 @@ import (
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/domain/deviceevent"
 	"socket-gateway-service/internal/domain/presence"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -276,6 +277,14 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		}
 		if err := h.rooms.Join(ctx, socketID, room.UserDevice(session.UserID, session.DeviceID)); err != nil {
 			return fmt.Errorf("identify: join device room: %w", err)
+		}
+		// Device-event substrate (Phase 1): join the slimmer
+		// device-only room consumed by the EventDispatcher. Distinct
+		// from room.UserDevice (which is user-prefixed); the new
+		// dispatcher emits to deviceevent.DeviceRoom(deviceID) =
+		// "device:{deviceID}".
+		if err := h.rooms.Join(ctx, socketID, deviceevent.DeviceRoom(session.DeviceID)); err != nil {
+			return fmt.Errorf("identify: join device-event room: %w", err)
 		}
 
 		// Step 5 — emit IDENTIFY_ACK LAST. Wire shape matches every

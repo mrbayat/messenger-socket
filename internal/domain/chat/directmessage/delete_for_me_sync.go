@@ -49,24 +49,25 @@ type DirectMessageDeleteForMeSyncPayload struct {
 	Messages []DirectMessageDeleteForMeMessage `json:"messages"`
 }
 
-// DirectMessageDeletedForMeEvent is the OUTBOUND per-device fanout
-// payload. Exactly two fields by spec — the chat the deletion belongs
-// to (so the receiving device's UI knows where to apply it) and the
-// device-specific ciphertext (which bundles the actual message-IDs
-// inside an opaque blob).
+// MIGRATION NOTE: the legacy DirectMessageDeletedForMeEvent type
+// (previously the fanout payload built by this flow's dispatcher
+// and emitted via response.Success) has been removed. The
+// delete-for-me-sync fanout now flows through the Phase 1
+// device-event substrate (eventdispatcher.Service) on the
+// project-standard "message" channel; the public wire payload type
+// is directmessagedeleteformesync.DirectMessageDeletedForMeWirePayload
+// (per-event, co-located with the handler / dispatcher).
 //
-// SenderDeviceID identifies WHICH of the user's devices originated
-// the delete. Populated server-side from session.DeviceID at the
-// dispatcher (read from in.OriginatingDeviceID — same value, named
-// for its role in the exclusion loop). Never sourced from the
-// inbound payload. Consistent with the same field on
-// DirectMessageDeliveredEvent, DirectMessageClearedEvent, and
-// DirectMessageDeletedForEveryoneEvent.
-type DirectMessageDeletedForMeEvent struct {
-	ChatID         string `json:"chatId"`
-	Ciphertext     string `json:"ciphertext"`
-	SenderDeviceID string `json:"senderDeviceId"`
-}
+// What stays here: the inbound DTO + per-message item type +
+// validator interface + dispatcher interface + dispatch input + ACK
+// payload + count constants. The handler still emits the ACK on the
+// legacy "message" channel because ACKs are ephemeral protocol
+// confirmations, not persistent client state transitions — only the
+// latter belong on the substrate's device_seq-allocated path.
+//
+// Wire event name + existing wire fields (chatId + ciphertext +
+// senderDeviceId) are UNCHANGED from the pre-migration contract;
+// the migration adds a deviceEventSeq field via the transformer.
 
 // DirectMessageDeleteForMeSyncAckPayload is the ACK payload sent back
 // to the originating socket. Minimal by spec: just the chatId, so the

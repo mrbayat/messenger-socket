@@ -65,38 +65,29 @@ type DirectMessageDeleteForEveryoneSyncPayload struct {
 	Messages   []DirectMessageDeleteForEveryoneMessage `json:"messages"`
 }
 
-// DirectMessageDeletedForEveryoneEvent is the OUTBOUND per-device
-// fanout payload. Exactly two fields per spec — chatId (so the
-// receiving device's UI knows where to apply the deletion) and the
-// device-specific ciphertext (which bundles the actual message-IDs
-// inside an opaque blob).
+// MIGRATION NOTE: the legacy DirectMessageDeletedForEveryoneEvent
+// type (previously the fanout payload built by this flow's
+// dispatcher and emitted via response.Success) has been removed.
+// The delete-for-everyone fanout now flows through the Phase 1
+// device-event substrate (eventdispatcher.Service) on the
+// project-standard "message" channel; the public wire payload type
+// is directmessagedeleteforeveryonesync.DirectMessageDeletedForEveryoneWirePayload
+// (per-event, co-located with the dispatcher).
 //
-// IDENTICAL shape for receiver and sender-companion devices: the
-// payload does not carry isSenderCompanion / receiverId. The routing
-// is server-side; clients receive a deletion tombstone for their
-// device and apply it locally.
+// What stays here: the inbound DTO + per-message item type
+// (including IsSenderCompanion for server-side routing-direction
+// discrimination) + validator interface + dispatcher interface +
+// dispatch input + ACK payload + count constants. The handler
+// still emits the ACK on the legacy "message" channel because ACKs
+// are ephemeral protocol confirmations, not persistent client state
+// transitions.
 //
-// SenderID identifies WHICH user issued the delete-for-everyone.
-// Populated server-side from session.UserID at the dispatcher (read
-// from in.SenderUserID — the authenticated user, by definition the
-// sender of the original message being deleted). Distinct from
-// DirectMessageDeletedForMeEvent (which has no senderId because the
-// fanout there is companion-only — every recipient already knows
-// the sender is themselves). This event spans two users, so
-// receiver devices need to know which user issued the delete.
-//
-// SenderDeviceID identifies WHICH of the sender's devices originated
-// the delete. Populated server-side from session.DeviceID at the
-// dispatcher (read from in.OriginatingDeviceID — same value, named
-// for its role in the exclusion loop). Never sourced from the
-// inbound payload. Identical across receiver and sender-companion
-// emits — the routing differs but the field's value is the same.
-type DirectMessageDeletedForEveryoneEvent struct {
-	ChatID         string `json:"chatId"`
-	Ciphertext     string `json:"ciphertext"`
-	SenderID       string `json:"senderId"`
-	SenderDeviceID string `json:"senderDeviceId"`
-}
+// Wire event name + existing wire fields (chatId + ciphertext +
+// senderId + senderDeviceId) are UNCHANGED from the pre-migration
+// contract; the migration adds a deviceEventSeq field via the
+// transformer. Both receiver and sender-companion devices receive
+// the IDENTICAL wire shape — the routing direction
+// (IsSenderCompanion) remains server-side-only.
 
 // DirectMessageDeleteForEveryoneSyncAckPayload is the ACK payload
 // sent back to the originating socket. Minimal by spec: just the

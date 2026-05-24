@@ -7,108 +7,97 @@
 // etc.). Multi-device-aware messengers (WhatsApp, Signal, iMessage)
 // rely on this for cross-device consistency.
 //
-// Routing: this dispatcher iterates the FULL Envelopes slice and
-// processes only IsSenderCompanion == true entries. Each such
-// envelope's DeviceID identifies one of the sender's OWN devices;
-// the ciphertext is routed to user:room:{senderUserId}:device:
-// {deviceId} via the standard room builder. The sibling receiver
-// dispatcher (directmessagedelivery) handles the IsSenderCompanion
-// == false entries — both dispatchers see the full slice; routing
-// is by the bool flag, not by pre-partitioning.
+// MIGRATED to the Phase 1 device-event substrate, with a per-event
+// wire-shape transformer to preserve the legacy client contract.
+// This dispatcher no longer touches port.Emitter or room.UserDevice
+// directly. The fanout flows entirely through eventdispatcher.Service:
 //
-// Onion: depends on the application Emitter port and the domain
-// room builder. The room builder is a package-level domain
-// function (room.UserDevice) — not injected. No infrastructure
-// imports.
+//   - One monotonic device_seq per target device (allocated by the
+//     DeviceSequenceService via Redis INCR pipeline — ONE
+//     round-trip for all devices).
+//   - "message" Socket.IO channel (project standard).
+//   - deviceevent.DeviceRoom(deviceID) target rooms — device-only;
+//     the IDENTIFY handler joins every connected device into its
+//     own "device:{deviceID}" room.
+//   - deviceevent.DirectMessageDeliveredPayload as the INTERNAL T
+//     (SHARED with the receiver-side dispatcher);
+//     deviceevent.DeviceEvent as the INTERNAL envelope.
+//   - toDirectMessageSyncWirePayload (see wire.go) maps the internal
+//     envelope to the public wire shape:
+//     {event:"DIRECT_MESSAGE_SYNC", status:"success",
+//      data:{deviceEventSeq, messageId, messageType, ..., ciphertext}}.
+//     The wire event name, every existing data field, and their
+//     semantics are UNCHANGED from the pre-migration contract;
+//     only deviceEventSeq is added.
+//
+// ENVELOPE FILTERING preserved from the prior implementation:
+// this dispatcher iterates the FULL in.Envelopes slice and
+// processes only IsSenderCompanion == true entries. Each such
+// envelope's DeviceID identifies one of the sender's OWN devices.
+// The sibling receiver dispatcher (directmessagedelivery) handles
+// the IsSenderCompanion == false entries — both dispatchers see
+// the full slice; routing is by the bool flag, not by
+// pre-partitioning.
+//
+// ORIGINATING-DEVICE EXCLUSION preserved: the device that submitted
+// the DIRECT_MESSAGE_SEND already has the message, so it is excluded
+// from the companion fanout. No-op while OriginatingDeviceID is ""
+// (pre-auth); effective once auth populates it from the
+// authenticated socket session.
+//
+// Persistence: none on this path (Phase 1 substrate is
+// fire-and-forget; offline devices are dropped). Future phases
+// will add persistence inside the EventDispatcher; this dispatcher
+// will not change.
 package directmessagesendersync
 
 import (
 	"context"
-	"fmt"
-	"os"
 
-	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/domain/chat/directmessage"
-	"socket-gateway-service/internal/domain/chat/room"
-	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/deviceevent"
 )
 
-// Service implements directmessage.SenderDeviceSyncDispatcher.
-// Near-twin of the receiver-side directmessagedelivery.Service —
-// same per-device fan-out pattern (struct-copy-then-mutate, N
-// single-room emits, per-device failure isolation), different
-// routing target (sender's own device rooms instead of the
-// receiver's) and different filter direction
-// (IsSenderCompanion == true instead of false).
+// Service implements directmessage.SenderDeviceSyncDispatcher on
+// top of the substrate's EventDispatcher. Single dependency: the
+// dispatcher. No direct Redis, no direct Socket.IO — matches the
+// substrate's "business services depend on EventDispatcher only"
+// rule, and matches the structural pattern of every other migrated
+// dispatcher in this codebase (clear-sync, delete-chat-sync,
+// delete-for-me-sync, delete-for-everyone-sync, delivery).
 type Service struct {
-	emit port.Emitter
+	dispatcher *eventdispatcher.Service
 }
 
-// NewService wires the dispatcher from its single dependency. The
-// room builder lives in domain (room.UserDevice) and is imported
-// directly — same convention as the receiver dispatcher; both
-// dispatchers have exactly one injected dependency
-// (port.Emitter).
-func NewService(emit port.Emitter) *Service {
-	return &Service{emit: emit}
+// NewService wires the dispatcher.
+func NewService(dispatcher *eventdispatcher.Service) *Service {
+	return &Service{dispatcher: dispatcher}
 }
 
-// Dispatch fans the message out to the sender's companion devices.
+// Dispatch fans the message out to the sender's companion devices
+// (IsSenderCompanion == true entries in in.Envelopes), with each
+// device receiving its own ciphertext on its own device-room.
+// Receiver envelopes (IsSenderCompanion == false) are skipped here;
+// the sibling DirectMessageDeliveryDispatcher handles those with
+// event name DIRECT_MESSAGE_DELIVERED.
 //
-// Mirrors the receiver dispatcher's pattern:
-//
-//   - Base payload built ONCE outside the loop with every field
-//     identical across devices; each iteration COPIES the base
-//     (Go value semantics) and overrides only Ciphertext. Mutating
-//     a shared struct in the loop is the aliasing trap — the
-//     last-set ciphertext could be delivered to every device
-//     depending on the adapter's marshal timing.
-//   - One emit per device. Each device's ciphertext differs, so a
-//     single multi-room broadcast can't fit (it would deliver one
-//     ciphertext to every device room). N single-room emits is
-//     the right shape for many-payloads-one-room-each.
-//   - Per-device failure isolation: a per-device emit error logs +
-//     continues. One transient adapter blip must not cascade to
-//     the other devices. Best-effort by contract.
-//   - OriginatingDeviceID exclusion: the device that submitted the
-//     DIRECT_MESSAGE_SEND already has the message. Skip it.
-//     When auth populates OriginatingDeviceID (currently the
-//     authenticated session's deviceId), the exclusion is
-//     effective. Empty OriginatingDeviceID makes the check a
-//     harmless no-op.
-//
-// Returns nil in the steady state — the handler ignores the
-// return value (best-effort contract).
+// Fire-and-forget: per-device failures are isolated inside the
+// substrate (logged + continued). This method returns nil even on
+// per-device errors — best-effort by contract, same as the prior
+// implementation.
 func (s *Service) Dispatch(ctx context.Context, in directmessage.SenderDeviceSyncInput) error {
 	if len(in.Envelopes) == 0 {
 		return nil
 	}
 
-	base := directmessage.DirectMessageDeliveredEvent{
-		MessageID:        in.MessageID,
-		MessageType:      in.MessageType,
-		ReplyToMessageID: in.ReplyToMessageID,
-		IsForward:        in.IsForward,
-		ChatID:           in.ChatID,
-		Bucket:           in.Bucket,
-		Timestamp:        in.Timestamp,
-		ReceiverUserID:   in.ReceiverUserID,
-		SenderUserID:     in.SenderUserID,
-		// SenderDeviceID is the wire name for "which sender device
-		// produced the message". In this dispatcher the same value
-		// lives under in.OriginatingDeviceID — that name describes
-		// its role here (the device to exclude from the companion
-		// loop below). Both come from session.DeviceID via the
-		// handler; reused directly rather than duplicating into a
-		// separate input field.
-		SenderDeviceID: in.OriginatingDeviceID,
-	}
+	deviceIDs := make([]string, 0, len(in.Envelopes))
+	builders := make(map[string]eventdispatcher.PayloadBuilder, len(in.Envelopes))
 
 	for _, env := range in.Envelopes {
 		if !env.IsSenderCompanion {
-			// This envelope targets a RECEIVER device — the
-			// sibling receiver dispatcher handles it. Skip here
+			// This envelope targets a RECEIVER device — the sibling
+			// DirectMessageDeliveryDispatcher handles it. Skip here
 			// so we don't route a receiver-bound ciphertext to a
 			// sender's device room.
 			continue
@@ -120,50 +109,60 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.SenderDeviceSyn
 			continue
 		}
 		if in.OriginatingDeviceID != "" && env.DeviceID == in.OriginatingDeviceID {
-			// The submitting device already has the message —
-			// don't echo it back. No-op while
-			// OriginatingDeviceID is "" (pre-auth); effective
-			// once auth populates it from the authenticated
-			// socket session.
+			// The submitting device already has the message — don't
+			// echo it back. No-op while OriginatingDeviceID is ""
+			// (pre-auth); effective once auth populates it from the
+			// authenticated socket session.
 			continue
 		}
 
-		// Struct copy — each iteration gets an independent payload.
-		payload := base
-		payload.Ciphertext = env.Ciphertext
-
-		// SENDER's own device room — note: senderUserID, NOT
-		// receiverUserID. This is the only structural difference
-		// from the receiver dispatcher's per-envelope routing.
-		target := room.UserDevice(in.SenderUserID, env.DeviceID)
-
-		// Reuses EventDirectMessageDelivered: same wire shape as
-		// the receiver-side delivery. The client distinguishes
-		// "a message arrived for me" from "my own message synced
-		// from another device" by comparing payload.senderUserId
-		// against its own user ID. If product later wants a
-		// distinct event name for companion sync, that's an
-		// additive change (new constant + change one line); the
-		// rest of this dispatcher stays.
-		if err := s.emit.EmitToRooms(
-			ctx,
-			[]string{target},
-			response.Success(event.DirectMessageDelivered, payload),
-		); err != nil {
-			// TODO(observability): log + metric the per-device
-			// emit failure with sender + device + message IDs.
-			// Continue iterating so other companion devices still
-			// receive the sync — one device's adapter blip must
-			// NOT cascade.
-			fmt.Fprintf(os.Stderr,
-				"direct-message-sender-sync: emit failed: sender=%s device=%s message=%s err=%v\n",
-				in.SenderUserID, env.DeviceID, in.MessageID, err,
-			)
-			continue
+		// Capture loop vars in the builder closure. The invariant
+		// fields are captured from `in` once per Dispatch call; only
+		// Ciphertext varies per device. SenderDeviceID is sourced
+		// from in.OriginatingDeviceID — the same value the legacy
+		// implementation used, which describes "which sender device
+		// produced the message" in the wire payload.
+		dID := env.DeviceID
+		ct := env.Ciphertext
+		deviceIDs = append(deviceIDs, dID)
+		builders[dID] = func() any {
+			return deviceevent.DirectMessageDeliveredPayload{
+				MessageID:        in.MessageID,
+				MessageType:      string(in.MessageType),
+				ReplyToMessageID: in.ReplyToMessageID,
+				IsForward:        in.IsForward,
+				ChatID:           in.ChatID,
+				Bucket:           in.Bucket,
+				Timestamp:        in.Timestamp,
+				ReceiverUserID:   in.ReceiverUserID,
+				SenderUserID:     in.SenderUserID,
+				SenderDeviceID:   in.OriginatingDeviceID,
+				Ciphertext:       ct,
+			}
 		}
 	}
 
-	return nil
+	if len(deviceIDs) == 0 {
+		// Every envelope was a receiver, blank, or the originating
+		// device — nothing to dispatch on the sender-companion fanout.
+		return nil
+	}
+
+	// Transform the internal envelope into the legacy wire shape the
+	// client expects. Substrate emits whatever the transformer
+	// returns — the {event:"DIRECT_MESSAGE_SYNC", status:"success",
+	// data:{...12 fields including deviceEventSeq}} contract
+	// preserved from before the substrate migration. See wire.go for
+	// field-mapping details.
+	return s.dispatcher.DispatchToDevices(
+		ctx,
+		deviceIDs,
+		deviceevent.EventTypeDirectMessageSync,
+		builders,
+		&eventdispatcher.DispatchOptions{
+			Transformer: toDirectMessageSyncWirePayload,
+		},
+	)
 }
 
 // Compile-time assertion: Service satisfies the domain interface.

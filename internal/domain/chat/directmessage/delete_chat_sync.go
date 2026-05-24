@@ -30,23 +30,25 @@ type DirectMessageDeleteChatSyncDeviceCiphertext struct {
 // top-level arrays natively when the target is a slice type.
 type DirectMessageDeleteChatSyncPayload []DirectMessageDeleteChatSyncDeviceCiphertext
 
-// DirectMessageChatDeletedEvent is the OUTBOUND per-device fanout
-// payload. Two fields by spec:
+// MIGRATION NOTE: the legacy DirectMessageChatDeletedEvent type
+// (previously the fanout payload built by this flow's dispatcher
+// and emitted via response.Success) has been removed. The chat-
+// delete-sync fanout now flows through the Phase 1 device-event
+// substrate (eventdispatcher.Service) on the project-standard
+// "message" channel; the public wire payload type is
+// directmessagedeletechatsync.DirectMessageChatDeletedWirePayload
+// (per-event, co-located with the handler / dispatcher).
 //
-//   - Ciphertext (per-device): the device-specific tombstone the
-//     client decrypts to apply the chat-delete locally.
-//   - SenderDeviceID: identifies WHICH of the user's devices
-//     originated the delete. Populated server-side from
-//     session.DeviceID at the dispatcher (read from
-//     in.OriginatingDeviceID — same value, named for its role in
-//     the exclusion loop). Never sourced from the inbound payload.
+// What stays here: the inbound DTO + validator + dispatcher
+// interface + dispatch input + ACK payload. The handler still
+// emits the ACK on the legacy "message" channel because ACKs are
+// ephemeral protocol confirmations, not persistent client state
+// transitions — only the latter belong on the substrate's
+// device_seq-allocated path.
 //
-// No chatId — the chat being deleted is encoded in the ciphertext.
-// Sibling shape to DirectMessageClearedEvent.
-type DirectMessageChatDeletedEvent struct {
-	Ciphertext     string `json:"ciphertext"`
-	SenderDeviceID string `json:"senderDeviceId"`
-}
+// Wire event name + existing wire fields (ciphertext +
+// senderDeviceId) are UNCHANGED from the pre-migration contract;
+// the migration adds a deviceEventSeq field via the transformer.
 
 // DirectMessageDeleteChatSyncAckPayload is the ACK payload sent back
 // to the originating socket. EMPTY by spec — marshals to {} via the
