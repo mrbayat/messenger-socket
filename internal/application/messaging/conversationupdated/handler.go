@@ -1,9 +1,7 @@
 // Package conversationupdated is the application-layer handler for
-// the conversation_updated Kafka topic. One topic, four action
+// the conversation_updated Kafka topic. One topic, two action
 // variants:
 //
-//   - archive_changed                 → emit conversation:updated:archive:chat
-//   - pin_changed                     → emit conversation:updated:pin:chat
 //   - group_edited                    → emit group:update:info to every member
 //   - group.profile-picture.updated   → emit group:update:profile-picture to every member
 //
@@ -34,10 +32,8 @@ import (
 )
 
 // Handler implements port.TopicHandler for the conversation_updated
-// topic. userGroups is consulted only by the two group-metadata
-// handlers (handleGroupEdited and handleGroupProfilePictureUpdated),
-// which fan out to every member of the affected group; the
-// archive/pin handlers are self-targeted and don't need it.
+// topic. userGroups powers the per-member fanout in both action
+// branches (handleGroupEdited and handleGroupProfilePictureUpdated).
 type Handler struct {
 	emit       port.Emitter
 	userGroups usergroupssvc.UserGroupsService
@@ -64,10 +60,6 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	}
 
 	switch raw.Action {
-	case messaging.ActionArchiveChanged:
-		return h.handleArchiveChanged(ctx, raw.Data)
-	case messaging.ActionPinChanged:
-		return h.handlePinChanged(ctx, raw.Data)
 	case messaging.ActionGroupEdited:
 		return h.handleGroupEdited(ctx, raw.Data)
 	case messaging.ActionGroupProfilePictureUpdated:
@@ -77,56 +69,10 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	}
 }
 
-// handleArchiveChanged decodes the archive_changed payload and emits
-// conversation:updated:archive:chat to the owner's personal room.
-// Single-room target — still goes through EmitToRooms with a
-// one-element slice for consistency with every other realtime
-// fan-out site.
-//
-// The outbound payload renames conversationId → chatId — the
-// gateway is the boundary that bridges conversation-service
-// vocabulary to chat-client vocabulary.
-func (h *Handler) handleArchiveChanged(ctx context.Context, data json.RawMessage) error {
-	var p messaging.ArchiveChangedData
-	if err := json.Unmarshal(data, &p); err != nil {
-		return fmt.Errorf("conversation_updated: decode archive_changed: %w", err)
-	}
-	if p.UserID == "" || p.ConversationID == "" {
-		return errors.New("conversation_updated: missing userId or conversationId in archive_changed")
-	}
-	target := room.UserPersonal(p.UserID)
-	out := messaging.ArchiveChangedEvent{
-		IsArchive: p.IsArchive,
-		ChatID:    p.ConversationID,
-	}
-	return h.emit.EmitToRooms(ctx, []string{target}, response.Success(event.ConversationArchive, out))
-}
-
-// handlePinChanged decodes the pin_changed payload and emits
-// conversation:updated:pin:chat to the owner's personal room. Same
-// shape and routing as handleArchiveChanged; conversationId → chatId
-// rename applies identically.
-func (h *Handler) handlePinChanged(ctx context.Context, data json.RawMessage) error {
-	var p messaging.PinChangedData
-	if err := json.Unmarshal(data, &p); err != nil {
-		return fmt.Errorf("conversation_updated: decode pin_changed: %w", err)
-	}
-	if p.UserID == "" || p.ConversationID == "" {
-		return errors.New("conversation_updated: missing userId or conversationId in pin_changed")
-	}
-	target := room.UserPersonal(p.UserID)
-	out := messaging.PinChangedEvent{
-		IsPin:  p.IsPin,
-		ChatID: p.ConversationID,
-	}
-	return h.emit.EmitToRooms(ctx, []string{target}, response.Success(event.ConversationPin, out))
-}
-
 // handleGroupEdited fans the new group name/description out to every
 // member of the group. The inbound payload's ConversationID field
 // (snake_case "conversation_id" on the wire) is renamed to GroupID
-// on outbound — same gateway-as-vocabulary-bridge pattern used by
-// the chat-flag events on this topic.
+// on outbound — gateway-as-vocabulary-bridge pattern.
 func (h *Handler) handleGroupEdited(ctx context.Context, data json.RawMessage) error {
 	var p messaging.GroupEditedData
 	if err := json.Unmarshal(data, &p); err != nil {

@@ -432,28 +432,14 @@ const (
 
 // Conversation-update events (server-pushed from Kafka).
 //
-// The first two events are chat-flag updates and use the
-// "conversation:updated:..." wire prefix; the last two are group
-// metadata updates emitted by the same Kafka topic and use the
-// "group:update:..." wire prefix. Two prefixes are intentional and
-// reflect the cross-platform contract — clients route based on
-// prefix to chat-UI vs group-UI code paths.
+// Group metadata updates emitted by the conversation_updated topic;
+// they use the "group:update:..." wire prefix. Clients route on the
+// prefix into group-UI code paths.
 const (
-	// ConversationArchive fires on an archive_changed action of the
-	// conversation_updated topic. Self-targeted to the owner's
-	// personal room. Payload carries chatId (renamed from the
-	// inbound conversationId) so the client surface stays in chat
-	// vocabulary.
-	ConversationArchive = "conversation:updated:archive:chat"
-
-	// ConversationPin fires on a pin_changed action of the same
-	// topic. Same routing and same conversationId → chatId rename.
-	ConversationPin = "conversation:updated:pin:chat"
-
-	// GroupUpdateInfo fires on a group_edited action of the same
-	// topic. Fan-out to every member of the group; payload carries
-	// the new groupName/description and groupId (renamed from the
-	// inbound conversation_id).
+	// GroupUpdateInfo fires on a group_edited action of the
+	// conversation_updated topic. Fan-out to every member of the
+	// group; payload carries the new groupName/description and
+	// groupId (renamed from the inbound conversation_id).
 	GroupUpdateInfo = "group:update:info"
 
 	// GroupUpdateProfilePicture fires on a

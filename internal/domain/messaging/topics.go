@@ -106,14 +106,11 @@ const (
 	ActionUserProfileUpdated        = "UserProfileUpdated"
 	ActionUserProfilePictureUpdated = "UserProfilePictureUpdated"
 
-	// ActionArchiveChanged / ActionPinChanged / ActionGroupEdited /
-	// ActionGroupProfilePictureUpdated discriminate the four
-	// variants of TopicConversationUpdated. Values are literal,
-	// case-sensitive, and preserve the producer's mixed-style
-	// formatting (snake_case for the first three, dot-and-hyphen
-	// for the last). Do NOT normalise.
-	ActionArchiveChanged             = "archive_changed"
-	ActionPinChanged                 = "pin_changed"
+	// ActionGroupEdited / ActionGroupProfilePictureUpdated
+	// discriminate the two variants of TopicConversationUpdated.
+	// Values are literal, case-sensitive, and preserve the
+	// producer's mixed-style formatting (snake_case for the first,
+	// dot-and-hyphen for the second). Do NOT normalise.
 	ActionGroupEdited                = "group_edited"
 	ActionGroupProfilePictureUpdated = "group.profile-picture.updated"
 
