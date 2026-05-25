@@ -320,7 +320,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	devicereplayService := devicereplay.NewService(deviceEventsRepository, wireTransformerRegistry)
+	deviceReplayConfig := config.DeviceReplayCfg(configConfig)
+	devicereplayService := devicereplay.NewService(deviceEventsRepository, wireTransformerRegistry, deviceReplayConfig)
 	devicesyncService := devicesyncsvc.NewService(devicesyncsessionManager, devicereplayService, devicesequenceService, emitter)
 	devicesyncnextHandler := devicesyncnext.NewHandler(devicesyncService, socketerrorService, socketSessionStore)
 	identifyHandler := identify.NewHandler(sessionExtractor, sessionReader, socketSessionStore, emitter, joiner, socketerrorService, userpresenceClient, runner, usercachebootstrapService, devicesyncsessionManager, devicesyncService)
@@ -379,7 +380,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 
 // configSet provides the root Config and pulls each sub-config out so
 // individual adapters depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.ActiveChatSessionCfg, config.CassandraCfg)
+var configSet = wire.NewSet(config.Load, config.AppCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.ActiveChatSessionCfg, config.DeviceReplayCfg, config.CassandraCfg)
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
 var infraSet = wire.NewSet(redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)), kafka.NewSyncProducer, wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)), cassandrainfra.New, deviceevents.NewRepository, wire.Bind(new(deviceeventstoredomain1.Repository), new(*deviceevents.Repository)))

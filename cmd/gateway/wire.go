@@ -115,6 +115,7 @@ var configSet = wire.NewSet(
 	config.GRPCCfg,
 	config.AsyncRunnerCfg,
 	config.ActiveChatSessionCfg,
+	config.DeviceReplayCfg,
 	config.CassandraCfg,
 )
 

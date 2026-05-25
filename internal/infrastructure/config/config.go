@@ -20,6 +20,7 @@ type Config struct {
 	AsyncRunner       AsyncRunnerConfig
 	ActiveChatSession ActiveChatSessionConfig
 	Cassandra         CassandraConfig
+	DeviceReplay      DeviceReplayConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -44,6 +45,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.ActiveChatSession.Validate(); err != nil {
+		return err
+	}
+	if err := c.DeviceReplay.Validate(); err != nil {
 		return err
 	}
 	if err := c.Cassandra.Validate(); err != nil {
@@ -85,6 +89,7 @@ var envKeys = []string{
 	"ASYNC_RUNNER_TASK_TIMEOUT", "ASYNC_RUNNER_SHUTDOWN_GRACE",
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
 	"ACTIVE_CHAT_SESSION_TTL",
+	"DEVICE_REPLAY_BATCH_SIZE",
 	"CASSANDRA_HOSTS", "CASSANDRA_PORT",
 	"CASSANDRA_KEYSPACE", "CASSANDRA_DATACENTER",
 	"CASSANDRA_USERNAME", "CASSANDRA_PASSWORD",
@@ -136,6 +141,13 @@ func Load() (*Config, error) {
 		}
 	}
 
+	// Defaults applied via Viper so unset env vars use the
+	// project-wide convention rather than per-field zero values.
+	// DeviceReplay.BatchSize default = 100 matches the value the
+	// Phase 3 substrate was built against (production-neutral
+	// when the env var is unset).
+	v.SetDefault("DEVICE_REPLAY_BATCH_SIZE", 100)
+
 	cfg := &Config{}
 	decode := func(c *mapstructure.DecoderConfig) {
 		c.DecodeHook = mapstructure.ComposeDecodeHookFunc(
@@ -161,6 +173,9 @@ func Load() (*Config, error) {
 	}
 	if err := v.Unmarshal(&cfg.ActiveChatSession, decode); err != nil {
 		return nil, fmt.Errorf("config: decode active-chat-session: %w", err)
+	}
+	if err := v.Unmarshal(&cfg.DeviceReplay, decode); err != nil {
+		return nil, fmt.Errorf("config: decode device-replay: %w", err)
 	}
 	if err := v.Unmarshal(&cfg.Cassandra, decode); err != nil {
 		return nil, fmt.Errorf("config: decode cassandra: %w", err)
@@ -205,4 +220,5 @@ func SocketIOCfg(c *Config) SocketIOConfig                   { return c.SocketIO
 func GRPCCfg(c *Config) GRPCConfig                           { return c.GRPC }
 func AsyncRunnerCfg(c *Config) AsyncRunnerConfig             { return c.AsyncRunner }
 func ActiveChatSessionCfg(c *Config) ActiveChatSessionConfig { return c.ActiveChatSession }
+func DeviceReplayCfg(c *Config) DeviceReplayConfig           { return c.DeviceReplay }
 func CassandraCfg(c *Config) CassandraConfig                 { return c.Cassandra }

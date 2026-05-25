@@ -37,14 +37,8 @@ import (
 	"socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/domain/deviceevent"
 	"socket-gateway-service/internal/domain/deviceeventstore"
+	"socket-gateway-service/internal/infrastructure/config"
 )
-
-// BatchSize is the wire-page cap. 100 is the spec'd value:
-// small enough that one Cassandra query stays cheap; large enough
-// that catch-up from a long offline window completes in a few
-// round-trips without flooding the client. Tunable as a const if
-// the future shows production reasons.
-const BatchSize = 100
 
 // Batch is one page of replay events plus the client-facing
 // pagination metadata.
@@ -64,8 +58,8 @@ type Batch struct {
 	NextSeq int64
 
 	// HasMore is true when more events exist beyond this batch
-	// (the limit+1 trick: the repo returned > BatchSize rows;
-	// we trimmed to BatchSize and set this flag). False signals
+	// (the limit+1 trick: the repo returned > s.batchSize rows;
+	// we trimmed to s.batchSize and set this flag). False signals
 	// sync completion — the caller flushes the buffer and
 	// transitions to NORMAL.
 	HasMore bool
@@ -73,13 +67,20 @@ type Batch struct {
 
 // Service loads + projects replay batches.
 type Service struct {
-	repo     deviceeventstore.Repository
-	registry *wiretransformerregistry.Registry
+	repo      deviceeventstore.Repository
+	registry  *wiretransformerregistry.Registry
+	batchSize int
 }
 
-// NewService wires the replay service.
-func NewService(repo deviceeventstore.Repository, registry *wiretransformerregistry.Registry) *Service {
-	return &Service{repo: repo, registry: registry}
+// NewService wires the replay service. batchSize comes from
+// config.DeviceReplayConfig (default 100 applied at config-load
+// time when DEVICE_REPLAY_BATCH_SIZE is unset).
+func NewService(
+	repo deviceeventstore.Repository,
+	registry *wiretransformerregistry.Registry,
+	cfg config.DeviceReplayConfig,
+) *Service {
+	return &Service{repo: repo, registry: registry, batchSize: cfg.BatchSize}
 }
 
 // LoadBatch fetches one page of events for the device + returns
@@ -98,14 +99,14 @@ func NewService(repo deviceeventstore.Repository, registry *wiretransformerregis
 func (s *Service) LoadBatch(ctx context.Context, deviceID string, afterSeq int64) (Batch, error) {
 	// limit+1 trick: request one extra row to detect hasMore
 	// without a second query.
-	rows, err := s.repo.GetEventsAfterSeq(ctx, deviceID, afterSeq, BatchSize+1)
+	rows, err := s.repo.GetEventsAfterSeq(ctx, deviceID, afterSeq, s.batchSize+1)
 	if err != nil {
 		return Batch{}, fmt.Errorf("devicereplay: load batch: %w", err)
 	}
 
-	hasMore := len(rows) > BatchSize
+	hasMore := len(rows) > s.batchSize
 	if hasMore {
-		rows = rows[:BatchSize]
+		rows = rows[:s.batchSize]
 	}
 
 	events := make([]any, 0, len(rows))
