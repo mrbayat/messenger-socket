@@ -25,6 +25,7 @@ import (
 	directmessagedeletechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsyncvalidator"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	directmessagedeleteforeveryonesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
+	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
 	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
@@ -57,6 +58,7 @@ import (
 	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
 	"socket-gateway-service/internal/domain/chat/directmessage"
+	devicecheckpointdomain "socket-gateway-service/internal/domain/devicecheckpoint"
 	deviceeventstoredomain "socket-gateway-service/internal/domain/deviceeventstore"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 
@@ -70,6 +72,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/async"
 	cacheredis "socket-gateway-service/internal/infrastructure/cache/redis"
 	cassandrainfra "socket-gateway-service/internal/infrastructure/cassandra"
+	devicecheckpointrepo "socket-gateway-service/internal/infrastructure/cassandra/devicecheckpoint"
 	deviceeventsrepo "socket-gateway-service/internal/infrastructure/cassandra/deviceevents"
 	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	"socket-gateway-service/internal/infrastructure/config"
@@ -137,6 +140,9 @@ var infraSet = wire.NewSet(
 
 	deviceeventsrepo.NewRepository,
 	wire.Bind(new(deviceeventstoredomain.Repository), new(*deviceeventsrepo.Repository)),
+
+	devicecheckpointrepo.NewRepository,
+	wire.Bind(new(devicecheckpointdomain.Repository), new(*devicecheckpointrepo.Repository)),
 )
 
 // gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
@@ -389,6 +395,13 @@ var applicationServicesSet = wire.NewSet(
 	devicereplaysvc.NewService,
 	devicesyncsvc.NewService,
 	devicesyncnexthandler.NewHandler,
+
+	// Disconnect-time checkpoint upsert. Reads the substrate's
+	// current device_seq from Redis and writes one row to
+	// device_seq_checkpoint. Called by the disconnect handler
+	// asynchronously so Cassandra latency doesn't slow the
+	// in-process socket teardown.
+	devicecheckpointsvc.NewService,
 
 	// IDENTIFY cache-warmup bootstrap. Depends on the Cache port,
 	// KafkaPublisher, and AsyncRunner — all already provided

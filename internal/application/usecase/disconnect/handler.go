@@ -33,6 +33,7 @@ import (
 	"context"
 
 	"socket-gateway-service/internal/application/port"
+	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	"socket-gateway-service/internal/application/service/devicesyncsession"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/room"
@@ -62,9 +63,10 @@ type Service struct {
 	async        port.AsyncRunner
 	presenceCli  port.UserPresenceClient
 	syncSessions *devicesyncsession.Manager
+	checkpoint   *devicecheckpointsvc.Service
 }
 
-// NewService wires the handler from its five ports. No timeout
+// NewService wires the handler from its six ports. No timeout
 // parameter: the AsyncRunner provides the per-task budget centrally
 // via the taskCtx it hands to the submitted closure.
 //
@@ -72,12 +74,18 @@ type Service struct {
 // — disposed here BEFORE the SocketSessionStore.Delete that
 // follows in the installer, so the device's in-memory buffer +
 // state record are released as part of disconnect cleanup.
+//
+// checkpoint writes the device's currently-allocated device_seq
+// to Cassandra (device_seq_checkpoint table) on every disconnect.
+// Submitted to the AsyncRunner so Cassandra latency doesn't slow
+// down the in-process disconnect path.
 func NewService(
 	sessions socketsession.SocketSessionStore,
 	rooms port.RoomJoiner,
 	async port.AsyncRunner,
 	presenceCli port.UserPresenceClient,
 	syncSessions *devicesyncsession.Manager,
+	checkpoint *devicecheckpointsvc.Service,
 ) *Service {
 	return &Service{
 		sessions:     sessions,
@@ -85,6 +93,7 @@ func NewService(
 		async:        async,
 		presenceCli:  presenceCli,
 		syncSessions: syncSessions,
+		checkpoint:   checkpoint,
 	}
 }
 
@@ -144,6 +153,17 @@ func (s *Service) Handle(socketID string) {
 	ctx := context.Background()
 	s.leaveRoom(ctx, socketID, room.UserPersonal(userID), userID, deviceID)
 	s.leaveRoom(ctx, socketID, room.UserDevice(userID, deviceID), userID, deviceID)
+
+	// Submit the device_seq checkpoint upsert to the bounded async
+	// pool. Best-effort: failures are logged inside the service +
+	// swallowed. Decoupled from the gRPC DeviceOffline below so
+	// one transient backend blip can't cascade through the other
+	// — independent submissions, independent goroutines, independent
+	// taskCtxs.
+	checkpoint := s.checkpoint
+	s.async.Run(func(taskCtx context.Context) {
+		checkpoint.Checkpoint(taskCtx, deviceID)
+	})
 
 	// Submit the gRPC DeviceOffline call to the bounded async pool.
 	// The closure parameter taskCtx is the runner's per-task
