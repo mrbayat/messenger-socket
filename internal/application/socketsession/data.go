@@ -23,27 +23,27 @@ package socketsession
 //
 // Field set mirrors the cross-platform contract: the SAME shape the
 // auth-issuing service writes into Redis is consumed here. The
-// SENSITIVE fields — AuthKeyPair, SessionKeyPair, Roles, IPAddress —
-// MUST NEVER appear in any server→client payload. The wire-bound
-// view (e.g., IDENTIFY_ACK) carries only UserID; the rest is
-// server-internal state.
+// SENSITIVE fields — Roles, IPAddress — MUST NEVER appear in any
+// server→client payload. The wire-bound view (e.g., IDENTIFY_ACK)
+// carries only UserID; the rest is server-internal state.
 //
 // JSON tags are lowerCamelCase to match the Redis-stored shape; the
 // SocketSessionStore itself doesn't marshal — the JSON tags are only
-// used when the SessionReader unmarshals the Redis blob.
+// used when the SessionReader unmarshals the Redis blob. Extra
+// fields on the Redis blob (e.g., key-pair material written by the
+// auth service for other consumers) are ignored at unmarshal time
+// per Go's default JSON decoder behavior.
 //
 // Roles is a JSON array on the wire (the auth service writes
 // `"roles": ["admin", "user", ...]`) — typed as []string here so
 // the unmarshal succeeds. An empty / missing array decodes as a
 // nil slice; callers that iterate it handle that case naturally.
 type UserSessionData struct {
-	SessionID      string   `json:"sessionId"`
-	UserID         string   `json:"userId"`
-	DeviceID       string   `json:"deviceId"`
-	AuthKeyPair    string   `json:"authKeyPair"`
-	SessionKeyPair string   `json:"sessionKeyPair"`
-	Roles          []string `json:"roles"`
-	IPAddress      string   `json:"ipAddress"`
-	Platform       string   `json:"platform"`
-	DisplayName    string   `json:"displayName"`
+	SessionID   string   `json:"sessionId"`
+	UserID      string   `json:"userId"`
+	DeviceID    string   `json:"deviceId"`
+	Roles       []string `json:"roles"`
+	IPAddress   string   `json:"ipAddress"`
+	Platform    string   `json:"platform"`
+	DisplayName string   `json:"displayName"`
 }
