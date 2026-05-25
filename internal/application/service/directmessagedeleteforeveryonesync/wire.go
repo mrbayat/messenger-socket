@@ -1,9 +1,31 @@
 package directmessagedeleteforeveryonesync
 
 import (
+	"encoding/json"
+
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/domain/deviceevent"
 )
+
+// WireMappings — Phase 3 replay registration.
+func WireMappings() []wiretransformerregistry.Mapping {
+	return []wiretransformerregistry.Mapping{
+		{
+			EventType:     deviceevent.EventTypeDirectMessageDeletedForEveryone,
+			DecodePayload: decodeDeletedForEveryonePayload,
+			Transformer:   toDirectMessageDeletedForEveryoneWirePayload,
+		},
+	}
+}
+
+func decodeDeletedForEveryonePayload(b []byte) (any, error) {
+	var p deviceevent.DirectMessageDeletedForEveryonePayload
+	if err := json.Unmarshal(b, &p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
 
 // WireEventDirectMessageDeletedForEveryone is the value the public
 // wire payload's `event` field carries. UNCHANGED from the

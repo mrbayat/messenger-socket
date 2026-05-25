@@ -1,9 +1,35 @@
 package editdirectmessagesendersync
 
 import (
+	"encoding/json"
+
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/domain/deviceevent"
 )
+
+// WireMappings — Phase 3 replay registration for the sender-
+// companion edit fanout. Same internal payload struct as the
+// receiver-side delivery; distinct EventType
+// (EventTypeDirectMessageEditSync) so the registry stays
+// one-to-one and replay picks the companion transformer.
+func WireMappings() []wiretransformerregistry.Mapping {
+	return []wiretransformerregistry.Mapping{
+		{
+			EventType:     deviceevent.EventTypeDirectMessageEditSync,
+			DecodePayload: decodeEditSyncPayload,
+			Transformer:   toEditDirectMessageCompanionWirePayload,
+		},
+	}
+}
+
+func decodeEditSyncPayload(b []byte) (any, error) {
+	var p deviceevent.DirectMessageEditedPayload
+	if err := json.Unmarshal(b, &p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
 
 // WireEventEditDirectMessageSync is the value the public wire
 // payload's `event` field carries for the SENDER-COMPANION fanout.

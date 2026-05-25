@@ -122,25 +122,35 @@ const (
 	EventTypeDirectMessageSync EventType = "DIRECT_MESSAGE_SYNC"
 
 	// EventTypeDirectMessageEdited is the substrate-internal
-	// discriminator for BOTH fanouts of EDIT_DIRECT_MESSAGE:
+	// discriminator for the RECEIVER-side fanout of EDIT_DIRECT_MESSAGE
+	// — to every device of the receiver, skipped when the receiver
+	// has blocked the sender. The wire transformer in
+	// editdirectmessagedelivery/wire.go produces the public
+	// EDIT_DIRECT_MESSAGE payload (receiver wire shape — includes
+	// senderUserId).
 	//
-	//   - Receiver-side fanout — to every device of the receiver
-	//     (skipped when the receiver blocked the sender).
-	//   - Sender-companion fanout — to every other device of the
-	//     sender (always runs, excluding the originating device).
-	//
-	// One internal event_type drives both fanouts because semantically
-	// they're the same operation (a message was edited) routed to two
-	// audiences. The wire-event-name distinction lives in the per-
-	// fanout transformers:
-	//
-	//   - editdirectmessagedelivery/wire.go emits "EDIT_DIRECT_MESSAGE"
-	//   - editdirectmessagesendersync/wire.go emits "EDIT_DIRECT_MESSAGE_SYNC"
-	//
-	// The two transformers also produce DIFFERENT wire data shapes
-	// (the receiver shape carries senderUserId; the companion shape
-	// omits it — companion devices already know who they are).
+	// Distinct from EventTypeDirectMessageEditSync (sender-companion
+	// side) so the substrate's event_type → wire-transformer mapping
+	// is one-to-one. Phase 3 replay needs this property — the wire-
+	// transformer registry looks up exactly one transformer per
+	// event_type. Mirrors the SEND substrate's
+	// Delivered/Sync split.
 	EventTypeDirectMessageEdited EventType = "DIRECT_MESSAGE_EDITED"
+
+	// EventTypeDirectMessageEditSync is the substrate-internal
+	// discriminator for the SENDER-COMPANION fanout of
+	// EDIT_DIRECT_MESSAGE — to every other device of the sender
+	// (excluding the originating device), always runs regardless of
+	// the receiver's block state. The wire transformer in
+	// editdirectmessagesendersync/wire.go produces the public
+	// EDIT_DIRECT_MESSAGE_SYNC payload (companion wire shape — omits
+	// senderUserId; companion devices belong to the sender).
+	//
+	// Same string value as the wire event name (which is set by the
+	// transformer's response.Success(...) call); the two are formally
+	// independent — the transformer fully controls the wire `event`
+	// field.
+	EventTypeDirectMessageEditSync EventType = "EDIT_DIRECT_MESSAGE_SYNC"
 )
 
 // DeviceEvent is the standardized envelope every device receives.

@@ -32,6 +32,7 @@ package deviceevents
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/gocql/gocql"
 
@@ -75,6 +76,18 @@ const createTableCQL = `CREATE TABLE IF NOT EXISTS device_events (
 const insertCQL = `INSERT INTO device_events (
     device_id, user_id, device_seq, event_type, payload, created_at
 ) VALUES (?, ?, ?, ?, ?, ?)`
+
+// selectAfterSeqCQL is the Phase 3 replay query. Clustering-key
+// range scan within a single partition — fast, ordered, bounded.
+// The schema's PRIMARY KEY (device_id, device_seq) with CLUSTERING
+// ORDER BY (device_seq ASC) means this query is a straight
+// forward-scan inside one partition; no cross-partition fan-out,
+// no in-memory sort needed.
+const selectAfterSeqCQL = `SELECT device_id, user_id, device_seq, event_type, payload, created_at
+FROM device_events
+WHERE device_id = ? AND device_seq > ?
+ORDER BY device_seq ASC
+LIMIT ?`
 
 // Repository implements deviceeventstore.Repository on top of a
 // gocql session.
@@ -145,6 +158,76 @@ func (r *Repository) SaveDeviceEvent(ctx context.Context, e deviceeventstore.Ent
 		return fmt.Errorf("device_events insert: %w", err)
 	}
 	return nil
+}
+
+// GetEventsAfterSeq runs the Phase 3 replay query: clustering-key
+// range scan within one device partition, ordered ASC, capped at
+// `limit` rows. Returns Entity slice or non-nil error on driver
+// failure (the replay service treats non-nil errors as
+// stay-in-SYNCING signals so the client retries via reconnect).
+//
+// Empty result is returned as an empty (non-nil) slice — the
+// caller derives "end of replay" from len + the loadBatch
+// limit+1 trick, not from a nil check.
+//
+// CIPHERTEXT NEVER LOGGED. Logs carry routing/identification
+// fields only (deviceID, afterSeq, limit, returned count).
+func (r *Repository) GetEventsAfterSeq(
+	ctx context.Context,
+	deviceID string,
+	afterSeq int64,
+	limit int,
+) ([]deviceeventstore.Entity, error) {
+	iter := r.session.Query(selectAfterSeqCQL, deviceID, afterSeq, limit).
+		WithContext(ctx).
+		Iter()
+
+	// Capacity hint — most replays return at-or-near limit rows;
+	// preallocating avoids slice-growth reallocations.
+	out := make([]deviceeventstore.Entity, 0, limit)
+	var (
+		entDeviceID  string
+		entUserID    string
+		entDeviceSeq int64
+		entEventType string
+		entPayload   []byte
+		entCreatedAt time.Time
+	)
+	for iter.Scan(
+		&entDeviceID,
+		&entUserID,
+		&entDeviceSeq,
+		&entEventType,
+		&entPayload,
+		&entCreatedAt,
+	) {
+		// Copy the payload slice — gocql reuses scan buffers across
+		// iterations; without copying, every Entity in the result
+		// would point at the same (last-row) underlying bytes.
+		payloadCopy := make([]byte, len(entPayload))
+		copy(payloadCopy, entPayload)
+
+		out = append(out, deviceeventstore.Entity{
+			DeviceID:  entDeviceID,
+			UserID:    entUserID,
+			DeviceSeq: entDeviceSeq,
+			EventType: entEventType,
+			Payload:   payloadCopy,
+			CreatedAt: entCreatedAt,
+		})
+	}
+	if err := iter.Close(); err != nil {
+		logger.Error("device_events range scan failed",
+			"category", "CASSANDRA",
+			"subCategory", "DEVICE_EVENTS",
+			"deviceId", deviceID,
+			"afterSeq", afterSeq,
+			"limit", limit,
+			"error", err.Error(),
+		)
+		return nil, fmt.Errorf("device_events range scan: %w", err)
+	}
+	return out, nil
 }
 
 // Compile-time assertion: Repository satisfies the domain interface.

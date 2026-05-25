@@ -1,9 +1,32 @@
 package editdirectmessagedelivery
 
 import (
+	"encoding/json"
+
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/domain/deviceevent"
 )
+
+// WireMappings — Phase 3 replay registration for the receiver-side
+// edit fanout. One mapping for EventTypeDirectMessageEdited.
+func WireMappings() []wiretransformerregistry.Mapping {
+	return []wiretransformerregistry.Mapping{
+		{
+			EventType:     deviceevent.EventTypeDirectMessageEdited,
+			DecodePayload: decodeEditedPayload,
+			Transformer:   toEditDirectMessageReceiverWirePayload,
+		},
+	}
+}
+
+func decodeEditedPayload(b []byte) (any, error) {
+	var p deviceevent.DirectMessageEditedPayload
+	if err := json.Unmarshal(b, &p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
 
 // WireEventEditDirectMessage is the value the public wire payload's
 // `event` field carries for the RECEIVER-side fanout of

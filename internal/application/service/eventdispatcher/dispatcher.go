@@ -56,14 +56,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync"
+	stdsync "sync"
 	"time"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/service/devicesequence"
+	"socket-gateway-service/internal/application/service/devicesyncsession"
 	"socket-gateway-service/internal/domain/deviceevent"
 	"socket-gateway-service/internal/domain/deviceeventstore"
+	"socket-gateway-service/internal/domain/devicesync"
 	"socket-gateway-service/pkg/logger"
 )
 
@@ -151,14 +153,16 @@ func UniformDeviceUserIDs(deviceIDs []string, userID string) map[string]string {
 	return m
 }
 
-// Service is the canonical EventDispatcher implementation. FOUR
-// dependencies after the Phase 2 refactor: the device-event
-// emitter, the sequence allocator, the device-event-store publisher
-// (Phase 2: Kafka → Cassandra), and the logger.
+// Service is the canonical EventDispatcher implementation. FIVE
+// dependencies after the Phase 3 refactor: the device-event
+// emitter, the sequence allocator, the device-event-store
+// publisher (Phase 2: Kafka → Cassandra), the sync-session
+// manager (Phase 3: emit-vs-buffer state lookup), and the logger.
 type Service struct {
-	emit      port.DeviceEventEmitter
-	seq       *devicesequence.Service
-	publisher Publisher
+	emit         port.DeviceEventEmitter
+	seq          *devicesequence.Service
+	publisher    Publisher
+	syncSessions *devicesyncsession.Manager
 }
 
 // NewService constructs the dispatcher from its dependencies. The
@@ -171,8 +175,14 @@ func NewService(
 	emit port.DeviceEventEmitter,
 	seq *devicesequence.Service,
 	publisher Publisher,
+	syncSessions *devicesyncsession.Manager,
 ) *Service {
-	return &Service{emit: emit, seq: seq, publisher: publisher}
+	return &Service{
+		emit:         emit,
+		seq:          seq,
+		publisher:    publisher,
+		syncSessions: syncSessions,
+	}
 }
 
 // DispatchToDevice dispatches one event to one device. Fire-and-
@@ -232,15 +242,7 @@ func (s *Service) DispatchToDevice(
 		return nil
 	}
 
-	if err := s.emit.EmitToRoom(ctx, deviceevent.DeviceRoom(deviceID), wire); err != nil {
-		logger.Error("event-dispatcher: emit failed",
-			"category", "DISPATCH",
-			"deviceId", deviceID,
-			"eventType", string(eventType),
-			"error", err.Error(),
-		)
-		return nil
-	}
+	s.deliverOrBuffer(ctx, deviceID, envelope, wire, options)
 	return nil
 }
 
@@ -300,7 +302,7 @@ func (s *Service) DispatchToDevices(
 	createdAtMs := now.UnixMilli()
 	metadata := metadataOf(options)
 
-	var wg sync.WaitGroup
+	var wg stdsync.WaitGroup
 	for _, deviceID := range deviceIDs {
 		seq, ok := seqMap[deviceID]
 		if !ok {
@@ -373,21 +375,81 @@ func (s *Service) DispatchToDevices(
 				return
 			}
 
-			if err := s.emit.EmitToRoom(ctx, deviceevent.DeviceRoom(deviceID), wire); err != nil {
-				// Persistence already succeeded; emit failure is
-				// best-effort (replay on next client connect will
-				// pick up the gap).
-				logger.Error("event-dispatcher: per-device emit failed (but persisted)",
-					"category", "DISPATCH",
-					"deviceId", deviceID,
-					"eventType", string(eventType),
-					"error", err.Error(),
-				)
-			}
+			s.deliverOrBuffer(ctx, deviceID, envelope, wire, options)
 		}(deviceID, userID, seq, builder)
 	}
 	wg.Wait()
 	return nil
+}
+
+// deliverOrBuffer is the Phase 3 emit-vs-buffer decision point:
+// look up the target device's runtime sync state; if it's
+// SYNCING, append the wire payload to the per-device buffer
+// (flushed at sync-complete); if NORMAL (or the device isn't
+// known on this node — multi-node case), emit to the device's
+// room normally.
+//
+// CRITICAL ORDERING: this method runs AFTER Phase 2 publishToStore
+// (Kafka → Cassandra) completed successfully. Whether the event is
+// emitted now (NORMAL) or held for flush (SYNCING), Cassandra
+// already has the row — so a buffered event whose flush is
+// interrupted by disconnect is still replayable on the next
+// reconnect via the standard replay path.
+//
+// MULTI-NODE TRADE-OFF: the syncSessions lookup is local-node
+// only. A device connected to node B receiving an event
+// dispatched on node A will find no state entry on node A; this
+// method falls through to direct emit. Socket.IO Redis Adapter
+// then routes the emit to node B. Node B's runtime state (which
+// might be SYNCING) is not consulted on this code path. This is
+// acceptable per Phase 3 spec — distributed sync coordination is
+// explicitly out of scope.
+func (s *Service) deliverOrBuffer(
+	ctx context.Context,
+	deviceID string,
+	envelope deviceevent.DeviceEvent,
+	wire any,
+	options *DispatchOptions,
+) {
+	if s.syncSessions != nil {
+		if state, ok := s.syncSessions.Get(deviceID); ok && state.State == devicesync.StateSyncing {
+			s.syncSessions.AppendToBuffer(deviceID, devicesync.BufferedEvent{
+				DeviceSeq:     envelope.DeviceSeq,
+				WireEventName: wireEventNameOf(options, envelope.EventType),
+				WirePayload:   wire,
+				CreatedAt:     envelope.CreatedAt,
+			})
+			logger.Debug("event-dispatcher: buffered (device SYNCING)",
+				"category", "DISPATCH",
+				"deviceId", deviceID,
+				"eventType", string(envelope.EventType),
+				"deviceSeq", envelope.DeviceSeq,
+			)
+			return
+		}
+	}
+
+	if err := s.emit.EmitToRoom(ctx, deviceevent.DeviceRoom(deviceID), wire); err != nil {
+		// Persistence already succeeded; emit failure is
+		// best-effort (replay on next client connect will pick up
+		// the gap).
+		logger.Error("event-dispatcher: emit failed (but persisted)",
+			"category", "DISPATCH",
+			"deviceId", deviceID,
+			"eventType", string(envelope.EventType),
+			"deviceSeq", envelope.DeviceSeq,
+			"error", err.Error(),
+		)
+	}
+}
+
+// wireEventNameOf returns the buffered event's wire event name for
+// observability. The transformer's output IS the project-standard
+// {event, status, data} envelope, so the wire event name is
+// embedded in the wire payload itself; we capture EventType as a
+// stable string for logging without unwrapping the wire shape.
+func wireEventNameOf(_ *DispatchOptions, eventType deviceevent.EventType) string {
+	return string(eventType)
 }
 
 // publishToStore serializes the internal payload and publishes the

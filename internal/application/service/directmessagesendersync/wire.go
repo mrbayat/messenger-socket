@@ -1,10 +1,36 @@
 package directmessagesendersync
 
 import (
+	"encoding/json"
+
 	"socket-gateway-service/internal/application/response"
 	directmessagedelivery "socket-gateway-service/internal/application/service/directmessagedelivery"
+	"socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/domain/deviceevent"
 )
+
+// WireMappings — Phase 3 replay registration for the sender-
+// companion fanout. Same internal payload struct as the
+// receiver-side delivery (the two share
+// deviceevent.DirectMessageDeliveredPayload); only the wire event
+// name + transformer differ.
+func WireMappings() []wiretransformerregistry.Mapping {
+	return []wiretransformerregistry.Mapping{
+		{
+			EventType:     deviceevent.EventTypeDirectMessageSync,
+			DecodePayload: decodeSyncPayload,
+			Transformer:   toDirectMessageSyncWirePayload,
+		},
+	}
+}
+
+func decodeSyncPayload(b []byte) (any, error) {
+	var p deviceevent.DirectMessageDeliveredPayload
+	if err := json.Unmarshal(b, &p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
 
 // WireEventDirectMessageSync is the value the public wire payload's
 // `event` field carries for the SENDER-COMPANION fanout. UNCHANGED

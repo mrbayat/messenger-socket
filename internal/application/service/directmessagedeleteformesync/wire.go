@@ -1,9 +1,31 @@
 package directmessagedeleteformesync
 
 import (
+	"encoding/json"
+
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/domain/deviceevent"
 )
+
+// WireMappings — Phase 3 replay registration.
+func WireMappings() []wiretransformerregistry.Mapping {
+	return []wiretransformerregistry.Mapping{
+		{
+			EventType:     deviceevent.EventTypeDirectMessageDeletedForMe,
+			DecodePayload: decodeDeletedForMePayload,
+			Transformer:   toDirectMessageDeletedForMeWirePayload,
+		},
+	}
+}
+
+func decodeDeletedForMePayload(b []byte) (any, error) {
+	var p deviceevent.DirectMessageDeletedForMePayload
+	if err := json.Unmarshal(b, &p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
 
 // WireEventDirectMessageDeletedForMe is the value the public wire
 // payload's `event` field carries. UNCHANGED from the pre-substrate

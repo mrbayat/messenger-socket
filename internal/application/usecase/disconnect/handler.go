@@ -33,6 +33,7 @@ import (
 	"context"
 
 	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/service/devicesyncsession"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/presence"
@@ -56,26 +57,34 @@ type Handler interface {
 // UserPresenceClient port). Stateless beyond its injected
 // dependencies; safe for concurrent use across disconnect events.
 type Service struct {
-	sessions    socketsession.SocketSessionStore
-	rooms       port.RoomJoiner
-	async       port.AsyncRunner
-	presenceCli port.UserPresenceClient
+	sessions     socketsession.SocketSessionStore
+	rooms        port.RoomJoiner
+	async        port.AsyncRunner
+	presenceCli  port.UserPresenceClient
+	syncSessions *devicesyncsession.Manager
 }
 
-// NewService wires the handler from its four ports. No timeout
+// NewService wires the handler from its five ports. No timeout
 // parameter: the AsyncRunner provides the per-task budget centrally
 // via the taskCtx it hands to the submitted closure.
+//
+// syncSessions (Phase 3) is the per-device sync runtime state store
+// — disposed here BEFORE the SocketSessionStore.Delete that
+// follows in the installer, so the device's in-memory buffer +
+// state record are released as part of disconnect cleanup.
 func NewService(
 	sessions socketsession.SocketSessionStore,
 	rooms port.RoomJoiner,
 	async port.AsyncRunner,
 	presenceCli port.UserPresenceClient,
+	syncSessions *devicesyncsession.Manager,
 ) *Service {
 	return &Service{
-		sessions:    sessions,
-		rooms:       rooms,
-		async:       async,
-		presenceCli: presenceCli,
+		sessions:     sessions,
+		rooms:        rooms,
+		async:        async,
+		presenceCli:  presenceCli,
+		syncSessions: syncSessions,
 	}
 }
 
@@ -115,6 +124,18 @@ func (s *Service) Handle(socketID string) {
 		"kind", "disconnect", "scope", "websocket",
 		"socket_id", socketID,
 		"user_id", userID, "device_id", deviceID)
+
+	// Phase 3: release the per-device sync runtime state +
+	// in-memory event buffer. Idempotent — a second dispose for
+	// the same deviceID (e.g., rapid reconnect with old state
+	// already gone) is a no-op. Sequenced BEFORE sessionStore.
+	// Delete (which the installer runs right after Handle returns)
+	// so the dispose runs while the session is still resolvable —
+	// not strictly needed for correctness today (Dispose only
+	// needs deviceID, which we captured above), but keeps the
+	// per-device cleanup colocated with the rest of session
+	// teardown.
+	s.syncSessions.Dispose(deviceID)
 
 	// Room cleanup is synchronous because RoomJoiner is in-process
 	// (Socket.IO adapter wraps a map lookup + Leave). Errors are

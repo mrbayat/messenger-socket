@@ -334,6 +334,42 @@ const (
 	// and has been removed.
 )
 
+// Device-sync events (Phase 3 offline-recovery + deterministic
+// replay). The flow is bidirectional pagination:
+//
+//   - Client → server: DeviceSyncNext (cursor: lastDeviceEventSeq)
+//   - Server → client: DeviceEventBatch (payload: events + nextSeq
+//     + hasMore)
+//
+// The initial DeviceEventBatch is emitted unsolicited as part of the
+// IDENTIFY response when the substrate detects the client is behind
+// (server's currentDeviceSeq > client-supplied lastDeviceEventSeq).
+// Subsequent batches are pull-driven by the client via DeviceSyncNext.
+// Sync completes when the server returns hasMore=false; at that
+// point the dispatcher flushes any realtime events that were
+// buffered during the SYNCING window and transitions back to NORMAL.
+const (
+	// DeviceSyncNext is sent by the client to request the next batch
+	// of replay events during a sync window. Payload carries
+	// lastDeviceEventSeq — the highest device_seq the client has
+	// successfully applied locally. The server reads the next batch
+	// from device_events WHERE device_seq > lastDeviceEventSeq.
+	//
+	// Auth-gated like every other inbound event after IDENTIFY.
+	DeviceSyncNext = "DEVICE_SYNC_NEXT"
+
+	// DeviceEventBatch is the server's response carrying one page of
+	// replay events. Payload shape: {events: [...], nextSeq: <int64>,
+	// hasMore: <bool>}. The events array elements are the SAME wire
+	// shapes the client would have received in realtime (each item
+	// is the per-event transformer's output, so client routing code
+	// processes batched and realtime events identically).
+	//
+	// hasMore=false signals sync completion; the server's dispatcher
+	// flushes the realtime buffer and resumes realtime emit.
+	DeviceEventBatch = "DEVICE_EVENT_BATCH"
+)
+
 // Chat-typing events.
 const (
 	// ChatTypingStart is sent by the client when the user starts

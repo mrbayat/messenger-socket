@@ -26,6 +26,9 @@ import (
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	directmessagedeleteforeveryonesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
 	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
+	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
+	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
+	devicesyncsessionsvc "socket-gateway-service/internal/application/service/devicesyncsession"
 	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
 	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
 	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
@@ -88,6 +91,7 @@ import (
 	directmessagedeleteformesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeleteformesync"
 	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
+	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingstart"
@@ -372,6 +376,18 @@ var applicationServicesSet = wire.NewSet(
 	eventdispatchersvc.NewService,
 	devicemessagesvc.NewService,
 	devicechatsvc.NewService,
+
+	// Phase 3 sync stack. Per-device runtime state +
+	// Cassandra-page replay + IDENTIFY/DEVICE_SYNC_NEXT
+	// orchestration. The wire-transformer registry is built by a
+	// provider that aggregates each per-event wire.go's
+	// WireMappings() so replay can reconstruct realtime wire
+	// shapes from stored payloads.
+	devicesyncsessionsvc.NewManager,
+	provideWireTransformerRegistry,
+	devicereplaysvc.NewService,
+	devicesyncsvc.NewService,
+	devicesyncnexthandler.NewHandler,
 
 	// IDENTIFY cache-warmup bootstrap. Depends on the Cache port,
 	// KafkaPublisher, and AsyncRunner — all already provided

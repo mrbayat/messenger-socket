@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+
 	conversationupdatedhandler "socket-gateway-service/internal/application/messaging/conversationupdated"
 	deviceeventstorehandler "socket-gateway-service/internal/application/messaging/deviceeventstore"
 	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
@@ -11,6 +13,15 @@ import (
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
 	"socket-gateway-service/internal/application/port"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
+	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
+	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
+	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
+	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
+	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
+	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
+	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
+	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
+	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/infrastructure/config"
 	socketioinfra "socket-gateway-service/internal/infrastructure/socketio"
 	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
@@ -23,6 +34,7 @@ import (
 	directmessagedeletechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeleteforeveryonesync"
 	directmessagedeleteformesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeleteformesync"
+	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
 	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
 	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagesend"
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
@@ -73,6 +85,7 @@ func provideRegistrars(
 	dmdc *directmessagedeletechatsynchandler.Handler,
 	edm *editdirectmessagehandler.Handler,
 	upu *userpresenceupdatehandler.Handler,
+	dsn *devicesyncnexthandler.Handler,
 	// TODO(cleanup): temporary IDENTIFY handler — remove when the
 	// identify package is deleted.
 	id *identifyhandler.Handler,
@@ -81,7 +94,7 @@ func provideRegistrars(
 	// deleted (or keep when the placeholder body is replaced).
 	uel *undeliveredeventlisthandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, upu, id, uel}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, upu, dsn, id, uel}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config
@@ -90,6 +103,39 @@ func provideRegistrars(
 // the cmd composition root is the only place that knows both shapes.
 func provideActiveChatSessionTTL(cfg config.ActiveChatSessionConfig) activechatsessionsvc.TTL {
 	return activechatsessionsvc.TTL(cfg.TTL)
+}
+
+// provideWireTransformerRegistry constructs the Phase 3 replay
+// registry by aggregating each per-event wire.go module's
+// WireMappings() output. Single central composition site — keeps
+// per-event modules from depending on the registry singleton (no
+// global state, no init() side effects), while still letting
+// replay look up "given this event_type, here's the decoder +
+// transformer pair to apply".
+//
+// Adding a new event-type to the substrate: implement
+// WireMappings() on the new event's wire.go, append a call below.
+// Wire's static analysis catches duplicate registrations via the
+// Register's error return (the provider surfaces it as a fail-
+// fast panic at startup).
+func provideWireTransformerRegistry() (*wireregistrysvc.Registry, error) {
+	r := wireregistrysvc.New()
+	all := [][]wireregistrysvc.Mapping{
+		directmessagedeliverysvc.WireMappings(),
+		directmessagesendersyncsvc.WireMappings(),
+		editdirectmessagedeliverysvc.WireMappings(),
+		editdirectmessagesendersyncsvc.WireMappings(),
+		directmessageclearsyncsvc.WireMappings(),
+		directmessagedeletechatsyncsvc.WireMappings(),
+		directmessagedeleteforeveryonesyncsvc.WireMappings(),
+		directmessagedeleteformesyncsvc.WireMappings(),
+	}
+	for _, mappings := range all {
+		if err := r.RegisterAll(mappings); err != nil {
+			return nil, fmt.Errorf("wire transformer registry: %w", err)
+		}
+	}
+	return r, nil
 }
 
 // provideTopicHandlers collects every Kafka topic handler so the

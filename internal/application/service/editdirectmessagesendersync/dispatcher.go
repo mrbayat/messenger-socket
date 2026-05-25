@@ -109,7 +109,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.EditSenderDevic
 	return s.dispatcher.DispatchToDevices(
 		ctx,
 		deviceIDs,
-		deviceevent.EventTypeDirectMessageEdited,
+		deviceevent.EventTypeDirectMessageEditSync,
 		builders,
 		&eventdispatcher.DispatchOptions{
 			Transformer:   toEditDirectMessageCompanionWirePayload,

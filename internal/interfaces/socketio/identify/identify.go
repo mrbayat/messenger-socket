@@ -48,6 +48,7 @@
 package identify
 
 import (
+	"encoding/json"
 	"context"
 	"fmt"
 	"os"
@@ -57,6 +58,8 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
+	"socket-gateway-service/internal/application/service/devicesyncsession"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/room"
@@ -154,15 +157,17 @@ type IdentifyAckData struct {
 //   - errors    — centralised SocketErrorResponder (BAD_REQUEST /
 //     ACCESS_DENIED / INTERNAL_SERVER_ERROR paths).
 type Handler struct {
-	extractor   socketsession.SessionExtractor
-	reader      socketsession.SessionReader
-	store       socketsession.SocketSessionStore
-	emit        port.Emitter
-	rooms       port.RoomJoiner
-	errors      domainsocketio.SocketErrorResponder
-	presenceCli port.UserPresenceClient
-	async       port.AsyncRunner
-	bootstrap   usercachebootstrap.UserCacheBootstrapService
+	extractor    socketsession.SessionExtractor
+	reader       socketsession.SessionReader
+	store        socketsession.SocketSessionStore
+	emit         port.Emitter
+	rooms        port.RoomJoiner
+	errors       domainsocketio.SocketErrorResponder
+	presenceCli  port.UserPresenceClient
+	async        port.AsyncRunner
+	bootstrap    usercachebootstrap.UserCacheBootstrapService
+	syncSessions *devicesyncsession.Manager
+	sync         *devicesyncsvc.Service
 }
 
 // NewHandler wires the handler from its dependencies. presenceCli +
@@ -181,17 +186,21 @@ func NewHandler(
 	presenceCli port.UserPresenceClient,
 	async port.AsyncRunner,
 	bootstrap usercachebootstrap.UserCacheBootstrapService,
+	syncSessions *devicesyncsession.Manager,
+	sync *devicesyncsvc.Service,
 ) *Handler {
 	return &Handler{
-		extractor:   extractor,
-		reader:      reader,
-		store:       store,
-		emit:        emit,
-		rooms:       rooms,
-		errors:      errors,
-		presenceCli: presenceCli,
-		async:       async,
-		bootstrap:   bootstrap,
+		extractor:    extractor,
+		reader:       reader,
+		store:        store,
+		emit:         emit,
+		rooms:        rooms,
+		errors:       errors,
+		presenceCli:  presenceCli,
+		async:        async,
+		bootstrap:    bootstrap,
+		syncSessions: syncSessions,
+		sync:         sync,
 	}
 }
 
@@ -234,7 +243,22 @@ func (h *Handler) Bind(s *socket.Socket) {
 // failures (Redis down, room-join failure) so the wrapper surfaces
 // INTERNAL_SERVER_ERROR.
 func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
-	return func(ctx context.Context, socketID string, _ []any) error {
+	return func(ctx context.Context, socketID string, args []any) error {
+		// PHASE 3: decode the inbound payload. Empty payload (legacy
+		// clients pre-Phase-3) decodes as lastDeviceEventSeq=0 →
+		// every prior event is treated as a missed event during the
+		// sync check. Negative values are invalid and rejected
+		// (BAD_REQUEST). The handshake-derived sessionID stays the
+		// auth path; this payload contributes only to the sync cursor.
+		payload, decodeOK := decodeIdentifyPayload(args)
+		if !decodeOK {
+			_ = h.errors.EmitBadRequest(ctx, socketID)
+			return nil
+		}
+		if payload.LastDeviceEventSeq < 0 {
+			_ = h.errors.EmitBadRequest(ctx, socketID)
+			return nil
+		}
 		// Step 1 — handshake must have carried a session id. The
 		// previous HELLO phase's silent-disconnect on missing
 		// session was correct for a connect-hook; for an event,
@@ -267,6 +291,18 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		// validation finds a stored session and gates subsequent
 		// events against the Redis copy.
 		h.store.Set(socketID, session)
+
+		// Step 3.5 (Phase 3) — initialize the per-device sync
+		// runtime state. Starts at StateNormal; the sync hook
+		// (Step 8) flips to StateSyncing synchronously if a
+		// replay is required. Initialization MUST happen before
+		// any room-join (joining the device-event room makes the
+		// socket reachable from the substrate's emit path; a
+		// dispatch arriving between join and Initialize would
+		// find no runtime state and fall through to direct emit
+		// — harmless on this side, but Initialize is cheap, so
+		// we do it first to keep the state model crisp).
+		h.syncSessions.Initialize(session.DeviceID, socketID)
 
 		// Step 4 — join the user's rooms via the room joiner port.
 		// The joiner uses the broadcast-operator pattern (socketID
@@ -366,7 +402,70 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		// inside the bootstrap don't surface here — the next
 		// IDENTIFY retries.
 		h.bootstrap.Bootstrap(ctx, userID)
+
+		// Step 8 (Phase 3) — sync hook. Compares the client's
+		// lastDeviceEventSeq to the server's currentDeviceSeq;
+		// if behind, flips device state to StateSyncing
+		// SYNCHRONOUSLY (BEFORE any await) so concurrent
+		// realtime dispatches buffer, then emits the first
+		// DEVICE_EVENT_BATCH. Client drives subsequent pages
+		// via DEVICE_SYNC_NEXT.
+		_ = h.sync.OnIdentify(ctx, socketID, deviceID, payload.LastDeviceEventSeq)
 		return nil
+	}
+}
+
+// IdentifyPayload is the Phase 3 inbound shape. The client sends
+// its highest-applied device_seq so the server can detect a
+// missed-event gap and trigger replay.
+//
+// Empty payload (legacy pre-Phase-3 client) → LastDeviceEventSeq
+// decodes as 0; the server treats the device as having missed
+// everything and replays from the beginning of the device_events
+// partition (bounded by the 1-year TTL set on the table).
+type IdentifyPayload struct {
+	LastDeviceEventSeq int64 `json:"lastDeviceEventSeq"`
+}
+
+// decodeIdentifyPayload parses args[0] into IdentifyPayload.
+// Empty args (no payload sent) is NOT a decode failure — returns
+// the zero value (LastDeviceEventSeq=0) + true. This preserves
+// backward compatibility with pre-Phase-3 clients that send
+// IDENTIFY with no body.
+//
+// A truthy args[0] that fails JSON unmarshal IS a decode failure
+// (return false). The handler treats that as BAD_REQUEST.
+func decodeIdentifyPayload(args []any) (IdentifyPayload, bool) {
+	var p IdentifyPayload
+	if len(args) == 0 || args[0] == nil {
+		return p, true
+	}
+	switch v := args[0].(type) {
+	case string:
+		if v == "" {
+			return p, true
+		}
+		if err := json.Unmarshal([]byte(v), &p); err != nil {
+			return p, false
+		}
+		return p, true
+	case []byte:
+		if len(v) == 0 {
+			return p, true
+		}
+		if err := json.Unmarshal(v, &p); err != nil {
+			return p, false
+		}
+		return p, true
+	default:
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return p, false
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return p, false
+		}
+		return p, true
 	}
 }
 

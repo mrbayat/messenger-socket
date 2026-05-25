@@ -1,10 +1,36 @@
 package directmessagedelivery
 
 import (
+	"encoding/json"
+
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/domain/chat"
 	"socket-gateway-service/internal/domain/deviceevent"
 )
+
+// WireMappings exposes this package's Phase 3 replay registration
+// — one Mapping per event_type the package owns at the dispatcher
+// layer. Imported by the gateway's wire-transformer-registry
+// bootstrap provider so replay can reconstruct realtime wire
+// shapes from Cassandra-stored payloads.
+func WireMappings() []wiretransformerregistry.Mapping {
+	return []wiretransformerregistry.Mapping{
+		{
+			EventType:     deviceevent.EventTypeDirectMessageDelivered,
+			DecodePayload: decodeDeliveredPayload,
+			Transformer:   toDirectMessageDeliveredWirePayload,
+		},
+	}
+}
+
+func decodeDeliveredPayload(b []byte) (any, error) {
+	var p deviceevent.DirectMessageDeliveredPayload
+	if err := json.Unmarshal(b, &p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
 
 // WireEventDirectMessageDelivered is the value the public wire
 // payload's `event` field carries for the RECEIVER-side fanout of

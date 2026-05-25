@@ -1,9 +1,31 @@
 package directmessageclearsync
 
 import (
+	"encoding/json"
+
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/domain/deviceevent"
 )
+
+// WireMappings — Phase 3 replay registration.
+func WireMappings() []wiretransformerregistry.Mapping {
+	return []wiretransformerregistry.Mapping{
+		{
+			EventType:     deviceevent.EventTypeDirectMessageCleared,
+			DecodePayload: decodeClearedPayload,
+			Transformer:   toDirectMessageClearSyncWirePayload,
+		},
+	}
+}
+
+func decodeClearedPayload(b []byte) (any, error) {
+	var p deviceevent.DirectMessageClearedPayload
+	if err := json.Unmarshal(b, &p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
 
 // WireEventDirectMessageClearSync is the value the public wire
 // payload's `event` field carries. The client routes by this value
