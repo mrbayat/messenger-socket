@@ -272,18 +272,24 @@ type ChatDeletedPayload struct {
 // All other fields are identical across both dispatchers and across
 // every per-device builder within one dispatch (only Ciphertext
 // varies per device).
+// JSON tags use lowerCamelCase to match the project's wire / persistence
+// convention. The tags determine the field names in BOTH the
+// transformer's wire payload output AND the Cassandra-stored payload
+// BLOB (which is the json.Marshal of this struct via the dispatcher's
+// Phase 2 publish step). Without explicit tags, json.Marshal would
+// fall back to Go field names (PascalCase) — wrong for both consumers.
 type DirectMessageDeliveredPayload struct {
-	MessageID        string
-	MessageType      string
-	ReplyToMessageID string
-	IsForward        bool
-	ChatID           string
-	Bucket           int64
-	Timestamp        int64
-	ReceiverUserID   string
-	SenderUserID     string
-	SenderDeviceID   string
-	Ciphertext       string
+	MessageID        string `json:"messageId"`
+	MessageType      string `json:"messageType"`
+	ReplyToMessageID string `json:"replyToMessageId,omitempty"`
+	IsForward        bool   `json:"isForward,omitempty"`
+	ChatID           string `json:"chatId"`
+	Bucket           int64  `json:"bucket"`
+	Timestamp        int64  `json:"timestamp"`
+	ReceiverUserID   string `json:"receiverUserId"`
+	SenderUserID     string `json:"senderUserId"`
+	SenderDeviceID   string `json:"senderDeviceId"`
+	Ciphertext       string `json:"ciphertext"`
 }
 
 // DirectMessageEditedPayload — INTERNAL per-device body for
@@ -308,12 +314,12 @@ type DirectMessageDeliveredPayload struct {
 //     authenticated device), named for its role in the
 //     sender-sync exclusion loop.
 type DirectMessageEditedPayload struct {
-	MessageID      string
-	ChatID         string
-	ReceiverUserID string
-	SenderUserID   string
-	SenderDeviceID string
-	Ciphertext     string
+	MessageID      string `json:"messageId"`
+	ChatID         string `json:"chatId"`
+	ReceiverUserID string `json:"receiverUserId"`
+	SenderUserID   string `json:"senderUserId"`
+	SenderDeviceID string `json:"senderDeviceId"`
+	Ciphertext     string `json:"ciphertext"`
 }
 
 // DirectMessageDeletedForEveryonePayload — INTERNAL per-device body
@@ -331,9 +337,9 @@ type DirectMessageEditedPayload struct {
 // the envelope; preserving the existing wire field names chatId,
 // ciphertext, senderId, senderDeviceId verbatim).
 type DirectMessageDeletedForEveryonePayload struct {
-	ChatID         string `json:"chat_id"`
-	SenderID       string `json:"sender_id"`
-	SenderDeviceID string `json:"sender_device_id"`
+	ChatID         string `json:"chatId"`
+	SenderID       string `json:"senderId"`
+	SenderDeviceID string `json:"senderDeviceId"`
 	Ciphertext     string `json:"ciphertext"`
 }
 
@@ -348,8 +354,8 @@ type DirectMessageDeletedForEveryonePayload struct {
 // envelope; preserving the existing wire field names chatId,
 // ciphertext, senderDeviceId verbatim).
 type DirectMessageDeletedForMePayload struct {
-	ChatID         string `json:"chat_id"`
-	SenderDeviceID string `json:"sender_device_id"`
+	ChatID         string `json:"chatId"`
+	SenderDeviceID string `json:"senderDeviceId"`
 	Ciphertext     string `json:"ciphertext"`
 }
 
@@ -370,7 +376,7 @@ type DirectMessageDeletedForMePayload struct {
 // chat-delete-sync flow had no chat_id on the wire before
 // migration; preserved here).
 type DirectMessageChatDeletedPayload struct {
-	SenderDeviceID string `json:"sender_device_id"`
+	SenderDeviceID string `json:"senderDeviceId"`
 	Ciphertext     string `json:"ciphertext"`
 }
 
@@ -388,9 +394,9 @@ type DirectMessageChatDeletedPayload struct {
 // ciphertexts), so the dispatcher has none to forward. Future
 // clients can extract the chat_id from Ciphertext after decryption.
 type DirectMessageClearedPayload struct {
-	SenderDeviceID string `json:"sender_device_id"`
+	SenderDeviceID string `json:"senderDeviceId"`
 	Ciphertext     string `json:"ciphertext"`
-	ClearedAt      int64  `json:"cleared_at"`
+	ClearedAt      int64  `json:"clearedAt"`
 }
 
 // DeviceRoom returns the Socket.IO room name a device joins on

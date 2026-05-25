@@ -8,6 +8,7 @@ import (
 	"github.com/google/wire"
 
 	conversationupdatedhandler "socket-gateway-service/internal/application/messaging/conversationupdated"
+	deviceeventstorehandler "socket-gateway-service/internal/application/messaging/deviceeventstore"
 	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
 	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
@@ -24,6 +25,7 @@ import (
 	directmessagedeletechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsyncvalidator"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	directmessagedeleteforeveryonesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
+	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
 	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
 	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
 	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
@@ -52,6 +54,7 @@ import (
 	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
 	"socket-gateway-service/internal/domain/chat/directmessage"
+	deviceeventstoredomain "socket-gateway-service/internal/domain/deviceeventstore"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 
 	chatjoinuc "socket-gateway-service/internal/application/usecase/chatjoin"
@@ -64,6 +67,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/async"
 	cacheredis "socket-gateway-service/internal/infrastructure/cache/redis"
 	cassandrainfra "socket-gateway-service/internal/infrastructure/cassandra"
+	deviceeventsrepo "socket-gateway-service/internal/infrastructure/cassandra/deviceevents"
 	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	"socket-gateway-service/internal/infrastructure/config"
 	groupchatclient "socket-gateway-service/internal/infrastructure/grpc/client/group_chat"
@@ -125,6 +129,9 @@ var infraSet = wire.NewSet(
 	wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)),
 
 	cassandrainfra.New,
+
+	deviceeventsrepo.NewRepository,
+	wire.Bind(new(deviceeventstoredomain.Repository), new(*deviceeventsrepo.Repository)),
 )
 
 // gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
@@ -309,6 +316,7 @@ var kafkaConsumerSet = wire.NewSet(
 	groupmembershipchangedhandler.NewHandler,
 	groupchateventshandler.NewHandler,
 	userpresencehandler.NewHandler,
+	deviceeventstorehandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )
@@ -353,7 +361,14 @@ var applicationServicesSet = wire.NewSet(
 	// the architecture. Business services depend on the dispatcher;
 	// the dispatcher depends on the sequence service + device-event
 	// emitter port. No business consumers yet.
+	//
+	// Phase 2: the dispatcher also depends on the device-event-store
+	// publisher (Kafka → Cassandra persistence path). The concrete
+	// service is bound to the dispatcher's Publisher interface so
+	// the dispatcher's constructor receives the right type.
 	devicesequencesvc.NewService,
+	deviceeventstorepublishersvc.NewService,
+	wire.Bind(new(eventdispatchersvc.Publisher), new(*deviceeventstorepublishersvc.Service)),
 	eventdispatchersvc.NewService,
 	devicemessagesvc.NewService,
 	devicechatsvc.NewService,

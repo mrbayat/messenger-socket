@@ -143,7 +143,8 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.ClearSyncDispat
 		deviceevent.EventTypeDirectMessageCleared,
 		builders,
 		&eventdispatcher.DispatchOptions{
-			Transformer: toDirectMessageClearSyncWirePayload,
+			Transformer:   toDirectMessageClearSyncWirePayload,
+			DeviceUserIDs: eventdispatcher.UniformDeviceUserIDs(deviceIDs, in.UserID),
 		},
 	)
 }

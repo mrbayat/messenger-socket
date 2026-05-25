@@ -112,7 +112,8 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.EditSenderDevic
 		deviceevent.EventTypeDirectMessageEdited,
 		builders,
 		&eventdispatcher.DispatchOptions{
-			Transformer: toEditDirectMessageCompanionWirePayload,
+			Transformer:   toEditDirectMessageCompanionWirePayload,
+			DeviceUserIDs: eventdispatcher.UniformDeviceUserIDs(deviceIDs, in.SenderUserID),
 		},
 	)
 }

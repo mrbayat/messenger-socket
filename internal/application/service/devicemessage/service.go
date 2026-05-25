@@ -46,6 +46,15 @@ type SendMessageInput struct {
 	MessageID           string
 	SenderUserID        string
 	SenderDeviceID      string
+	// TargetUserID is the user whose devices appear in
+	// PerDeviceCiphertext (receiver fanout: receiverUserID;
+	// self-sync to sender's other devices: senderUserID). Required
+	// for Phase 2 persistence — the device_events row carries it as
+	// user_id. This example assumes single-user per call; a real
+	// integration with dual-user fanout (like the production
+	// delete-for-everyone) would build a per-device userID map in
+	// the loop.
+	TargetUserID        string
 	PerDeviceCiphertext map[string]string // deviceID -> ciphertext
 	ReplyToMessageID    string
 	IsForward           bool
@@ -78,7 +87,9 @@ func (s *Service) SendMessage(ctx context.Context, in SendMessageInput) error {
 			}
 		}
 	}
-	return s.dispatcher.DispatchToDevices(ctx, deviceIDs, deviceevent.EventTypeMessageNew, builders, nil)
+	return s.dispatcher.DispatchToDevices(ctx, deviceIDs, deviceevent.EventTypeMessageNew, builders, &eventdispatcher.DispatchOptions{
+		DeviceUserIDs: eventdispatcher.UniformDeviceUserIDs(deviceIDs, in.TargetUserID),
+	})
 }
 
 // EditMessageInput — SendMessageInput + edit timestamp.
@@ -87,6 +98,7 @@ type EditMessageInput struct {
 	MessageID           string
 	SenderUserID        string
 	SenderDeviceID      string
+	TargetUserID        string
 	PerDeviceCiphertext map[string]string
 	EditedAt            int64
 }
@@ -110,7 +122,9 @@ func (s *Service) EditMessage(ctx context.Context, in EditMessageInput) error {
 			}
 		}
 	}
-	return s.dispatcher.DispatchToDevices(ctx, deviceIDs, deviceevent.EventTypeMessageEdit, builders, nil)
+	return s.dispatcher.DispatchToDevices(ctx, deviceIDs, deviceevent.EventTypeMessageEdit, builders, &eventdispatcher.DispatchOptions{
+		DeviceUserIDs: eventdispatcher.UniformDeviceUserIDs(deviceIDs, in.TargetUserID),
+	})
 }
 
 // DeleteMessageInput — SendMessageInput + delete timestamp.
@@ -119,6 +133,7 @@ type DeleteMessageInput struct {
 	MessageID           string
 	SenderUserID        string
 	SenderDeviceID      string
+	TargetUserID        string
 	PerDeviceCiphertext map[string]string
 	DeletedAt           int64
 }
@@ -143,5 +158,7 @@ func (s *Service) DeleteMessage(ctx context.Context, in DeleteMessageInput) erro
 			}
 		}
 	}
-	return s.dispatcher.DispatchToDevices(ctx, deviceIDs, deviceevent.EventTypeMessageDelete, builders, nil)
+	return s.dispatcher.DispatchToDevices(ctx, deviceIDs, deviceevent.EventTypeMessageDelete, builders, &eventdispatcher.DispatchOptions{
+		DeviceUserIDs: eventdispatcher.UniformDeviceUserIDs(deviceIDs, in.TargetUserID),
+	})
 }

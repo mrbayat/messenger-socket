@@ -160,7 +160,8 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.SenderDeviceSyn
 		deviceevent.EventTypeDirectMessageSync,
 		builders,
 		&eventdispatcher.DispatchOptions{
-			Transformer: toDirectMessageSyncWirePayload,
+			Transformer:   toDirectMessageSyncWirePayload,
+			DeviceUserIDs: eventdispatcher.UniformDeviceUserIDs(deviceIDs, in.SenderUserID),
 		},
 	)
 }

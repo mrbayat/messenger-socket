@@ -63,6 +63,16 @@ const (
 	// message_fully_read variant applies a groupId → chatId
 	// vocabulary rename on outbound, matching conversation_updated.
 	TopicGroupChatEvents = "group-chat-events"
+
+	// TopicDeviceEventStore is the Phase 2 device-event substrate
+	// persistence pipeline. The EventDispatcher publishes one
+	// message per device per dispatched event with key=deviceId
+	// (partition affinity = ordered per-device consumption); the
+	// in-process consumer (internal/application/messaging/
+	// deviceeventstore) reads and writes to the Cassandra
+	// device_events table. Same-process producer + consumer keeps
+	// the persistence path operationally simple.
+	TopicDeviceEventStore = "device-event-store"
 )
 
 // Consumer-group identifiers are NOT defined here. The gateway uses

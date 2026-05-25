@@ -115,6 +115,12 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeleteForEveryo
 
 	deviceIDs := make([]string, 0, len(in.Messages))
 	builders := make(map[string]eventdispatcher.PayloadBuilder, len(in.Messages))
+	// DUAL-USER fanout: this dispatcher targets BOTH the sender's
+	// own companion devices AND the receiver's devices in a single
+	// call. Each device's owning user (for Phase 2 device_events
+	// persistence) differs by IsSenderCompanion — built per-device
+	// in the loop below, alongside the existing builders.
+	deviceUserIDs := make(map[string]string, len(in.Messages))
 
 	for _, msg := range in.Messages {
 		// Companion-gated originating-device exclusion. The
@@ -151,6 +157,10 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeleteForEveryo
 		dID := msg.DeviceID
 		ct := msg.Ciphertext
 		deviceIDs = append(deviceIDs, dID)
+		// Per-device owning user — companion devices belong to the
+		// sender; receiver devices belong to the receiver.
+		// targetUserID was already computed above.
+		deviceUserIDs[dID] = targetUserID
 		builders[dID] = func() any {
 			return deviceevent.DirectMessageDeletedForEveryonePayload{
 				ChatID:         in.ChatID,
@@ -180,7 +190,8 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeleteForEveryo
 		deviceevent.EventTypeDirectMessageDeletedForEveryone,
 		builders,
 		&eventdispatcher.DispatchOptions{
-			Transformer: toDirectMessageDeletedForEveryoneWirePayload,
+			Transformer:   toDirectMessageDeletedForEveryoneWirePayload,
+			DeviceUserIDs: deviceUserIDs,
 		},
 	)
 }

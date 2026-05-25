@@ -136,7 +136,8 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeleteChatSyncD
 		deviceevent.EventTypeDirectMessageChatDeleted,
 		builders,
 		&eventdispatcher.DispatchOptions{
-			Transformer: toDirectMessageChatDeletedWirePayload,
+			Transformer:   toDirectMessageChatDeletedWirePayload,
+			DeviceUserIDs: eventdispatcher.UniformDeviceUserIDs(deviceIDs, in.UserID),
 		},
 	)
 }
