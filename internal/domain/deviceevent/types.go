@@ -151,6 +151,13 @@ const (
 	// independent — the transformer fully controls the wire `event`
 	// field.
 	EventTypeDirectMessageEditSync EventType = "EDIT_DIRECT_MESSAGE_SYNC"
+
+	// EventTypeChatPinned is the substrate-internal discriminator
+	// for the PIN_CHAT_SYNC companion fanout. Same string value as
+	// the wire event name; the two are formally independent — the
+	// transformer in pinchatsync/wire.go owns the wire `event`
+	// field. Structural twin of EventTypeDirectMessageCleared.
+	EventTypeChatPinned EventType = "PIN_CHAT_SYNC"
 )
 
 // DeviceEvent is the standardized envelope every device receives.
@@ -407,6 +414,28 @@ type DirectMessageClearedPayload struct {
 	SenderDeviceID string `json:"senderDeviceId"`
 	Ciphertext     string `json:"ciphertext"`
 	ClearedAt      int64  `json:"clearedAt"`
+}
+
+// ChatPinnedPayload — INTERNAL per-device body for
+// EventTypeChatPinned. Companion-only fanout (every recipient
+// device belongs to the same user who initiated the pin), so
+// SenderUserID is omitted — implied by routing.
+//
+// DEVIATION from the direct-message companion payloads: no chatId
+// — the chat being pinned is encoded inside Ciphertext and
+// decrypted client-side. Mirrors DirectMessageClearedPayload's
+// shape exactly; the two events have IDENTICAL persistence
+// footprints, differentiated only by event_type at replay time.
+//
+// PinnedAt is the server-side wall-clock at dispatch time.
+// Excluded from the wire payload by the transformer (the legacy
+// contract is three fields only — deviceEventSeq + senderDeviceId
+// + ciphertext); kept on the internal payload for observability
+// and possible future use.
+type ChatPinnedPayload struct {
+	SenderDeviceID string `json:"senderDeviceId"`
+	Ciphertext     string `json:"ciphertext"`
+	PinnedAt       int64  `json:"pinnedAt"`
 }
 
 // DeviceRoom returns the Socket.IO room name a device joins on

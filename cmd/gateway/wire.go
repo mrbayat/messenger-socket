@@ -36,6 +36,8 @@ import (
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	directmessagedeleteformesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
+	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
+	pinchatsyncvalidatorsvc "socket-gateway-service/internal/application/service/pinchatsyncvalidator"
 	directmessagedeliveredackvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
 	directmessageresponsesvc "socket-gateway-service/internal/application/service/directmessageresponse"
@@ -58,6 +60,7 @@ import (
 	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
 	"socket-gateway-service/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/domain/chat/pinchat"
 	devicecheckpointdomain "socket-gateway-service/internal/domain/devicecheckpoint"
 	deviceeventstoredomain "socket-gateway-service/internal/domain/deviceeventstore"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -95,6 +98,7 @@ import (
 	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
 	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
+	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingstart"
@@ -250,6 +254,18 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(directmessage.DirectMessageClearSyncDispatcher), new(*directmessageclearsyncsvc.Service)),
 
 	directmessageclearsynchandler.NewHandler,
+
+	// PIN_CHAT_SYNC — structural twin of DIRECT_MESSAGE_CLEAR_SYNC.
+	// Top-level array DTO, companion-only fanout via the substrate,
+	// originating-device exclusion handler-side, per-event wire
+	// transformer.
+	pinchatsyncvalidatorsvc.NewService,
+	wire.Bind(new(pinchat.PinChatSyncValidator), new(*pinchatsyncvalidatorsvc.Service)),
+
+	pinchatsyncsvc.NewService,
+	wire.Bind(new(pinchat.PinChatSyncDispatcher), new(*pinchatsyncsvc.Service)),
+
+	pinchatsynchandler.NewHandler,
 
 	directmessagedeletechatsyncvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageDeleteChatSyncValidator), new(*directmessagedeletechatsyncvalidatorsvc.Service)),

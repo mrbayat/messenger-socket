@@ -21,6 +21,7 @@ import (
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
+	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/infrastructure/config"
 	socketioinfra "socket-gateway-service/internal/infrastructure/socketio"
@@ -39,6 +40,7 @@ import (
 	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagesend"
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
+	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove this import,
 	// the param, and the slice entry when the identify package is
@@ -84,6 +86,7 @@ func provideRegistrars(
 	dmcs *directmessageclearsynchandler.Handler,
 	dmdc *directmessagedeletechatsynchandler.Handler,
 	edm *editdirectmessagehandler.Handler,
+	pcs *pinchatsynchandler.Handler,
 	upu *userpresenceupdatehandler.Handler,
 	dsn *devicesyncnexthandler.Handler,
 	// TODO(cleanup): temporary IDENTIFY handler — remove when the
@@ -94,7 +97,7 @@ func provideRegistrars(
 	// deleted (or keep when the placeholder body is replaced).
 	uel *undeliveredeventlisthandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, upu, dsn, id, uel}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, upu, dsn, id, uel}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config
@@ -129,6 +132,7 @@ func provideWireTransformerRegistry() (*wireregistrysvc.Registry, error) {
 		directmessagedeletechatsyncsvc.WireMappings(),
 		directmessagedeleteforeveryonesyncsvc.WireMappings(),
 		directmessagedeleteformesyncsvc.WireMappings(),
+		pinchatsyncsvc.WireMappings(),
 	}
 	for _, mappings := range all {
 		if err := r.RegisterAll(mappings); err != nil {

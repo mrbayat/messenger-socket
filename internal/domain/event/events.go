@@ -370,6 +370,36 @@ const (
 	DeviceEventBatch = "DEVICE_EVENT_BATCH"
 )
 
+// Chat-pin sync events. Structural twin of the
+// DIRECT_MESSAGE_CLEAR_SYNC pair — top-level array DTO,
+// companion-only fanout, originating-device excluded, substrate-
+// driven device_seq + persistence.
+const (
+	// PinChatSync is sent by the originating device when the user
+	// pins a chat on that device. Payload is a TOP-LEVEL JSON
+	// ARRAY of per-device {deviceId, ciphertext} entries — no
+	// wrapping object, no chatId at the wire level. The chat
+	// being pinned is encoded INSIDE each device's ciphertext
+	// (the client decrypts to learn which chat to pin). The
+	// gateway routes the ciphertexts; it does not need to know
+	// which chat is affected.
+	//
+	// Pure socket-side fanout (substrate-persisted in Phase 2 for
+	// offline replay). The "is this chat pinned right now?" state
+	// is owned by a separate read model; this event only syncs
+	// the realtime UI across the originating user's other
+	// devices. Companion-only — mirrors DirectMessageClearSync's
+	// fanout mechanics with a different intent.
+	PinChatSync = "PIN_CHAT_SYNC"
+
+	// PinChatSyncAck acknowledges receipt of a PIN_CHAT_SYNC
+	// request to the originating socket. Empty payload by spec —
+	// data is {}. The originating client already knows what it
+	// asked to pin; the ack just confirms the gateway accepted
+	// the request.
+	PinChatSyncAck = "PIN_CHAT_SYNC_ACK"
+)
+
 // Chat-typing events.
 const (
 	// ChatTypingStart is sent by the client when the user starts
