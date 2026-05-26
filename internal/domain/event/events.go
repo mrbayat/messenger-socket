@@ -398,6 +398,20 @@ const (
 	// asked to pin; the ack just confirms the gateway accepted
 	// the request.
 	PinChatSyncAck = "PIN_CHAT_SYNC_ACK"
+
+	// ArchiveChatSync is the structural twin of PinChatSync — same
+	// top-level array DTO, same companion-only fanout via the
+	// substrate, same originating-device exclusion, same wire
+	// transformer shape. Different semantic intent: pins toggle
+	// the chat's pinned state; archives toggle its archived state.
+	// The chat being archived is encoded INSIDE each device's
+	// ciphertext; the gateway never decrypts.
+	ArchiveChatSync = "ARCHIVE_CHAT_SYNC"
+
+	// ArchiveChatSyncAck acknowledges receipt of an
+	// ARCHIVE_CHAT_SYNC request. Empty payload by spec — data is
+	// {}. Mirrors PinChatSyncAck exactly.
+	ArchiveChatSyncAck = "ARCHIVE_CHAT_SYNC_ACK"
 )
 
 // Chat-typing events.

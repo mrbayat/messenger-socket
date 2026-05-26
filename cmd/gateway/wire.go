@@ -36,6 +36,8 @@ import (
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	directmessagedeleteformesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
+	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
+	archivechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/archivechatsyncvalidator"
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	pinchatsyncvalidatorsvc "socket-gateway-service/internal/application/service/pinchatsyncvalidator"
 	directmessagedeliveredackvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
@@ -59,6 +61,7 @@ import (
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
 	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
+	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/pinchat"
 	devicecheckpointdomain "socket-gateway-service/internal/domain/devicecheckpoint"
@@ -98,6 +101,7 @@ import (
 	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
 	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
+	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
@@ -266,6 +270,18 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(pinchat.PinChatSyncDispatcher), new(*pinchatsyncsvc.Service)),
 
 	pinchatsynchandler.NewHandler,
+
+	// ARCHIVE_CHAT_SYNC — structural twin of PIN_CHAT_SYNC.
+	// Same flow, same substrate integration, same wire shape —
+	// only the semantic intent (archive vs pin) and the
+	// internal/external identifiers differ.
+	archivechatsyncvalidatorsvc.NewService,
+	wire.Bind(new(archivechat.ArchiveChatSyncValidator), new(*archivechatsyncvalidatorsvc.Service)),
+
+	archivechatsyncsvc.NewService,
+	wire.Bind(new(archivechat.ArchiveChatSyncDispatcher), new(*archivechatsyncsvc.Service)),
+
+	archivechatsynchandler.NewHandler,
 
 	directmessagedeletechatsyncvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageDeleteChatSyncValidator), new(*directmessagedeletechatsyncvalidatorsvc.Service)),

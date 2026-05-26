@@ -158,6 +158,13 @@ const (
 	// transformer in pinchatsync/wire.go owns the wire `event`
 	// field. Structural twin of EventTypeDirectMessageCleared.
 	EventTypeChatPinned EventType = "PIN_CHAT_SYNC"
+
+	// EventTypeChatArchived is the substrate-internal discriminator
+	// for the ARCHIVE_CHAT_SYNC companion fanout. Mirrors
+	// EventTypeChatPinned's role for the archive event family —
+	// same string-equals-wire-name convention; the transformer in
+	// archivechatsync/wire.go owns the wire `event` field.
+	EventTypeChatArchived EventType = "ARCHIVE_CHAT_SYNC"
 )
 
 // DeviceEvent is the standardized envelope every device receives.
@@ -436,6 +443,27 @@ type ChatPinnedPayload struct {
 	SenderDeviceID string `json:"senderDeviceId"`
 	Ciphertext     string `json:"ciphertext"`
 	PinnedAt       int64  `json:"pinnedAt"`
+}
+
+// ChatArchivedPayload — INTERNAL per-device body for
+// EventTypeChatArchived. Companion-only fanout (every recipient
+// device belongs to the same user who initiated the archive), so
+// SenderUserID is omitted — implied by routing.
+//
+// Structural twin of ChatPinnedPayload: same shape, same
+// persistence footprint, differentiated from pin only at replay
+// time via event_type. The chat being archived is encoded inside
+// Ciphertext; the gateway never decrypts.
+//
+// ArchivedAt is server-side wall-clock at dispatch time. Excluded
+// from the wire payload by the transformer (the contract is three
+// fields only — deviceEventSeq + senderDeviceId + ciphertext);
+// kept on the internal payload for observability and possible
+// future use.
+type ChatArchivedPayload struct {
+	SenderDeviceID string `json:"senderDeviceId"`
+	Ciphertext     string `json:"ciphertext"`
+	ArchivedAt     int64  `json:"archivedAt"`
 }
 
 // DeviceRoom returns the Socket.IO room name a device joins on
