@@ -53,10 +53,11 @@ func (c GRPCServiceConfig) Validate(prefix string) error {
 // Add a new service: append a sub-struct, register it in Load() with the
 // matching env prefix, and call Validate on it from GRPCConfig.Validate.
 type GRPCConfig struct {
-	UserPresence GRPCServiceConfig
-	UserAccount  GRPCServiceConfig
-	GroupChat    GRPCServiceConfig
-	Media        GRPCServiceConfig
+	UserPresence    GRPCServiceConfig
+	UserAccount     GRPCServiceConfig
+	GroupChat       GRPCServiceConfig
+	Media           GRPCServiceConfig
+	UserDeviceCache GRPCServiceConfig
 }
 
 // Validate runs each sub-config's Validate.
@@ -71,6 +72,9 @@ func (c GRPCConfig) Validate() error {
 		return err
 	}
 	if err := c.Media.Validate("MEDIA_GRPC"); err != nil {
+		return err
+	}
+	if err := c.UserDeviceCache.Validate("USER_DEVICE_CACHE_GRPC"); err != nil {
 		return err
 	}
 	return nil

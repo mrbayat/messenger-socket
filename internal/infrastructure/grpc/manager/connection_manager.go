@@ -56,6 +56,7 @@ func New(cfg config.GRPCConfig) (*ConnectionManager, func(), error) {
 	m.services[UserAccount] = &entry{cfg: cfg.UserAccount}
 	m.services[GroupChat] = &entry{cfg: cfg.GroupChat}
 	m.services[Media] = &entry{cfg: cfg.Media}
+	m.services[UserDeviceCache] = &entry{cfg: cfg.UserDeviceCache}
 	return m, func() { _ = m.Close() }, nil
 }
 
