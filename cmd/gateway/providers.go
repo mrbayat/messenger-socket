@@ -48,12 +48,6 @@ import (
 	// the param, and the slice entry when the identify package is
 	// deleted.
 	identifyhandler "socket-gateway-service/internal/interfaces/socketio/identify"
-	// TODO(cleanup): placeholder undelivered:event:list handler —
-	// remove this import, the param, and the slice entry when the
-	// undeliveredeventlist package is deleted (or when its body is
-	// replaced by the real fetch, at which point the import and
-	// registration stay; only the TODO comment is removed).
-	undeliveredeventlisthandler "socket-gateway-service/internal/interfaces/socketio/undeliveredeventlist"
 	"github.com/zishang520/socket.io/v2/socket"
 )
 
@@ -95,12 +89,8 @@ func provideRegistrars(
 	// TODO(cleanup): temporary IDENTIFY handler — remove when the
 	// identify package is deleted.
 	id *identifyhandler.Handler,
-	// TODO(cleanup): placeholder undelivered:event:list handler —
-	// remove the param + the slice entry when the package is
-	// deleted (or keep when the placeholder body is replaced).
-	uel *undeliveredeventlisthandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, id, uel}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, id}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config

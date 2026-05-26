@@ -110,9 +110,6 @@ import (
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
 	identifyhandler "socket-gateway-service/internal/interfaces/socketio/identify"
-	// TODO(cleanup): placeholder undelivered:event:list handler —
-	// remove with the undeliveredeventlist package.
-	undeliveredeventlisthandler "socket-gateway-service/internal/interfaces/socketio/undeliveredeventlist"
 )
 
 // configSet provides the root Config and pulls each sub-config out so
@@ -306,10 +303,6 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(directmessage.EditDirectMessageSenderSyncDispatcher), new(*editdirectmessagesendersyncsvc.Service)),
 
 	editdirectmessagehandler.NewHandler,
-
-	// TODO(cleanup): placeholder undelivered:event:list handler —
-	// remove with the undeliveredeventlist package.
-	undeliveredeventlisthandler.NewHandler,
 
 	userpresenceupdateuc.NewService,
 	wire.Bind(new(userpresenceupdateuc.UseCase), new(*userpresenceupdateuc.Service)),
