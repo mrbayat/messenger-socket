@@ -134,10 +134,10 @@ const (
 	// a successfully-validated DIRECT_MESSAGE_SEND request. Server →
 	// originating socket only (NOT the user's personal room — single
 	// device, the one that sent the request). Carries the
-	// server-generated messageId (UUIDv7), the time-bucket, and the
-	// client's original messageId preserved as clientMessageId so the
-	// client can correlate its optimistic-send entry with the
-	// server's authoritative record.
+	// server-generated messageId (UUIDv7) and the client's original
+	// messageId preserved as clientMessageId so the client can
+	// correlate its optimistic-send entry with the server's
+	// authoritative record.
 	DirectMessageSendResponse = "DIRECT_MESSAGE_SEND_RESPONSE"
 
 	// MIGRATION NOTE: DirectMessageDelivered and DirectMessageSync

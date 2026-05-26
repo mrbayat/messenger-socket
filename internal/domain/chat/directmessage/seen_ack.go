@@ -16,7 +16,6 @@ package directmessage
 type DirectChatSeenAckPayload struct {
 	ChatID    string `json:"chatId"`
 	SenderID  string `json:"senderId"`
-	Bucket    int64  `json:"bucket"`
 	MessageID string `json:"messageId"`
 }
 
@@ -38,14 +37,14 @@ type DirectMessageSeenAckEcho struct {
 // design. Two fields only: chatId + messageId.
 //
 // Asymmetric with DirectMessageDeliveredConfirmEvent (which carries
-// user/device/bucket/status). Intentional per cross-platform spec:
-// the sender's UI already knows the chat and message; the SEEN
+// user/device/status). Intentional per cross-platform spec: the
+// sender's UI already knows the chat and message; the SEEN
 // broadcast just flips one icon from "delivered" to "seen". Adding
 // extra fields would be wasted bandwidth on every read-receipt.
 //
-// Do NOT add UserID, DeviceID, Bucket, or Status fields. If product
-// wants per-device or per-user analytics on the sender side, that's
-// a separate event name (e.g., DIRECT_MESSAGE_SEEN_DETAILED), NOT
+// Do NOT add UserID, DeviceID, or Status fields. If product wants
+// per-device or per-user analytics on the sender side, that's a
+// separate event name (e.g., DIRECT_MESSAGE_SEEN_DETAILED), NOT
 // an overload of this contract.
 type DirectMessageSeenEvent struct {
 	ChatID    string `json:"chatId"`

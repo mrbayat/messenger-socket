@@ -90,7 +90,7 @@ type DirectMessageDeleteForMeSyncValidator interface {
 // DeleteForMeSyncDispatchInput is what the handler hands to the
 // dispatcher. Mirrors the shape SenderDeviceSyncInput uses but
 // narrower — the delete-for-me fanout carries no message metadata
-// (no MessageID, no MessageType, no Bucket, no Timestamp), only the
+// (no MessageID, no MessageType, no Timestamp), only the
 // chatId and per-device ciphertexts.
 //
 // OriginatingDeviceID is the device that submitted the sync request

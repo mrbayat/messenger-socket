@@ -308,7 +308,6 @@ type DirectMessageDeliveredPayload struct {
 	ReplyToMessageID string `json:"replyToMessageId,omitempty"`
 	IsForward        bool   `json:"isForward,omitempty"`
 	ChatID           string `json:"chatId"`
-	Bucket           int64  `json:"bucket"`
 	Timestamp        int64  `json:"timestamp"`
 	ReceiverUserID   string `json:"receiverUserId"`
 	SenderUserID     string `json:"senderUserId"`
@@ -325,9 +324,9 @@ type DirectMessageDeliveredPayload struct {
 //
 // Intentionally minimal vs DirectMessageDeliveredPayload: an edit
 // does not carry a new messageType, replyToMessageId, isForward,
-// bucket, or timestamp on the wire. The ciphertext alone (per
-// device, end-to-end-encrypted) carries the new message body;
-// clients can rebind the local edit timestamp on receipt.
+// or timestamp on the wire. The ciphertext alone (per device,
+// end-to-end-encrypted) carries the new message body; clients can
+// rebind the local edit timestamp on receipt.
 //
 // Field-source mapping at the dispatcher call sites:
 //   - For receiver-side dispatch, SenderDeviceID comes from

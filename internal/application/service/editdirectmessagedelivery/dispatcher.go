@@ -14,8 +14,8 @@
 //     EventTypeDirectMessageDelivered).
 //   - Different internal payload type
 //     (deviceevent.DirectMessageEditedPayload — minimal: no
-//     messageType, no replyToMessageId, no isForward, no bucket,
-//     no timestamp).
+//     messageType, no replyToMessageId, no isForward, no
+//     timestamp).
 //   - Different wire event name (EDIT_DIRECT_MESSAGE vs
 //     DIRECT_MESSAGE_DELIVERED).
 //   - Different wire data shape (EditDirectMessageReceiverWirePayload

@@ -199,9 +199,6 @@ var handlersSet = wire.NewSet(
 	uuidinfra.NewV7Generator,
 	wire.Bind(new(directmessage.MessageIDGenerator), new(*uuidinfra.UUIDv7Generator)),
 
-	directmessageresponsesvc.NewDayBucketCalculator,
-	wire.Bind(new(directmessage.BucketCalculator), new(*directmessageresponsesvc.DayBucketCalculator)),
-
 	directmessageresponsesvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponsesvc.Service)),
 

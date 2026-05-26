@@ -57,9 +57,9 @@ const WireEventDirectMessageDelivered = "DIRECT_MESSAGE_DELIVERED"
 // directmessagesendersync/wire.go imports it. A single struct
 // keeps the shared wire contract in one place.
 //
-// PRESERVED from the pre-substrate wire contract: all 11 fields
+// PRESERVED from the pre-substrate wire contract: 10 fields
 // (messageId, messageType, replyToMessageId, isForward, chatId,
-// bucket, timestamp, receiverUserId, senderUserId, senderDeviceId,
+// timestamp, receiverUserId, senderUserId, senderDeviceId,
 // ciphertext) — same camelCase names, same semantics.
 //
 // ADDED by the substrate migration: deviceEventSeq — the per-device
@@ -81,7 +81,6 @@ const WireEventDirectMessageDelivered = "DIRECT_MESSAGE_DELIVERED"
 //	    "replyToMessageId":"...",            // omitempty
 //	    "isForward":       false,            // omitempty
 //	    "chatId":          "chat_xyz",
-//	    "bucket":          1716553200,
 //	    "timestamp":       1716553200000,
 //	    "receiverUserId":  "user_recv",
 //	    "senderUserId":    "user_send",
@@ -96,7 +95,6 @@ type DirectMessageDeliveredWirePayload struct {
 	ReplyToMessageID string           `json:"replyToMessageId,omitempty"`
 	IsForward        bool             `json:"isForward,omitempty"`
 	ChatID           string           `json:"chatId"`
-	Bucket           int64            `json:"bucket"`
 	Timestamp        int64            `json:"timestamp"`
 	ReceiverUserID   string           `json:"receiverUserId"`
 	SenderUserID     string           `json:"senderUserId"`
@@ -125,7 +123,6 @@ func BuildDirectMessageDeliveredWirePayload(envelope deviceevent.DeviceEvent) (D
 		ReplyToMessageID: payload.ReplyToMessageID,
 		IsForward:        payload.IsForward,
 		ChatID:           payload.ChatID,
-		Bucket:           payload.Bucket,
 		Timestamp:        payload.Timestamp,
 		ReceiverUserID:   payload.ReceiverUserID,
 		SenderUserID:     payload.SenderUserID,

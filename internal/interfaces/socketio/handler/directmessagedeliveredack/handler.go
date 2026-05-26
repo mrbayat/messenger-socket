@@ -214,7 +214,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		MessageID: payload.MessageID,
 		UserID:    receiverUserID,
 		DeviceID:  receiverDeviceID,
-		Bucket:    payload.Bucket,
 		Status:    directmessage.AckTypeDelivered,
 	}
 	senderRoom := room.UserPersonal(payload.SenderID)

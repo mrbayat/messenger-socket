@@ -6,9 +6,9 @@
 //  2. Validate → BAD_REQUEST on failure (validator's err is
 //     observability-only; never reaches the wire).
 //
-//  3. Build envelope (server messageId + bucket; computed exactly
-//     once per request, before the block check so retries don't
-//     regenerate ids).
+//  3. Build envelope (server messageId; computed exactly once per
+//     request, before the block check so retries don't regenerate
+//     ids).
 //
 //  4. Block check (UserBlockService.IsBlocked, fail-OPEN on error).
 //
@@ -190,11 +190,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	senderDeviceID := session.DeviceID
 
 	// Build the success envelope BEFORE the block check so the
-	// messageId / bucket are computed exactly once per request.
-	// (If the block check rejects we discard the envelope — wasted
-	// UUID + small map allocation — which is preferable to
-	// generating ids after the block check and risking duplicate
-	// generation if a future code path retries.)
+	// messageId is computed exactly once per request. (If the
+	// block check rejects we discard the envelope — wasted UUID +
+	// small map allocation — which is preferable to generating
+	// ids after the block check and risking duplicate generation
+	// if a future code path retries.)
 	envelope := h.builder.Build(payload)
 
 	// Block-validation guard.
@@ -334,7 +334,6 @@ func (h *Handler) buildDeliveryInput(
 		ReplyToMessageID: payload.ReplyToMessageID,
 		IsForward:        payload.IsForward,
 		ChatID:           payload.ChatID,
-		Bucket:           envelope.Data.Bucket,
 		Timestamp:        payload.Timestamp,
 		ReceiverUserID:   payload.ReceiverUserID,
 		SenderUserID:     senderUserID,
@@ -365,7 +364,6 @@ func (h *Handler) buildSenderSyncInput(
 		ReplyToMessageID:    payload.ReplyToMessageID,
 		IsForward:           payload.IsForward,
 		ChatID:              payload.ChatID,
-		Bucket:              envelope.Data.Bucket,
 		Timestamp:           payload.Timestamp,
 		ReceiverUserID:      payload.ReceiverUserID,
 		SenderUserID:        senderUserID,

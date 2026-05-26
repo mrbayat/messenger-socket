@@ -115,10 +115,9 @@ type MessageTypeStrategy interface {
 // On successful validation the gateway emits a synchronous
 // acknowledgment ONLY to the originating socket — not the user's
 // personal room. The ack carries a server-generated messageId
-// (UUIDv7), a time-bucket computed from the message timestamp, and
-// the client's original messageId preserved as clientMessageId so
-// the client can correlate its optimistic-send entry with the
-// server's authoritative record.
+// (UUIDv7) and the client's original messageId preserved as
+// clientMessageId so the client can correlate its optimistic-send
+// entry with the server's authoritative record.
 
 // DirectMessageSendResponseData is the payload nested under `data`
 // in the success envelope.
@@ -130,11 +129,9 @@ type MessageTypeStrategy interface {
 //     unchanged from the inbound payload. Swapping these two is
 //     silent and wrong: the client can no longer match its
 //     optimistic-send record with the server's authoritative id.
-//   - Bucket is the day-index computed by BucketCalculator.BucketFor.
 type DirectMessageSendResponseData struct {
 	ChatID          string `json:"chatId"`
 	MessageID       string `json:"messageId"`
-	Bucket          int64  `json:"bucket"`
 	ClientMessageID string `json:"clientMessageId"`
 }
 
@@ -159,22 +156,12 @@ type MessageIDGenerator interface {
 	NewMessageID() string
 }
 
-// BucketCalculator partitions messages into time buckets for storage
-// layout and downstream queries. The bucket is the floor of (seconds
-// since epoch / seconds-per-day) — i.e., the day index. The input
-// timestamp is auto-detected as ms or s based on the threshold
-// 1e12 (replicating the upstream JS reference's behaviour exactly
-// so buckets line up across services).
-type BucketCalculator interface {
-	BucketFor(timestamp int64) int64
-}
-
 // DirectMessageSendResponseBuilder assembles the success-path
 // envelope. Single method, called exactly ONCE per request — the
-// generator's NewMessageID() and the calculator's BucketFor() are
-// each invoked once inside Build; any retry path would correctly
-// produce a NEW message id because retries represent new requests
-// in this phase (no idempotency yet).
+// generator's NewMessageID() is invoked once inside Build; any
+// retry path would correctly produce a NEW message id because
+// retries represent new requests in this phase (no idempotency
+// yet).
 type DirectMessageSendResponseBuilder interface {
 	Build(p DirectChatMessagePayload) DirectMessageSendResponseEnvelope
 }

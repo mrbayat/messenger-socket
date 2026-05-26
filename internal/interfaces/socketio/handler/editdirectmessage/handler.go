@@ -69,8 +69,8 @@ import (
 // Stateless beyond its injected dependencies — structural twin of
 // directmessagesend.Handler with:
 //
-//   - No response builder (no new UUIDv7 / bucket generation —
-//     edits reference an existing messageId supplied by the client).
+//   - No response builder (no new UUIDv7 generation — edits
+//     reference an existing messageId supplied by the client).
 //   - No unread processor (edits don't change unread counts).
 //   - Different dispatcher types (EditDirectMessageDeliveryDispatcher,
 //     EditDirectMessageSenderSyncDispatcher).

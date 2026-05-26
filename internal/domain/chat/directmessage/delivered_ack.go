@@ -56,7 +56,6 @@ const (
 type DirectChatDeliveredAckPayload struct {
 	ChatID    string `json:"chatId"`
 	SenderID  string `json:"senderId"`
-	Bucket    int64  `json:"bucket"`
 	MessageID string `json:"messageId"`
 }
 
@@ -85,7 +84,6 @@ type DirectMessageDeliveredConfirmEvent struct {
 	MessageID string  `json:"messageId"`
 	UserID    string  `json:"userId"`
 	DeviceID  string  `json:"deviceId"`
-	Bucket    int64   `json:"bucket"`
 	Status    AckType `json:"status"`
 }
 

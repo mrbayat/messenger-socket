@@ -37,13 +37,9 @@ type DeliveryDispatchInput struct {
 	ReplyToMessageID string
 	IsForward        bool
 	ChatID           string
-	// Bucket mirrors envelope.Data.Bucket — passed through verbatim
-	// so the per-device DIRECT_MESSAGE_DELIVERED payload carries the
-	// same authoritative bucket the sender already saw on its ack.
-	Bucket         int64
-	Timestamp      int64
-	ReceiverUserID string
-	SenderUserID   string
+	Timestamp        int64
+	ReceiverUserID   string
+	SenderUserID     string
 	// SenderDeviceID identifies WHICH of the sender's devices
 	// produced the message. Populated by the handler from
 	// session.DeviceID (the authenticated socket session). The

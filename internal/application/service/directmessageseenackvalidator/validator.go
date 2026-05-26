@@ -24,10 +24,8 @@ type Service struct{}
 // NewService wires the validator. No dependencies.
 func NewService() *Service { return &Service{} }
 
-// Validate runs the single-layer structural check. All four fields
-// are required; Bucket == 0 is treated as "missing" by the same
-// convention as the DELIVERED-ack and DIRECT_MESSAGE_SEND validators
-// (a real bucket is always > 0 for any timestamp after 1970).
+// Validate runs the single-layer structural check. All three
+// fields are required and non-empty.
 func (s *Service) Validate(p directmessage.DirectChatSeenAckPayload) error {
 	var errs []error
 	if p.ChatID == "" {
@@ -38,9 +36,6 @@ func (s *Service) Validate(p directmessage.DirectChatSeenAckPayload) error {
 	}
 	if p.MessageID == "" {
 		errs = append(errs, errors.New("messageId: required"))
-	}
-	if p.Bucket == 0 {
-		errs = append(errs, errors.New("bucket: required"))
 	}
 	return errors.Join(errs...)
 }
