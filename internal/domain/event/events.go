@@ -439,6 +439,22 @@ const (
 	UserPresenceUpdate = "user:presence:update"
 )
 
+// User-device events. Read-only window into the per-user device HASH
+// cache (user:{userID}:devices, populated by the signal-keys-service).
+const (
+	// GetMyDevices is the client → server request asking for the
+	// connected user's OTHER device IDs (excluding the requesting
+	// device). No input payload — userId / deviceId come from the
+	// authenticated session via SocketSessionStore.
+	GetMyDevices = "GET_MY_DEVICES"
+
+	// GetMyDevicesAck is the server → client acknowledgement.
+	// Data shape: {"devices": [...string]}. Device IDs only — no
+	// metadata. Empty array on cache miss + gRPC failure or zero-
+	// device user (NEVER an error event for those cases).
+	GetMyDevicesAck = "GET_MY_DEVICES_ACK"
+)
+
 // User-sync events (server-pushed from Kafka).
 const (
 	// UserSyncContacts pushes a freshly-resolved set of contacts to

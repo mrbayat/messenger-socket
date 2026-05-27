@@ -58,7 +58,7 @@ import (
 	typingbroadcastersvc "socket-gateway-service/internal/application/service/typingbroadcaster"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	usercachebootstrapsvc "socket-gateway-service/internal/application/service/usercachebootstrap"
-	userdevicebootstrapsvc "socket-gateway-service/internal/application/service/userdevicebootstrap"
+	userdevicequerysvc "socket-gateway-service/internal/application/service/userdevicequery"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
 	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
@@ -103,6 +103,7 @@ import (
 	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
 	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
+	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmydevices"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
@@ -307,6 +308,11 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(userpresenceupdateuc.UseCase), new(*userpresenceupdateuc.Service)),
 	userpresenceupdatehandler.NewHandler,
 
+	// GET_MY_DEVICES — read-through handler over the per-user
+	// device HASH cache. Depends on UserDeviceQueryService (also
+	// consumed by IDENTIFY for the EnsureUserDevicesCached warmup).
+	getmydeviceshandler.NewHandler,
+
 	provideRegistrars,
 )
 
@@ -440,13 +446,21 @@ var applicationServicesSet = wire.NewSet(
 	usercachebootstrapsvc.NewService,
 	wire.Bind(new(usercachebootstrapsvc.UserCacheBootstrapService), new(*usercachebootstrapsvc.Service)),
 
-	// User-device cache hydration via gRPC (sibling of the Kafka-
-	// based cache warmup above). FIRST CONSUMER of the
-	// UserDeviceCacheClient; the resilient gRPC client registered
-	// in the prior phase is now wired through this bootstrap into
-	// the IDENTIFY post-ACK flow.
-	userdevicebootstrapsvc.NewService,
-	wire.Bind(new(userdevicebootstrapsvc.UserDeviceBootstrapService), new(*userdevicebootstrapsvc.Service)),
+	// User-device query service — reusable abstraction over the
+	// per-user device HASH cache (user:{userID}:devices). Owns the
+	// EXISTS → on-miss-gRPC-hydrate → re-EXISTS → HGETALL → exclude
+	// orchestration. CONSUMERS:
+	//
+	//   - IDENTIFY handler (via EnsureUserDevicesCached — fire-and-
+	//     forget cache warmup, sibling of the Kafka-based
+	//     usercachebootstrap). Replaces the retired
+	//     userdevicebootstrap service.
+	//   - GET_MY_DEVICES handler (via GetOtherUserDeviceIDs).
+	//
+	// Future events that need device IDs consume this service
+	// rather than re-implementing the orchestration.
+	userdevicequerysvc.NewService,
+	wire.Bind(new(userdevicequerysvc.UserDeviceQueryService), new(*userdevicequerysvc.Service)),
 
 	// Permanent socket-session primitives. Used today by the
 	// temporary IDENTIFY (and HELLO) features; real auth will use
