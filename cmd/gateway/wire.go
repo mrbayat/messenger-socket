@@ -58,6 +58,7 @@ import (
 	typingbroadcastersvc "socket-gateway-service/internal/application/service/typingbroadcaster"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	usercachebootstrapsvc "socket-gateway-service/internal/application/service/usercachebootstrap"
+	userdevicebootstrapsvc "socket-gateway-service/internal/application/service/userdevicebootstrap"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
 	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
@@ -438,6 +439,14 @@ var applicationServicesSet = wire.NewSet(
 	// handler depends on the abstraction.
 	usercachebootstrapsvc.NewService,
 	wire.Bind(new(usercachebootstrapsvc.UserCacheBootstrapService), new(*usercachebootstrapsvc.Service)),
+
+	// User-device cache hydration via gRPC (sibling of the Kafka-
+	// based cache warmup above). FIRST CONSUMER of the
+	// UserDeviceCacheClient; the resilient gRPC client registered
+	// in the prior phase is now wired through this bootstrap into
+	// the IDENTIFY post-ACK flow.
+	userdevicebootstrapsvc.NewService,
+	wire.Bind(new(userdevicebootstrapsvc.UserDeviceBootstrapService), new(*userdevicebootstrapsvc.Service)),
 
 	// Permanent socket-session primitives. Used today by the
 	// temporary IDENTIFY (and HELLO) features; real auth will use

@@ -61,6 +61,7 @@ import (
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
 	"socket-gateway-service/internal/application/service/devicesyncsession"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
+	"socket-gateway-service/internal/application/service/userdevicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/deviceevent"
@@ -157,17 +158,18 @@ type IdentifyAckData struct {
 //   - errors    — centralised SocketErrorResponder (BAD_REQUEST /
 //     ACCESS_DENIED / INTERNAL_SERVER_ERROR paths).
 type Handler struct {
-	extractor    socketsession.SessionExtractor
-	reader       socketsession.SessionReader
-	store        socketsession.SocketSessionStore
-	emit         port.Emitter
-	rooms        port.RoomJoiner
-	errors       domainsocketio.SocketErrorResponder
-	presenceCli  port.UserPresenceClient
-	async        port.AsyncRunner
-	bootstrap    usercachebootstrap.UserCacheBootstrapService
-	syncSessions *devicesyncsession.Manager
-	sync         *devicesyncsvc.Service
+	extractor          socketsession.SessionExtractor
+	reader             socketsession.SessionReader
+	store              socketsession.SocketSessionStore
+	emit               port.Emitter
+	rooms              port.RoomJoiner
+	errors             domainsocketio.SocketErrorResponder
+	presenceCli        port.UserPresenceClient
+	async              port.AsyncRunner
+	bootstrap          usercachebootstrap.UserCacheBootstrapService
+	userDeviceBootstrap userdevicebootstrap.UserDeviceBootstrapService
+	syncSessions       *devicesyncsession.Manager
+	sync               *devicesyncsvc.Service
 }
 
 // NewHandler wires the handler from its dependencies. presenceCli +
@@ -186,21 +188,23 @@ func NewHandler(
 	presenceCli port.UserPresenceClient,
 	async port.AsyncRunner,
 	bootstrap usercachebootstrap.UserCacheBootstrapService,
+	userDeviceBootstrap userdevicebootstrap.UserDeviceBootstrapService,
 	syncSessions *devicesyncsession.Manager,
 	sync *devicesyncsvc.Service,
 ) *Handler {
 	return &Handler{
-		extractor:    extractor,
-		reader:       reader,
-		store:        store,
-		emit:         emit,
-		rooms:        rooms,
-		errors:       errors,
-		presenceCli:  presenceCli,
-		async:        async,
-		bootstrap:    bootstrap,
-		syncSessions: syncSessions,
-		sync:         sync,
+		extractor:           extractor,
+		reader:              reader,
+		store:               store,
+		emit:                emit,
+		rooms:               rooms,
+		errors:              errors,
+		presenceCli:         presenceCli,
+		async:               async,
+		bootstrap:           bootstrap,
+		userDeviceBootstrap: userDeviceBootstrap,
+		syncSessions:        syncSessions,
+		sync:                sync,
 	}
 }
 
@@ -402,6 +406,18 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		// inside the bootstrap don't surface here — the next
 		// IDENTIFY retries.
 		h.bootstrap.Bootstrap(ctx, userID)
+
+		// Step 7.5 — kick off user-device cache hydration.
+		// Fire-and-forget sibling of Step 7, distinguished by
+		// dispatch mechanism: this one calls the signal-keys-
+		// service via gRPC (the resilient UserDeviceCacheClient)
+		// on cache miss, rather than publishing a Kafka populate-
+		// request. Same discipline: non-blocking, never fails
+		// IDENTIFY, never disconnects the socket; the next IDENTIFY
+		// retries if Redis or gRPC was down. See
+		// internal/application/service/userdevicebootstrap for the
+		// EXISTS-then-gRPC orchestration.
+		h.userDeviceBootstrap.Bootstrap(ctx, userID)
 
 		// Step 8 (Phase 3) — sync hook. Compares the client's
 		// lastDeviceEventSeq to the server's currentDeviceSeq;
