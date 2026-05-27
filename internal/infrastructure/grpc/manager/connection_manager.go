@@ -26,6 +26,7 @@ import (
 
 	"socket-gateway-service/internal/infrastructure/config"
 	"socket-gateway-service/internal/infrastructure/grpc/interceptor"
+	"socket-gateway-service/internal/infrastructure/grpc/retry"
 )
 
 // ErrUnknownService is returned by Get when name was not registered.
@@ -154,9 +155,39 @@ func (m *ConnectionManager) Close() error {
 	return nil
 }
 
+// defaultRetryServiceConfig is the JSON-serialised gRPC service-config
+// produced from retry.Default. Computed once at process start so a
+// programmer-error in the Default policy (e.g., zero MaxAttempts)
+// surfaces immediately rather than at the first dial.
+//
+// Applied to every per-service connection via
+// grpc.WithDefaultServiceConfig — every outbound RPC inherits the
+// retry behaviour transparently; client packages don't see or
+// re-implement it. See internal/infrastructure/grpc/retry for the
+// policy + the rationale for the chosen retryable codes.
+var defaultRetryServiceConfig = mustRetryServiceConfig()
+
+func mustRetryServiceConfig() string {
+	json, err := retry.Default.ServiceConfigJSON()
+	if err != nil {
+		// Default is a constant; this is a programmer error in
+		// the retry package. Fail at init so the panic surfaces
+		// before any traffic flows.
+		panic(fmt.Sprintf("grpc manager: build default retry service config: %v", err))
+	}
+	return json
+}
+
 // dial assembles dial options from the per-service config and creates
-// the ClientConn. Keepalive settings are applied unconditionally;
-// transport credentials and interceptors are config-driven.
+// the ClientConn. Keepalive settings, retry service-config, and the
+// x-api-key interceptor are applied unconditionally; transport
+// credentials are config-driven.
+//
+// RETRY: every dialled connection inherits retry.Default via
+// grpc.WithDefaultServiceConfig. Retries operate WITHIN the caller's
+// per-call deadline budget (each client's withTimeout helper applies
+// the per-service Timeout when no caller deadline is set), so retry
+// amplification is naturally capped.
 func dial(name string, cfg config.GRPCServiceConfig) (*grpc.ClientConn, error) {
 	opts := []grpc.DialOption{
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
@@ -166,6 +197,7 @@ func dial(name string, cfg config.GRPCServiceConfig) (*grpc.ClientConn, error) {
 		}),
 		grpc.WithUnaryInterceptor(interceptor.APIKey(cfg.APIKey)),
 		grpc.WithUserAgent("matfa-gateway/" + name),
+		grpc.WithDefaultServiceConfig(defaultRetryServiceConfig),
 	}
 
 	if cfg.Insecure {
