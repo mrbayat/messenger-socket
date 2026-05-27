@@ -39,6 +39,7 @@ import (
 	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
 	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmydevices"
+	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getuserdevices"
 	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagesend"
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
@@ -88,11 +89,12 @@ func provideRegistrars(
 	upu *userpresenceupdatehandler.Handler,
 	dsn *devicesyncnexthandler.Handler,
 	gmd *getmydeviceshandler.Handler,
+	gud *getuserdeviceshandler.Handler,
 	// TODO(cleanup): temporary IDENTIFY handler — remove when the
 	// identify package is deleted.
 	id *identifyhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, id}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, id}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config

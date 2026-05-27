@@ -104,6 +104,7 @@ import (
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
 	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmydevices"
+	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getuserdevices"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
@@ -312,6 +313,13 @@ var handlersSet = wire.NewSet(
 	// device HASH cache. Depends on UserDeviceQueryService (also
 	// consumed by IDENTIFY for the EnsureUserDevicesCached warmup).
 	getmydeviceshandler.NewHandler,
+
+	// GET_USER_DEVICES — sibling of GET_MY_DEVICES that returns
+	// ANOTHER user's device IDs (no current-device exclusion;
+	// self-lookup rejected with BAD_REQUEST). Same dependency
+	// graph as the GET_MY_DEVICES handler; the only new logic is
+	// payload validation + self-lookup check in the handler body.
+	getuserdeviceshandler.NewHandler,
 
 	provideRegistrars,
 )

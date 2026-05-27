@@ -453,6 +453,33 @@ const (
 	// metadata. Empty array on cache miss + gRPC failure or zero-
 	// device user (NEVER an error event for those cases).
 	GetMyDevicesAck = "GET_MY_DEVICES_ACK"
+
+	// GetUserDevices is the client → server request asking for
+	// ANOTHER user's device IDs (companion-list of the target
+	// userId). Sibling of GetMyDevices, three structural
+	// differences:
+	//
+	//   - Inbound payload {userId} carries the TARGET (not the
+	//     requesting user — the requesting identity comes from
+	//     the authenticated session, same as every other event).
+	//   - Returns ALL of the target's devices; no current-device
+	//     exclusion (that's a GetMyDevices-only concern).
+	//   - Self-lookup is rejected with BAD_REQUEST: clients
+	//     fetching their own devices use GetMyDevices.
+	//
+	// Authorization beyond self-lookup-rejection is intentionally
+	// NOT enforced today — any authenticated socket may query any
+	// other user's device IDs. Tightening that (contacts-only,
+	// shared-chat-only, …) is a follow-up phase.
+	GetUserDevices = "GET_USER_DEVICES"
+
+	// GetUserDevicesAck is the server → client acknowledgement.
+	// Data shape: {"devices": [...string]}. ALL device IDs of the
+	// target user (no exclusion). Empty array on cache miss +
+	// gRPC failure or zero-device target (NEVER an error event
+	// for those cases; the response distinguishes "no devices"
+	// only by the array length).
+	GetUserDevicesAck = "GET_USER_DEVICES_ACK"
 )
 
 // User-sync events (server-pushed from Kafka).
