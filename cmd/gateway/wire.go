@@ -105,6 +105,7 @@ import (
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
 	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmydevices"
+	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getuserdevices"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
@@ -321,6 +322,13 @@ var handlersSet = wire.NewSet(
 	// graph as the GET_MY_DEVICES handler; the only new logic is
 	// payload validation + self-lookup check in the handler body.
 	getuserdeviceshandler.NewHandler,
+
+	// GET_MY_FULL_DEVICES — ADMIN-ONLY variant of GET_MY_DEVICES
+	// that returns full UserDeviceInfo objects (HGETALL + parse)
+	// via UserDeviceQueryService.GetOtherUserDevices. Admin role
+	// is enforced inline in the handler (FIRST, before any
+	// service call) so non-admin requests do zero downstream work.
+	getmyfulldeviceshandler.NewHandler,
 
 	provideRegistrars,
 )

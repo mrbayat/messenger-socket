@@ -454,6 +454,23 @@ const (
 	// device user (NEVER an error event for those cases).
 	GetMyDevicesAck = "GET_MY_DEVICES_ACK"
 
+	// GetMyFullDevices is the ADMIN-ONLY client → server request
+	// asking for the connected user's OTHER devices with FULL
+	// metadata objects (not just IDs). Same auth+session contract
+	// as GetMyDevices, plus a role check: the requesting session
+	// must carry the "admin" role. Non-admin requests are denied
+	// with the standard ACCESS_DENIED envelope (data is {}; no
+	// "admin required" detail leaked).
+	GetMyFullDevices = "GET_MY_FULL_DEVICES"
+
+	// GetMyFullDevicesAck is the server → client acknowledgement.
+	// Data shape: {"devices": [...UserDeviceInfo]} — each entry
+	// carries deviceId + the 6 metadata fields the signal-keys-
+	// service writes into the HASH value. Empty array on cache
+	// miss + gRPC failure or zero-device user. Current device
+	// excluded.
+	GetMyFullDevicesAck = "GET_MY_FULL_DEVICES_ACK"
+
 	// GetUserDevices is the client → server request asking for
 	// ANOTHER user's device IDs (companion-list of the target
 	// userId). Sibling of GetMyDevices, three structural
