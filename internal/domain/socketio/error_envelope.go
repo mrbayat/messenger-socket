@@ -1,83 +1,63 @@
 // Package socketio holds cross-cutting domain types for the Socket.IO
 // surface that don't belong to any single feature (chat, presence,
 // typing, direct-message, …). Pure Go — no infrastructure imports.
+//
+// ERROR-RESPONSE CONTRACT:
+//
+//	Every server→client error frame is the same canonical
+//	envelope as every success frame —
+//	response.ResponsePayload[response.ErrorPayload]:
+//
+//	    { "event": "<EVENT>", "status": "error",
+//	      "data":  { "code": "...", "message": "..." } }
+//
+//	Construction is centralised in
+//	internal/application/service/socketerror.Service via the
+//	SocketErrorResponder interface below. The responder takes no
+//	per-call data argument; each public method is hard-wired to one
+//	ErrorPayload constant from internal/domain/response. The
+//	no-leakage discipline (no field-level validation detail, no
+//	internal error strings, no stack traces on the wire) is
+//	structurally preserved by the API surface, not by a separate
+//	envelope type.
+//
+//	Historical note: this package previously defined a bespoke
+//	SocketErrorEnvelope shape with `data: map[string]any` always
+//	empty. It was replaced by the canonical ResponsePayload +
+//	typed ErrorPayload so success and error frames share the
+//	identical outer wire shape; clients parse one envelope for
+//	everything.
 package socketio
 
 import "context"
 
-// statusError is the wire-level status value carried inside every
-// SocketErrorEnvelope. Lowercase string per the cross-platform
-// contract; clients exact-match this value. Pulled into a package
-// constant so the literal lives in exactly one place.
-const statusError = "error"
-
-// SocketErrorEnvelope is the ONLY shape used for error responses
-// sent over WebSocket. It is intentionally information-poor: data
-// is always an empty object, and the event name is the sole
-// discriminator the client uses to react.
-//
-// This shape is a security boundary. No field-level validation
-// detail, no internal error message, no stack trace, no debug
-// metadata is ever included on the wire. Server-side observability
-// (logs, metrics) captures the detail; the client gets only the
-// categorical signal.
-//
-// The Data field is typed map[string]any (not struct{} or
-// json.RawMessage) so the zero-marshaling produces a literal `{}`
-// across every JSON encoder we might use. A nil map would marshal
-// as `null` — which clients would have to special-case. The
-// factory below guarantees the map is always non-nil empty.
-type SocketErrorEnvelope struct {
-	Event  string         `json:"event"`
-	Status string         `json:"status"` // always "error"
-	Data   map[string]any `json:"data"`   // always non-nil empty; marshals as {}
-}
-
-// NewSocketErrorEnvelope produces a minimal error envelope. data is
-// always the empty object {} regardless of context — the function
-// signature has NO data parameter, making leakage at call sites
-// structurally impossible. If a caller ever wants to add detail,
-// they have to deliberately bypass the factory, which is reviewable.
-//
-// The status field is set inside the factory (not configurable by
-// the caller) so callers cannot accidentally produce a non-"error"
-// envelope from this constructor — the type and status together
-// pin the meaning.
-func NewSocketErrorEnvelope(eventName string) SocketErrorEnvelope {
-	return SocketErrorEnvelope{
-		Event:  eventName,
-		Status: statusError,
-		Data:   map[string]any{},
-	}
-}
-
 // SocketErrorResponder emits standardized error responses over
-// WebSocket. All errors share the SocketErrorEnvelope shape; the
-// event name is the only variable. Data is always the empty object
-// — see SocketErrorEnvelope's doc comment for the security
-// rationale.
+// WebSocket. All errors share the canonical
+// response.ResponsePayload[response.ErrorPayload] shape — same outer
+// {event, status, data} as success frames; only the typed `data`
+// (an ErrorPayload with code + generic message) differs.
 //
-// Three methods, one per categorical event:
+// Four methods, one per categorical event:
 //
 //   - EmitBadRequest      — client's fault (decode failure, invalid
-//                           input, unsupported value)
+//                           input, unsupported value, self-lookup,
+//                           etc.)
 //   - EmitInternalError   — server's fault (panic, infra outage,
 //                           Kafka failure, gRPC failure)
 //   - EmitNotFound        — dispatcher could not route the event
 //                           (no handler registered for the inbound
 //                           event name)
-//   - EmitAccessDenied    — authentication check failed (missing /
-//                           mismatched / revoked session); the
+//   - EmitAccessDenied    — authentication / authorization check
+//                           failed (missing / mismatched / revoked
+//                           session, missing required role); the
 //                           inner handler did not run
 //
-// Three explicit methods instead of one generic
-// Emit(ctx, sid, eventName) so call sites self-document the
-// category and the event name isn't passed as a string parameter
-// (the implementation's private emit helper is the only string
-// site, and it routes only the three constants above).
-//
-// Adding a fourth event (RATE_LIMITED, UNAUTHORIZED, …) is a new
-// method on this interface — small, safe, additive.
+// Four explicit methods instead of one generic Emit(ctx, sid, code)
+// so call sites self-document the category and the ErrorPayload is
+// chosen INSIDE the responder package (not passed in). Adding a
+// fifth event (RATE_LIMITED, UNAUTHORIZED, …) is a new method on
+// this interface + a new ErrorPayload var in domain/response —
+// small, safe, additive.
 type SocketErrorResponder interface {
 	EmitBadRequest(ctx context.Context, socketID string) error
 	EmitInternalError(ctx context.Context, socketID string) error

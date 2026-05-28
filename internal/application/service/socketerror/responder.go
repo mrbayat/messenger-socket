@@ -3,22 +3,43 @@
 // emit primitive (port.Emitter.EmitToSocket) so the responder is the
 // SOLE construction site for every error envelope sent to a socket.
 //
-// Three public methods (EmitBadRequest / EmitInternalError /
-// EmitNotFound) route through one private emit helper — that helper
-// is the only place in the codebase that calls
-// NewSocketErrorEnvelope. Keeping it private means no caller can
-// pass an arbitrary event name from outside this package.
+// Four public methods (EmitBadRequest / EmitInternalError /
+// EmitNotFound / EmitAccessDenied) route through one private emit
+// helper. The helper is the only place in the codebase that builds
+// an error frame — and it builds it via the canonical
+// response.Error(eventName, ErrorPayload) factory, so the OUTER
+// wire shape ({event, status, data}) is identical to a success
+// frame; only the `data` content differs (typed ErrorPayload vs
+// success-body struct).
 //
-// Onion: depends on the domain interface (SocketErrorResponder), the
-// domain factory (NewSocketErrorEnvelope), the domain event
-// constants (BadRequest / InternalServerError / NotFound), and the
-// application Emitter port. No infrastructure imports.
+// Security boundary (preserved from the previous empty-{} shape):
+//
+//   - Each public method takes NO data parameter. It picks one of
+//     the package-var ErrorPayload constants in domain/response and
+//     hands it to the private emit helper.
+//   - The ErrorPayload's Code + Message are constants per error
+//     event — no dynamic per-call content can be injected.
+//   - Details is omitted by every caller today (the field is
+//     omitempty + the constants never set it).
+//
+// So callers still cannot leak per-call data onto the wire; the
+// structural guarantee just moves from "the factory has no data
+// argument" to "the methods have no data argument + the constants
+// are immutable".
+//
+// Onion: depends on the domain interface (SocketErrorResponder),
+// the canonical response builder + ErrorPayload constants
+// (domain/response + application/response), the domain event-name
+// constants, and the application Emitter port. No infrastructure
+// imports.
 package socketerror
 
 import (
 	"context"
 
 	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
+	domainresponse "socket-gateway-service/internal/domain/response"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 )
@@ -34,45 +55,64 @@ func NewService(emitter port.Emitter) *Service {
 	return &Service{emitter: emitter}
 }
 
-// EmitBadRequest emits the BAD_REQUEST event with the empty data
-// envelope. Used by every "client did something wrong" path —
-// decode failure, validation failure, unsupported chat type, etc.
+// EmitBadRequest emits the BAD_REQUEST event with the typed
+// ErrBadRequest payload. Used by every "client did something wrong"
+// path — decode failure, validation failure, unsupported chat type,
+// self-lookup attempt on GET_USER_DEVICES, etc.
 func (s *Service) EmitBadRequest(ctx context.Context, socketID string) error {
-	return s.emit(ctx, socketID, event.BadRequest)
+	return s.emit(ctx, socketID, event.BadRequest, domainresponse.ErrBadRequest)
 }
 
 // EmitInternalError emits the INTERNAL_SERVER_ERROR event with the
-// empty data envelope. Used by the WithErrorRecovery wrapper on
-// panic / unexpected non-nil return, and by use cases that hit
-// infrastructure failures (Redis, gRPC, Kafka).
+// typed ErrInternalServerError payload. Used by the
+// WithErrorRecovery wrapper on panic / unexpected non-nil return,
+// and by use cases that hit infrastructure failures (Redis, gRPC,
+// Kafka).
 func (s *Service) EmitInternalError(ctx context.Context, socketID string) error {
-	return s.emit(ctx, socketID, event.InternalServerError)
+	return s.emit(ctx, socketID, event.InternalServerError, domainresponse.ErrInternalServerError)
 }
 
-// EmitNotFound emits the NOT_FOUND event with the empty data
-// envelope. Used by the dispatcher's unknown-event hook (the
+// EmitNotFound emits the NOT_FOUND event with the typed ErrNotFound
+// payload. Used by the dispatcher's unknown-event hook (the
 // catch-all OnAny listener in handler.Install).
 func (s *Service) EmitNotFound(ctx context.Context, socketID string) error {
-	return s.emit(ctx, socketID, event.NotFound)
+	return s.emit(ctx, socketID, event.NotFound, domainresponse.ErrNotFound)
 }
 
-// EmitAccessDenied emits the ACCESS_DENIED event with the empty
-// data envelope. Used by the authentication middleware when the
-// socket's session is missing, mismatched, or revoked. The empty
-// data is the security boundary — the client never learns which
-// of those three caused the denial.
+// EmitAccessDenied emits the ACCESS_DENIED event with the typed
+// ErrAccessDenied payload. Used by the authentication middleware
+// when the socket's session is missing, mismatched, or revoked, and
+// by the admin-gated GET_MY_FULL_DEVICES handler on non-admin
+// requests. The CATEGORICAL signal (Code) is the same regardless of
+// underlying cause — the client never learns which (missing vs
+// revoked vs role-failure) caused the denial.
 func (s *Service) EmitAccessDenied(ctx context.Context, socketID string) error {
-	return s.emit(ctx, socketID, event.AccessDenied)
+	return s.emit(ctx, socketID, event.AccessDenied, domainresponse.ErrAccessDenied)
 }
 
 // emit is the single point through which all error responses flow.
 // Private — guarantees no caller from outside this package can
-// supply an arbitrary event name. The envelope is built via the
-// domain factory (the only allowed constructor); the caller's
-// choice of public method picks one of the three event-name
-// constants, the factory pins data = {}.
-func (s *Service) emit(ctx context.Context, socketID, eventName string) error {
-	envelope := domainsocketio.NewSocketErrorEnvelope(eventName)
+// supply an arbitrary event name OR an arbitrary payload. The four
+// public methods above are the entire API surface; each is
+// hard-wired to ONE event name + ONE ErrorPayload constant.
+//
+// The envelope is built via the project's canonical response.Error
+// builder, producing ResponsePayload[ErrorPayload]:
+//
+//	{
+//	  "event":  "<eventName>",
+//	  "status": "error",
+//	  "data":   { "code": "...", "message": "..." }
+//	}
+//
+// SAME outer shape as response.Success — clients parse one envelope
+// for everything.
+func (s *Service) emit(
+	ctx context.Context,
+	socketID, eventName string,
+	payload domainresponse.ErrorPayload,
+) error {
+	envelope := response.Error(eventName, payload)
 	return s.emitter.EmitToSocket(ctx, socketID, envelope)
 }
 

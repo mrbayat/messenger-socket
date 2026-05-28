@@ -67,10 +67,12 @@ type DirectChatMessagePayload struct {
 }
 
 // StatusSuccess is the wire-level status carried in the success
-// envelope. Error responses use a separate envelope (the centralised
-// SocketErrorEnvelope under domain/socketio) — no StatusError
-// constant lives here because no error path in this package builds
-// its own envelope anymore.
+// envelope. Error responses share the SAME outer envelope shape —
+// response.ResponsePayload[response.ErrorPayload], emitted by the
+// centralised socketerror.Service via the SocketErrorResponder
+// interface (under domain/socketio). No StatusError constant lives
+// here because no error path in this package builds its own
+// envelope.
 const StatusSuccess = "success"
 
 // DirectMessageSendValidator is the application-side abstraction
@@ -80,11 +82,12 @@ const StatusSuccess = "success"
 //
 // The returned error is for INTERNAL use only — observability,
 // logs, metrics. Callers MUST NOT forward it to the client; the
-// wire-level error response is the centralised
-// SocketErrorEnvelope (event: BAD_REQUEST, data: {}). This split
-// is the security boundary: the validator can carry detailed
-// internal reasoning, the client sees only the categorical
-// "bad request" signal.
+// wire-level error response is built by socketerror.Service in the
+// canonical response.ResponsePayload[response.ErrorPayload]
+// envelope (event: BAD_REQUEST, data: { code: "BAD_REQUEST",
+// message: "<generic>" }). This split is the security boundary:
+// the validator can carry detailed internal reasoning, the client
+// sees only the categorical "bad request" signal.
 //
 // Multiple field violations are composed with errors.Join inside
 // the implementation; the error is still a single value the
@@ -136,11 +139,12 @@ type DirectMessageSendResponseData struct {
 }
 
 // DirectMessageSendResponseEnvelope is the outbound wire shape on
-// validation success. Error responses use the centralised
-// SocketErrorEnvelope (under domain/socketio); the success envelope
-// is the only direct-message-specific outbound shape. The
-// top-level discriminator ({event, status, data}) mirrors every
-// other response envelope in the gateway.
+// validation success. Error responses share the SAME outer
+// discriminator ({event, status, data}) via
+// response.ResponsePayload[response.ErrorPayload] built by
+// socketerror.Service; only this success-side envelope is direct-
+// message-specific. Every response envelope in the gateway uses
+// the same top-level shape.
 type DirectMessageSendResponseEnvelope struct {
 	Event  string                        `json:"event"`
 	Status string                        `json:"status"`
