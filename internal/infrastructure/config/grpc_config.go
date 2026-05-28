@@ -9,14 +9,37 @@ import (
 // downstream gRPC service. Every gRPC service the gateway calls gets its
 // own block in env (HOST/PORT/API_KEY/TIMEOUT/KEEPALIVE_TIME/...) and is
 // modelled by one instance of this struct.
+//
+// KEEPALIVE NOTE (production-critical):
+//
+//	KeepalivePermitWithoutStream controls whether the client sends
+//	HTTP/2 PING frames on an IDLE connection (no active RPCs). The
+//	default gRPC server policy is `EnforcementPolicy{MinTime: 5 min,
+//	PermitWithoutStream: false}` — if a client violates it (e.g.,
+//	pings every 30s on an idle connection), the server emits
+//	GOAWAY ENHANCE_YOUR_CALM ("too_many_pings") and tears the
+//	connection down.
+//
+//	SAFE production default: KeepalivePermitWithoutStream = false.
+//	The client only pings while there are active streams, so idle
+//	connections stay quiet and the server is never tempted to
+//	close them on policy grounds. Reconnects happen lazily on the
+//	next RPC; grpc.NewClient already supports non-blocking dial.
+//
+//	If the downstream server explicitly configures a permissive
+//	keepalive enforcement policy (KEEPALIVE_PERMIT_WITHOUT_STREAM=true
+//	+ a small MinTime), the client side can set this flag to true
+//	to keep idle connections warm through NAT/load-balancer
+//	timeouts. Coordinate with the server's operator before flipping.
 type GRPCServiceConfig struct {
-	Host             string
-	Port             int
-	APIKey           string
-	Timeout          time.Duration
-	KeepaliveTime    time.Duration
-	KeepaliveTimeout time.Duration
-	Insecure         bool
+	Host                          string
+	Port                          int
+	APIKey                        string
+	Timeout                       time.Duration
+	KeepaliveTime                 time.Duration
+	KeepaliveTimeout              time.Duration
+	KeepalivePermitWithoutStream  bool
+	Insecure                      bool
 }
 
 // Address renders host:port — the format grpc.NewClient accepts.

@@ -188,12 +188,21 @@ func mustRetryServiceConfig() string {
 // per-call deadline budget (each client's withTimeout helper applies
 // the per-service Timeout when no caller deadline is set), so retry
 // amplification is naturally capped.
+//
+// KEEPALIVE (production-critical): PermitWithoutStream is taken from
+// per-service config — DO NOT hardcode it back to true. The default
+// gRPC server EnforcementPolicy is MinTime=5min and rejects pings on
+// idle connections with GOAWAY ENHANCE_YOUR_CALM ("too_many_pings");
+// a hardcoded true here combined with any KEEPALIVE_TIME < 5min on
+// such a server causes every connection to be torn down repeatedly.
+// The production-safe default in env (false) only pings while there
+// are active streams, which servers permit.
 func dial(name string, cfg config.GRPCServiceConfig) (*grpc.ClientConn, error) {
 	opts := []grpc.DialOption{
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
 			Time:                cfg.KeepaliveTime,
 			Timeout:             cfg.KeepaliveTimeout,
-			PermitWithoutStream: true,
+			PermitWithoutStream: cfg.KeepalivePermitWithoutStream,
 		}),
 		grpc.WithUnaryInterceptor(interceptor.APIKey(cfg.APIKey)),
 		grpc.WithUserAgent("matfa-gateway/" + name),
