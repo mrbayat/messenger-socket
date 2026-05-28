@@ -17,6 +17,7 @@ import (
 	"socket-gateway-service/internal/application/messaging/useraccountsettings"
 	"socket-gateway-service/internal/application/messaging/userblockingevents"
 	"socket-gateway-service/internal/application/messaging/usercontactsupdated"
+	"socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userpresence2 "socket-gateway-service/internal/application/messaging/userpresence"
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/account"
@@ -267,7 +268,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	}
 	deviceeventstoreHandler := deviceeventstore.NewHandler(repository)
 	keybundleopklowHandler := keybundleopklow.NewHandler(emitter)
-	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler, groupmembershipchangedHandler, groupchateventsHandler, userpresenceHandler, deviceeventstoreHandler, keybundleopklowHandler)
+	userdeviceschangedHandler := userdeviceschanged.NewHandler(emitter)
+	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler, groupmembershipchangedHandler, groupchateventsHandler, userpresenceHandler, deviceeventstoreHandler, keybundleopklowHandler, userdeviceschangedHandler)
 	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
 	accountService := account.NewService(client, useraccountClient)
 	activeChatSessionConfig := config.ActiveChatSessionCfg(configConfig)
@@ -461,7 +463,7 @@ var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*asyn
 // that gathers them into a slice, and the ConsumerRunner that owns
 // the Sarama lifecycle. Adding a new consumer = append a constructor
 // here AND a parameter to provideTopicHandlers; nothing else changes.
-var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, conversationupdated.NewHandler, groupmembershipchanged.NewHandler, groupchatevents.NewHandler, userpresence2.NewHandler, deviceeventstore.NewHandler, keybundleopklow.NewHandler, provideTopicHandlers, kafka.NewConsumerRunner)
+var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, conversationupdated.NewHandler, groupmembershipchanged.NewHandler, groupchatevents.NewHandler, userpresence2.NewHandler, deviceeventstore.NewHandler, keybundleopklow.NewHandler, userdeviceschanged.NewHandler, provideTopicHandlers, kafka.NewConsumerRunner)
 
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers

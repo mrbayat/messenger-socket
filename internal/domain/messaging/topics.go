@@ -74,6 +74,25 @@ const (
 	// the persistence path operationally simple.
 	TopicDeviceEventStore = "device-event-store"
 
+	// TopicUserDevicesChanged carries advisory "this user's device
+	// list changed; clients should refresh" notifications produced
+	// by the signal-keys-service whenever a device is registered,
+	// renamed, or removed for a user.
+	//
+	// EPHEMERAL semantics — explicitly NOT a device-event substrate
+	// message. The consumer (internal/application/messaging/
+	// userdeviceschanged) emits a transient USER_DEVICES_CHANGED
+	// socket nudge to the user's UserPersonal room (every
+	// connected session of the user). No persistence, no
+	// device_seq, no replay. If a session is offline at delivery
+	// the nudge is dropped; the client refreshes its device list
+	// on its next reconnect anyway.
+	//
+	// Payload is the minimal {userId} — the client follows up with
+	// GET_MY_DEVICES (or similar) to fetch the new list. The nudge
+	// is a trigger, not a data transfer.
+	TopicUserDevicesChanged = "user.devices.changed"
+
 	// TopicKeyBundleOPKLow carries advisory low-one-time-prekey
 	// notifications produced by the signal-keys-service when a
 	// device's OPK inventory crosses the replenishment threshold.
@@ -171,6 +190,13 @@ const (
 	// the other consumers (and so a future second action lands as
 	// an additive change here, not a string-literal rewrite).
 	ActionUserPresenceUpdate = "user-presence-update"
+
+	// ActionUserDevicesChanged is the only action discriminator on
+	// TopicUserDevicesChanged today. Same single-action symmetry
+	// as ActionUserPresenceUpdate — declared here so a future
+	// second action variant is an additive change rather than a
+	// string-literal rewrite.
+	ActionUserDevicesChanged = "user-devices-changed"
 )
 
 // Scope discriminators carried in inbound payloads (currently the

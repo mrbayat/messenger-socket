@@ -13,6 +13,7 @@ import (
 	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
+	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
@@ -387,6 +388,12 @@ var kafkaConsumerSet = wire.NewSet(
 	// Cassandra, no replay). See the package doc for the
 	// load-bearing "ephemeral" rationale.
 	keybundleopklowhandler.NewHandler,
+	// EPHEMERAL device-list-changed nudge consumer — emits via
+	// port.Emitter to the user's UserPersonal room (every
+	// connected session of the user). Same no-substrate / no-DB /
+	// no-Redis discipline as the low-OPK consumer; differs only in
+	// target room (UserPersonal vs UserDevice) and event name.
+	userdeviceschangedhandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )

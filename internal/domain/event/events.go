@@ -499,6 +499,26 @@ const (
 	GetUserDevicesAck = "GET_USER_DEVICES_ACK"
 )
 
+// User-device lifecycle events (server-pushed from Kafka).
+const (
+	// UserDevicesChanged is an EPHEMERAL realtime nudge fanned out
+	// to every connected session of a user (UserPersonal room) when
+	// the user's registered device list has changed (a device was
+	// added, renamed, or removed).
+	//
+	// Wire-shape data is empty {}; the event is a TRIGGER —
+	// receivers refresh their device list by calling
+	// GET_MY_DEVICES (or similar). The device-list delta itself is
+	// intentionally NOT carried (keeps the nudge cheap and
+	// authoritative-source-of-truth is the follow-up read).
+	//
+	// Out-of-band advisory: NOT a device-event substrate event.
+	// No device_seq, no Cassandra persistence, no replay. Offline
+	// sessions miss the nudge and refresh naturally on next
+	// reconnect.
+	UserDevicesChanged = "USER_DEVICES_CHANGED"
+)
+
 // Device key-bundle events (server-pushed from Kafka).
 const (
 	// DeviceOPKLow is an EPHEMERAL realtime nudge to a specific
