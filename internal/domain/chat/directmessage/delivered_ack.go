@@ -70,21 +70,93 @@ type DirectMessageDeliveredAckEcho struct {
 	MessageID string `json:"messageId"`
 }
 
-// DirectMessageDeliveredConfirmEvent is the broadcast to the original
-// SENDER's personal room on first-delivery. Reaches every device the
-// sender has connected; each device's UI renders "✓✓ delivered" (or
-// equivalent) for the message.
+// DirectMessageDeliveredConfirmEvent is the LEGACY broadcast shape
+// for the first-delivery sender-confirmation. RETIRED at the
+// substrate-migration: the new flow dispatches per-device via
+// EventDispatcher (one device_seq per sender device, Kafka-
+// persisted, replayable) and the wire payload now carries an
+// additional `deviceEventSeq` field — see
+// internal/application/service/directmessagedeliveredconfirm/wire.go::
+// DirectMessageDeliveredConfirmWirePayload for the live wire shape.
 //
-// UserID + DeviceID together identify which receiver-device acked —
-// useful for the sender's UI if it wants per-device granularity.
-// Status carries the AckType ("DELIVERED" today, "SEEN" later when
-// the same broadcast shape is reused).
+// Kept here as a typed reference of the pre-migration wire field
+// set (chatId / messageId / userId / deviceId / status — all five
+// preserved verbatim in the new wire payload; only deviceEventSeq
+// was added). Unused at runtime; safe to delete in a follow-up
+// once the cross-team contract diff has been confirmed.
 type DirectMessageDeliveredConfirmEvent struct {
 	ChatID    string  `json:"chatId"`
 	MessageID string  `json:"messageId"`
 	UserID    string  `json:"userId"`
 	DeviceID  string  `json:"deviceId"`
 	Status    AckType `json:"status"`
+}
+
+// DeliveredConfirmDispatchInput is the input the DELIVERED_ACK
+// handler hands to DirectMessageDeliveredConfirmDispatcher.Dispatch
+// on first-delivery. The dispatcher uses these fields to:
+//
+//   - Resolve the sender's target devices via UserDeviceQueryService.
+//     GetOtherUserDeviceIDs(SenderID, ReceiverDeviceID) — the
+//     ReceiverDeviceID exclusion is a no-op in the normal cross-user
+//     case (the receiver's device isn't in the sender's device list)
+//     and correctly excludes the originator in the self-message
+//     edge case (sender == receiver).
+//   - Build the per-device payload that reaches each sender device's
+//     UserDevice room via EventDispatcher.
+//
+// All fields required; the dispatcher does not re-validate (the
+// handler upstream validated the inbound DTO + the session).
+type DeliveredConfirmDispatchInput struct {
+	// SenderID is the ORIGINAL SENDER's userId. Target of the
+	// fanout (every device of this user receives the confirm,
+	// modulo the ReceiverDeviceID exclusion in the self-message
+	// edge case).
+	SenderID string
+
+	// ReceiverUserID is the user whose device acked the delivery.
+	// Goes into the wire payload's `userId` field — preserving the
+	// pre-substrate contract.
+	ReceiverUserID string
+
+	// ReceiverDeviceID is the specific device that acked.
+	// Two roles:
+	//   1. Wire payload's `deviceId` field (pre-substrate contract).
+	//   2. Exclusion argument to GetOtherUserDeviceIDs — no-op when
+	//      ReceiverUserID != SenderID; correctly excludes the
+	//      originator when sender == receiver (self-message).
+	ReceiverDeviceID string
+
+	// ChatID + MessageID identify the message being confirmed.
+	ChatID    string
+	MessageID string
+
+	// Status is the AckType ("DELIVERED" today; "SEEN" later if
+	// the same dispatcher backs the SEEN confirm).
+	Status AckType
+}
+
+// DirectMessageDeliveredConfirmDispatcher fans the first-delivery
+// confirmation out to the ORIGINAL SENDER's devices via the
+// device-event substrate (EventDispatcher → per-device device_seq
+// → Kafka persistence via device-event-store → UserDevice room
+// emit). Replaces the legacy direct UserPersonal(senderID) broadcast.
+//
+// Sibling of DirectMessageDeleteForMeSyncDispatcher /
+// DirectMessageClearSyncDispatcher / etc. — same substrate-migration
+// shape: domain interface owned here, implementation in
+// internal/application/service/directmessagedeliveredconfirm/,
+// fire-and-forget Dispatch contract, per-device failure isolation
+// inside the substrate.
+//
+// Dispatch is best-effort: returns nil for every handled outcome
+// (zero target devices, gRPC/device-resolution failure logged +
+// continued, per-device emit failure logged + continued by the
+// substrate). The DELIVERED_ACK handler's flow MUST NOT break on
+// confirm failure — the receiver's ack was processed; the sender-
+// side UI sync is a companion-effect best-effort.
+type DirectMessageDeliveredConfirmDispatcher interface {
+	Dispatch(ctx context.Context, in DeliveredConfirmDispatchInput) error
 }
 
 // DirectMessageDeliveredAckValidator is the application-side

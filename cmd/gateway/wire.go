@@ -27,6 +27,7 @@ import (
 	directmessagedeletechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsyncvalidator"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	directmessagedeleteforeveryonesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
+	directmessagedeliveredconfirmsvc "socket-gateway-service/internal/application/service/directmessagedeliveredconfirm"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
 	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
@@ -228,6 +229,15 @@ var handlersSet = wire.NewSet(
 
 	messageacktrackersvc.NewService,
 	wire.Bind(new(directmessage.MessageAckTracker), new(*messageacktrackersvc.Service)),
+
+	// DIRECT_MESSAGE_DELIVERED_CONFIRM — first-delivery confirm to
+	// the SENDER's devices via the substrate (replaces the legacy
+	// inline UserPersonal broadcast). Same migration shape as
+	// every other state-sync event (delete-for-me / clear / pin /
+	// archive); the dispatcher injects the EventDispatcher + the
+	// UserDeviceQueryService for sender-device resolution.
+	directmessagedeliveredconfirmsvc.NewService,
+	wire.Bind(new(directmessage.DirectMessageDeliveredConfirmDispatcher), new(*directmessagedeliveredconfirmsvc.Service)),
 
 	directmessagedeliveredackhandler.NewHandler,
 

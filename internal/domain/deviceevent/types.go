@@ -152,6 +152,27 @@ const (
 	// field.
 	EventTypeDirectMessageEditSync EventType = "EDIT_DIRECT_MESSAGE_SYNC"
 
+	// EventTypeDirectMessageDeliveredConfirm is the substrate-
+	// internal discriminator for the first-delivery confirmation
+	// fanout to the ORIGINAL SENDER's devices (every device of the
+	// sender renders "✓✓ delivered"). Triggered on the first
+	// DIRECT_MESSAGE_DELIVERED_ACK from a receiver-user (idempotency
+	// gated by MessageAckTracker.MarkFirst).
+	//
+	// Wire contract owned by the transformer in
+	// directmessagedeliveredconfirm/wire.go. Same string value as
+	// the wire event name (event.DirectMessageDeliveredConfirm); the
+	// two are formally independent — the transformer fully controls
+	// the wire `event` field.
+	//
+	// MIGRATION NOTE: replaces the legacy direct
+	// room.UserPersonal(senderID) broadcast that the
+	// DIRECT_MESSAGE_DELIVERED_ACK handler used to do inline.
+	// Per-device dispatch via EventDispatcher (allocate device_seq
+	// → Kafka persist → emit) — same shape as every other
+	// substrate-migrated state-sync event.
+	EventTypeDirectMessageDeliveredConfirm EventType = "DIRECT_MESSAGE_DELIVERED_CONFIRM"
+
 	// EventTypeChatPinned is the substrate-internal discriminator
 	// for the PIN_CHAT_SYNC companion fanout. Same string value as
 	// the wire event name; the two are formally independent — the
@@ -420,6 +441,44 @@ type DirectMessageClearedPayload struct {
 	SenderDeviceID string `json:"senderDeviceId"`
 	Ciphertext     string `json:"ciphertext"`
 	ClearedAt      int64  `json:"clearedAt"`
+}
+
+// DirectMessageDeliveredConfirmPayload — INTERNAL per-device body
+// for EventTypeDirectMessageDeliveredConfirm. Companion-style
+// fanout to the ORIGINAL SENDER's devices on first-delivery
+// (gated by MessageAckTracker.MarkFirst).
+//
+// SAME payload for every sender device (no per-device variation):
+// the receiver-side ack identifies who acked, the same
+// {chatId, messageId, userId, deviceId, status} reaches every
+// sender device so each can render "✓✓ delivered" with per-device
+// granularity if it cares.
+//
+// FIELD ROLES:
+//
+//   - ChatID / MessageID: identify the message being confirmed.
+//   - UserID: the RECEIVER's userId (who acked) — wire field
+//     "userId", semantically "the receiver-user whose device acked".
+//   - DeviceID: the RECEIVER's deviceId (which specific device
+//     acked) — wire field "deviceId", semantically "the
+//     receiver-device that acked".
+//   - Status: the AckType as a string ("DELIVERED" today, room
+//     for "SEEN" later via the same substrate path).
+//
+// Wire contract owned by the transformer in
+// directmessagedeliveredconfirm/wire.go: adds deviceEventSeq;
+// preserves all five existing wire fields verbatim from the
+// pre-substrate DirectMessageDeliveredConfirmEvent.
+//
+// Status is `string` (not directmessage.AckType) to keep this
+// substrate package free of cross-domain imports — wire-equivalent
+// either way (both serialize as "DELIVERED").
+type DirectMessageDeliveredConfirmPayload struct {
+	ChatID    string `json:"chatId"`
+	MessageID string `json:"messageId"`
+	UserID    string `json:"userId"`
+	DeviceID  string `json:"deviceId"`
+	Status    string `json:"status"`
 }
 
 // ChatPinnedPayload — INTERNAL per-device body for

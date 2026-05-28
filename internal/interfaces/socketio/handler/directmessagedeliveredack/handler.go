@@ -40,7 +40,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 
 	"github.com/zishang520/socket.io/v2/socket"
 
@@ -48,10 +47,10 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements handler.Registrar for
@@ -70,27 +69,37 @@ import (
 //     WithErrorRecovery wrapper, for INTERNAL_SERVER_ERROR
 //     on panics / unexpected non-nil returns).
 type Handler struct {
-	validator directmessage.DirectMessageDeliveredAckValidator
-	emit      port.Emitter
-	tracker   directmessage.MessageAckTracker
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
+	validator      directmessage.DirectMessageDeliveredAckValidator
+	emit           port.Emitter
+	tracker        directmessage.MessageAckTracker
+	confirmFanout  directmessage.DirectMessageDeliveredConfirmDispatcher
+	errors         domainsocketio.SocketErrorResponder
+	sessions       socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
+//
+// confirmFanout is the substrate-backed fanout for the first-delivery
+// confirmation to the SENDER's devices. Replaces the legacy direct
+// room.UserPersonal(senderID) emit — per-device delivery via
+// EventDispatcher (allocate device_seq → Kafka persist → UserDevice
+// room emit), wire payload preserved exactly except for the added
+// deviceEventSeq field.
 func NewHandler(
 	validator directmessage.DirectMessageDeliveredAckValidator,
 	emit port.Emitter,
 	tracker directmessage.MessageAckTracker,
+	confirmFanout directmessage.DirectMessageDeliveredConfirmDispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator: validator,
-		emit:      emit,
-		tracker:   tracker,
-		errors:    errors,
-		sessions:  sessions,
+		validator:     validator,
+		emit:          emit,
+		tracker:       tracker,
+		confirmFanout: confirmFanout,
+		errors:        errors,
+		sessions:      sessions,
 	}
 }
 
@@ -159,12 +168,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		MessageID: payload.MessageID,
 	}
 	if err := h.emit.EmitToSocket(ctx, socketID, response.Success(event.DirectMessageDeliveredAck, echo)); err != nil {
-		// TODO(observability): log emit failure with messageId.
 		// Continue — the idempotency check still needs to run so
 		// duplicate-ack accounting stays correct.
-		fmt.Fprintf(os.Stderr,
-			"direct-message-delivered-ack: echo emit failed: socket=%s message=%s err=%v\n",
-			socketID, payload.MessageID, err)
+		logger.Warn("direct-message-delivered-ack: echo emit failed",
+			"socket_id", socketID,
+			"message_id", payload.MessageID,
+			"err", err,
+		)
 	}
 
 	// Step 2: Atomic first-delivery check + claim. Single Redis
@@ -196,30 +206,52 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Step 3: First-delivery side effect. The Redis marker is
-	// already set; if the broadcast below fails the marker remains,
-	// which means a client retry would skip the broadcast. That's
-	// the right outcome — we don't want duplicate broadcasts from a
-	// retry; we accept that this single attempt is the one shot.
+	// Step 3: First-delivery side effect — fan the DELIVERED_CONFIRM
+	// out to the original sender's devices via the device-event
+	// substrate. The Redis MarkFirst above is the idempotency gate;
+	// if the fanout below silently no-ops (sender offline / device
+	// resolution failure / per-device dispatch failure), the marker
+	// remains set and a client retry would skip this step — the
+	// right outcome: we don't want duplicate confirms from a retry,
+	// we accept that this single attempt is the one shot.
 	//
-	// Broadcast DELIVERED_CONFIRM to the original sender's personal
-	// room (every device of the sender renders "✓✓ delivered").
-	// Best-effort: if the sender has zero connected devices the
-	// broadcast goes nowhere — no offline-sync mechanism on this
-	// path.
-	confirmPayload := directmessage.DirectMessageDeliveredConfirmEvent{
-		ChatID:    payload.ChatID,
-		MessageID: payload.MessageID,
-		UserID:    receiverUserID,
-		DeviceID:  receiverDeviceID,
-		Status:    directmessage.AckTypeDelivered,
-	}
-	senderRoom := room.UserPersonal(payload.SenderID)
-	if err := h.emit.EmitToRooms(ctx, []string{senderRoom}, response.Success(event.DirectMessageDeliveredConfirm, confirmPayload)); err != nil {
-		// TODO(observability): log broadcast failure.
-		fmt.Fprintf(os.Stderr,
-			"direct-message-delivered-ack: confirm broadcast failed: sender=%s message=%s err=%v\n",
-			payload.SenderID, payload.MessageID, err)
+	// MIGRATED — per-device dispatch via the substrate (replaces
+	// the legacy direct UserPersonal broadcast):
+	//
+	//   - device resolution via userdevicequery.GetOtherUserDeviceIDs
+	//     inside the dispatcher (filters the receiver's deviceId in
+	//     the self-message edge case; no-op when sender != receiver)
+	//   - per-device device_seq allocated by EventDispatcher (one
+	//     Redis-pipeline INCR for N devices)
+	//   - Kafka publish to device-event-store BEFORE the socket emit
+	//     (persistence is the source of truth for offline replay)
+	//   - per-device emit to deviceevent.DeviceRoom(deviceID)
+	//   - Wire data preserves all five legacy fields (chatId,
+	//     messageId, userId, deviceId, status); adds deviceEventSeq
+	//
+	// Best-effort: confirmFanout.Dispatch never returns a non-nil
+	// error (the substrate is fire-and-forget per its contract); the
+	// dispatcher logs every failure mode itself. We swallow the
+	// returned nil-or-error defensively + continue.
+	dispatchErr := h.confirmFanout.Dispatch(ctx, directmessage.DeliveredConfirmDispatchInput{
+		SenderID:         payload.SenderID,
+		ReceiverUserID:   receiverUserID,
+		ReceiverDeviceID: receiverDeviceID,
+		ChatID:           payload.ChatID,
+		MessageID:        payload.MessageID,
+		Status:           directmessage.AckTypeDelivered,
+	})
+	if dispatchErr != nil {
+		// Defensive: the dispatcher contract says nil-only. If a
+		// future implementation diverges, log + continue rather than
+		// breaking the ACK handler flow.
+		logger.Error("direct-message-delivered-ack: confirm fanout returned error (best-effort; ack flow continues)",
+			"category", "DISPATCH",
+			"subCategory", "DELIVERED_CONFIRM",
+			"sender_id", payload.SenderID,
+			"message_id", payload.MessageID,
+			"err", dispatchErr,
+		)
 	}
 
 	return nil
