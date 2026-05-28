@@ -73,6 +73,24 @@ const (
 	// device_events table. Same-process producer + consumer keeps
 	// the persistence path operationally simple.
 	TopicDeviceEventStore = "device-event-store"
+
+	// TopicKeyBundleOPKLow carries advisory low-one-time-prekey
+	// notifications produced by the signal-keys-service when a
+	// device's OPK inventory crosses the replenishment threshold.
+	//
+	// EPHEMERAL semantics — explicitly NOT a device-event substrate
+	// message. The consumer (internal/application/messaging/
+	// keybundleopklow) emits a transient socket nudge to the target
+	// device's UserDevice room and does no persistence, no
+	// device_seq allocation, no replay-pipeline interaction. If the
+	// device is offline the nudge is dropped; the device will
+	// re-trigger the producer the next time it consumes an OPK.
+	//
+	// Action discriminators are intentionally not defined for this
+	// topic: it carries a single message variant ({userId, deviceId}).
+	// If a future variant lands, add it as a sibling action constant
+	// the same way other topics do.
+	TopicKeyBundleOPKLow = "key_bundle.opk.low"
 )
 
 // Consumer-group identifiers are NOT defined here. The gateway uses

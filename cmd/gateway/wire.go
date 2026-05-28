@@ -11,6 +11,7 @@ import (
 	deviceeventstorehandler "socket-gateway-service/internal/application/messaging/deviceeventstore"
 	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
 	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
+	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
@@ -372,6 +373,12 @@ var kafkaConsumerSet = wire.NewSet(
 	groupchateventshandler.NewHandler,
 	userpresencehandler.NewHandler,
 	deviceeventstorehandler.NewHandler,
+	// EPHEMERAL low-OPK nudge consumer — emits via port.Emitter
+	// to the target device's UserDevice room. Does NOT route
+	// through the device-event substrate (no device_seq, no
+	// Cassandra, no replay). See the package doc for the
+	// load-bearing "ephemeral" rationale.
+	keybundleopklowhandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )

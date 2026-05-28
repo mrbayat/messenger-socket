@@ -482,6 +482,26 @@ const (
 	GetUserDevicesAck = "GET_USER_DEVICES_ACK"
 )
 
+// Device key-bundle events (server-pushed from Kafka).
+const (
+	// DeviceOPKLow is an EPHEMERAL realtime nudge to a specific
+	// device when its one-time-prekey inventory is low — the
+	// device should upload a fresh batch of OPKs to the
+	// signal-keys-service.
+	//
+	// Wire-shape data is the minimal trigger {"remaining": "LOW"};
+	// the actual count is intentionally not carried (it's a nudge,
+	// not a data transfer).
+	//
+	// Out-of-band advisory: NOT a device-event substrate event.
+	// No device_seq, no Cassandra persistence, no replay. If the
+	// device is offline at delivery the nudge is dropped; the next
+	// consume cycle re-triggers the producer. Fan-out target is
+	// the per-device UserDevice room of the affected (userID,
+	// deviceID), NEVER the user's all-devices room.
+	DeviceOPKLow = "DEVICE_OPK_LOW"
+)
+
 // User-sync events (server-pushed from Kafka).
 const (
 	// UserSyncContacts pushes a freshly-resolved set of contacts to
