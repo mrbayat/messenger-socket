@@ -45,6 +45,7 @@ import (
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/room"
@@ -157,10 +158,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		ChatID:    payload.ChatID,
 		MessageID: payload.MessageID,
 	}
-	if err := h.emit.EmitToSocket(ctx, socketID, ackEnvelope{
-		Event: event.DirectMessageDeliveredAck,
-		Data:  echo,
-	}); err != nil {
+	if err := h.emit.EmitToSocket(ctx, socketID, response.Success(event.DirectMessageDeliveredAck, echo)); err != nil {
 		// TODO(observability): log emit failure with messageId.
 		// Continue — the idempotency check still needs to run so
 		// duplicate-ack accounting stays correct.
@@ -217,10 +215,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		Status:    directmessage.AckTypeDelivered,
 	}
 	senderRoom := room.UserPersonal(payload.SenderID)
-	if err := h.emit.EmitToRooms(ctx, []string{senderRoom}, ackEnvelope{
-		Event: event.DirectMessageDeliveredConfirm,
-		Data:  confirmPayload,
-	}); err != nil {
+	if err := h.emit.EmitToRooms(ctx, []string{senderRoom}, response.Success(event.DirectMessageDeliveredConfirm, confirmPayload)); err != nil {
 		// TODO(observability): log broadcast failure.
 		fmt.Fprintf(os.Stderr,
 			"direct-message-delivered-ack: confirm broadcast failed: sender=%s message=%s err=%v\n",
@@ -228,16 +223,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	return nil
-}
-
-// ackEnvelope is the wire envelope every emit in this handler
-// wraps its payload in. Matches the project's existing
-// {event, data} shape — distinct from the success-with-status
-// envelopes used elsewhere because this event has no status field
-// in its outbound contract.
-type ackEnvelope struct {
-	Event string `json:"event"`
-	Data  any    `json:"data"`
 }
 
 // decode pulls the first event argument out of Socket.IO's
