@@ -131,12 +131,24 @@ type IdentifyAckConfig struct {
 //	{
 //	  "event": "IDENTIFY_ACK",
 //	  "status": "success",
-//	  "data": { profile: { id: ... }, enc: { ... }, config: { ... } }
+//	  "data": {
+//	    profile: { id: ... },
+//	    enc: { ... },
+//	    config: { ... },
+//	    devices: [...]
+//	  }
 //	}
+//
+// Devices is the SAME shape as GET_MY_DEVICES_ACK's data.devices —
+// the OTHER device IDs of the connected user (current device
+// excluded). Sourced from UserDeviceQueryService.GetOtherUserDeviceIDs;
+// empty array on cache miss + gRPC failure or single-device user.
+// Inlining it here saves the client a round-trip on connect.
 type IdentifyAckData struct {
 	Profile IdentifyAckProfile `json:"profile"`
 	Enc     IdentifyAckEnc     `json:"enc"`
 	Config  IdentifyAckConfig  `json:"config"`
+	Devices []string           `json:"devices"`
 }
 
 // Handler implements handler.Registrar for the IDENTIFY event.
@@ -327,11 +339,45 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 			return fmt.Errorf("identify: join device-event room: %w", err)
 		}
 
+		// Step 4.5 — fetch the user's OTHER device IDs to inline in
+		// the IDENTIFY_ACK. Same call (and same shape) as
+		// GET_MY_DEVICES_ACK so the client can avoid a round-trip
+		// on connect. SYNCHRONOUS by design: the device list ships
+		// inside the ACK payload, so it has to be resolved before
+		// the emit.
+		//
+		// Cost: cache hit → 1 EXISTS + 1 HGETALL (sub-ms). Cache
+		// miss → adds one resilient gRPC call to signal-keys-
+		// service. Acceptable: this is the once-per-connect path,
+		// and the cache stays warm after the first IDENTIFY.
+		//
+		// As a side effect, this call hydrates the cache —
+		// superseding the prior fire-and-forget
+		// EnsureUserDevicesCached (Step 7.5), which was removed.
+		//
+		// Failure policy: GetOtherUserDeviceIDs throws only on
+		// Redis-transport failure; gRPC failures + empty users
+		// already resolve to [] inside the service. Even Redis
+		// failure here is degraded to an empty list rather than
+		// failing IDENTIFY — the device list is informational, not
+		// auth-critical, and a session that already loaded
+		// successfully in Step 2 deserves to complete.
+		otherDevices, err := h.userDeviceQuery.GetOtherUserDeviceIDs(ctx, session.UserID, session.DeviceID)
+		if err != nil {
+			logger.Warn("identify: device list fetch failed; degrading IDENTIFY_ACK to empty devices",
+				"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
+			otherDevices = []string{}
+		}
+		if otherDevices == nil {
+			otherDevices = []string{}
+		}
+
 		// Step 5 — emit IDENTIFY_ACK LAST. Wire shape matches every
 		// other server→client frame: emit via port.Emitter on the
 		// fixed event.MessageChannel ("message") with a
 		// response.Success envelope. The payload carries only
-		// profile.id; the rest of UserSessionData is server-internal.
+		// profile.id (the rest of UserSessionData is server-internal)
+		// plus the other-devices list resolved in Step 4.5.
 		ack := IdentifyAckData{
 			Profile: IdentifyAckProfile{ID: session.UserID},
 			Enc: IdentifyAckEnc{
@@ -347,6 +393,7 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 				MaxReconnects:                 identifyMaxReconnects,
 				ReconnectIntervalSeconds:      identifyReconnectIntervalSecs,
 			},
+			Devices: otherDevices,
 		}
 
 		if err := h.emit.EmitToSocket(ctx, socketID, response.Success(EventIdentifyAck, ack)); err != nil {
@@ -407,18 +454,11 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		// IDENTIFY retries.
 		h.bootstrap.Bootstrap(ctx, userID)
 
-		// Step 7.5 — kick off user-device cache hydration.
-		// Fire-and-forget sibling of Step 7, distinguished by
-		// dispatch mechanism: this one calls the signal-keys-
-		// service via gRPC (the resilient UserDeviceCacheClient)
-		// on cache miss, rather than publishing a Kafka populate-
-		// request. Same discipline: non-blocking, never fails
-		// IDENTIFY, never disconnects the socket; the next IDENTIFY
-		// retries if Redis or gRPC was down. See
-		// internal/application/service/userdevicequery for the
-		// EXISTS-then-gRPC orchestration — the same service that
-		// powers the GET_MY_DEVICES handler.
-		h.userDeviceQuery.EnsureUserDevicesCached(ctx, userID)
+		// (The former Step 7.5 fire-and-forget device-cache
+		// hydration was removed: the synchronous query in Step 4.5
+		// already drives the EXISTS → on-miss-gRPC-hydrate →
+		// re-EXISTS → HGETALL path as a side effect of fetching
+		// the device list for the ACK.)
 
 		// Step 8 (Phase 3) — sync hook. Compares the client's
 		// lastDeviceEventSeq to the server's currentDeviceSeq;
