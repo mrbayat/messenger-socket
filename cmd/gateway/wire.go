@@ -28,6 +28,7 @@ import (
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	directmessagedeleteforeveryonesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
 	directmessagedeliveredconfirmsvc "socket-gateway-service/internal/application/service/directmessagedeliveredconfirm"
+	directmessageseensvc "socket-gateway-service/internal/application/service/directmessageseen"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
 	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
@@ -243,6 +244,15 @@ var handlersSet = wire.NewSet(
 
 	directmessageseenackvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageSeenAckValidator), new(*directmessageseenackvalidatorsvc.Service)),
+
+	// DIRECT_MESSAGE_SEEN — first-seen broadcast to the SENDER's
+	// devices via the substrate (replaces the legacy inline
+	// UserPersonal broadcast). Sibling of
+	// DirectMessageDeliveredConfirmDispatcher; differs only in the
+	// minimal wire payload (chatId + messageId, no userId/deviceId/
+	// status — cross-platform spec asymmetry).
+	directmessageseensvc.NewService,
+	wire.Bind(new(directmessage.DirectMessageSeenDispatcher), new(*directmessageseensvc.Service)),
 
 	directmessageseenackhandler.NewHandler,
 

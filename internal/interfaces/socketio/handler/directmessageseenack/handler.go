@@ -38,17 +38,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements handler.Registrar for DIRECT_MESSAGE_SEEN_ACK.
@@ -57,27 +56,37 @@ import (
 // SocketErrorResponder are wired ONCE in DI and injected into both
 // handlers.
 type Handler struct {
-	validator directmessage.DirectMessageSeenAckValidator
-	emit      port.Emitter
-	tracker   directmessage.MessageAckTracker
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
+	validator   directmessage.DirectMessageSeenAckValidator
+	emit        port.Emitter
+	tracker     directmessage.MessageAckTracker
+	seenFanout  directmessage.DirectMessageSeenDispatcher
+	errors      domainsocketio.SocketErrorResponder
+	sessions    socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
+//
+// seenFanout is the substrate-backed fanout for the first-seen
+// broadcast to the SENDER's devices. Replaces the legacy direct
+// room.UserPersonal(senderID) emit — per-device delivery via
+// EventDispatcher (allocate device_seq → Kafka persist → UserDevice
+// room emit), wire payload preserved exactly except for the added
+// deviceEventSeq field.
 func NewHandler(
 	validator directmessage.DirectMessageSeenAckValidator,
 	emit port.Emitter,
 	tracker directmessage.MessageAckTracker,
+	seenFanout directmessage.DirectMessageSeenDispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator: validator,
-		emit:      emit,
-		tracker:   tracker,
-		errors:    errors,
-		sessions:  sessions,
+		validator:  validator,
+		emit:       emit,
+		tracker:    tracker,
+		seenFanout: seenFanout,
+		errors:     errors,
+		sessions:   sessions,
 	}
 }
 
@@ -141,10 +150,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		Event: event.DirectMessageSeenAck,
 		Data:  echo,
 	}); err != nil {
-		// TODO(observability): log emit failure with messageId.
-		fmt.Fprintf(os.Stderr,
-			"direct-message-seen-ack: echo emit failed: socket=%s message=%s err=%v\n",
-			socketID, payload.MessageID, err)
+		logger.Warn("direct-message-seen-ack: echo emit failed",
+			"socket_id", socketID,
+			"message_id", payload.MessageID,
+			"err", err,
+		)
 	}
 
 	// Step 2: Atomic first-seen check + claim. Reuses the same
@@ -174,29 +184,49 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Step 3: Broadcast DIRECT_MESSAGE_SEEN to the original sender's
-	// personal room. Reaches every device the sender has connected
-	// so each UI flips "delivered" to "seen" for the message.
-	// Minimal payload: chatId + messageId only — the sender's UI
-	// already knows everything else; the broadcast just trips one
-	// icon transition.
+	// Step 3: Fan DIRECT_MESSAGE_SEEN out to the original sender's
+	// devices via the device-event substrate. The Redis MarkFirst
+	// above is the idempotency gate; if the fanout below silently
+	// no-ops (sender offline / device-resolution failure / per-device
+	// dispatch failure), the marker remains set and a client retry
+	// would skip this step — the right outcome: no duplicate
+	// broadcasts from a retry; this single attempt is the one shot.
 	//
-	// Best-effort. If the sender has zero connected devices the
-	// broadcast goes nowhere — no offline-sync mechanism on this
-	// path.
-	seenPayload := directmessage.DirectMessageSeenEvent{
-		ChatID:    payload.ChatID,
-		MessageID: payload.MessageID,
-	}
-	senderRoom := room.UserPersonal(payload.SenderID)
-	if err := h.emit.EmitToRooms(ctx, []string{senderRoom}, ackEnvelope{
-		Event: event.DirectMessageSeen,
-		Data:  seenPayload,
-	}); err != nil {
-		// TODO(observability): log broadcast failure.
-		fmt.Fprintf(os.Stderr,
-			"direct-message-seen-ack: seen broadcast failed: sender=%s message=%s err=%v\n",
-			payload.SenderID, payload.MessageID, err)
+	// MIGRATED — per-device dispatch via the substrate (replaces
+	// the legacy direct UserPersonal broadcast):
+	//
+	//   - device resolution via userdevicequery.GetOtherUserDeviceIDs
+	//     inside the dispatcher (filters the receiver's deviceId in
+	//     the self-message edge case; no-op when sender != receiver)
+	//   - per-device device_seq allocated by EventDispatcher (one
+	//     Redis-pipeline INCR for N devices)
+	//   - Kafka publish to device-event-store BEFORE the socket emit
+	//     (persistence is the source of truth for offline replay)
+	//   - per-device emit to deviceevent.DeviceRoom(deviceID)
+	//   - Wire data preserves the two legacy fields (chatId,
+	//     messageId); adds deviceEventSeq
+	//
+	// Best-effort: seenFanout.Dispatch never returns a non-nil error
+	// (the substrate is fire-and-forget per its contract); the
+	// dispatcher logs every failure mode itself. We swallow the
+	// returned nil-or-error defensively + continue.
+	dispatchErr := h.seenFanout.Dispatch(ctx, directmessage.SeenDispatchInput{
+		SenderID:         payload.SenderID,
+		ReceiverDeviceID: session.DeviceID,
+		ChatID:           payload.ChatID,
+		MessageID:        payload.MessageID,
+	})
+	if dispatchErr != nil {
+		// Defensive: the dispatcher contract says nil-only. If a
+		// future implementation diverges, log + continue rather than
+		// breaking the ACK handler flow.
+		logger.Error("direct-message-seen-ack: seen fanout returned error (best-effort; ack flow continues)",
+			"category", "DISPATCH",
+			"subCategory", "SEEN",
+			"sender_id", payload.SenderID,
+			"message_id", payload.MessageID,
+			"err", dispatchErr,
+		)
 	}
 
 	return nil

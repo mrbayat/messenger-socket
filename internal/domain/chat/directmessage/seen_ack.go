@@ -1,5 +1,7 @@
 package directmessage
 
+import "context"
+
 // DirectChatSeenAckPayload is the INBOUND DTO for the
 // DIRECT_MESSAGE_SEEN_ACK event. The wire shape is identical to
 // DirectChatDeliveredAckPayload — both are receiver-acking-server
@@ -33,22 +35,91 @@ type DirectMessageSeenAckEcho struct {
 	MessageID string `json:"messageId"`
 }
 
-// DirectMessageSeenEvent is the SEEN broadcast payload — MINIMAL by
-// design. Two fields only: chatId + messageId.
+// DirectMessageSeenEvent is the LEGACY broadcast shape for the
+// first-seen sender notification. RETIRED at the substrate-
+// migration: the new flow dispatches per-device via EventDispatcher
+// (one device_seq per sender device, Kafka-persisted, replayable)
+// and the wire payload now carries an additional `deviceEventSeq`
+// field — see
+// internal/application/service/directmessageseen/wire.go::
+// DirectMessageSeenWirePayload for the live wire shape.
 //
-// Asymmetric with DirectMessageDeliveredConfirmEvent (which carries
+// Kept here as a typed reference of the pre-migration wire field
+// set (chatId / messageId — both preserved verbatim in the new
+// wire payload; only deviceEventSeq was added). Unused at runtime;
+// safe to delete in a follow-up once the cross-team contract diff
+// has been confirmed.
+//
+// Asymmetric with DirectMessageDeliveredConfirmEvent (which carried
 // user/device/status). Intentional per cross-platform spec: the
 // sender's UI already knows the chat and message; the SEEN
-// broadcast just flips one icon from "delivered" to "seen". Adding
-// extra fields would be wasted bandwidth on every read-receipt.
-//
-// Do NOT add UserID, DeviceID, or Status fields. If product wants
-// per-device or per-user analytics on the sender side, that's a
-// separate event name (e.g., DIRECT_MESSAGE_SEEN_DETAILED), NOT
-// an overload of this contract.
+// broadcast just flips one icon from "delivered" to "seen". Do NOT
+// add UserID / DeviceID / Status fields to the live wire payload
+// in directmessageseen/wire.go either — same spec constraint
+// applies post-migration.
 type DirectMessageSeenEvent struct {
 	ChatID    string `json:"chatId"`
 	MessageID string `json:"messageId"`
+}
+
+// SeenDispatchInput is the input the SEEN_ACK handler hands to
+// DirectMessageSeenDispatcher.Dispatch on first-seen. The dispatcher
+// uses these fields to:
+//
+//   - Resolve the sender's target devices via UserDeviceQueryService.
+//     GetOtherUserDeviceIDs(SenderID, ReceiverDeviceID). The
+//     ReceiverDeviceID exclusion is a no-op in the normal cross-user
+//     case (the receiver's device isn't in the sender's device list)
+//     and correctly excludes the originator in the self-message
+//     edge case (sender == receiver).
+//   - Build the per-device payload that reaches each sender device's
+//     UserDevice room via EventDispatcher.
+//
+// Structurally identical to DeliveredConfirmDispatchInput (same
+// substrate migration shape), but minus the ReceiverUserID and
+// Status fields — the SEEN wire payload doesn't carry them per the
+// cross-platform spec.
+type SeenDispatchInput struct {
+	// SenderID is the ORIGINAL SENDER's userId. Target of the
+	// fanout (every device of this user receives the SEEN
+	// broadcast, modulo the ReceiverDeviceID exclusion in the
+	// self-message edge case).
+	SenderID string
+
+	// ReceiverDeviceID is the device that acked the seen receipt.
+	// Used ONLY as the exclusion argument to GetOtherUserDeviceIDs
+	// (no-op when receiver and sender are different users; correctly
+	// excludes the originator in the self-message edge case). NOT
+	// carried in the outbound wire payload (spec asymmetry vs
+	// DELIVERED_CONFIRM).
+	ReceiverDeviceID string
+
+	// ChatID + MessageID identify the message being marked seen.
+	// These are the only two fields that reach the sender's wire
+	// frame (plus the substrate-injected deviceEventSeq).
+	ChatID    string
+	MessageID string
+}
+
+// DirectMessageSeenDispatcher fans the first-seen broadcast out to
+// the ORIGINAL SENDER's devices via the device-event substrate
+// (EventDispatcher → per-device device_seq → Kafka persistence via
+// device-event-store → UserDevice room emit). Replaces the legacy
+// direct UserPersonal(senderID) broadcast.
+//
+// Sibling of DirectMessageDeliveredConfirmDispatcher — same shape,
+// same substrate plumbing; differs only in the wire payload field
+// set (SEEN is minimal: chatId + messageId; DELIVERED_CONFIRM
+// carries userId + deviceId + status as well).
+//
+// Dispatch is best-effort: returns nil for every handled outcome
+// (zero target devices, device-resolution failure logged +
+// continued, per-device emit failure logged + continued by the
+// substrate). The SEEN_ACK handler's flow MUST NOT break on
+// broadcast failure — the receiver's ack is processed; the
+// sender-side UI flip is a companion-effect best-effort.
+type DirectMessageSeenDispatcher interface {
+	Dispatch(ctx context.Context, in SeenDispatchInput) error
 }
 
 // DirectMessageSeenAckValidator is the application-side abstraction
