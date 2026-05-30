@@ -14,6 +14,7 @@ import (
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
+	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
@@ -414,6 +415,14 @@ var kafkaConsumerSet = wire.NewSet(
 	// no-Redis discipline as the low-OPK consumer; differs only in
 	// target room (UserPersonal vs UserDevice) and event name.
 	userdeviceschangedhandler.NewHandler,
+	// EPHEMERAL session-logout nudge consumer — multi-device fanout
+	// (one inbound event → N outbound emits, one per device in the
+	// payload's devices array, each to room.UserDevice(userId,
+	// deviceId)). Per-device EmitToRoom failures isolated inside
+	// the handler — one device failing logs + continues to the
+	// rest. Same no-substrate / no-DB / no-Redis / no-gRPC
+	// discipline as the sibling ephemeral consumers.
+	usersessionslogoutrequestedhandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )

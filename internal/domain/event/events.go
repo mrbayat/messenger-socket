@@ -499,6 +499,32 @@ const (
 	GetUserDevicesAck = "GET_USER_DEVICES_ACK"
 )
 
+// Session-lifecycle events (server-pushed from Kafka).
+const (
+	// SessionLogout is an EPHEMERAL realtime nudge addressed to one
+	// or more SPECIFIC devices of a user, instructing each listed
+	// session to log out. Originates from the auth / session-
+	// management service via the user.sessions.logout_requested
+	// Kafka topic; the gateway's consumer emits ONE frame per
+	// targeted device to its UserDevice room.
+	//
+	// Wire-shape data is empty {}; the event is a TRIGGER — the
+	// client decides what to do (clear local state, navigate to
+	// login, etc.). The producer is trusted to send valid device
+	// IDs; the gateway does not verify session existence.
+	//
+	// Out-of-band advisory: NOT a device-event substrate event.
+	// No device_seq, no Cassandra persistence, no replay. Offline
+	// sessions miss the nudge and SHOULD rediscover the invalidated
+	// session on next reconnect via the auth-middleware's per-event
+	// session re-validation against Redis.
+	//
+	// Multi-device fanout target: room.UserDevice(userId, deviceId)
+	// per listed device (NOT room.UserPersonal — that would log
+	// EVERY session out instead of the specifically requested set).
+	SessionLogout = "SESSION_LOGOUT"
+)
+
 // User-device lifecycle events (server-pushed from Kafka).
 const (
 	// UserDevicesChanged is an EPHEMERAL realtime nudge fanned out

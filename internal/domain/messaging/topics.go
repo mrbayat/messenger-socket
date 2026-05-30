@@ -74,6 +74,29 @@ const (
 	// the persistence path operationally simple.
 	TopicDeviceEventStore = "device-event-store"
 
+	// TopicUserSessionsLogoutRequested carries advisory "log these
+	// device sessions out NOW" notifications produced by the auth /
+	// session-management service whenever a user (or an admin) has
+	// initiated a logout for one or more of a user's specific
+	// devices. Triggers per-device SESSION_LOGOUT socket emits to
+	// each listed device's UserDevice room; the client decides what
+	// to do with the signal (clear local state, navigate to login,
+	// etc.).
+	//
+	// EPHEMERAL semantics — explicitly NOT a device-event substrate
+	// message. The consumer (internal/application/messaging/
+	// usersessionslogoutrequested) does per-device EmitToRoom and
+	// nothing more. No persistence, no device_seq, no replay. If a
+	// session is offline at delivery the nudge is dropped; the
+	// client should treat the absence of the signal as nothing-to-
+	// do and rely on its own session-validity checks on reconnect.
+	//
+	// Multi-device fanout: ONE inbound event → N outbound emits
+	// (one per device in the payload's devices array). Per-device
+	// failure is isolated inside the handler — one device's emit
+	// error logs + continues to the next.
+	TopicUserSessionsLogoutRequested = "user.sessions.logout_requested"
+
 	// TopicUserDevicesChanged carries advisory "this user's device
 	// list changed; clients should refresh" notifications produced
 	// by the signal-keys-service whenever a device is registered,
@@ -197,6 +220,12 @@ const (
 	// second action variant is an additive change rather than a
 	// string-literal rewrite.
 	ActionUserDevicesChanged = "user-devices-changed"
+
+	// ActionUserSessionsLogoutRequested is the only action
+	// discriminator on TopicUserSessionsLogoutRequested today.
+	// Declared for single-action symmetry with the other
+	// single-variant topics; the handler doesn't switch on it.
+	ActionUserSessionsLogoutRequested = "logout-requested"
 )
 
 // Scope discriminators carried in inbound payloads (currently the
