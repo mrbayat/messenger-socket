@@ -11,6 +11,7 @@ import (
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
+	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
@@ -165,6 +166,7 @@ func provideTopicHandlers(
 	kbol *keybundleopklowhandler.Handler,
 	udc *userdeviceschangedhandler.Handler,
 	uslr *usersessionslogoutrequestedhandler.Handler,
+	sn *sendnotificationconsumer.Consumer,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, cu, gmc, gce, up, des, kbol, udc, uslr}
+	return []port.TopicHandler{uc, ub, uas, cu, gmc, gce, up, des, kbol, udc, uslr, sn}
 }

@@ -1,0 +1,45 @@
+package notification
+
+// Notification-type constants — the wire values clients/producers
+// agree on. Each constant maps one-to-one to an entry in
+// supportedTypes; adding a new type is one constant here + one
+// entry in the map.
+//
+// FORMAT CONVENTION: colon-separated namespaced strings
+// ("<domain>:<sub-domain>:<action>") so future product groupings
+// stay readable as the list grows. The producer's contract pins
+// the exact strings — do NOT rename without coordinating
+// cross-team.
+const (
+	// TypeChatDirectNew is fired when a direct-message arrives
+	// for a user. Payload contract (owned by the producer):
+	//
+	//	{ "chatId": "...", "messageId": "..." }
+	//
+	// The gateway's dispatcher / placeholder provider does not
+	// inspect the payload today — it's forwarded to the provider
+	// verbatim.
+	TypeChatDirectNew = "chat:direct:new"
+)
+
+// supportedTypes is the registry of notification types the gateway
+// will dispatch. Today: a simple set. When per-type behaviour
+// emerges (different providers, different priorities, different
+// per-type payload schemas, per-type rate limits), evolve this to
+// map[string]TypeConfig. Do NOT pre-design that — wait for the
+// concrete need.
+//
+// Unexported by design — every access goes through IsSupported so
+// callers don't read the underlying map shape. Frees us to change
+// the value type later without churn at call sites.
+var supportedTypes = map[string]struct{}{
+	TypeChatDirectNew: {},
+}
+
+// IsSupported reports whether notificationType is one the gateway
+// will dispatch. Unknown types are skipped at the dispatcher with a
+// WARN log — almost always a producer/consumer drift to investigate.
+func IsSupported(notificationType string) bool {
+	_, ok := supportedTypes[notificationType]
+	return ok
+}

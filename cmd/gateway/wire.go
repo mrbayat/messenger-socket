@@ -15,6 +15,7 @@ import (
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
+	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
@@ -30,6 +31,7 @@ import (
 	directmessagedeleteforeveryonesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
 	directmessagedeliveredconfirmsvc "socket-gateway-service/internal/application/service/directmessagedeliveredconfirm"
 	directmessageseensvc "socket-gateway-service/internal/application/service/directmessageseen"
+	directmessagenotificationsvc "socket-gateway-service/internal/application/service/directmessagenotification"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
 	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
@@ -64,6 +66,10 @@ import (
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	usercachebootstrapsvc "socket-gateway-service/internal/application/service/usercachebootstrap"
 	userdevicequerysvc "socket-gateway-service/internal/application/service/userdevicequery"
+	notificationdispatchersvc "socket-gateway-service/internal/application/service/notificationdispatcher"
+	notificationhandlersvc "socket-gateway-service/internal/application/service/notificationhandler"
+	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
+	pushprovider "socket-gateway-service/internal/infrastructure/notification/push"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
 	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
@@ -220,6 +226,15 @@ var handlersSet = wire.NewSet(
 
 	directmessageunreadsvc.NewService,
 	wire.Bind(new(directmessage.UnreadProcessor), new(*directmessageunreadsvc.Service)),
+
+	// MessageNotificationProcessor — structural sibling of
+	// UnreadProcessor. Triggers a chat:direct:new push
+	// notification in DIRECT_MESSAGE_SEND's post-ack fanout when
+	// the receiver is NOT active in the chat. First business
+	// consumer of the notification-publisher infrastructure built
+	// in the prior phase.
+	directmessagenotificationsvc.NewService,
+	wire.Bind(new(directmessage.MessageNotificationProcessor), new(*directmessagenotificationsvc.Service)),
 
 	directmessagesendersyncsvc.NewService,
 	wire.Bind(new(directmessage.SenderDeviceSyncDispatcher), new(*directmessagesendersyncsvc.Service)),
@@ -423,6 +438,15 @@ var kafkaConsumerSet = wire.NewSet(
 	// rest. Same no-substrate / no-DB / no-Redis / no-gRPC
 	// discipline as the sibling ephemeral consumers.
 	usersessionslogoutrequestedhandler.NewHandler,
+	// NOTIFICATION consumer — RAW PAYLOAD (deliberate departure
+	// from the messaging.KafkaEnvelope[T] convention; see
+	// internal/application/messaging/sendnotification and
+	// internal/domain/notification for the rationale). Four-layer
+	// chain: Consumer → notificationhandler.Service →
+	// notificationdispatcher.Service → port.NotificationProvider
+	// (currently the placeholder push provider). Infrastructure
+	// groundwork — no business flow consumes the publisher yet.
+	sendnotificationconsumer.NewConsumer,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )
@@ -520,6 +544,21 @@ var applicationServicesSet = wire.NewSet(
 	// rather than re-implementing the orchestration.
 	userdevicequerysvc.NewService,
 	wire.Bind(new(userdevicequerysvc.UserDeviceQueryService), new(*userdevicequerysvc.Service)),
+
+	// NOTIFICATION infrastructure stack — four-layer chain:
+	// Consumer → Handler → Dispatcher → Provider. Pure groundwork:
+	// no business flow consumes the publisher today; the consumer
+	// path runs end-to-end with the placeholder push provider
+	// (logs "would deliver" + returns nil). The real FCM / APNS
+	// integration replaces ONLY the push provider; the rest of the
+	// chain is unchanged. See internal/domain/notification +
+	// internal/application/messaging/sendnotification for the
+	// deliberate envelope departure documented at both ends.
+	pushprovider.NewProvider,
+	wire.Bind(new(port.NotificationProvider), new(*pushprovider.Provider)),
+	notificationdispatchersvc.NewService,
+	notificationhandlersvc.NewService,
+	notificationpublishersvc.NewService,
 
 	// Permanent socket-session primitives. Used today by the
 	// temporary IDENTIFY (and HELLO) features; real auth will use

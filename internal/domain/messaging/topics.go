@@ -74,6 +74,26 @@ const (
 	// the persistence path operationally simple.
 	TopicDeviceEventStore = "device-event-store"
 
+	// TopicSendNotification carries cross-service push-notification
+	// requests. The consumer
+	// (internal/application/messaging/sendnotification) fans the
+	// notification out to each target user via the configured
+	// NotificationProvider (placeholder today; FCM/APNS later).
+	//
+	// =================================================================
+	//  DELIBERATE ENVELOPE DEPARTURE — see
+	//  internal/domain/notification/event.go for the full rationale.
+	// =================================================================
+	// Unlike every OTHER topic this gateway consumes, the body on
+	// this topic is NOT a messaging.KafkaEnvelope[T]. It is the
+	// notification.NotificationEventData struct directly. The
+	// consumer calls json.Unmarshal into the DTO without unwrapping
+	// any envelope; the publisher
+	// (internal/application/service/notificationpublisher) marshals
+	// from the DTO directly. Both ends honour the same raw shape;
+	// changing one without the other breaks the wire contract.
+	TopicSendNotification = "send-notification"
+
 	// TopicUserSessionsLogoutRequested carries advisory "log these
 	// device sessions out NOW" notifications produced by the auth /
 	// session-management service whenever a user (or an admin) has

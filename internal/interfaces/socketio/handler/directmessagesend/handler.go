@@ -94,18 +94,25 @@ import (
 //     WithErrorRecovery wrapper for panics / unexpected
 //     returns (INTERNAL_SERVER_ERROR).
 type Handler struct {
-	validator  directmessage.DirectMessageSendValidator
-	builder    directmessage.DirectMessageSendResponseBuilder
-	emit       port.Emitter
-	userBlocks userblocksvc.UserBlockService
-	dispatcher directmessage.DirectMessageDeliveryDispatcher
-	unread     directmessage.UnreadProcessor
-	senderSync directmessage.SenderDeviceSyncDispatcher
-	errors     domainsocketio.SocketErrorResponder
-	sessions   socketsession.SocketSessionStore
+	validator    directmessage.DirectMessageSendValidator
+	builder      directmessage.DirectMessageSendResponseBuilder
+	emit         port.Emitter
+	userBlocks   userblocksvc.UserBlockService
+	dispatcher   directmessage.DirectMessageDeliveryDispatcher
+	unread       directmessage.UnreadProcessor
+	notification directmessage.MessageNotificationProcessor
+	senderSync   directmessage.SenderDeviceSyncDispatcher
+	errors       domainsocketio.SocketErrorResponder
+	sessions     socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
+//
+// notification is the structural sibling of unread — same async,
+// IsActive-gated, post-ack-fanout processor. Fires a
+// chat:direct:new push notification when the receiver is NOT
+// currently active in the chat. First business consumer of the
+// notification infrastructure built in the prior phase.
 func NewHandler(
 	validator directmessage.DirectMessageSendValidator,
 	builder directmessage.DirectMessageSendResponseBuilder,
@@ -113,20 +120,22 @@ func NewHandler(
 	userBlocks userblocksvc.UserBlockService,
 	dispatcher directmessage.DirectMessageDeliveryDispatcher,
 	unread directmessage.UnreadProcessor,
+	notification directmessage.MessageNotificationProcessor,
 	senderSync directmessage.SenderDeviceSyncDispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator:  validator,
-		builder:    builder,
-		emit:       emit,
-		userBlocks: userBlocks,
-		dispatcher: dispatcher,
-		unread:     unread,
-		senderSync: senderSync,
-		errors:     errors,
-		sessions:   sessions,
+		validator:    validator,
+		builder:      builder,
+		emit:         emit,
+		userBlocks:   userBlocks,
+		dispatcher:   dispatcher,
+		unread:       unread,
+		notification: notification,
+		senderSync:   senderSync,
+		errors:       errors,
+		sessions:     sessions,
 	}
 }
 
@@ -310,6 +319,14 @@ func (h *Handler) dispatchAsyncFanout(
 ) {
 	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(envelope, payload, senderUserID, senderDeviceID))
 	h.unread.Process(ctx, payload.ChatID, payload.ReceiverUserID)
+	// Sibling of h.unread.Process above — same async + IsActive-
+	// gated shape. Triggers a chat:direct:new push notification
+	// for the receiver IF they are NOT currently active in the
+	// chat. Zero hot-path cost (the IsActive lookup + Kafka
+	// publish happen on the AsyncRunner pool); failures are
+	// logged + swallowed inside the processor and never affect
+	// the send flow.
+	h.notification.Process(ctx, payload.ChatID, payload.ReceiverUserID, envelope.Data.MessageID, string(payload.MessageType))
 	_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID))
 }
 
