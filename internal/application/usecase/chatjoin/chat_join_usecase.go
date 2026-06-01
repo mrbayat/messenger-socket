@@ -28,12 +28,14 @@ import (
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
 	chatunreadsvc "socket-gateway-service/internal/application/service/chatunread"
 	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
+	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat"
 	"socket-gateway-service/internal/domain/chat/chatevent"
 	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	"socket-gateway-service/pkg/logger"
 )
 
 // UseCase is the interface the handler depends on. Keeping it as an
@@ -49,17 +51,25 @@ type UseCase interface {
 
 // Service is the canonical implementation.
 type Service struct {
-	rooms      port.RoomJoiner
-	resolver   presenceresolversvc.PresenceResolver
-	activeChat activechatsessionsvc.ActiveChatSessionService
-	chatUnread chatunreadsvc.ChatUnreadService
-	emit       port.Emitter
-	async      port.AsyncRunner
-	errors     domainsocketio.SocketErrorResponder
-	sessions   socketsession.SocketSessionStore
+	rooms       port.RoomJoiner
+	resolver    presenceresolversvc.PresenceResolver
+	activeChat  activechatsessionsvc.ActiveChatSessionService
+	chatUnread  chatunreadsvc.ChatUnreadService
+	emit        port.Emitter
+	async       port.AsyncRunner
+	errors      domainsocketio.SocketErrorResponder
+	sessions    socketsession.SocketSessionStore
+	userDevices userdevicequery.UserDeviceQueryService
 }
 
-// NewService wires the use case from its eight ports.
+// NewService wires the use case from its nine ports.
+//
+// userDevices fetches the receiver's registered device list which
+// goes into ChatJoinAckData.Devices alongside the resolved presence.
+// Best-effort: device-lookup failure degrades to an empty list +
+// log warn rather than failing CHAT_JOIN_ACK (the device list is
+// informational; the chat-join itself is the primary success
+// signal).
 func NewService(
 	rooms port.RoomJoiner,
 	resolver presenceresolversvc.PresenceResolver,
@@ -69,16 +79,18 @@ func NewService(
 	async port.AsyncRunner,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
+	userDevices userdevicequery.UserDeviceQueryService,
 ) *Service {
 	return &Service{
-		rooms:      rooms,
-		resolver:   resolver,
-		activeChat: activeChat,
-		chatUnread: chatUnread,
-		emit:       emit,
-		async:      async,
-		errors:     errors,
-		sessions:   sessions,
+		rooms:       rooms,
+		resolver:    resolver,
+		activeChat:  activeChat,
+		chatUnread:  chatUnread,
+		emit:        emit,
+		async:       async,
+		errors:      errors,
+		sessions:    sessions,
+		userDevices: userDevices,
 	}
 }
 
@@ -146,11 +158,39 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		return s.errors.EmitInternalError(ctx, socketID)
 	}
 
+	// Receiver's device list — informational augmentation of the
+	// ack. Fetched synchronously because it ships INSIDE the ack
+	// payload; the request can't return without it being resolved
+	// (or degraded to empty).
+	//
+	// GetUserDeviceIDs internally tolerates gRPC failure / zero-
+	// device user (resolves to []), so the only error path here is
+	// a Redis-transport failure. Treat that as best-effort —
+	// degrade to an empty list + log warn rather than failing the
+	// chat-join. Same discipline as IDENTIFY_ACK's device list:
+	// the chat-join itself is the primary success signal; the
+	// device list is augmentation.
+	devices, devErr := s.userDevices.GetUserDeviceIDs(ctx, req.ReceiverID)
+	if devErr != nil {
+		logger.Warn("chat-join: receiver device list fetch failed; degrading CHAT_JOIN_ACK to empty devices",
+			"receiver_id", req.ReceiverID,
+			"chat_id", req.ChatID,
+			"err", devErr,
+		)
+		devices = []string{}
+	}
+	if devices == nil {
+		// Normalise to non-nil so the wire field is always [],
+		// never null — clients can rely on the array's presence.
+		devices = []string{}
+	}
+
 	ackData := chatevent.ChatJoinAckData{
 		ChatID:   req.ChatID,
 		UserID:   req.ReceiverID,
 		ChatType: req.ChatType,
 		Presence: resolved,
+		Devices:  devices,
 	}
 
 	if err := s.emit.EmitToSocket(ctx, socketID, response.Success(event.ChatJoinAck, ackData)); err != nil {

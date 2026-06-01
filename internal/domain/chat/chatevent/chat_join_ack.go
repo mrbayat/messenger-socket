@@ -27,9 +27,23 @@ import (
 //
 // Always present, with a nullable status; clients now read one
 // schema across CHAT_JOIN_ACK and user:presence:update.
+//
+// Devices is the list of the RECEIVER's (UserID's) registered device
+// IDs, sourced from userdevicequery.UserDeviceQueryService at
+// emit-time. ALL of the receiver's devices — no current-device
+// exclusion (the receiver is a different user than the requester in
+// the normal case; the requester's own devices aren't in the
+// receiver's list). Empty array on Redis-cache miss + gRPC failure
+// or zero-device receiver (NEVER an error path — chat-join still
+// succeeds; the device list is informational).
+//
+// On the wire, always a JSON array (never null) — the use case
+// normalises a nil slice to []string{} before emit so clients can
+// rely on the array's presence.
 type ChatJoinAckData struct {
 	ChatID   string                    `json:"chatId"`
 	UserID   string                    `json:"userId"`
 	ChatType chat.ChatType             `json:"chatType"`
 	Presence presence.ResolvedPresence `json:"presence"`
+	Devices  []string                  `json:"devices"`
 }

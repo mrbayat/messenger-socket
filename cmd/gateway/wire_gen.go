@@ -288,7 +288,20 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	joiner := room.New(socketServer)
 	presenceresolverService := presenceresolver.NewService(privacypolicyService, userpresenceService)
 	socketerrorService := socketerror.NewService(emitter)
-	chatjoinService := chatjoin.NewService(joiner, presenceresolverService, activechatsessionService, chatunreadService, emitter, runner, socketerrorService, socketSessionStore)
+	userdevicecacheClient, err := userdevicecache.New(connectionManager, grpcConfig)
+	if err != nil {
+		cleanup8()
+		cleanup7()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	userdevicequeryService := userdevicequery.NewService(client, userdevicecacheClient, runner)
+	chatjoinService := chatjoin.NewService(joiner, presenceresolverService, activechatsessionService, chatunreadService, emitter, runner, socketerrorService, socketSessionStore, userdevicequeryService)
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(joiner, activechatsessionService, runner, socketSessionStore)
 	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
@@ -306,19 +319,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	directmessagesendHandler := directmessagesend.NewHandler(directmessagevalidatorService, directmessageresponseService, emitter, userblockService, directmessagedeliveryService, directmessageunreadService, directmessagesendersyncService, socketerrorService, socketSessionStore)
 	directmessagedeliveredackvalidatorService := directmessagedeliveredackvalidator.NewService()
 	messageacktrackerService := messageacktracker.NewService(client)
-	userdevicecacheClient, err := userdevicecache.New(connectionManager, grpcConfig)
-	if err != nil {
-		cleanup8()
-		cleanup7()
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	userdevicequeryService := userdevicequery.NewService(client, userdevicecacheClient, runner)
 	directmessagedeliveredconfirmService := directmessagedeliveredconfirm.NewService(eventdispatcherService, userdevicequeryService)
 	directmessagedeliveredackHandler := directmessagedeliveredack.NewHandler(directmessagedeliveredackvalidatorService, emitter, messageacktrackerService, directmessagedeliveredconfirmService, socketerrorService, socketSessionStore)
 	directmessageseenackvalidatorService := directmessageseenackvalidator.NewService()
