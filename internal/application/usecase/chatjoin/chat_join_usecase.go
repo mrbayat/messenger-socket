@@ -2,17 +2,17 @@
 // CHAT_JOIN socket event. It composes:
 //
 //   - RoomJoiner               — Socket.IO room membership (Phase 16)
-//   - PresenceResolver         — privacy-aware presence view (Phase 17)
 //   - ActiveChatSessionService — active-chat tracking (Phase 9, async)
 //   - ChatUnreadService        — reset unread (Phase 10, async)
 //   - Emitter                  — outbound socket emit (Phase 4)
 //   - AsyncRunner              — fire-and-forget background scheduling (Phase 6)
+//   - UserDeviceQueryService   — receiver's device list for the ack
 //
-// Phase 17 pulled the inline "CanViewLastSeen + GetUserPresence + map"
-// block out of this use case and into the shared PresenceResolver, so
-// every presence-aware event now reuses one implementation. The
-// payload's presence field is presence.ResolvedPresence directly —
-// hidden shape on deny / failure.
+// REMOVED: PresenceResolver. The presence snapshot that was its
+// only consumer was stripped from ChatJoinAckData; clients now
+// subscribe to the dedicated user:presence:update channel for
+// streaming partner-presence updates. The embedded snapshot was
+// stale by the time the partner's status next flipped.
 //
 // Onion: depends only on application-layer ports/services and domain
 // types. Socket.IO types never reach this package.
@@ -27,7 +27,6 @@ import (
 	"socket-gateway-service/internal/application/response"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
 	chatunreadsvc "socket-gateway-service/internal/application/service/chatunread"
-	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat"
@@ -50,9 +49,15 @@ type UseCase interface {
 }
 
 // Service is the canonical implementation.
+//
+// REMOVED dependency: presenceresolversvc.PresenceResolver. The
+// presence field that was its only consumer was stripped from
+// ChatJoinAckData; the resolver call is dead code now and so is
+// the dep. Clients fetch presence via its dedicated channel
+// (user:presence:update) — see ChatJoinAckData's docstring for
+// the rationale.
 type Service struct {
 	rooms       port.RoomJoiner
-	resolver    presenceresolversvc.PresenceResolver
 	activeChat  activechatsessionsvc.ActiveChatSessionService
 	chatUnread  chatunreadsvc.ChatUnreadService
 	emit        port.Emitter
@@ -62,17 +67,15 @@ type Service struct {
 	userDevices userdevicequery.UserDeviceQueryService
 }
 
-// NewService wires the use case from its nine ports.
+// NewService wires the use case from its eight ports.
 //
 // userDevices fetches the receiver's registered device list which
-// goes into ChatJoinAckData.Devices alongside the resolved presence.
-// Best-effort: device-lookup failure degrades to an empty list +
-// log warn rather than failing CHAT_JOIN_ACK (the device list is
-// informational; the chat-join itself is the primary success
-// signal).
+// goes into ChatJoinAckData.Devices. Best-effort: device-lookup
+// failure degrades to an empty list + log warn rather than failing
+// CHAT_JOIN_ACK (the device list is informational; the chat-join
+// itself is the primary success signal).
 func NewService(
 	rooms port.RoomJoiner,
-	resolver presenceresolversvc.PresenceResolver,
 	activeChat activechatsessionsvc.ActiveChatSessionService,
 	chatUnread chatunreadsvc.ChatUnreadService,
 	emit port.Emitter,
@@ -83,7 +86,6 @@ func NewService(
 ) *Service {
 	return &Service{
 		rooms:       rooms,
-		resolver:    resolver,
 		activeChat:  activeChat,
 		chatUnread:  chatUnread,
 		emit:        emit,
@@ -99,10 +101,9 @@ func NewService(
 //  1. Validate → return Error ACK on failure (no I/O).
 //  2. Reject GROUP/CHANNEL → Error ACK.
 //  3. Join the requester's per-chat room via RoomJoiner.
-//  4. Resolve privacy-gated presence via PresenceResolver
-//     (replaces the Phase 16 inline CanViewLastSeen + GetUserPresence
-//     + map block; one call now).
-//  5. Emit ACK with the resolved view (hidden shape on deny / failure).
+//  4. Fetch the receiver's device list via UserDeviceQueryService
+//     (best-effort — Redis-transport failure degrades to []).
+//  5. Emit ACK with the device list.
 //  6. Schedule Activate ‖ ResetUnread via AsyncRunner (fire-and-forget).
 func (s *Service) Handle(ctx context.Context, socketID string, req Request) error {
 	// Identity comes from the per-socket session store, populated
@@ -145,18 +146,11 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		return s.errors.EmitInternalError(ctx, socketID)
 	}
 
-	// Phase 17 — single call replaces the Phase 16 four-step inline
-	// block. The resolver returns the hidden shape on visibility
-	// deny / downstream errors with err == nil; the only error this
-	// surfaces is input-validation, which req.Validate already
-	// prevented. Reaching here means a gRPC / resolver internal
-	// failure → INTERNAL_SERVER_ERROR.
-	resolved, err := s.resolver.Resolve(ctx, requesterID, req.ReceiverID)
-	if err != nil {
-		// TODO(observability): log err here.
-		_ = err
-		return s.errors.EmitInternalError(ctx, socketID)
-	}
+	// (Presence resolution removed — presence travels on its
+	// dedicated user:presence:update channel; embedding a request-
+	// time snapshot in the CHAT_JOIN_ACK payload was stale by the
+	// time the partner's status next flipped. The resolver dep is
+	// gone too; see ChatJoinAckData's docstring for the rationale.)
 
 	// Receiver's device list — informational augmentation of the
 	// ack. Fetched synchronously because it ships INSIDE the ack
@@ -189,7 +183,6 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		ChatID:   req.ChatID,
 		UserID:   req.ReceiverID,
 		ChatType: req.ChatType,
-		Presence: resolved,
 		Devices:  devices,
 	}
 

@@ -296,7 +296,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	useCase := heartbeat.NewUseCase(emitter, userpresenceClient, runner, socketSessionStore)
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	joiner := room.New(socketServer)
-	presenceresolverService := presenceresolver.NewService(privacypolicyService, userpresenceService)
 	socketerrorService := socketerror.NewService(emitter)
 	userdevicecacheClient, err := userdevicecache.New(connectionManager, grpcConfig)
 	if err != nil {
@@ -311,7 +310,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		return nil, nil, err
 	}
 	userdevicequeryService := userdevicequery.NewService(client, userdevicecacheClient, runner)
-	chatjoinService := chatjoin.NewService(joiner, presenceresolverService, activechatsessionService, chatunreadService, emitter, runner, socketerrorService, socketSessionStore, userdevicequeryService)
+	chatjoinService := chatjoin.NewService(joiner, activechatsessionService, chatunreadService, emitter, runner, socketerrorService, socketSessionStore, userdevicequeryService)
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(joiner, activechatsessionService, runner, socketSessionStore)
 	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
@@ -358,6 +357,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	archivechatsyncvalidatorService := archivechatsyncvalidator.NewService()
 	archivechatsyncService := archivechatsync.NewService(eventdispatcherService)
 	archivechatsyncHandler := archivechatsync2.NewHandler(archivechatsyncvalidatorService, archivechatsyncService, emitter, socketerrorService, socketSessionStore)
+	presenceresolverService := presenceresolver.NewService(privacypolicyService, userpresenceService)
 	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, emitter, socketerrorService, socketSessionStore)
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
 	registry, err := provideWireTransformerRegistry()
