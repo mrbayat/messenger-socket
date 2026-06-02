@@ -4,10 +4,20 @@ package keys
 //
 // Phase 9 modelled "the chat a user is currently looking at" as one
 // key per user (presence:user:{userID}:active_chat). Phase 18 replaces
-// that with a two-SET multi-device model: ChatActiveUsers tracks
-// chat-level membership; UserChatDevices tracks per-user-in-chat
-// device fan-out. Both are SETs with the same TTL; lazy cleanup keeps
-// chat-level membership in sync as a user's last device drops.
+// that with a THREE-SET multi-device model maintained in lock-step
+// by activechatsession.Service:
+//
+//   - ChatActiveUsers(chatID)   — users active in a chat
+//   - UserChatDevices(uid,cid)  — devices a user has active in a chat
+//   - UserActiveChats(userID)   — chats a user is active in
+//
+// The third SET is the inverse-lookup of ChatActiveUsers from the
+// user's perspective; without it, "which chats is this user
+// active in?" would need a server-side scan. All three SETs share
+// the same TTL, refreshed on Activate/Refresh; the lazy cleanup
+// (atomic Lua in activechatsession/lua.go) keeps BOTH the
+// chat-level membership AND the per-user-chats entry in sync as
+// the user's last device for a chat drops.
 const presencePrefix = "presence:"
 
 // ChatActiveUsers is the SET of users currently active in a chat.
@@ -37,6 +47,32 @@ func ChatActiveUsers(chatID string) string {
 // handling as the "conversion:" prefix in unread_keys.go.
 func UserChatDevices(userID, chatID string) string {
 	return "use:activate:" + userID + ":chat:" + chatID + ":devices"
+}
+
+// UserActiveChats is the SET of chats a given user is currently
+// active in. Inverse-lookup of ChatActiveUsers from the user's
+// perspective. Format:
+//
+//	user:activate:{userID}:chats
+//
+// SPELLING NOTE: this key uses the CORRECT "user:" prefix, NOT
+// the historical "use:" typo carried by UserChatDevices. That
+// typo is preserved bit-for-bit because it's an existing
+// cross-service contract (mobile/web/other services read those
+// keys); UserActiveChats is gateway-internal with no cross-service
+// consumer yet, so the correct spelling is the natural choice.
+// Do NOT "normalise" by adopting the typo here for symmetry — the
+// typo is a documented historical wart, not a convention.
+//
+// Members are chatID strings. TTL is refreshed on Activate /
+// Refresh; entries are removed (SREM) atomically inside the
+// Deactivate Lua when the user's LAST device for the chat drops
+// (the same condition under which the user is removed from
+// ChatActiveUsers(chatID)). Redis auto-deletes the empty SET on
+// SREM of the last member, so no orphan key remains when the user
+// has no active chats.
+func UserActiveChats(userID string) string {
+	return "user:activate:" + userID + ":chats"
 }
 
 // PresenceDevicesOnline is the SET of currently-online device ids for

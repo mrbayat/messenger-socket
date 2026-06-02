@@ -62,6 +62,7 @@ import (
 	"socket-gateway-service/internal/application/service/devicesyncsession"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/service/userdevicequery"
+	"socket-gateway-service/internal/application/service/useronlinedevices"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/deviceevent"
@@ -168,6 +169,7 @@ type Handler struct {
 	async           port.AsyncRunner
 	bootstrap       usercachebootstrap.UserCacheBootstrapService
 	userDeviceQuery userdevicequery.UserDeviceQueryService
+	onlineDevices   useronlinedevices.UserOnlineDevicesService
 	syncSessions    *devicesyncsession.Manager
 	sync            *devicesyncsvc.Service
 }
@@ -177,7 +179,10 @@ type Handler struct {
 // service learns about the device at connect time. bootstrap drives
 // the per-user cache-warmup: it checks each registered warmup cache
 // and publishes a Kafka populate-request for any that's missing,
-// all detached from the IDENTIFY_ACK latency path.
+// all detached from the IDENTIFY_ACK latency path. onlineDevices
+// is the gateway's Redis-backed currently-connected-devices SET
+// (added on IDENTIFY, removed on disconnect; see
+// useronlinedevices package).
 func NewHandler(
 	extractor socketsession.SessionExtractor,
 	reader socketsession.SessionReader,
@@ -189,6 +194,7 @@ func NewHandler(
 	async port.AsyncRunner,
 	bootstrap usercachebootstrap.UserCacheBootstrapService,
 	userDeviceQuery userdevicequery.UserDeviceQueryService,
+	onlineDevices useronlinedevices.UserOnlineDevicesService,
 	syncSessions *devicesyncsession.Manager,
 	sync *devicesyncsvc.Service,
 ) *Handler {
@@ -203,6 +209,7 @@ func NewHandler(
 		async:           async,
 		bootstrap:       bootstrap,
 		userDeviceQuery: userDeviceQuery,
+		onlineDevices:   onlineDevices,
 		syncSessions:    syncSessions,
 		sync:            sync,
 	}
@@ -326,6 +333,40 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		if err := h.rooms.Join(ctx, socketID, deviceevent.DeviceRoom(session.DeviceID)); err != nil {
 			return fmt.Errorf("identify: join device-event room: %w", err)
 		}
+
+		// Step 4.4 — mark this device ONLINE in the gateway's
+		// Redis-backed user-online-devices SET. FIRE-AND-FORGET via
+		// the AsyncRunner: the handler submits the SADD task and
+		// returns immediately, never waiting on the Redis round-trip.
+		// Same async-publish discipline as the DeviceHeartbeat gRPC
+		// call further below (Step 6) — best-effort connect-time
+		// state propagation that must not block IDENTIFY_ACK
+		// latency or affect the handler's success path.
+		//
+		// CAPTURE BY VALUE before the spawn (matches the
+		// DeviceHeartbeat goroutine below). The closure receives
+		// the runner's taskCtx — a fresh background-derived
+		// context with the runner's per-task timeout. The handler's
+		// ctx MUST NOT be captured: the disconnect from the
+		// handler's lifetime would Cancel mid-Redis.
+		//
+		// FAILURE: logged WARN inside the goroutine + swallowed.
+		// The user-online registry is gateway-ephemeral; a single
+		// missed SADD is recovered on the next IDENTIFY. DISTINCT
+		// from the UserDeviceQueryService HASH at keys.UserDevices
+		// — that's registration truth; this is connection truth.
+		addUserID := session.UserID
+		addDeviceID := session.DeviceID
+		onlineDevs := h.onlineDevices
+		h.async.Run(func(taskCtx context.Context) {
+			if err := onlineDevs.AddDevice(taskCtx, addUserID, addDeviceID); err != nil {
+				logger.Warn("identify: AddDevice failed (best-effort; fire-and-forget)",
+					"user_id", addUserID,
+					"device_id", addDeviceID,
+					"err", err,
+				)
+			}
+		})
 
 		// Step 4.5 — fetch the user's OTHER device IDs to inline in
 		// the IDENTIFY_ACK. Same call (and same shape) as

@@ -347,6 +347,48 @@ func (c *Client) SAddWithExpireBatch(ctx context.Context, items []port.SAddItem,
 	return err
 }
 
+// SAdd implements port.Cache.SAdd — single-key SADD with NO TTL.
+// Distinct from SAddWithExpireBatch (which always refreshes a TTL);
+// this method exists for SETs whose lifecycle is event-driven
+// (lifecycle-managed by the caller via SAdd/SRem) rather than
+// time-driven.
+//
+// Empty members short-circuits — no network call.
+func (c *Client) SAdd(ctx context.Context, key string, members ...string) error {
+	if c.inner == nil {
+		return ErrClientClosed
+	}
+	if len(members) == 0 {
+		return nil
+	}
+	args := make([]any, len(members))
+	for i, m := range members {
+		args[i] = m
+	}
+	return c.inner.WithContext(ctx).SAdd(key, args...).Err()
+}
+
+// SRem implements port.Cache.SRem — single-key SREM. Idempotent at
+// the Redis level (removing a non-existent member is a no-op).
+//
+// Redis auto-deletes the SET key when the last member is removed —
+// callers do NOT need a follow-up SCARD + DEL for cleanup.
+//
+// Empty members short-circuits — no network call.
+func (c *Client) SRem(ctx context.Context, key string, members ...string) error {
+	if c.inner == nil {
+		return ErrClientClosed
+	}
+	if len(members) == 0 {
+		return nil
+	}
+	args := make([]any, len(members))
+	for i, m := range members {
+		args[i] = m
+	}
+	return c.inner.WithContext(ctx).SRem(key, args...).Err()
+}
+
 // ExpireBatch pipelines EXPIRE for every key in keys in a single
 // round-trip. Redis EXPIRE returns 0 (and applies no TTL) when the key
 // does not exist, so this method inherently behaves as "refresh only

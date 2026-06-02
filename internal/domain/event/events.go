@@ -437,6 +437,28 @@ const (
 	// userId, and the server replies with the same event name + the
 	// resolved view.
 	UserPresenceUpdate = "user:presence:update"
+
+	// PresenceUpdate is the SERVER-PUSHED presence broadcast emitted
+	// by the user-presence Kafka consumer. Fans out to every user
+	// who currently shares an active chat with the presence-changed
+	// user — each peer's personal room receives one frame with
+	// {userId, status, lastSeenAt}.
+	//
+	// DISTINCT WIRE NAME from UserPresenceUpdate above
+	// (PRESENCE_UPDATE vs user:presence:update) — distinct flows,
+	// distinct concerns:
+	//
+	//   - UserPresenceUpdate: client-initiated point-query
+	//     ("give me user X's current presence with privacy gating").
+	//   - PresenceUpdate: server-pushed broadcast on state change
+	//     ("user X just went online/offline; everyone who was
+	//     chatting with them gets notified").
+	//
+	// Sent server → client only. Recipients are determined server-
+	// side from the ActiveChatSession registry (the user-chats
+	// inverse-lookup SET); no client subscribes/unsubscribes for
+	// this stream.
+	PresenceUpdate = "PRESENCE_UPDATE"
 )
 
 // User-device events. Read-only window into the per-user device HASH

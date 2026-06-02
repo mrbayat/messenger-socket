@@ -119,6 +119,33 @@ type Cache interface {
 	// Implementations must NOT issue one round-trip per item.
 	SAddWithExpireBatch(ctx context.Context, items []SAddItem, ttl time.Duration) error
 
+	// SAdd adds one or more members to the SET at key. Single
+	// round-trip. NO TTL semantics — distinct from
+	// SAddWithExpireBatch (which refreshes a TTL on every call).
+	//
+	// Use this for SETs whose lifecycle is event-driven rather than
+	// time-driven — e.g., the user-online-devices registry (SADD on
+	// IDENTIFY, SREM on disconnect). Adding a TTL there would
+	// silently evict long-connected sessions, which is wrong; this
+	// method lets callers maintain such SETs without TTL plumbing.
+	//
+	// Empty members is a no-op (returns nil without contacting the
+	// backend). SADD on an existing member is a no-op server-side.
+	SAdd(ctx context.Context, key string, members ...string) error
+
+	// SRem removes one or more members from the SET at key. Single
+	// round-trip. Idempotent: SREM on a non-existent member is a
+	// no-op.
+	//
+	// Auto-deletion: Redis removes the SET key automatically when
+	// the last member is removed (standard Redis semantics for
+	// empty data-structure keys). Callers do NOT need a follow-up
+	// SCARD + DEL — the cleanup happens server-side.
+	//
+	// Empty members is a no-op (returns nil without contacting the
+	// backend).
+	SRem(ctx context.Context, key string, members ...string) error
+
 	// ExpireBatch updates the TTL on every key in keys via a single
 	// pipelined EXPIRE round-trip. Redis EXPIRE is a no-op on missing
 	// keys (returns 0), so this method gives the "refresh only if the

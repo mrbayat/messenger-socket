@@ -66,6 +66,7 @@ import (
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	usercachebootstrapsvc "socket-gateway-service/internal/application/service/usercachebootstrap"
 	userdevicequerysvc "socket-gateway-service/internal/application/service/userdevicequery"
+	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
 	notificationdispatchersvc "socket-gateway-service/internal/application/service/notificationdispatcher"
 	notificationhandlersvc "socket-gateway-service/internal/application/service/notificationhandler"
 	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
@@ -544,6 +545,17 @@ var applicationServicesSet = wire.NewSet(
 	// rather than re-implementing the orchestration.
 	userdevicequerysvc.NewService,
 	wire.Bind(new(userdevicequerysvc.UserDeviceQueryService), new(*userdevicequerysvc.Service)),
+
+	// UserOnlineDevicesService — gateway-owned Redis SET tracking
+	// CURRENTLY-CONNECTED devices per user. Populated on
+	// IDENTIFY (SADD), pruned on disconnect (SREM); ephemeral.
+	// Distinct from userdevicequery.UserDeviceQueryService (which
+	// reads the REGISTERED-devices HASH owned by signal-keys-
+	// service). Two distinct keys + two distinct lifecycles; never
+	// conflate. See useronlinedevices package + keys.UserOnlineDevices
+	// for the contract details.
+	useronlinedevicessvc.NewService,
+	wire.Bind(new(useronlinedevicessvc.UserOnlineDevicesService), new(*useronlinedevicessvc.Service)),
 
 	// NOTIFICATION infrastructure stack — four-layer chain:
 	// Consumer → Handler → Dispatcher → Provider. Pure groundwork:

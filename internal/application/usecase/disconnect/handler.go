@@ -35,6 +35,7 @@ import (
 	"socket-gateway-service/internal/application/port"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	"socket-gateway-service/internal/application/service/devicesyncsession"
+	"socket-gateway-service/internal/application/service/useronlinedevices"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/presence"
@@ -58,15 +59,16 @@ type Handler interface {
 // UserPresenceClient port). Stateless beyond its injected
 // dependencies; safe for concurrent use across disconnect events.
 type Service struct {
-	sessions     socketsession.SocketSessionStore
-	rooms        port.RoomJoiner
-	async        port.AsyncRunner
-	presenceCli  port.UserPresenceClient
-	syncSessions *devicesyncsession.Manager
-	checkpoint   *devicecheckpointsvc.Service
+	sessions      socketsession.SocketSessionStore
+	rooms         port.RoomJoiner
+	async         port.AsyncRunner
+	presenceCli   port.UserPresenceClient
+	syncSessions  *devicesyncsession.Manager
+	checkpoint    *devicecheckpointsvc.Service
+	onlineDevices useronlinedevices.UserOnlineDevicesService
 }
 
-// NewService wires the handler from its six ports. No timeout
+// NewService wires the handler from its seven ports. No timeout
 // parameter: the AsyncRunner provides the per-task budget centrally
 // via the taskCtx it hands to the submitted closure.
 //
@@ -79,6 +81,11 @@ type Service struct {
 // to Cassandra (device_seq_checkpoint table) on every disconnect.
 // Submitted to the AsyncRunner so Cassandra latency doesn't slow
 // down the in-process disconnect path.
+//
+// onlineDevices is the gateway's Redis-backed currently-connected
+// devices SET (mirror of the IDENTIFY-side AddDevice). Pruned
+// synchronously inside Handle — Redis is cheap (sub-ms) so async-
+// dispatching it would be overkill; failure logged + swallowed.
 func NewService(
 	sessions socketsession.SocketSessionStore,
 	rooms port.RoomJoiner,
@@ -86,14 +93,16 @@ func NewService(
 	presenceCli port.UserPresenceClient,
 	syncSessions *devicesyncsession.Manager,
 	checkpoint *devicecheckpointsvc.Service,
+	onlineDevices useronlinedevices.UserOnlineDevicesService,
 ) *Service {
 	return &Service{
-		sessions:     sessions,
-		rooms:        rooms,
-		async:        async,
-		presenceCli:  presenceCli,
-		syncSessions: syncSessions,
-		checkpoint:   checkpoint,
+		sessions:      sessions,
+		rooms:         rooms,
+		async:         async,
+		presenceCli:   presenceCli,
+		syncSessions:  syncSessions,
+		checkpoint:    checkpoint,
+		onlineDevices: onlineDevices,
 	}
 }
 
@@ -133,6 +142,25 @@ func (s *Service) Handle(socketID string) {
 		"kind", "disconnect", "scope", "websocket",
 		"socket_id", socketID,
 		"user_id", userID, "device_id", deviceID)
+
+	// Prune this device from the gateway's currently-connected
+	// devices SET — mirror of the IDENTIFY-side AddDevice. Sync
+	// (Redis is sub-ms; submitting to AsyncRunner would be
+	// overkill alongside the existing in-process Dispose +
+	// leaveRoom calls below).
+	//
+	// BEST-EFFORT: failure logged + swallowed; the rest of
+	// disconnect cleanup MUST proceed regardless. Redis auto-
+	// deletes the SET key when the last member is SREM'd —
+	// no explicit cleanup needed.
+	if err := s.onlineDevices.RemoveDevice(context.Background(), userID, deviceID); err != nil {
+		logger.Warn("disconnect: RemoveDevice failed (best-effort; continuing cleanup)",
+			"kind", "disconnect", "scope", "websocket",
+			"user_id", userID, "device_id", deviceID,
+			"err", err)
+		// Do NOT return — the remaining cleanup steps below
+		// MUST proceed.
+	}
 
 	// Phase 3: release the per-device sync runtime state +
 	// in-memory event buffer. Idempotent — a second dispose for
