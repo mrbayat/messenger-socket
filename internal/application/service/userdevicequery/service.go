@@ -353,8 +353,13 @@ func (s *Service) fetchDevices(ctx context.Context, key, userID string) ([]userd
 		// `deviceId` field inside the stored JSON cannot override
 		// the authoritative HASH field name. The HASH field IS the
 		// canonical deviceId; the stored JSON is metadata only.
+		//
+		// `deviceType` is intentionally NOT in this staging struct
+		// (matching the trimmed wire contract on UserDeviceInfo).
+		// If a future field is added back, mirror the spelling in
+		// BOTH places — here and on UserDeviceInfo — and verify the
+		// producer writes it into the HASH value.
 		var meta struct {
-			DeviceType       string `json:"deviceType"`
 			Platform         string `json:"platform"`
 			OS               string `json:"os"`
 			OSVersion        string `json:"osVersion"`
@@ -368,7 +373,6 @@ func (s *Service) fetchDevices(ctx context.Context, key, userID string) ([]userd
 		}
 		devices = append(devices, userdevice.UserDeviceInfo{
 			DeviceID:         deviceID,
-			DeviceType:       meta.DeviceType,
 			Platform:         meta.Platform,
 			OS:               meta.OS,
 			OSVersion:        meta.OSVersion,

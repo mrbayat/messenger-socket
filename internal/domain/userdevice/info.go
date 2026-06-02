@@ -19,12 +19,17 @@ package userdevice
 // serialised so it appears on the wire (the field name in Redis is
 // stripped at read time, then re-added to this struct).
 //
-// Field set is fixed at seven entries per the cross-platform spec.
+// Field set is fixed at six entries per the cross-platform spec.
 // Adding a field is a coordinated cross-service change: the
 // producer must also write it into the HASH value.
+//
+// REMOVED: the prior `deviceType` field is gone. If a future
+// requirement re-introduces it, add the field back here AND in
+// the staging-struct parse inside userdevicequery.fetchDevices —
+// the producer must also write it into the HASH value for any
+// new consumer to read.
 type UserDeviceInfo struct {
 	DeviceID         string `json:"deviceId"`
-	DeviceType       string `json:"deviceType"`
 	Platform         string `json:"platform"`
 	OS               string `json:"os"`
 	OSVersion        string `json:"osVersion"`
