@@ -99,22 +99,6 @@ type IdentifyAckProfile struct {
 	ID string `json:"id"`
 }
 
-// IdentifyAckEnc holds encryption-handshake material. ALL fields
-// are empty strings in this phase — placeholders for a future
-// encryption-handshake feature that this gateway doesn't yet
-// implement.
-//
-// TODO(e2ee): populate ServerEphPub / IVPrefix4 / Salt with real
-// ephemeral key material when the encryption handshake is
-// implemented. Empty strings now are intentional and explicit; a
-// fake non-empty value would be worse than empty (the client
-// would believe it has key material when it doesn't).
-type IdentifyAckEnc struct {
-	ServerEphPub string `json:"serverEphPub"`
-	IVPrefix4    string `json:"ivPrefix4"`
-	Salt         string `json:"salt"`
-}
-
 // IdentifyAckConfig carries protocol-tuning constants the client
 // uses to drive its connection lifecycle.
 type IdentifyAckConfig struct {
@@ -133,7 +117,6 @@ type IdentifyAckConfig struct {
 //	  "status": "success",
 //	  "data": {
 //	    profile: { id: ... },
-//	    enc: { ... },
 //	    config: { ... },
 //	    devices: [...]
 //	  }
@@ -144,9 +127,14 @@ type IdentifyAckConfig struct {
 // excluded). Sourced from UserDeviceQueryService.GetOtherUserDeviceIDs;
 // empty array on cache miss + gRPC failure or single-device user.
 // Inlining it here saves the client a round-trip on connect.
+//
+// REMOVED: the prior `enc` field (IdentifyAckEnc — placeholder
+// {serverEphPub, ivPrefix4, salt} for a future encryption
+// handshake) is gone. If the e2ee handshake lands, add the field
+// back here (and a sibling type) at that point with real key
+// material; do NOT re-introduce empty placeholders.
 type IdentifyAckData struct {
 	Profile IdentifyAckProfile `json:"profile"`
-	Enc     IdentifyAckEnc     `json:"enc"`
 	Config  IdentifyAckConfig  `json:"config"`
 	Devices []string           `json:"devices"`
 }
@@ -380,13 +368,6 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		// plus the other-devices list resolved in Step 4.5.
 		ack := IdentifyAckData{
 			Profile: IdentifyAckProfile{ID: session.UserID},
-			Enc: IdentifyAckEnc{
-				// TODO(e2ee): real ephemeral key material when the
-				// encryption handshake lands. Empty by spec.
-				ServerEphPub: "",
-				IVPrefix4:    "",
-				Salt:         "",
-			},
 			Config: IdentifyAckConfig{
 				Timestamp:                     time.Now().Unix(),
 				HeartbeatIntervalMilliSeconds: identifyHeartbeatIntervalMs,
