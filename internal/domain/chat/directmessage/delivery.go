@@ -40,6 +40,13 @@ type DeliveryDispatchInput struct {
 	Timestamp        int64
 	ReceiverUserID   string
 	SenderUserID     string
+	// DisplayName is the sender's display name, sourced from the
+	// authenticated socket session (session.DisplayName). The
+	// dispatcher carries it onto the per-device wire payload so each
+	// receiver device learns the sender's display name alongside the
+	// message. Always sourced from the session — never from the
+	// inbound payload.
+	DisplayName string
 	// SenderDeviceID identifies WHICH of the sender's devices
 	// produced the message. Populated by the handler from
 	// session.DeviceID (the authenticated socket session). The

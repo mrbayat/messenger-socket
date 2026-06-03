@@ -121,6 +121,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveryDispatc
 				ReceiverUserID:   in.ReceiverUserID,
 				SenderUserID:     in.SenderUserID,
 				SenderDeviceID:   in.SenderDeviceID,
+				DisplayName:      in.DisplayName,
 				Ciphertext:       ct,
 			}
 		}

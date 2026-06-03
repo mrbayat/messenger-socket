@@ -68,6 +68,12 @@ const WireEventDirectMessageDelivered = "DIRECT_MESSAGE_DELIVERED"
 // requests; today it's additive and inert for clients that haven't
 // upgraded.
 //
+// ADDED (sender displayName): displayName — the sender's display
+// name sourced from the authenticated session. Additive + omitempty;
+// present on the receiver-side DIRECT_MESSAGE_DELIVERED fanout and
+// omitted on the sender-companion DIRECT_MESSAGE_SYNC fanout (which
+// does not populate it).
+//
 // On the wire, this struct lives inside the project-standard
 // {event, status, data} outer:
 //
@@ -85,6 +91,7 @@ const WireEventDirectMessageDelivered = "DIRECT_MESSAGE_DELIVERED"
 //	    "receiverUserId":  "user_recv",
 //	    "senderUserId":    "user_send",
 //	    "senderDeviceId":  "device_ios_001",
+//	    "displayName":     "Ada Lovelace",     // omitempty
 //	    "ciphertext":      "U2FsdGVkX1+..."
 //	  }
 //	}
@@ -99,6 +106,7 @@ type DirectMessageDeliveredWirePayload struct {
 	ReceiverUserID   string           `json:"receiverUserId"`
 	SenderUserID     string           `json:"senderUserId"`
 	SenderDeviceID   string           `json:"senderDeviceId"`
+	DisplayName      string           `json:"displayName,omitempty"`
 	Ciphertext       string           `json:"ciphertext"`
 }
 
@@ -127,6 +135,7 @@ func BuildDirectMessageDeliveredWirePayload(envelope deviceevent.DeviceEvent) (D
 		ReceiverUserID:   payload.ReceiverUserID,
 		SenderUserID:     payload.SenderUserID,
 		SenderDeviceID:   payload.SenderDeviceID,
+		DisplayName:      payload.DisplayName,
 		Ciphertext:       payload.Ciphertext,
 	}, true
 }

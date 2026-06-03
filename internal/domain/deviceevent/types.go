@@ -357,7 +357,12 @@ type DirectMessageDeliveredPayload struct {
 	ReceiverUserID   string `json:"receiverUserId"`
 	SenderUserID     string `json:"senderUserId"`
 	SenderDeviceID   string `json:"senderDeviceId"`
-	Ciphertext       string `json:"ciphertext"`
+	// DisplayName is the sender's display name (from the
+	// authenticated session). omitempty so the shared
+	// sender-companion (DIRECT_MESSAGE_SYNC) path — which does not
+	// populate it — omits the field rather than emitting "".
+	DisplayName string `json:"displayName,omitempty"`
+	Ciphertext  string `json:"ciphertext"`
 }
 
 // DirectMessageEditedPayload — INTERNAL per-device body for

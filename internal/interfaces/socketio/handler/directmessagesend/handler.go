@@ -197,6 +197,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	senderUserID := session.UserID
 	senderDeviceID := session.DeviceID
+	senderDisplayName := session.DisplayName
 
 	// Build the success envelope BEFORE the block check so the
 	// messageId is computed exactly once per request. (If the
@@ -267,7 +268,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// Post-ack fan-out — best-effort, doesn't gate the sender's
 	// perceived completion.
-	h.dispatchAsyncFanout(ctx, envelope, payload, senderUserID, senderDeviceID)
+	h.dispatchAsyncFanout(ctx, envelope, payload, senderUserID, senderDeviceID, senderDisplayName)
 
 	return nil
 }
@@ -315,9 +316,9 @@ func (h *Handler) dispatchAsyncFanout(
 	ctx context.Context,
 	envelope directmessage.DirectMessageSendResponseEnvelope,
 	payload directmessage.DirectChatMessagePayload,
-	senderUserID, senderDeviceID string,
+	senderUserID, senderDeviceID, senderDisplayName string,
 ) {
-	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(envelope, payload, senderUserID, senderDeviceID))
+	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(envelope, payload, senderUserID, senderDeviceID, senderDisplayName))
 	h.unread.Process(ctx, payload.ChatID, payload.ReceiverUserID)
 	// Sibling of h.unread.Process above — same async + IsActive-
 	// gated shape. Triggers a chat:direct:new push notification
@@ -343,7 +344,7 @@ func (h *Handler) dispatchAsyncFanout(
 func (h *Handler) buildDeliveryInput(
 	envelope directmessage.DirectMessageSendResponseEnvelope,
 	payload directmessage.DirectChatMessagePayload,
-	senderUserID, senderDeviceID string,
+	senderUserID, senderDeviceID, senderDisplayName string,
 ) directmessage.DeliveryDispatchInput {
 	return directmessage.DeliveryDispatchInput{
 		MessageID:        envelope.Data.MessageID,
@@ -354,6 +355,7 @@ func (h *Handler) buildDeliveryInput(
 		Timestamp:        payload.Timestamp,
 		ReceiverUserID:   payload.ReceiverUserID,
 		SenderUserID:     senderUserID,
+		DisplayName:      senderDisplayName,
 		SenderDeviceID:   senderDeviceID,
 		Envelopes:        payload.Envelopes,
 	}
