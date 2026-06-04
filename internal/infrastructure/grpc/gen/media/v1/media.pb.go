@@ -38,12 +38,13 @@ const (
 )
 
 type CreateRoomRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	ChatId        string                 `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`                   // direct or group chat the room belongs to
-	RoomType      string                 `protobuf:"bytes,4,opt,name=room_type,json=roomType,proto3" json:"room_type,omitempty"`             // e.g. "voice", "video", "screen"
-	MetadataJson  string                 `protobuf:"bytes,5,opt,name=metadata_json,json=metadataJson,proto3" json:"metadata_json,omitempty"` // opaque server-side metadata blob
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// room_id is the call room id (the gateway's callRoomId). CreateRoom
+	// is idempotent on it: the same room_id always resolves to the same
+	// media room, so the gateway calls it safely on every participant
+	// join.
+	RoomId        string `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	UserId        string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -78,6 +79,13 @@ func (*CreateRoomRequest) Descriptor() ([]byte, []int) {
 	return file_media_v1_media_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *CreateRoomRequest) GetRoomId() string {
+	if x != nil {
+		return x.RoomId
+	}
+	return ""
+}
+
 func (x *CreateRoomRequest) GetUserId() string {
 	if x != nil {
 		return x.UserId
@@ -85,42 +93,13 @@ func (x *CreateRoomRequest) GetUserId() string {
 	return ""
 }
 
-func (x *CreateRoomRequest) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
-	}
-	return ""
-}
-
-func (x *CreateRoomRequest) GetChatId() string {
-	if x != nil {
-		return x.ChatId
-	}
-	return ""
-}
-
-func (x *CreateRoomRequest) GetRoomType() string {
-	if x != nil {
-		return x.RoomType
-	}
-	return ""
-}
-
-func (x *CreateRoomRequest) GetMetadataJson() string {
-	if x != nil {
-		return x.MetadataJson
-	}
-	return ""
-}
-
 type CreateRoomResponse struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	RoomId string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
 	// RTP capabilities the room advertises; opaque JSON the client
 	// forwards to mediasoup-client / equivalent for device.load().
-	RouterRtpCapabilitiesJson string `protobuf:"bytes,2,opt,name=router_rtp_capabilities_json,json=routerRtpCapabilitiesJson,proto3" json:"router_rtp_capabilities_json,omitempty"`
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
+	RouterRtpCapabilities string `protobuf:"bytes,1,opt,name=router_rtp_capabilities,json=routerRtpCapabilities,proto3" json:"router_rtp_capabilities,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *CreateRoomResponse) Reset() {
@@ -153,16 +132,9 @@ func (*CreateRoomResponse) Descriptor() ([]byte, []int) {
 	return file_media_v1_media_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *CreateRoomResponse) GetRoomId() string {
+func (x *CreateRoomResponse) GetRouterRtpCapabilities() string {
 	if x != nil {
-		return x.RoomId
-	}
-	return ""
-}
-
-func (x *CreateRoomResponse) GetRouterRtpCapabilitiesJson() string {
-	if x != nil {
-		return x.RouterRtpCapabilitiesJson
+		return x.RouterRtpCapabilities
 	}
 	return ""
 }
@@ -371,8 +343,7 @@ type CreateWebRtcTransportRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	Direction     string                 `protobuf:"bytes,4,opt,name=direction,proto3" json:"direction,omitempty"` // "send" or "recv"
+	Direction     string                 `protobuf:"bytes,3,opt,name=direction,proto3" json:"direction,omitempty"` // "send" or "recv"
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -421,13 +392,6 @@ func (x *CreateWebRtcTransportRequest) GetUserId() string {
 	return ""
 }
 
-func (x *CreateWebRtcTransportRequest) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
-	}
-	return ""
-}
-
 func (x *CreateWebRtcTransportRequest) GetDirection() string {
 	if x != nil {
 		return x.Direction
@@ -436,15 +400,16 @@ func (x *CreateWebRtcTransportRequest) GetDirection() string {
 }
 
 type CreateWebRtcTransportResponse struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	TransportId string                 `protobuf:"bytes,1,opt,name=transport_id,json=transportId,proto3" json:"transport_id,omitempty"`
-	// ICE candidates / DTLS parameters as opaque JSON forwarded to
-	// the client unchanged.
-	IceParametersJson  string `protobuf:"bytes,2,opt,name=ice_parameters_json,json=iceParametersJson,proto3" json:"ice_parameters_json,omitempty"`
-	IceCandidatesJson  string `protobuf:"bytes,3,opt,name=ice_candidates_json,json=iceCandidatesJson,proto3" json:"ice_candidates_json,omitempty"`
-	DtlsParametersJson string `protobuf:"bytes,4,opt,name=dtls_parameters_json,json=dtlsParametersJson,proto3" json:"dtls_parameters_json,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Direction string                 `protobuf:"bytes,2,opt,name=direction,proto3" json:"direction,omitempty"`
+	// ICE / DTLS parameters as opaque JSON forwarded to the client
+	// unchanged (the client parses them for the mediasoup transport).
+	IceParameters  string `protobuf:"bytes,3,opt,name=ice_parameters,json=iceParameters,proto3" json:"ice_parameters,omitempty"`
+	IceCandidates  string `protobuf:"bytes,4,opt,name=ice_candidates,json=iceCandidates,proto3" json:"ice_candidates,omitempty"`
+	DtlsParameters string `protobuf:"bytes,5,opt,name=dtls_parameters,json=dtlsParameters,proto3" json:"dtls_parameters,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateWebRtcTransportResponse) Reset() {
@@ -477,30 +442,37 @@ func (*CreateWebRtcTransportResponse) Descriptor() ([]byte, []int) {
 	return file_media_v1_media_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *CreateWebRtcTransportResponse) GetTransportId() string {
+func (x *CreateWebRtcTransportResponse) GetId() string {
 	if x != nil {
-		return x.TransportId
+		return x.Id
 	}
 	return ""
 }
 
-func (x *CreateWebRtcTransportResponse) GetIceParametersJson() string {
+func (x *CreateWebRtcTransportResponse) GetDirection() string {
 	if x != nil {
-		return x.IceParametersJson
+		return x.Direction
 	}
 	return ""
 }
 
-func (x *CreateWebRtcTransportResponse) GetIceCandidatesJson() string {
+func (x *CreateWebRtcTransportResponse) GetIceParameters() string {
 	if x != nil {
-		return x.IceCandidatesJson
+		return x.IceParameters
 	}
 	return ""
 }
 
-func (x *CreateWebRtcTransportResponse) GetDtlsParametersJson() string {
+func (x *CreateWebRtcTransportResponse) GetIceCandidates() string {
 	if x != nil {
-		return x.DtlsParametersJson
+		return x.IceCandidates
+	}
+	return ""
+}
+
+func (x *CreateWebRtcTransportResponse) GetDtlsParameters() string {
+	if x != nil {
+		return x.DtlsParameters
 	}
 	return ""
 }
@@ -1249,7 +1221,6 @@ func (x *UnmuteProducerResponse) GetSuccess() bool {
 type CoturnConfigRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1291,89 +1262,26 @@ func (x *CoturnConfigRequest) GetUserId() string {
 	return ""
 }
 
-func (x *CoturnConfigRequest) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
-	}
-	return ""
-}
-
-// IceServer mirrors the standard RTCIceServer shape (URLs +
-// optional username/credential for TURN). Returned as a list so
-// the client gets STUN + TURN entries together.
-type IceServer struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Urls          []string               `protobuf:"bytes,1,rep,name=urls,proto3" json:"urls,omitempty"`
-	Username      string                 `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
-	Credential    string                 `protobuf:"bytes,3,opt,name=credential,proto3" json:"credential,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *IceServer) Reset() {
-	*x = IceServer{}
-	mi := &file_media_v1_media_proto_msgTypes[22]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *IceServer) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*IceServer) ProtoMessage() {}
-
-func (x *IceServer) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[22]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use IceServer.ProtoReflect.Descriptor instead.
-func (*IceServer) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{22}
-}
-
-func (x *IceServer) GetUrls() []string {
-	if x != nil {
-		return x.Urls
-	}
-	return nil
-}
-
-func (x *IceServer) GetUsername() string {
-	if x != nil {
-		return x.Username
-	}
-	return ""
-}
-
-func (x *IceServer) GetCredential() string {
-	if x != nil {
-		return x.Credential
-	}
-	return ""
-}
-
+// CoturnConfigResponse carries the TURN/STUN credentials handed to a
+// client for NAT traversal. The gateway forwards these verbatim.
+//
+//   - username / password: the TURN long-term credential pair.
+//   - urls: opaque string the gateway forwards unchanged — either a
+//     single URL ("turn:host:3478") or a JSON-encoded array of URLs
+//     ("[\"turn:host:3478\",\"turns:host:5349\"]"). Consumers tolerate
+//     both shapes.
 type CoturnConfigResponse struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	IceServers []*IceServer           `protobuf:"bytes,1,rep,name=ice_servers,json=iceServers,proto3" json:"ice_servers,omitempty"`
-	// Unix seconds when the username/credential expire; clients
-	// refresh via CoturnConfig before this time.
-	TtlExpiresAt  int64 `protobuf:"varint,2,opt,name=ttl_expires_at,json=ttlExpiresAt,proto3" json:"ttl_expires_at,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Username      string                 `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	Urls          string                 `protobuf:"bytes,3,opt,name=urls,proto3" json:"urls,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CoturnConfigResponse) Reset() {
 	*x = CoturnConfigResponse{}
-	mi := &file_media_v1_media_proto_msgTypes[23]
+	mi := &file_media_v1_media_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1385,7 +1293,7 @@ func (x *CoturnConfigResponse) String() string {
 func (*CoturnConfigResponse) ProtoMessage() {}
 
 func (x *CoturnConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[23]
+	mi := &file_media_v1_media_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1398,37 +1306,40 @@ func (x *CoturnConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoturnConfigResponse.ProtoReflect.Descriptor instead.
 func (*CoturnConfigResponse) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{23}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{22}
 }
 
-func (x *CoturnConfigResponse) GetIceServers() []*IceServer {
+func (x *CoturnConfigResponse) GetUsername() string {
 	if x != nil {
-		return x.IceServers
+		return x.Username
 	}
-	return nil
+	return ""
 }
 
-func (x *CoturnConfigResponse) GetTtlExpiresAt() int64 {
+func (x *CoturnConfigResponse) GetPassword() string {
 	if x != nil {
-		return x.TtlExpiresAt
+		return x.Password
 	}
-	return 0
+	return ""
+}
+
+func (x *CoturnConfigResponse) GetUrls() string {
+	if x != nil {
+		return x.Urls
+	}
+	return ""
 }
 
 var File_media_v1_media_proto protoreflect.FileDescriptor
 
 const file_media_v1_media_proto_rawDesc = "" +
 	"\n" +
-	"\x14media/v1/media.proto\x12\x05media\"\xa4\x01\n" +
+	"\x14media/v1/media.proto\x12\x05media\"E\n" +
 	"\x11CreateRoomRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1b\n" +
-	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x17\n" +
-	"\achat_id\x18\x03 \x01(\tR\x06chatId\x12\x1b\n" +
-	"\troom_type\x18\x04 \x01(\tR\broomType\x12#\n" +
-	"\rmetadata_json\x18\x05 \x01(\tR\fmetadataJson\"n\n" +
-	"\x12CreateRoomResponse\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12?\n" +
-	"\x1crouter_rtp_capabilities_json\x18\x02 \x01(\tR\x19routerRtpCapabilitiesJson\"a\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"L\n" +
+	"\x12CreateRoomResponse\x126\n" +
+	"\x17router_rtp_capabilities\x18\x01 \x01(\tR\x15routerRtpCapabilities\"a\n" +
 	"\x10LeaveRoomRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
@@ -1439,17 +1350,17 @@ const file_media_v1_media_proto_rawDesc = "" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"+\n" +
 	"\x0fEndRoomResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"\x8b\x01\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\"n\n" +
 	"\x1cCreateWebRtcTransportRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
-	"\tdevice_id\x18\x03 \x01(\tR\bdeviceId\x12\x1c\n" +
-	"\tdirection\x18\x04 \x01(\tR\tdirection\"\xd4\x01\n" +
-	"\x1dCreateWebRtcTransportResponse\x12!\n" +
-	"\ftransport_id\x18\x01 \x01(\tR\vtransportId\x12.\n" +
-	"\x13ice_parameters_json\x18\x02 \x01(\tR\x11iceParametersJson\x12.\n" +
-	"\x13ice_candidates_json\x18\x03 \x01(\tR\x11iceCandidatesJson\x120\n" +
-	"\x14dtls_parameters_json\x18\x04 \x01(\tR\x12dtlsParametersJson\"\xaa\x01\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1c\n" +
+	"\tdirection\x18\x03 \x01(\tR\tdirection\"\xc4\x01\n" +
+	"\x1dCreateWebRtcTransportResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
+	"\tdirection\x18\x02 \x01(\tR\tdirection\x12%\n" +
+	"\x0eice_parameters\x18\x03 \x01(\tR\riceParameters\x12%\n" +
+	"\x0eice_candidates\x18\x04 \x01(\tR\riceCandidates\x12'\n" +
+	"\x0fdtls_parameters\x18\x05 \x01(\tR\x0edtlsParameters\"\xaa\x01\n" +
 	"\x1dConnectWebRtcTransportRequest\x12!\n" +
 	"\ftransport_id\x18\x01 \x01(\tR\vtransportId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
@@ -1503,20 +1414,13 @@ const file_media_v1_media_proto_rawDesc = "" +
 	"producerId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"2\n" +
 	"\x16UnmuteProducerResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"K\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\".\n" +
 	"\x13CoturnConfigRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1b\n" +
-	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"[\n" +
-	"\tIceServer\x12\x12\n" +
-	"\x04urls\x18\x01 \x03(\tR\x04urls\x12\x1a\n" +
-	"\busername\x18\x02 \x01(\tR\busername\x12\x1e\n" +
-	"\n" +
-	"credential\x18\x03 \x01(\tR\n" +
-	"credential\"o\n" +
-	"\x14CoturnConfigResponse\x121\n" +
-	"\vice_servers\x18\x01 \x03(\v2\x10.media.IceServerR\n" +
-	"iceServers\x12$\n" +
-	"\x0ettl_expires_at\x18\x02 \x01(\x03R\fttlExpiresAt2\xb4\x06\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"b\n" +
+	"\x14CoturnConfigResponse\x12\x1a\n" +
+	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
+	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x12\n" +
+	"\x04urls\x18\x03 \x01(\tR\x04urls2\xb4\x06\n" +
 	"\fMediaService\x12A\n" +
 	"\n" +
 	"CreateRoom\x12\x18.media.CreateRoomRequest\x1a\x19.media.CreateRoomResponse\x12>\n" +
@@ -1543,7 +1447,7 @@ func file_media_v1_media_proto_rawDescGZIP() []byte {
 	return file_media_v1_media_proto_rawDescData
 }
 
-var file_media_v1_media_proto_msgTypes = make([]protoimpl.MessageInfo, 24)
+var file_media_v1_media_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_media_v1_media_proto_goTypes = []any{
 	(*CreateRoomRequest)(nil),              // 0: media.CreateRoomRequest
 	(*CreateRoomResponse)(nil),             // 1: media.CreateRoomResponse
@@ -1567,39 +1471,37 @@ var file_media_v1_media_proto_goTypes = []any{
 	(*UnmuteProducerRequest)(nil),          // 19: media.UnmuteProducerRequest
 	(*UnmuteProducerResponse)(nil),         // 20: media.UnmuteProducerResponse
 	(*CoturnConfigRequest)(nil),            // 21: media.CoturnConfigRequest
-	(*IceServer)(nil),                      // 22: media.IceServer
-	(*CoturnConfigResponse)(nil),           // 23: media.CoturnConfigResponse
+	(*CoturnConfigResponse)(nil),           // 22: media.CoturnConfigResponse
 }
 var file_media_v1_media_proto_depIdxs = []int32{
 	15, // 0: media.GetProducersResponse.producers:type_name -> media.ProducerInfo
-	22, // 1: media.CoturnConfigResponse.ice_servers:type_name -> media.IceServer
-	0,  // 2: media.MediaService.CreateRoom:input_type -> media.CreateRoomRequest
-	2,  // 3: media.MediaService.LeaveRoom:input_type -> media.LeaveRoomRequest
-	4,  // 4: media.MediaService.EndRoom:input_type -> media.EndRoomRequest
-	6,  // 5: media.MediaService.CreateWebRtcTransport:input_type -> media.CreateWebRtcTransportRequest
-	8,  // 6: media.MediaService.ConnectWebRtcTransport:input_type -> media.ConnectWebRtcTransportRequest
-	10, // 7: media.MediaService.Produce:input_type -> media.ProduceRequest
-	12, // 8: media.MediaService.Consume:input_type -> media.ConsumeRequest
-	14, // 9: media.MediaService.GetProducers:input_type -> media.GetProducersRequest
-	17, // 10: media.MediaService.MuteProducer:input_type -> media.MuteProducerRequest
-	19, // 11: media.MediaService.UnmuteProducer:input_type -> media.UnmuteProducerRequest
-	21, // 12: media.MediaService.CoturnConfig:input_type -> media.CoturnConfigRequest
-	1,  // 13: media.MediaService.CreateRoom:output_type -> media.CreateRoomResponse
-	3,  // 14: media.MediaService.LeaveRoom:output_type -> media.LeaveRoomResponse
-	5,  // 15: media.MediaService.EndRoom:output_type -> media.EndRoomResponse
-	7,  // 16: media.MediaService.CreateWebRtcTransport:output_type -> media.CreateWebRtcTransportResponse
-	9,  // 17: media.MediaService.ConnectWebRtcTransport:output_type -> media.ConnectWebRtcTransportResponse
-	11, // 18: media.MediaService.Produce:output_type -> media.ProduceResponse
-	13, // 19: media.MediaService.Consume:output_type -> media.ConsumeResponse
-	16, // 20: media.MediaService.GetProducers:output_type -> media.GetProducersResponse
-	18, // 21: media.MediaService.MuteProducer:output_type -> media.MuteProducerResponse
-	20, // 22: media.MediaService.UnmuteProducer:output_type -> media.UnmuteProducerResponse
-	23, // 23: media.MediaService.CoturnConfig:output_type -> media.CoturnConfigResponse
-	13, // [13:24] is the sub-list for method output_type
-	2,  // [2:13] is the sub-list for method input_type
-	2,  // [2:2] is the sub-list for extension type_name
-	2,  // [2:2] is the sub-list for extension extendee
-	0,  // [0:2] is the sub-list for field type_name
+	0,  // 1: media.MediaService.CreateRoom:input_type -> media.CreateRoomRequest
+	2,  // 2: media.MediaService.LeaveRoom:input_type -> media.LeaveRoomRequest
+	4,  // 3: media.MediaService.EndRoom:input_type -> media.EndRoomRequest
+	6,  // 4: media.MediaService.CreateWebRtcTransport:input_type -> media.CreateWebRtcTransportRequest
+	8,  // 5: media.MediaService.ConnectWebRtcTransport:input_type -> media.ConnectWebRtcTransportRequest
+	10, // 6: media.MediaService.Produce:input_type -> media.ProduceRequest
+	12, // 7: media.MediaService.Consume:input_type -> media.ConsumeRequest
+	14, // 8: media.MediaService.GetProducers:input_type -> media.GetProducersRequest
+	17, // 9: media.MediaService.MuteProducer:input_type -> media.MuteProducerRequest
+	19, // 10: media.MediaService.UnmuteProducer:input_type -> media.UnmuteProducerRequest
+	21, // 11: media.MediaService.CoturnConfig:input_type -> media.CoturnConfigRequest
+	1,  // 12: media.MediaService.CreateRoom:output_type -> media.CreateRoomResponse
+	3,  // 13: media.MediaService.LeaveRoom:output_type -> media.LeaveRoomResponse
+	5,  // 14: media.MediaService.EndRoom:output_type -> media.EndRoomResponse
+	7,  // 15: media.MediaService.CreateWebRtcTransport:output_type -> media.CreateWebRtcTransportResponse
+	9,  // 16: media.MediaService.ConnectWebRtcTransport:output_type -> media.ConnectWebRtcTransportResponse
+	11, // 17: media.MediaService.Produce:output_type -> media.ProduceResponse
+	13, // 18: media.MediaService.Consume:output_type -> media.ConsumeResponse
+	16, // 19: media.MediaService.GetProducers:output_type -> media.GetProducersResponse
+	18, // 20: media.MediaService.MuteProducer:output_type -> media.MuteProducerResponse
+	20, // 21: media.MediaService.UnmuteProducer:output_type -> media.UnmuteProducerResponse
+	22, // 22: media.MediaService.CoturnConfig:output_type -> media.CoturnConfigResponse
+	12, // [12:23] is the sub-list for method output_type
+	1,  // [1:12] is the sub-list for method input_type
+	1,  // [1:1] is the sub-list for extension type_name
+	1,  // [1:1] is the sub-list for extension extendee
+	0,  // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_media_v1_media_proto_init() }
@@ -1613,7 +1515,7 @@ func file_media_v1_media_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_media_v1_media_proto_rawDesc), len(file_media_v1_media_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   24,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

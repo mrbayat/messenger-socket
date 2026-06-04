@@ -49,18 +49,18 @@ service MediaService {
 // ─── Room lifecycle ─────────────────────────────────────────────
 
 message CreateRoomRequest {
-  string user_id = 1;
-  string device_id = 2;
-  string chat_id = 3;        // direct or group chat the room belongs to
-  string room_type = 4;      // e.g. "voice", "video", "screen"
-  string metadata_json = 5;  // opaque server-side metadata blob
+  // room_id is the call room id (the gateway's callRoomId). CreateRoom
+  // is idempotent on it: the same room_id always resolves to the same
+  // media room, so the gateway calls it safely on every participant
+  // join.
+  string room_id = 1;
+  string user_id = 2;
 }
 
 message CreateRoomResponse {
-  string room_id = 1;
   // RTP capabilities the room advertises; opaque JSON the client
   // forwards to mediasoup-client / equivalent for device.load().
-  string router_rtp_capabilities_json = 2;
+  string router_rtp_capabilities = 1;
 }
 
 message LeaveRoomRequest {
@@ -87,17 +87,17 @@ message EndRoomResponse {
 message CreateWebRtcTransportRequest {
   string room_id = 1;
   string user_id = 2;
-  string device_id = 3;
-  string direction = 4; // "send" or "recv"
+  string direction = 3; // "send" or "recv"
 }
 
 message CreateWebRtcTransportResponse {
-  string transport_id = 1;
-  // ICE candidates / DTLS parameters as opaque JSON forwarded to
-  // the client unchanged.
-  string ice_parameters_json = 2;
-  string ice_candidates_json = 3;
-  string dtls_parameters_json = 4;
+  string id = 1;
+  string direction = 2;
+  // ICE / DTLS parameters as opaque JSON forwarded to the client
+  // unchanged (the client parses them for the mediasoup transport).
+  string ice_parameters = 3;
+  string ice_candidates = 4;
+  string dtls_parameters = 5;
 }
 
 message ConnectWebRtcTransportRequest {
@@ -180,21 +180,18 @@ message UnmuteProducerResponse {
 
 message CoturnConfigRequest {
   string user_id = 1;
-  string device_id = 2;
 }
 
-// IceServer mirrors the standard RTCIceServer shape (URLs +
-// optional username/credential for TURN). Returned as a list so
-// the client gets STUN + TURN entries together.
-message IceServer {
-  repeated string urls = 1;
-  string username = 2;
-  string credential = 3;
-}
-
+// CoturnConfigResponse carries the TURN/STUN credentials handed to a
+// client for NAT traversal. The gateway forwards these verbatim.
+//
+//   - username / password: the TURN long-term credential pair.
+//   - urls: opaque string the gateway forwards unchanged — either a
+//     single URL ("turn:host:3478") or a JSON-encoded array of URLs
+//     ("[\"turn:host:3478\",\"turns:host:5349\"]"). Consumers tolerate
+//     both shapes.
 message CoturnConfigResponse {
-  repeated IceServer ice_servers = 1;
-  // Unix seconds when the username/credential expire; clients
-  // refresh via CoturnConfig before this time.
-  int64 ttl_expires_at = 2;
+  string username = 1;
+  string password = 2;
+  string urls = 3;
 }

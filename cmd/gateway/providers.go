@@ -8,56 +8,61 @@ import (
 	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
 	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
-	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
-	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
-	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
+	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
+	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
+	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
+	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	directmessagedeliveredconfirmsvc "socket-gateway-service/internal/application/service/directmessagedeliveredconfirm"
-	directmessageseensvc "socket-gateway-service/internal/application/service/directmessageseen"
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
+	directmessageseensvc "socket-gateway-service/internal/application/service/directmessageseen"
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
-	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/infrastructure/config"
 	socketioinfra "socket-gateway-service/internal/infrastructure/socketio"
 	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
+	callaccepthandler "socket-gateway-service/internal/interfaces/socketio/handler/callaccept"
+	callcreatewebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callcreatewebrtc"
+	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
+	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
+	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chatleave"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingstart"
+	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageclearsync"
 	directmessagedeletechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeleteforeveryonesync"
 	directmessagedeleteformesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeleteformesync"
-	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
 	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
+	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
+	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagesend"
+	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getuserdevices"
-	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagesend"
-	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
-	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
-	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove this import,
 	// the param, and the slice entry when the identify package is
 	// deleted.
-	identifyhandler "socket-gateway-service/internal/interfaces/socketio/identify"
 	"github.com/zishang520/socket.io/v2/socket"
+	identifyhandler "socket-gateway-service/internal/interfaces/socketio/identify"
 )
 
 // provideAdapterConstructor extracts the AdapterConstructor from the
@@ -83,6 +88,11 @@ func provideRegistrars(
 	cl *chatleavehandler.Handler,
 	cts *chattypingstarthandler.Handler,
 	cte *chattypingendhandler.Handler,
+	cs *callstarthandler.Handler,
+	cr *callrejecthandler.Handler,
+	ca *callaccepthandler.Handler,
+	cjn *calljoinhandler.Handler,
+	ccw *callcreatewebrtchandler.Handler,
 	dms *directmessagesendhandler.Handler,
 	dmda *directmessagedeliveredackhandler.Handler,
 	dmsa *directmessageseenackhandler.Handler,
@@ -102,7 +112,7 @@ func provideRegistrars(
 	// identify package is deleted.
 	id *identifyhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, id}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, id}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config

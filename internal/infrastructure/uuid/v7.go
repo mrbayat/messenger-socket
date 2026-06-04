@@ -19,6 +19,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"socket-gateway-service/internal/domain/call"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 )
 
@@ -56,7 +57,19 @@ func (*UUIDv7Generator) NewMessageID() string {
 	return id.String()
 }
 
-// Compile-time assertion that UUIDv7Generator satisfies the domain
-// interface. Catches accidental breaking changes to either side at
+// NewCallRoomID produces one UUIDv7 string for a call room. Same
+// generator + same panic-on-entropy-failure rationale as
+// NewMessageID (see above); a distinct method name lets the call
+// domain depend on call.CallRoomIDGenerator without coupling to the
+// message-id vocabulary.
+func (g *UUIDv7Generator) NewCallRoomID() string {
+	return g.NewMessageID()
+}
+
+// Compile-time assertions that UUIDv7Generator satisfies the domain
+// interfaces. Catches accidental breaking changes to either side at
 // build time, not at DI resolution time.
-var _ directmessage.MessageIDGenerator = (*UUIDv7Generator)(nil)
+var (
+	_ directmessage.MessageIDGenerator = (*UUIDv7Generator)(nil)
+	_ call.CallRoomIDGenerator         = (*UUIDv7Generator)(nil)
+)

@@ -12,74 +12,81 @@ import (
 	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
 	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
-	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
-	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
-	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
+	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
+	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
+	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
+	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
+	archivechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/archivechatsyncvalidator"
+	callacceptvalidatorsvc "socket-gateway-service/internal/application/service/callacceptvalidator"
+	callcreatewebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callcreatewebrtcvalidator"
+	calljoinvalidatorsvc "socket-gateway-service/internal/application/service/calljoinvalidator"
+	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
+	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
+	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	chatunreadsvc "socket-gateway-service/internal/application/service/chatunread"
+	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
+	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
+	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
+	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
+	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
+	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
+	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
+	devicesyncsessionsvc "socket-gateway-service/internal/application/service/devicesyncsession"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
 	directmessageclearsyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessageclearsyncvalidator"
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
 	directmessagedeletechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsyncvalidator"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	directmessagedeleteforeveryonesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
-	directmessagedeliveredconfirmsvc "socket-gateway-service/internal/application/service/directmessagedeliveredconfirm"
-	directmessageseensvc "socket-gateway-service/internal/application/service/directmessageseen"
-	directmessagenotificationsvc "socket-gateway-service/internal/application/service/directmessagenotification"
-	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
-	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
-	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
-	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
-	devicesyncsessionsvc "socket-gateway-service/internal/application/service/devicesyncsession"
-	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
-	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
-	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
-	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	directmessagedeleteformesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
-	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
-	archivechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/archivechatsyncvalidator"
-	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
-	pinchatsyncvalidatorsvc "socket-gateway-service/internal/application/service/pinchatsyncvalidator"
 	directmessagedeliveredackvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
+	directmessagedeliveredconfirmsvc "socket-gateway-service/internal/application/service/directmessagedeliveredconfirm"
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
+	directmessagenotificationsvc "socket-gateway-service/internal/application/service/directmessagenotification"
 	directmessageresponsesvc "socket-gateway-service/internal/application/service/directmessageresponse"
+	directmessageseensvc "socket-gateway-service/internal/application/service/directmessageseen"
+	directmessageseenackvalidatorsvc "socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
+	directmessageunreadsvc "socket-gateway-service/internal/application/service/directmessageunread"
+	directmessagevalidatorsvc "socket-gateway-service/internal/application/service/directmessagevalidator"
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	editdirectmessagevalidatorsvc "socket-gateway-service/internal/application/service/editdirectmessagevalidator"
-	directmessageseenackvalidatorsvc "socket-gateway-service/internal/application/service/directmessageseenackvalidator"
-	directmessageunreadsvc "socket-gateway-service/internal/application/service/directmessageunread"
-	directmessagevalidatorsvc "socket-gateway-service/internal/application/service/directmessagevalidator"
+	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	messageacktrackersvc "socket-gateway-service/internal/application/service/messageacktracker"
-	socketerrorsvc "socket-gateway-service/internal/application/service/socketerror"
-	"socket-gateway-service/internal/application/socketsession"
-	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
-	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
-	typingbroadcastersvc "socket-gateway-service/internal/application/service/typingbroadcaster"
-	userblocksvc "socket-gateway-service/internal/application/service/userblock"
-	usercachebootstrapsvc "socket-gateway-service/internal/application/service/usercachebootstrap"
-	userdevicequerysvc "socket-gateway-service/internal/application/service/userdevicequery"
-	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
 	notificationdispatchersvc "socket-gateway-service/internal/application/service/notificationdispatcher"
 	notificationhandlersvc "socket-gateway-service/internal/application/service/notificationhandler"
 	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
-	pushprovider "socket-gateway-service/internal/infrastructure/notification/push"
+	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
+	pinchatsyncvalidatorsvc "socket-gateway-service/internal/application/service/pinchatsyncvalidator"
+	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
+	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
+	socketerrorsvc "socket-gateway-service/internal/application/service/socketerror"
+	typingbroadcastersvc "socket-gateway-service/internal/application/service/typingbroadcaster"
+	userblocksvc "socket-gateway-service/internal/application/service/userblock"
+	usercachebootstrapsvc "socket-gateway-service/internal/application/service/usercachebootstrap"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
+	userdevicequerysvc "socket-gateway-service/internal/application/service/userdevicequery"
 	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
+	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
+	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/call"
 	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/pinchat"
 	devicecheckpointdomain "socket-gateway-service/internal/domain/devicecheckpoint"
 	deviceeventstoredomain "socket-gateway-service/internal/domain/deviceeventstore"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	pushprovider "socket-gateway-service/internal/infrastructure/notification/push"
 
 	chatjoinuc "socket-gateway-service/internal/application/usecase/chatjoin"
 	chatleaveuc "socket-gateway-service/internal/application/usecase/chatleave"
@@ -93,37 +100,42 @@ import (
 	cassandrainfra "socket-gateway-service/internal/infrastructure/cassandra"
 	devicecheckpointrepo "socket-gateway-service/internal/infrastructure/cassandra/devicecheckpoint"
 	deviceeventsrepo "socket-gateway-service/internal/infrastructure/cassandra/deviceevents"
-	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	"socket-gateway-service/internal/infrastructure/config"
 	groupchatclient "socket-gateway-service/internal/infrastructure/grpc/client/group_chat"
 	mediaclient "socket-gateway-service/internal/infrastructure/grpc/client/media"
-	userdevicecacheclient "socket-gateway-service/internal/infrastructure/grpc/client/user_device_cache"
 	useraccountclient "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
+	userdevicecacheclient "socket-gateway-service/internal/infrastructure/grpc/client/user_device_cache"
 	userpresenceclient "socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
 	"socket-gateway-service/internal/infrastructure/grpc/manager"
 	"socket-gateway-service/internal/infrastructure/messaging/kafka"
 	"socket-gateway-service/internal/infrastructure/socketio"
 	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
 	socketioroom "socket-gateway-service/internal/infrastructure/socketio/room"
+	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
+	callaccepthandler "socket-gateway-service/internal/interfaces/socketio/handler/callaccept"
+	callcreatewebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callcreatewebrtc"
+	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
+	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
+	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chatleave"
+	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
+	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingstart"
+	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageclearsync"
 	directmessagedeletechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeleteforeveryonesync"
 	directmessagedeleteformesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeleteformesync"
 	directmessagedeliveredackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagedeliveredack"
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessageseenack"
-	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/devicesyncnext"
+	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagesend"
+	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getuserdevices"
-	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
-	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
-	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
-	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingstart"
-	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directmessagesend"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
 	identifyhandler "socket-gateway-service/internal/interfaces/socketio/identify"
@@ -367,6 +379,55 @@ var handlersSet = wire.NewSet(
 	// is enforced inline in the handler (FIRST, before any
 	// service call) so non-admin requests do zero downstream work.
 	getmyfulldeviceshandler.NewHandler,
+
+	// CALL_START — entry point of the voice/video call-signaling
+	// flow. Reuses the existing UUIDv7 generator (bound here to the
+	// call-room id interface) and the userblock service for the
+	// callee-has-blocked-caller guard; callstate owns the Redis
+	// room state + TTL.
+	callstartvalidatorsvc.NewService,
+	wire.Bind(new(call.StartCallValidator), new(*callstartvalidatorsvc.Service)),
+
+	wire.Bind(new(call.CallRoomIDGenerator), new(*uuidinfra.UUIDv7Generator)),
+
+	callstatesvc.NewService,
+	wire.Bind(new(call.CallStateStore), new(*callstatesvc.Service)),
+
+	callstarthandler.NewHandler,
+
+	// CALL_REJECTED (inbound) — the callee declines an incoming call.
+	// Reuses the callstate store (now extended with GetCall +
+	// UpdateCallStatus) and the standardized emitter.
+	callrejectvalidatorsvc.NewService,
+	wire.Bind(new(call.RejectCallValidator), new(*callrejectvalidatorsvc.Service)),
+
+	callrejecthandler.NewHandler,
+
+	// CALL_ACCEPT (inbound) — the callee accepts an incoming call.
+	// Reuses callstate (GetCall/UpdateCallStatus/AddCallMember) and the
+	// media gRPC client (CoturnConfig for TURN credentials).
+	callacceptvalidatorsvc.NewService,
+	wire.Bind(new(call.AcceptCallValidator), new(*callacceptvalidatorsvc.Service)),
+
+	callaccepthandler.NewHandler,
+
+	// CALL_JOIN (inbound) — a participant (caller OR callee) joins the
+	// media room. Ensures the media room (CreateRoom gRPC), records the
+	// member (callstate.AddCallMember), joins the call's Socket.IO room
+	// (RoomJoiner), and acks with the router RTP capabilities.
+	calljoinvalidatorsvc.NewService,
+	wire.Bind(new(call.JoinCallValidator), new(*calljoinvalidatorsvc.Service)),
+
+	calljoinhandler.NewHandler,
+
+	// CALL_CREATE_WEBRTC (inbound) — a participant (caller OR callee)
+	// requests a WebRTC transport (send/recv) from the media service.
+	// Reuses callstate.GetCall + the media gRPC client
+	// (CreateWebRtcTransport). No member/room/status mutation.
+	callcreatewebrtcvalidatorsvc.NewService,
+	wire.Bind(new(call.CreateWebRtcValidator), new(*callcreatewebrtcvalidatorsvc.Service)),
+
+	callcreatewebrtchandler.NewHandler,
 
 	provideRegistrars,
 )

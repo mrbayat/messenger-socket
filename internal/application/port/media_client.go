@@ -23,10 +23,10 @@ import (
 //     domain shells that just shuttle strings through would be
 //     redundant for a zero-caller infrastructure deliverable.
 //   - Future media features that need a domain layer (e.g., a
-//     typed CoturnConfig with parsed IceServer/IceTransportPolicy
-//     enums) can introduce wrappers at the feature boundary, not
-//     here. Each future consumer makes its own decision about
-//     domain abstraction.
+//     typed CoturnConfig with parsed ICE/TURN credentials) can
+//     introduce wrappers at the feature boundary, not here. Each
+//     future consumer makes its own decision about domain
+//     abstraction.
 //   - The "no callers yet" boundary in this phase means there is
 //     no downstream code being coupled to mediapb today; the cost
 //     of the protobuf-in-port is bounded by the future consumers

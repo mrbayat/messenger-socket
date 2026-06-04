@@ -339,7 +339,7 @@ const (
 //
 //   - Client → server: DeviceSyncNext (cursor: lastDeviceEventSeq)
 //   - Server → client: DeviceEventBatch (payload: events + nextSeq
-//     + hasMore)
+//   - hasMore)
 //
 // The initial DeviceEventBatch is emitted unsolicited as part of the
 // IDENTIFY response when the substrate detects the client is behind
@@ -700,4 +700,84 @@ const (
 	// for for_me; every group member for for_everyone) and is
 	// resolved server-side via UserGroupsService for the latter.
 	GroupMessageDeleted = "group:message:deleted"
+)
+
+// Call-signaling events. CallStart is client-initiated (the entry
+// point of the voice/video signaling flow); the other three are
+// server-pushed responses. CALL_ANSWER / CALL_REJECT / CALL_END land
+// in future phases.
+const (
+	// CallStart is sent by the caller to initiate a voice/video
+	// call. The handler validates the payload, runs a block check,
+	// generates a callRoomId, persists call state, then emits
+	// CallRinging to the caller and CallIncoming to the callee.
+	CallStart = "call:start"
+
+	// CallRinging is emitted to the CALLER's socket once the call
+	// room is created — confirms the outgoing call is in progress
+	// and carries the server-assigned callRoomId.
+	CallRinging = "call:ringing"
+
+	// CallIncoming is emitted to the CALLEE's personal room (all of
+	// their devices) — announces an inbound call with callRoomId,
+	// callerId, and callType.
+	CallIncoming = "call:incoming"
+
+	// CallRejected is dual-direction:
+	//   - server → CALLER: the call cannot proceed / was declined.
+	//     Emitted by CALL_START when the callee has blocked the caller
+	//     (empty data — block invisibility, no room exists yet), and
+	//     by the CALL_REJECTED handler to the caller's personal room
+	//     when the callee declines (data carries the callRoomId so the
+	//     caller can correlate the live call room).
+	//   - client → server: sent BY THE CALLEE to decline an incoming
+	//     call. The CALL_REJECTED handler listens for this, verifies
+	//     the sender is the call's callee, and emits the server→caller
+	//     variant above.
+	CallRejected = "call:rejected"
+
+	// CallNotFound is emitted to the SENDER's socket when a call
+	// operation references a room that cannot be acted on — EITHER it
+	// does not exist (expired/ended/never created) OR the sender is
+	// not a party authorised for the operation. The two cases collapse
+	// to this single event with identical { callRoomId } data so call
+	// existence / participant identity cannot be probed.
+	CallNotFound = "call:notfound"
+
+	// CallAccept is sent BY THE CALLEE (client → server) to accept an
+	// incoming call. The handler verifies the sender is the call's
+	// callee, fetches TURN credentials, marks the call active, and
+	// emits CallAccepted to both parties.
+	CallAccept = "call:accept"
+
+	// CallAccepted is emitted (server → client) with identical data to
+	// BOTH the original caller's personal room and the accepting callee
+	// socket: { callRoomId, config: { urls, credential } }. The TURN
+	// config goes ONLY to these two targets (call-scoped secret) — never
+	// to the callee's other, non-accepting devices.
+	CallAccepted = "call:accepted"
+
+	// CallJoin is sent (client → server) by a participant (caller OR
+	// callee) to join the media room after accept. The handler ensures
+	// the media room exists (CreateRoom gRPC), records the participant,
+	// joins the socket to the call's Socket.IO room, and replies with
+	// CallJoinAck.
+	CallJoin = "call:join"
+
+	// CallJoinAck is emitted (server → the joining socket only) with
+	// { callRoomId, routerRtpCapabilities } — the per-device media
+	// capabilities the client feeds to mediasoup device.load().
+	CallJoinAck = "call:join:ack"
+
+	// CallCreateWebRtc is sent (client → server) by a participant
+	// (caller OR callee) to obtain a WebRTC transport (send or recv
+	// direction) from the media service.
+	CallCreateWebRtc = "call:create:webrtc"
+
+	// CallCreateWebRtcAck is emitted (server → the requesting socket
+	// only) with the media service's CreateWebRtcTransport response
+	// { id, direction, iceParameters, iceCandidates, dtlsParameters }
+	// forwarded verbatim — the client parses the ice/dtls JSON to set
+	// up its mediasoup transport.
+	CallCreateWebRtcAck = "call:create:webrtc:ack"
 )

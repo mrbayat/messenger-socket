@@ -101,3 +101,21 @@ func UserDevice(userID, deviceID string) string {
 	b.WriteString(deviceID)
 	return b.String()
 }
+
+// Call returns the Socket.IO room every participant socket joins on
+// CALL_JOIN. Format:
+//
+//	call:room:{callRoomID}
+//
+// This is the broadcast target for in-call SFU signaling events
+// (future phases: producer-added, peer-left, etc.). Distinct keyspace
+// from the Redis call:room:{id} state key — one is a Socket.IO adapter
+// room, the other a cache key — so the shared string is not a
+// collision.
+func Call(callRoomID string) string {
+	var b strings.Builder
+	b.Grow(len("call:room:") + len(callRoomID))
+	b.WriteString("call:room:")
+	b.WriteString(callRoomID)
+	return b.String()
+}
