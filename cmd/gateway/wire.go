@@ -26,8 +26,12 @@ import (
 	archivechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/archivechatsyncvalidator"
 	callacceptvalidatorsvc "socket-gateway-service/internal/application/service/callacceptvalidator"
 	callconnectwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callconnectwebrtcvalidator"
+	callconsumevalidatorsvc "socket-gateway-service/internal/application/service/callconsumevalidator"
 	callcreatewebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callcreatewebrtcvalidator"
+	callgetproducersvalidatorsvc "socket-gateway-service/internal/application/service/callgetproducersvalidator"
 	calljoinvalidatorsvc "socket-gateway-service/internal/application/service/calljoinvalidator"
+	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
+	callmutevalidatorsvc "socket-gateway-service/internal/application/service/callmutevalidator"
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
@@ -118,8 +122,12 @@ import (
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
 	callaccepthandler "socket-gateway-service/internal/interfaces/socketio/handler/callaccept"
 	callconnectwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callconnectwebrtc"
+	callconsumehandler "socket-gateway-service/internal/interfaces/socketio/handler/callconsume"
 	callcreatewebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callcreatewebrtc"
+	callgetproducershandler "socket-gateway-service/internal/interfaces/socketio/handler/callgetproducers"
 	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
+	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
+	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
@@ -448,6 +456,38 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(call.ProduceValidator), new(*callproducevalidatorsvc.Service)),
 
 	callproducehandler.NewHandler,
+
+	// CALL_CONSUME (inbound) — a participant subscribes to another's
+	// producer. Single-emit (no broadcast); forwards the full Consume
+	// response to the requesting socket.
+	callconsumevalidatorsvc.NewService,
+	wire.Bind(new(call.ConsumeValidator), new(*callconsumevalidatorsvc.Service)),
+
+	callconsumehandler.NewHandler,
+
+	// CALL_GET_PRODUCERS (inbound) — poll the room's existing producers
+	// (mid-call joiners). Simplest call event: lookup + forward, no
+	// broadcast, empty list is a valid success.
+	callgetproducersvalidatorsvc.NewService,
+	wire.Bind(new(call.GetProducersValidator), new(*callgetproducersvalidatorsvc.Service)),
+
+	callgetproducershandler.NewHandler,
+
+	// CALL_MUTE (inbound) — mute a producer. First fire-and-forget call
+	// event: success emits nothing; only failures surface.
+	callmutevalidatorsvc.NewService,
+	wire.Bind(new(call.MuteProducerValidator), new(*callmutevalidatorsvc.Service)),
+
+	callmutehandler.NewHandler,
+
+	// CALL_LEAVED (inbound) — a participant leaves. chatType-
+	// conditional: DIRECT ends the call (evict all sockets); GROUP
+	// drops only the leaver. Parallel LeaveRoom gRPC + members SREM,
+	// then broadcasts call:ended to the room.
+	callleavedvalidatorsvc.NewService,
+	wire.Bind(new(call.EndCallValidator), new(*callleavedvalidatorsvc.Service)),
+
+	callleavedhandler.NewHandler,
 
 	provideRegistrars,
 )

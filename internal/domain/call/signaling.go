@@ -240,6 +240,83 @@ type CallNewProducerData struct {
 	Kind       MediaKind `json:"kind"`
 }
 
+// ConsumePayload is the inbound wire shape for CALL_CONSUME — a
+// participant subscribes to another participant's producer. There is
+// NO kind field: the producer's kind determines the consumer's kind.
+// RtpCapabilities is the consumer's opaque JSON capabilities, forwarded
+// to the media service unchanged (never parsed, never logged).
+type ConsumePayload struct {
+	ProducerID      string `json:"producerId"`
+	CallRoomID      string `json:"callRoomId"`
+	RtpCapabilities string `json:"rtpCapabilities"`
+}
+
+// EndCallPayload is the inbound wire shape for CALL_LEAVED — a
+// participant leaves the call. (The DTO is named "end" per the wire
+// spec even though the inbound event is "leaved".)
+type EndCallPayload struct {
+	CallRoomID string `json:"callRoomId"`
+}
+
+// CallEndedData is the `data` payload of the CALL_ENDED event,
+// broadcast to the whole call room (INCLUDING the leaver, whose client
+// needs it to tear down its call UI). Carries the room and the user who
+// left.
+type CallEndedData struct {
+	CallRoomID string `json:"callRoomId"`
+	UserID     string `json:"userId"`
+}
+
+// MuteProducerPayload is the inbound wire shape for CALL_MUTE — a
+// participant mutes a producer in the call. There is NO ack: success
+// is silent (the muting client already updated its own UI), so no
+// response data type accompanies this payload.
+type MuteProducerPayload struct {
+	ProducerID string `json:"producerId"`
+	CallRoomID string `json:"callRoomId"`
+}
+
+// GetProducersPayload is the inbound wire shape for CALL_GET_PRODUCERS
+// — a participant (typically a mid-call joiner) polls for the producers
+// already published in the call room.
+type GetProducersPayload struct {
+	CallRoomID string `json:"callRoomId"`
+}
+
+// CallProducerInfo mirrors one media-service ProducerInfo entry. PeerID
+// is forwarded verbatim from the media service (a known identity-model
+// ambiguity — the gateway does not infer or transform it).
+type CallProducerInfo struct {
+	ProducerID string    `json:"producerId"`
+	PeerID     string    `json:"peerId"`
+	Kind       MediaKind `json:"kind"`
+}
+
+// CallGetProducersAckData is the `data` payload of the
+// CALL_GET_PRODUCERS_ACK event, emitted to the requesting socket only.
+// An empty Producers slice is a valid success (no one has produced yet)
+// — it is serialised as `[]`, never null, and never treated as an
+// error.
+type CallGetProducersAckData struct {
+	Producers []CallProducerInfo `json:"producers"`
+}
+
+// CallConsumeAckData is the `data` payload of the CALL_CONSUME_ACK
+// event, emitted to the requesting socket only (per-consumer — there is
+// NO room broadcast). It mirrors the media service's Consume response
+// verbatim so the client has everything (consumer id, producer id,
+// kind, rtpParameters) to construct its mediasoup consumer. Error is
+// always empty here (a populated error short-circuits to
+// INTERNAL_SERVER_ERROR upstream); it is carried only to forward the
+// response shape unchanged.
+type CallConsumeAckData struct {
+	ID            string    `json:"id"`
+	ProducerID    string    `json:"producerId"`
+	Kind          MediaKind `json:"kind"`
+	RtpParameters string    `json:"rtpParameters"`
+	Error         string    `json:"error,omitempty"`
+}
+
 // CallJoinAckData is the `data` payload of the CALL_JOIN_ACK event,
 // emitted to the joining socket only (per-device). RouterRtpCapabilities
 // is the opaque JSON string returned by the media service's CreateRoom

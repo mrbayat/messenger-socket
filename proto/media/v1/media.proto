@@ -66,7 +66,6 @@ message CreateRoomResponse {
 message LeaveRoomRequest {
   string room_id = 1;
   string user_id = 2;
-  string device_id = 3;
 }
 
 message LeaveRoomResponse {
@@ -133,30 +132,35 @@ message ProduceResponse {
 }
 
 message ConsumeRequest {
-  string transport_id = 1;
+  string room_id = 1;
   string user_id = 2;
-  string device_id = 3;
-  string producer_id = 4;
-  string rtp_capabilities_json = 5;
+  string producer_id = 3;
+  string rtp_capabilities = 4;  // consumer's RTP capabilities, opaque JSON
 }
 
 message ConsumeResponse {
-  string consumer_id = 1;
-  string producer_id = 2;
-  string kind = 3;
-  string rtp_parameters_json = 4;
+  string id = 1;             // the created consumer's id
+  string producer_id = 2;    // the producer being consumed (echoed back)
+  string kind = 3;           // "audio" or "video" (from the producer)
+  string rtp_parameters = 4; // consumer-specific RTP parameters, opaque JSON
+  // error carries a media-service failure reason when id is empty. Same
+  // known anti-pattern as ProduceResponse.error; the gateway treats a
+  // non-empty error as failure and logs it server-side without leaking it.
+  string error = 5;
 }
 
 message GetProducersRequest {
   string room_id = 1;
+  string user_id = 2;
 }
 
 message ProducerInfo {
   string producer_id = 1;
-  string user_id = 2;
-  string device_id = 3;
-  string kind = 4;
-  string app_data_json = 5;
+  // peer_id identifies the producing participant. Its exact form is
+  // owned by the media service and forwarded by the gateway unchanged
+  // (a known identity-model ambiguity tracked for the proto cleanup).
+  string peer_id = 2;
+  string kind = 3;  // "audio" or "video"
 }
 
 message GetProducersResponse {
@@ -164,8 +168,9 @@ message GetProducersResponse {
 }
 
 message MuteProducerRequest {
-  string producer_id = 1;
-  string user_id = 2; // caller (must own the producer)
+  string room_id = 1;
+  string user_id = 2; // caller (the media service may enforce producer ownership)
+  string producer_id = 3;
 }
 
 message MuteProducerResponse {

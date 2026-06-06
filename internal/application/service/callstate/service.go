@@ -121,5 +121,15 @@ func (s *Service) AddCallMember(ctx context.Context, callRoomID, userID string) 
 	return nil
 }
 
+// RemoveCallMember removes userID from the call:members:{callRoomID}
+// SET. SREM is idempotent (removing an absent member is a no-op) and
+// does NOT alter the key's TTL — the existing expiry is preserved.
+func (s *Service) RemoveCallMember(ctx context.Context, callRoomID, userID string) error {
+	if err := s.cache.SRem(ctx, keys.CallMembers(callRoomID), userID); err != nil {
+		return fmt.Errorf("callstate: remove member from call %s: %w", callRoomID, err)
+	}
+	return nil
+}
+
 // Compile-time assertion that Service satisfies the domain interface.
 var _ call.CallStateStore = (*Service)(nil)

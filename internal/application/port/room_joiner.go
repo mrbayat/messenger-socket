@@ -16,4 +16,12 @@ import "context"
 type RoomJoiner interface {
 	Join(ctx context.Context, socketID, roomName string) error
 	Leave(ctx context.Context, socketID, roomName string) error
+
+	// EvictAll removes EVERY socket currently in roomName from that
+	// room (the room itself becomes empty). Used to tear a room down
+	// for all members at once — e.g. when one party leaves a DIRECT
+	// call, ending it for both. Distinct from Leave, which drops a
+	// single socket. Idempotent: evicting an empty/absent room is a
+	// no-op.
+	EvictAll(ctx context.Context, roomName string) error
 }

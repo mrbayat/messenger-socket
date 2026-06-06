@@ -143,7 +143,6 @@ type LeaveRoomRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -188,13 +187,6 @@ func (x *LeaveRoomRequest) GetRoomId() string {
 func (x *LeaveRoomRequest) GetUserId() string {
 	if x != nil {
 		return x.UserId
-	}
-	return ""
-}
-
-func (x *LeaveRoomRequest) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
 	}
 	return ""
 }
@@ -724,14 +716,13 @@ func (x *ProduceResponse) GetError() string {
 }
 
 type ConsumeRequest struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	TransportId         string                 `protobuf:"bytes,1,opt,name=transport_id,json=transportId,proto3" json:"transport_id,omitempty"`
-	UserId              string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	DeviceId            string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	ProducerId          string                 `protobuf:"bytes,4,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
-	RtpCapabilitiesJson string                 `protobuf:"bytes,5,opt,name=rtp_capabilities_json,json=rtpCapabilitiesJson,proto3" json:"rtp_capabilities_json,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	RoomId          string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	UserId          string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	ProducerId      string                 `protobuf:"bytes,3,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
+	RtpCapabilities string                 `protobuf:"bytes,4,opt,name=rtp_capabilities,json=rtpCapabilities,proto3" json:"rtp_capabilities,omitempty"` // consumer's RTP capabilities, opaque JSON
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ConsumeRequest) Reset() {
@@ -764,9 +755,9 @@ func (*ConsumeRequest) Descriptor() ([]byte, []int) {
 	return file_media_v1_media_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *ConsumeRequest) GetTransportId() string {
+func (x *ConsumeRequest) GetRoomId() string {
 	if x != nil {
-		return x.TransportId
+		return x.RoomId
 	}
 	return ""
 }
@@ -778,13 +769,6 @@ func (x *ConsumeRequest) GetUserId() string {
 	return ""
 }
 
-func (x *ConsumeRequest) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
-	}
-	return ""
-}
-
 func (x *ConsumeRequest) GetProducerId() string {
 	if x != nil {
 		return x.ProducerId
@@ -792,21 +776,25 @@ func (x *ConsumeRequest) GetProducerId() string {
 	return ""
 }
 
-func (x *ConsumeRequest) GetRtpCapabilitiesJson() string {
+func (x *ConsumeRequest) GetRtpCapabilities() string {
 	if x != nil {
-		return x.RtpCapabilitiesJson
+		return x.RtpCapabilities
 	}
 	return ""
 }
 
 type ConsumeResponse struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	ConsumerId        string                 `protobuf:"bytes,1,opt,name=consumer_id,json=consumerId,proto3" json:"consumer_id,omitempty"`
-	ProducerId        string                 `protobuf:"bytes,2,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
-	Kind              string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
-	RtpParametersJson string                 `protobuf:"bytes,4,opt,name=rtp_parameters_json,json=rtpParametersJson,proto3" json:"rtp_parameters_json,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                            // the created consumer's id
+	ProducerId    string                 `protobuf:"bytes,2,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`          // the producer being consumed (echoed back)
+	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`                                        // "audio" or "video" (from the producer)
+	RtpParameters string                 `protobuf:"bytes,4,opt,name=rtp_parameters,json=rtpParameters,proto3" json:"rtp_parameters,omitempty"` // consumer-specific RTP parameters, opaque JSON
+	// error carries a media-service failure reason when id is empty. Same
+	// known anti-pattern as ProduceResponse.error; the gateway treats a
+	// non-empty error as failure and logs it server-side without leaking it.
+	Error         string `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ConsumeResponse) Reset() {
@@ -839,9 +827,9 @@ func (*ConsumeResponse) Descriptor() ([]byte, []int) {
 	return file_media_v1_media_proto_rawDescGZIP(), []int{13}
 }
 
-func (x *ConsumeResponse) GetConsumerId() string {
+func (x *ConsumeResponse) GetId() string {
 	if x != nil {
-		return x.ConsumerId
+		return x.Id
 	}
 	return ""
 }
@@ -860,9 +848,16 @@ func (x *ConsumeResponse) GetKind() string {
 	return ""
 }
 
-func (x *ConsumeResponse) GetRtpParametersJson() string {
+func (x *ConsumeResponse) GetRtpParameters() string {
 	if x != nil {
-		return x.RtpParametersJson
+		return x.RtpParameters
+	}
+	return ""
+}
+
+func (x *ConsumeResponse) GetError() string {
+	if x != nil {
+		return x.Error
 	}
 	return ""
 }
@@ -870,6 +865,7 @@ func (x *ConsumeResponse) GetRtpParametersJson() string {
 type GetProducersRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -911,13 +907,21 @@ func (x *GetProducersRequest) GetRoomId() string {
 	return ""
 }
 
+func (x *GetProducersRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
 type ProducerInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProducerId    string                 `protobuf:"bytes,1,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	Kind          string                 `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
-	AppDataJson   string                 `protobuf:"bytes,5,opt,name=app_data_json,json=appDataJson,proto3" json:"app_data_json,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ProducerId string                 `protobuf:"bytes,1,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
+	// peer_id identifies the producing participant. Its exact form is
+	// owned by the media service and forwarded by the gateway unchanged
+	// (a known identity-model ambiguity tracked for the proto cleanup).
+	PeerId        string `protobuf:"bytes,2,opt,name=peer_id,json=peerId,proto3" json:"peer_id,omitempty"`
+	Kind          string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"` // "audio" or "video"
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -959,16 +963,9 @@ func (x *ProducerInfo) GetProducerId() string {
 	return ""
 }
 
-func (x *ProducerInfo) GetUserId() string {
+func (x *ProducerInfo) GetPeerId() string {
 	if x != nil {
-		return x.UserId
-	}
-	return ""
-}
-
-func (x *ProducerInfo) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
+		return x.PeerId
 	}
 	return ""
 }
@@ -976,13 +973,6 @@ func (x *ProducerInfo) GetDeviceId() string {
 func (x *ProducerInfo) GetKind() string {
 	if x != nil {
 		return x.Kind
-	}
-	return ""
-}
-
-func (x *ProducerInfo) GetAppDataJson() string {
-	if x != nil {
-		return x.AppDataJson
 	}
 	return ""
 }
@@ -1033,8 +1023,9 @@ func (x *GetProducersResponse) GetProducers() []*ProducerInfo {
 
 type MuteProducerRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProducerId    string                 `protobuf:"bytes,1,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // caller (must own the producer)
+	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // caller (the media service may enforce producer ownership)
+	ProducerId    string                 `protobuf:"bytes,3,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1069,9 +1060,9 @@ func (*MuteProducerRequest) Descriptor() ([]byte, []int) {
 	return file_media_v1_media_proto_rawDescGZIP(), []int{17}
 }
 
-func (x *MuteProducerRequest) GetProducerId() string {
+func (x *MuteProducerRequest) GetRoomId() string {
 	if x != nil {
-		return x.ProducerId
+		return x.RoomId
 	}
 	return ""
 }
@@ -1079,6 +1070,13 @@ func (x *MuteProducerRequest) GetProducerId() string {
 func (x *MuteProducerRequest) GetUserId() string {
 	if x != nil {
 		return x.UserId
+	}
+	return ""
+}
+
+func (x *MuteProducerRequest) GetProducerId() string {
+	if x != nil {
+		return x.ProducerId
 	}
 	return ""
 }
@@ -1344,11 +1342,10 @@ const file_media_v1_media_proto_rawDesc = "" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"L\n" +
 	"\x12CreateRoomResponse\x126\n" +
-	"\x17router_rtp_capabilities\x18\x01 \x01(\tR\x15routerRtpCapabilities\"a\n" +
+	"\x17router_rtp_capabilities\x18\x01 \x01(\tR\x15routerRtpCapabilities\"D\n" +
 	"\x10LeaveRoomRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
-	"\tdevice_id\x18\x03 \x01(\tR\bdeviceId\"-\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"-\n" +
 	"\x11LeaveRoomResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\"B\n" +
 	"\x0eEndRoomRequest\x12\x17\n" +
@@ -1382,36 +1379,35 @@ const file_media_v1_media_proto_rawDesc = "" +
 	"\x0fProduceResponse\x12\x1f\n" +
 	"\vproducer_id\x18\x01 \x01(\tR\n" +
 	"producerId\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"\xbe\x01\n" +
-	"\x0eConsumeRequest\x12!\n" +
-	"\ftransport_id\x18\x01 \x01(\tR\vtransportId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
-	"\tdevice_id\x18\x03 \x01(\tR\bdeviceId\x12\x1f\n" +
-	"\vproducer_id\x18\x04 \x01(\tR\n" +
-	"producerId\x122\n" +
-	"\x15rtp_capabilities_json\x18\x05 \x01(\tR\x13rtpCapabilitiesJson\"\x97\x01\n" +
-	"\x0fConsumeResponse\x12\x1f\n" +
-	"\vconsumer_id\x18\x01 \x01(\tR\n" +
-	"consumerId\x12\x1f\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"\x8e\x01\n" +
+	"\x0eConsumeRequest\x12\x17\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1f\n" +
+	"\vproducer_id\x18\x03 \x01(\tR\n" +
+	"producerId\x12)\n" +
+	"\x10rtp_capabilities\x18\x04 \x01(\tR\x0frtpCapabilities\"\x93\x01\n" +
+	"\x0fConsumeResponse\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vproducer_id\x18\x02 \x01(\tR\n" +
 	"producerId\x12\x12\n" +
-	"\x04kind\x18\x03 \x01(\tR\x04kind\x12.\n" +
-	"\x13rtp_parameters_json\x18\x04 \x01(\tR\x11rtpParametersJson\".\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12%\n" +
+	"\x0ertp_parameters\x18\x04 \x01(\tR\rrtpParameters\x12\x14\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\"G\n" +
 	"\x13GetProducersRequest\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\"\x9d\x01\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"\\\n" +
 	"\fProducerInfo\x12\x1f\n" +
 	"\vproducer_id\x18\x01 \x01(\tR\n" +
 	"producerId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
-	"\tdevice_id\x18\x03 \x01(\tR\bdeviceId\x12\x12\n" +
-	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\"\n" +
-	"\rapp_data_json\x18\x05 \x01(\tR\vappDataJson\"I\n" +
+	"\apeer_id\x18\x02 \x01(\tR\x06peerId\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\"I\n" +
 	"\x14GetProducersResponse\x121\n" +
-	"\tproducers\x18\x01 \x03(\v2\x13.media.ProducerInfoR\tproducers\"O\n" +
-	"\x13MuteProducerRequest\x12\x1f\n" +
-	"\vproducer_id\x18\x01 \x01(\tR\n" +
-	"producerId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"0\n" +
+	"\tproducers\x18\x01 \x03(\v2\x13.media.ProducerInfoR\tproducers\"h\n" +
+	"\x13MuteProducerRequest\x12\x17\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1f\n" +
+	"\vproducer_id\x18\x03 \x01(\tR\n" +
+	"producerId\"0\n" +
 	"\x14MuteProducerResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\"Q\n" +
 	"\x15UnmuteProducerRequest\x12\x1f\n" +

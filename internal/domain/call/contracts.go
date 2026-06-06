@@ -51,6 +51,31 @@ type ProduceValidator interface {
 	Validate(p ProducePayload) error
 }
 
+// ConsumeValidator is the structural validator for the CALL_CONSUME
+// inbound payload. Same contract as the other call validators.
+type ConsumeValidator interface {
+	Validate(p ConsumePayload) error
+}
+
+// GetProducersValidator is the structural validator for the
+// CALL_GET_PRODUCERS inbound payload. Same contract as the other call
+// validators.
+type GetProducersValidator interface {
+	Validate(p GetProducersPayload) error
+}
+
+// MuteProducerValidator is the structural validator for the CALL_MUTE
+// inbound payload. Same contract as the other call validators.
+type MuteProducerValidator interface {
+	Validate(p MuteProducerPayload) error
+}
+
+// EndCallValidator is the structural validator for the CALL_LEAVED
+// inbound payload. Same contract as the other call validators.
+type EndCallValidator interface {
+	Validate(p EndCallPayload) error
+}
+
 // CallRoomIDGenerator produces the server-side call-room identifier.
 // The canonical implementation is UUIDv7 (RFC 9562) — time-ordered
 // and k-sortable, useful for log correlation and time-based pruning
@@ -89,4 +114,11 @@ type CallStateStore interface {
 	// Idempotent: re-adding the same user is a Redis no-op. Called when
 	// a participant joins the media room (CALL_JOIN).
 	AddCallMember(ctx context.Context, callRoomID, userID string) error
+
+	// RemoveCallMember removes userID from the call:members:{callRoomID}
+	// SET (SREM). Idempotent: removing an absent member is a no-op. Does
+	// NOT touch the key's TTL — the existing expiry is preserved (full
+	// cleanup happens via TTL expiry). Called when a participant leaves
+	// (CALL_LEAVED).
+	RemoveCallMember(ctx context.Context, callRoomID, userID string) error
 }

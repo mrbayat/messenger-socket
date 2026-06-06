@@ -37,8 +37,12 @@ import (
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
 	callaccepthandler "socket-gateway-service/internal/interfaces/socketio/handler/callaccept"
 	callconnectwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callconnectwebrtc"
+	callconsumehandler "socket-gateway-service/internal/interfaces/socketio/handler/callconsume"
 	callcreatewebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callcreatewebrtc"
+	callgetproducershandler "socket-gateway-service/internal/interfaces/socketio/handler/callgetproducers"
 	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
+	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
+	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
@@ -97,6 +101,10 @@ func provideRegistrars(
 	ccw *callcreatewebrtchandler.Handler,
 	ccnw *callconnectwebrtchandler.Handler,
 	cp *callproducehandler.Handler,
+	ccon *callconsumehandler.Handler,
+	cgp *callgetproducershandler.Handler,
+	cm *callmutehandler.Handler,
+	clv *callleavedhandler.Handler,
 	dms *directmessagesendhandler.Handler,
 	dmda *directmessagedeliveredackhandler.Handler,
 	dmsa *directmessageseenackhandler.Handler,
@@ -116,7 +124,7 @@ func provideRegistrars(
 	// identify package is deleted.
 	id *identifyhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, id}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, id}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config

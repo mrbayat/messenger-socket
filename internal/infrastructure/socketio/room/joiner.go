@@ -58,3 +58,17 @@ func (j *Joiner) Leave(_ context.Context, socketID, roomName string) error {
 		SocketsLeave(socket.Room(roomName))
 	return nil
 }
+
+// EvictAll removes every socket currently in roomName from that room.
+// Unlike Leave (which targets a single socket-id room), the broadcast
+// operator targets the ROOM itself — every member is made to leave it.
+// Idempotent at the library level if the room is empty/absent.
+func (j *Joiner) EvictAll(_ context.Context, roomName string) error {
+	if roomName == "" {
+		return ErrEmptyRoomName
+	}
+	j.io.Of("/", nil).
+		In(socket.Room(roomName)).
+		SocketsLeave(socket.Room(roomName))
+	return nil
+}

@@ -806,4 +806,47 @@ const (
 	// participants can CALL_CONSUME the new stream. First broadcast use
 	// of the Socket.IO call room joined on CALL_JOIN.
 	CallNewProducer = "call:new:producer"
+
+	// CallConsume is sent (client → server) by a participant to
+	// subscribe to another participant's producer (inverse of
+	// CALL_PRODUCE).
+	CallConsume = "call:consume"
+
+	// CallConsumeAck is emitted (server → the requesting socket only —
+	// no room broadcast, consume is per-consumer) with the media
+	// service's Consume response { id, producerId, kind, rtpParameters }
+	// so the client can construct its mediasoup consumer.
+	CallConsumeAck = "call:consume:ack"
+
+	// CallGetProducers is sent (client → server) to poll the producers
+	// already published in the call room — used mainly by mid-call
+	// joiners who missed the live CALL_NEW_PRODUCER broadcasts. (Polling
+	// is a known anti-pattern; a future server-streaming push of
+	// producer-added/closed events will replace it.)
+	CallGetProducers = "call:get:producers"
+
+	// CallGetProducersAck is emitted (server → the requesting socket
+	// only) with { producers: [...] }. An empty list is a valid success
+	// (no one has produced yet).
+	CallGetProducersAck = "call:get:producers:ack"
+
+	// CallMute is sent (client → server) by a participant to mute a
+	// producer in the call. Fire-and-forget: on success the server
+	// emits NOTHING back (the muting client already updated its own UI).
+	// There is intentionally no CallMuteAck constant. Failures still
+	// surface (call:notfound on access failure, INTERNAL_SERVER_ERROR
+	// on a media-service failure).
+	CallMute = "call:mute"
+
+	// CallLeaved is sent (client → server) by a participant leaving the
+	// call. (Spelled "leaved" per the wire spec, not "left".) For a
+	// DIRECT call the leave ends the call for both parties; for a GROUP
+	// call only the leaver leaves and the call continues.
+	CallLeaved = "call:leaved"
+
+	// CallEnded is broadcast (server → the WHOLE call room, INCLUDING
+	// the leaver) with { callRoomId, userId } on a successful leave. The
+	// leaver's client needs it to tear down its own call UI, so — unlike
+	// CALL_NEW_PRODUCER — the sender is NOT excluded.
+	CallEnded = "call:ended"
 )
