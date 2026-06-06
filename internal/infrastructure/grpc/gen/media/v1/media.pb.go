@@ -479,13 +479,14 @@ func (x *CreateWebRtcTransportResponse) GetDtlsParameters() string {
 
 type ConnectWebRtcTransportRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
-	TransportId string                 `protobuf:"bytes,1,opt,name=transport_id,json=transportId,proto3" json:"transport_id,omitempty"`
+	RoomId      string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
 	UserId      string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	DeviceId    string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	// DTLS parameters chosen by the client, returned via signaling.
-	DtlsParametersJson string `protobuf:"bytes,4,opt,name=dtls_parameters_json,json=dtlsParametersJson,proto3" json:"dtls_parameters_json,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	TransportId string                 `protobuf:"bytes,3,opt,name=transport_id,json=transportId,proto3" json:"transport_id,omitempty"`
+	// DTLS parameters chosen by the client (opaque JSON), forwarded to
+	// the media service unchanged.
+	DtlsParameters string `protobuf:"bytes,4,opt,name=dtls_parameters,json=dtlsParameters,proto3" json:"dtls_parameters,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ConnectWebRtcTransportRequest) Reset() {
@@ -518,9 +519,9 @@ func (*ConnectWebRtcTransportRequest) Descriptor() ([]byte, []int) {
 	return file_media_v1_media_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *ConnectWebRtcTransportRequest) GetTransportId() string {
+func (x *ConnectWebRtcTransportRequest) GetRoomId() string {
 	if x != nil {
-		return x.TransportId
+		return x.RoomId
 	}
 	return ""
 }
@@ -532,23 +533,23 @@ func (x *ConnectWebRtcTransportRequest) GetUserId() string {
 	return ""
 }
 
-func (x *ConnectWebRtcTransportRequest) GetDeviceId() string {
+func (x *ConnectWebRtcTransportRequest) GetTransportId() string {
 	if x != nil {
-		return x.DeviceId
+		return x.TransportId
 	}
 	return ""
 }
 
-func (x *ConnectWebRtcTransportRequest) GetDtlsParametersJson() string {
+func (x *ConnectWebRtcTransportRequest) GetDtlsParameters() string {
 	if x != nil {
-		return x.DtlsParametersJson
+		return x.DtlsParameters
 	}
 	return ""
 }
 
 type ConnectWebRtcTransportResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
+	Connected     bool                   `protobuf:"varint,1,opt,name=connected,proto3" json:"connected,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -583,9 +584,9 @@ func (*ConnectWebRtcTransportResponse) Descriptor() ([]byte, []int) {
 	return file_media_v1_media_proto_rawDescGZIP(), []int{9}
 }
 
-func (x *ConnectWebRtcTransportResponse) GetSuccess() bool {
+func (x *ConnectWebRtcTransportResponse) GetConnected() bool {
 	if x != nil {
-		return x.Success
+		return x.Connected
 	}
 	return false
 }
@@ -1360,14 +1361,14 @@ const file_media_v1_media_proto_rawDesc = "" +
 	"\tdirection\x18\x02 \x01(\tR\tdirection\x12%\n" +
 	"\x0eice_parameters\x18\x03 \x01(\tR\riceParameters\x12%\n" +
 	"\x0eice_candidates\x18\x04 \x01(\tR\riceCandidates\x12'\n" +
-	"\x0fdtls_parameters\x18\x05 \x01(\tR\x0edtlsParameters\"\xaa\x01\n" +
-	"\x1dConnectWebRtcTransportRequest\x12!\n" +
-	"\ftransport_id\x18\x01 \x01(\tR\vtransportId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
-	"\tdevice_id\x18\x03 \x01(\tR\bdeviceId\x120\n" +
-	"\x14dtls_parameters_json\x18\x04 \x01(\tR\x12dtlsParametersJson\":\n" +
-	"\x1eConnectWebRtcTransportResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"\xd1\x01\n" +
+	"\x0fdtls_parameters\x18\x05 \x01(\tR\x0edtlsParameters\"\x9d\x01\n" +
+	"\x1dConnectWebRtcTransportRequest\x12\x17\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12!\n" +
+	"\ftransport_id\x18\x03 \x01(\tR\vtransportId\x12'\n" +
+	"\x0fdtls_parameters\x18\x04 \x01(\tR\x0edtlsParameters\">\n" +
+	"\x1eConnectWebRtcTransportResponse\x12\x1c\n" +
+	"\tconnected\x18\x01 \x01(\bR\tconnected\"\xd1\x01\n" +
 	"\x0eProduceRequest\x12!\n" +
 	"\ftransport_id\x18\x01 \x01(\tR\vtransportId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +

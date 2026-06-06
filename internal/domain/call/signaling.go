@@ -178,6 +178,26 @@ type CallCreateWebRtcAckData struct {
 	DtlsParameters string `json:"dtlsParameters"`
 }
 
+// ConnectWebRtcPayload is the inbound wire shape for
+// CALL_CONNECT_WEBRTC — the second WebRTC handshake step. The client
+// sends back the DTLS parameters it generated locally for an existing
+// transport. DtlsParameters is opaque JSON the gateway forwards to the
+// media service unchanged (never parsed, never logged).
+type ConnectWebRtcPayload struct {
+	TransportID    string `json:"transportId"`
+	CallRoomID     string `json:"callRoomId"`
+	DtlsParameters string `json:"dtlsParameters"`
+}
+
+// CallConnectWebRtcAckData is the `data` payload of the
+// CALL_CONNECT_WEBRTC_ACK event, emitted to the requesting socket
+// only. Connected is forwarded verbatim from the media service's
+// ConnectWebRtcTransport response — a false value is passed through (NOT
+// translated to an error); the client decides how to handle it.
+type CallConnectWebRtcAckData struct {
+	Connected bool `json:"connected"`
+}
+
 // CallJoinAckData is the `data` payload of the CALL_JOIN_ACK event,
 // emitted to the joining socket only (per-device). RouterRtpCapabilities
 // is the opaque JSON string returned by the media service's CreateRoom

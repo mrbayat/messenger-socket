@@ -38,6 +38,13 @@ type CreateWebRtcValidator interface {
 	Validate(p CreateWebRtcPayload) error
 }
 
+// ConnectWebRtcValidator is the structural validator for the
+// CALL_CONNECT_WEBRTC inbound payload. Same contract as the other call
+// validators.
+type ConnectWebRtcValidator interface {
+	Validate(p ConnectWebRtcPayload) error
+}
+
 // CallRoomIDGenerator produces the server-side call-room identifier.
 // The canonical implementation is UUIDv7 (RFC 9562) — time-ordered
 // and k-sortable, useful for log correlation and time-based pruning

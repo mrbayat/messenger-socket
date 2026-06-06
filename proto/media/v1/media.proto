@@ -101,15 +101,16 @@ message CreateWebRtcTransportResponse {
 }
 
 message ConnectWebRtcTransportRequest {
-  string transport_id = 1;
+  string room_id = 1;
   string user_id = 2;
-  string device_id = 3;
-  // DTLS parameters chosen by the client, returned via signaling.
-  string dtls_parameters_json = 4;
+  string transport_id = 3;
+  // DTLS parameters chosen by the client (opaque JSON), forwarded to
+  // the media service unchanged.
+  string dtls_parameters = 4;
 }
 
 message ConnectWebRtcTransportResponse {
-  bool success = 1;
+  bool connected = 1;
 }
 
 // ─── Producer / consumer ────────────────────────────────────────

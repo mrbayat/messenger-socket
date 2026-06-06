@@ -25,6 +25,7 @@ import (
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
 	archivechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/archivechatsyncvalidator"
 	callacceptvalidatorsvc "socket-gateway-service/internal/application/service/callacceptvalidator"
+	callconnectwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callconnectwebrtcvalidator"
 	callcreatewebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callcreatewebrtcvalidator"
 	calljoinvalidatorsvc "socket-gateway-service/internal/application/service/calljoinvalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
@@ -115,6 +116,7 @@ import (
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
 	callaccepthandler "socket-gateway-service/internal/interfaces/socketio/handler/callaccept"
+	callconnectwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callconnectwebrtc"
 	callcreatewebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callcreatewebrtc"
 	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
@@ -428,6 +430,14 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(call.CreateWebRtcValidator), new(*callcreatewebrtcvalidatorsvc.Service)),
 
 	callcreatewebrtchandler.NewHandler,
+
+	// CALL_CONNECT_WEBRTC (inbound) — second WebRTC handshake step;
+	// forwards client DTLS params to the media service
+	// (ConnectWebRtcTransport). Reuses callstate.GetCall + media client.
+	callconnectwebrtcvalidatorsvc.NewService,
+	wire.Bind(new(call.ConnectWebRtcValidator), new(*callconnectwebrtcvalidatorsvc.Service)),
+
+	callconnectwebrtchandler.NewHandler,
 
 	provideRegistrars,
 )
