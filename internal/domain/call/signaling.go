@@ -198,6 +198,48 @@ type CallConnectWebRtcAckData struct {
 	Connected bool `json:"connected"`
 }
 
+// MediaKind is the media stream type a participant produces. Closed
+// enum, LOWERCASE on the wire: audio | video.
+type MediaKind string
+
+const (
+	MediaKindAudio MediaKind = "audio"
+	MediaKindVideo MediaKind = "video"
+)
+
+// IsValid reports whether k is one of the known media kinds.
+func (k MediaKind) IsValid() bool {
+	return k == MediaKindAudio || k == MediaKindVideo
+}
+
+// ProducePayload is the inbound wire shape for CALL_PRODUCE — a
+// participant publishes a media stream. RtpParameters is opaque JSON
+// the gateway forwards to the media service unchanged (never parsed,
+// never logged).
+type ProducePayload struct {
+	TransportID   string    `json:"transportId"`
+	CallRoomID    string    `json:"callRoomId"`
+	Kind          MediaKind `json:"kind"`
+	RtpParameters string    `json:"rtpParameters"`
+}
+
+// CallProduceAckData is the `data` payload of the CALL_PRODUCE_ACK
+// event, emitted to the producing socket only. The publisher uses the
+// producer id for later operations (pause/resume/close).
+type CallProduceAckData struct {
+	ProducerID string `json:"producerId"`
+}
+
+// CallNewProducerData is the `data` payload of the CALL_NEW_PRODUCER
+// event, broadcast to the rest of the call room (excluding the
+// producer). Other participants use the producer id to CALL_CONSUME the
+// new stream and kind to decide whether they want it. Exactly two
+// fields — no senderUserId/peerId/timestamp.
+type CallNewProducerData struct {
+	ProducerID string    `json:"producerId"`
+	Kind       MediaKind `json:"kind"`
+}
+
 // CallJoinAckData is the `data` payload of the CALL_JOIN_ACK event,
 // emitted to the joining socket only (per-device). RouterRtpCapabilities
 // is the opaque JSON string returned by the media service's CreateRoom

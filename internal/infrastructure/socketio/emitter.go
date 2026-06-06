@@ -53,6 +53,24 @@ func (e *Emitter) EmitToRoom(_ context.Context, room string, payload any) error 
 	return nil
 }
 
+// EmitToRoomExcept delivers payload to every socket in the named room
+// except excludeSocketID. Socket.IO maintains a room per socket id, so
+// excluding a socket is an Except on its id-room. An empty
+// excludeSocketID degrades to a plain room emit.
+func (e *Emitter) EmitToRoomExcept(_ context.Context, room, excludeSocketID string, payload any) error {
+	if room == "" {
+		return errors.New("emitter: empty room")
+	}
+	op := e.defaultNamespace().To(socket.Room(room))
+	if excludeSocketID != "" {
+		op = op.Except(socket.Room(excludeSocketID))
+	}
+	if err := op.Emit(event.MessageChannel, payload); err != nil {
+		return fmt.Errorf("emitter: emit to room %s except %s: %w", room, excludeSocketID, err)
+	}
+	return nil
+}
+
 // EmitToRooms delivers payload to the union of the named rooms in a
 // single underlying Socket.IO broadcast.
 //

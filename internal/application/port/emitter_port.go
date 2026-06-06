@@ -28,6 +28,14 @@ type Emitter interface {
 	// across the cluster.
 	EmitToRoom(ctx context.Context, room string, payload any) error
 
+	// EmitToRoomExcept delivers payload to every socket in the named
+	// room EXCEPT the one identified by excludeSocketID. Used for
+	// broadcast-to-others patterns where the triggering socket already
+	// received a direct ack and must not also get the broadcast (e.g.
+	// a publisher announcing a new producer to the rest of the call
+	// room). An empty excludeSocketID degrades to a plain room emit.
+	EmitToRoomExcept(ctx context.Context, room, excludeSocketID string, payload any) error
+
 	// EmitToRooms delivers payload to every socket in the union of
 	// the named rooms via a single underlying broadcast — the payload
 	// is marshalled ONCE and the Socket.IO adapter fans out across

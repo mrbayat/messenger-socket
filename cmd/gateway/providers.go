@@ -39,6 +39,7 @@ import (
 	callconnectwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callconnectwebrtc"
 	callcreatewebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callcreatewebrtc"
 	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
+	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
@@ -95,6 +96,7 @@ func provideRegistrars(
 	cjn *calljoinhandler.Handler,
 	ccw *callcreatewebrtchandler.Handler,
 	ccnw *callconnectwebrtchandler.Handler,
+	cp *callproducehandler.Handler,
 	dms *directmessagesendhandler.Handler,
 	dmda *directmessagedeliveredackhandler.Handler,
 	dmsa *directmessageseenackhandler.Handler,
@@ -114,7 +116,7 @@ func provideRegistrars(
 	// identify package is deleted.
 	id *identifyhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, id}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, id}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config

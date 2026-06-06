@@ -45,6 +45,12 @@ type ConnectWebRtcValidator interface {
 	Validate(p ConnectWebRtcPayload) error
 }
 
+// ProduceValidator is the structural validator for the CALL_PRODUCE
+// inbound payload. Same contract as the other call validators.
+type ProduceValidator interface {
+	Validate(p ProducePayload) error
+}
+
 // CallRoomIDGenerator produces the server-side call-room identifier.
 // The canonical implementation is UUIDv7 (RFC 9562) — time-ordered
 // and k-sortable, useful for log correlation and time-based pruning

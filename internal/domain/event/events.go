@@ -791,4 +791,19 @@ const (
 	// ConnectWebRtcTransport result forwarded verbatim (a false value
 	// is passed through, not translated to an error).
 	CallConnectWebRtcAck = "call:connect:webrtc:ack"
+
+	// CallProduce is sent (client → server) by a participant to publish
+	// a media stream (audio or video) via the media service.
+	CallProduce = "call:produce"
+
+	// CallProduceAck is emitted (server → the producing socket only)
+	// with { producerId } — the id the publisher needs to manage its
+	// producer later.
+	CallProduceAck = "call:produce:ack"
+
+	// CallNewProducer is broadcast (server → the call room, EXCLUDING
+	// the producer's socket) with { producerId, kind } so the other
+	// participants can CALL_CONSUME the new stream. First broadcast use
+	// of the Socket.IO call room joined on CALL_JOIN.
+	CallNewProducer = "call:new:producer"
 )

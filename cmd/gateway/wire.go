@@ -28,6 +28,7 @@ import (
 	callconnectwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callconnectwebrtcvalidator"
 	callcreatewebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callcreatewebrtcvalidator"
 	calljoinvalidatorsvc "socket-gateway-service/internal/application/service/calljoinvalidator"
+	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
@@ -119,6 +120,7 @@ import (
 	callconnectwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callconnectwebrtc"
 	callcreatewebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callcreatewebrtc"
 	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
+	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
@@ -438,6 +440,14 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(call.ConnectWebRtcValidator), new(*callconnectwebrtcvalidatorsvc.Service)),
 
 	callconnectwebrtchandler.NewHandler,
+
+	// CALL_PRODUCE (inbound) — a participant publishes a media stream.
+	// First dual-emit call event: ack to the producer + a
+	// CALL_NEW_PRODUCER broadcast to the rest of the call room.
+	callproducevalidatorsvc.NewService,
+	wire.Bind(new(call.ProduceValidator), new(*callproducevalidatorsvc.Service)),
+
+	callproducehandler.NewHandler,
 
 	provideRegistrars,
 )

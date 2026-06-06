@@ -116,16 +116,20 @@ message ConnectWebRtcTransportResponse {
 // ─── Producer / consumer ────────────────────────────────────────
 
 message ProduceRequest {
-  string transport_id = 1;
+  string room_id = 1;
   string user_id = 2;
-  string device_id = 3;
-  string kind = 4;              // "audio" or "video"
-  string rtp_parameters_json = 5;
-  string app_data_json = 6;     // optional app-level metadata
+  string transport_id = 3;
+  string kind = 4;            // "audio" or "video"
+  string rtp_parameters = 5;  // opaque JSON, forwarded unchanged
 }
 
 message ProduceResponse {
   string producer_id = 1;
+  // error carries a media-service failure reason when producer_id is
+  // empty. NOTE: this string-error field is a known anti-pattern (gRPC
+  // status is the idiomatic channel); the gateway treats a non-empty
+  // error as failure and logs it server-side without leaking it.
+  string error = 2;
 }
 
 message ConsumeRequest {
