@@ -223,6 +223,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// TODO(observability): log + metric the block-service failure
 	// so a chronic outage is detectable.
 	blocked, blockErr := h.userBlocks.IsBlocked(ctx, payload.ReceiverUserID, senderUserID)
+	fmt.Println("IsBlocked ---------", blocked, payload.ReceiverUserID, senderUserID)
 	if blockErr != nil {
 		blocked = false
 	}
