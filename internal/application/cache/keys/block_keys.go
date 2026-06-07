@@ -1,13 +1,13 @@
 package keys
 
-// UserBlockList builds the cache key holding the per-user list of
-// block records. Format:
+// UserBlockList builds the cache key holding the per-user set of
+// blocked users. Format:
 //
-//	blocked:list:{userID}:user
+//	block:user:{userID}
 //
-// The cache value is a JSON-encoded []block.UserBlockRecord, written
-// by an upstream service that owns the block graph. The gateway only
-// reads it.
+// The cache value is a Redis SET whose members are the blocked user
+// IDs, written (via SADD) by an upstream service that owns the block
+// graph. The gateway only reads it.
 func UserBlockList(userID string) string {
-	return "blocked:list:" + userID + ":user"
+	return "block:user:" + userID
 }
