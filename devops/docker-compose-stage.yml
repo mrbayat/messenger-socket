@@ -5,6 +5,8 @@ services:
     restart: always
     networks:
       - shared_network
+    extra_hosts:
+      - 'media-service:192.168.100.12'      
     volumes:
       - ./.env:/app/.env
       - ./logs:/app/logs
