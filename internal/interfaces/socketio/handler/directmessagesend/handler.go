@@ -46,6 +46,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/zishang520/socket.io/v2/socket"
 
@@ -207,6 +208,16 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// if a future code path retries.)
 	envelope := h.builder.Build(payload)
 
+	// Server-authoritative send timestamp (Unix ms). Generated here
+	// exactly once per request and used for EVERY outbound path
+	// (receiver delivery + sender-device sync) so all devices agree
+	// on a single send time. The client's payload.Timestamp is
+	// IGNORED for output — clocks are untrusted (skew, tampering),
+	// and ordering/display downstream must key off server time. Same
+	// inline time.Now().UnixMilli() convention as the pin/archive/
+	// clear sync dispatchers.
+	serverTimestamp := time.Now().UnixMilli()
+
 	// Block-validation guard.
 	//
 	// Direction (read carefully): we are asking "has the RECEIVER
@@ -251,7 +262,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// TODO(observability): increment a "blocked_send_silenced"
 		// counter so chronic abusive-sender patterns are visible
 		// to operations (NEVER to the sender).
-		_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID))
+		_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID, serverTimestamp))
 		_ = h.emit.EmitToSocket(ctx, socketID, envelope)
 		return nil
 	}
@@ -268,7 +279,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// Post-ack fan-out — best-effort, doesn't gate the sender's
 	// perceived completion.
-	h.dispatchAsyncFanout(ctx, envelope, payload, senderUserID, senderDeviceID, senderDisplayName)
+	h.dispatchAsyncFanout(ctx, envelope, payload, senderUserID, senderDeviceID, senderDisplayName, serverTimestamp)
 
 	return nil
 }
@@ -317,8 +328,9 @@ func (h *Handler) dispatchAsyncFanout(
 	envelope directmessage.DirectMessageSendResponseEnvelope,
 	payload directmessage.DirectChatMessagePayload,
 	senderUserID, senderDeviceID, senderDisplayName string,
+	serverTimestamp int64,
 ) {
-	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(envelope, payload, senderUserID, senderDeviceID, senderDisplayName))
+	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(envelope, payload, senderUserID, senderDeviceID, senderDisplayName, serverTimestamp))
 	h.unread.Process(ctx, payload.ChatID, payload.ReceiverUserID)
 	// Sibling of h.unread.Process above — same async + IsActive-
 	// gated shape. Triggers a chat:direct:new push notification
@@ -328,7 +340,7 @@ func (h *Handler) dispatchAsyncFanout(
 	// logged + swallowed inside the processor and never affect
 	// the send flow.
 	h.notification.Process(ctx, payload.ChatID, payload.ReceiverUserID, envelope.Data.MessageID, string(payload.MessageType))
-	_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID))
+	_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID, serverTimestamp))
 }
 
 // buildDeliveryInput assembles the receiver-side fan-out input from
@@ -341,10 +353,15 @@ func (h *Handler) dispatchAsyncFanout(
 // payload identifies WHICH of the sender's devices originated the
 // message. Always sourced from session.DeviceID — never from the
 // inbound payload (clients cannot supply this).
+//
+// serverTimestamp is the server-generated send time (Unix ms),
+// replacing the client's payload.Timestamp on the wire so receiver
+// devices order/display by an authoritative clock.
 func (h *Handler) buildDeliveryInput(
 	envelope directmessage.DirectMessageSendResponseEnvelope,
 	payload directmessage.DirectChatMessagePayload,
 	senderUserID, senderDeviceID, senderDisplayName string,
+	serverTimestamp int64,
 ) directmessage.DeliveryDispatchInput {
 	return directmessage.DeliveryDispatchInput{
 		MessageID:        envelope.Data.MessageID,
@@ -352,7 +369,7 @@ func (h *Handler) buildDeliveryInput(
 		ReplyToMessageID: payload.ReplyToMessageID,
 		IsForward:        payload.IsForward,
 		ChatID:           payload.ChatID,
-		Timestamp:        payload.Timestamp,
+		Timestamp:        serverTimestamp,
 		ReceiverUserID:   payload.ReceiverUserID,
 		SenderUserID:     senderUserID,
 		DisplayName:      senderDisplayName,
@@ -372,10 +389,15 @@ func (h *Handler) buildDeliveryInput(
 // implementation lands, it uses this to exclude the originating
 // device from the fan-out — preventing a duplicate "you sent this"
 // echo to the device that just submitted the request.
+//
+// serverTimestamp is the same server-generated send time used for
+// receiver delivery, so the sender's companion devices and the
+// receiver's devices agree on one authoritative timestamp.
 func (h *Handler) buildSenderSyncInput(
 	envelope directmessage.DirectMessageSendResponseEnvelope,
 	payload directmessage.DirectChatMessagePayload,
 	senderUserID, senderDeviceID string,
+	serverTimestamp int64,
 ) directmessage.SenderDeviceSyncInput {
 	return directmessage.SenderDeviceSyncInput{
 		MessageID:           envelope.Data.MessageID,
@@ -383,7 +405,7 @@ func (h *Handler) buildSenderSyncInput(
 		ReplyToMessageID:    payload.ReplyToMessageID,
 		IsForward:           payload.IsForward,
 		ChatID:              payload.ChatID,
-		Timestamp:           payload.Timestamp,
+		Timestamp:           serverTimestamp,
 		ReceiverUserID:      payload.ReceiverUserID,
 		SenderUserID:        senderUserID,
 		OriginatingDeviceID: senderDeviceID,
