@@ -123,6 +123,17 @@ type UserOnlineDevicesService interface {
 	// No caller in this PR — included in the interface for the
 	// future routing features that motivate this registry.
 	GetDevices(ctx context.Context, userID string) ([]string, error)
+
+	// IsOnline reports whether userID has at least one connected
+	// device — i.e. the online-devices SET is non-empty. Backed by a
+	// single SCARD (port.Cache.SetCardinality), so it only transfers
+	// the member COUNT, never the members themselves: strictly cheaper
+	// than GetDevices for the "is this user online at all?" question.
+	//
+	// A missing key reports 0 (offline) with no error, matching SCARD
+	// semantics. Returns a non-nil error only on Redis-transport
+	// failure; callers decide their own fail-open/closed policy.
+	IsOnline(ctx context.Context, userID string) (bool, error)
 }
 
 // Service is the canonical UserOnlineDevicesService backed by the
@@ -230,6 +241,29 @@ func (s *Service) GetDevices(ctx context.Context, userID string) ([]string, erro
 		return nil, err
 	}
 	return members, nil
+}
+
+// IsOnline implements UserOnlineDevicesService.IsOnline.
+//
+// Empty userID returns (false, nil) — defensive, mirroring GetDevices.
+// Otherwise a single SCARD: cardinality > 0 means at least one
+// connected device. SetCardinality returns 0 (not an error) for a
+// missing key, so an absent SET reads as offline without a separate
+// exists-check round-trip.
+func (s *Service) IsOnline(ctx context.Context, userID string) (bool, error) {
+	if userID == "" {
+		return false, nil
+	}
+	key := keys.UserOnlineDevices(userID)
+	count, err := s.cache.SetCardinality(ctx, key)
+	if err != nil {
+		logger.Warn("user-online-devices: SCARD failed",
+			"category", "ONLINE_DEVICES",
+			"user_id", userID,
+			"err", err)
+		return false, err
+	}
+	return count > 0, nil
 }
 
 // Compile-time assertion that Service satisfies the interface.
