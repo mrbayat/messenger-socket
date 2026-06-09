@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 
-	conversationupdatedhandler "socket-gateway-service/internal/application/messaging/conversationupdated"
 	deviceeventstorehandler "socket-gateway-service/internal/application/messaging/deviceeventstore"
 	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
 	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
@@ -180,7 +179,6 @@ func provideTopicHandlers(
 	uc *usercontactsupdatedhandler.Handler,
 	ub *userblockingeventshandler.Handler,
 	uas *useraccountsettingshandler.Handler,
-	cu *conversationupdatedhandler.Handler,
 	gmc *groupmembershipchangedhandler.Handler,
 	gce *groupchateventshandler.Handler,
 	up *userpresencehandler.Handler,
@@ -190,5 +188,5 @@ func provideTopicHandlers(
 	uslr *usersessionslogoutrequestedhandler.Handler,
 	sn *sendnotificationconsumer.Consumer,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, cu, gmc, gce, up, des, kbol, udc, uslr, sn}
+	return []port.TopicHandler{uc, ub, uas, gmc, gce, up, des, kbol, udc, uslr, sn}
 }

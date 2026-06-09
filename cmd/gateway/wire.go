@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/wire"
 
-	conversationupdatedhandler "socket-gateway-service/internal/application/messaging/conversationupdated"
 	deviceeventstorehandler "socket-gateway-service/internal/application/messaging/deviceeventstore"
 	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
 	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
@@ -535,7 +534,6 @@ var kafkaConsumerSet = wire.NewSet(
 	usercontactsupdatedhandler.NewHandler,
 	userblockingeventshandler.NewHandler,
 	useraccountsettingshandler.NewHandler,
-	conversationupdatedhandler.NewHandler,
 	groupmembershipchangedhandler.NewHandler,
 	groupchateventshandler.NewHandler,
 	userpresencehandler.NewHandler,

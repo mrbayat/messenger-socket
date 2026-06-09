@@ -622,26 +622,6 @@ const (
 	UserUpdateProfilePicture = "user:update:profile:picture"
 )
 
-// Conversation-update events (server-pushed from Kafka).
-//
-// Group metadata updates emitted by the conversation_updated topic;
-// they use the "group:update:..." wire prefix. Clients route on the
-// prefix into group-UI code paths.
-const (
-	// GroupUpdateInfo fires on a group_edited action of the
-	// conversation_updated topic. Fan-out to every member of the
-	// group; payload carries the new groupName/description and
-	// groupId (renamed from the inbound conversation_id).
-	GroupUpdateInfo = "group:update:info"
-
-	// GroupUpdateProfilePicture fires on a
-	// group.profile-picture.updated action of the same topic.
-	// Fan-out to every member; payload carries only the renamed
-	// groupId (the avatar URL itself is fetched out-of-band by
-	// clients on cache-bust).
-	GroupUpdateProfilePicture = "group:update:profile-picture"
-)
-
 // Group-membership events (server-pushed from Kafka).
 //
 // Per-user events go to each affected user's personal room and
@@ -688,8 +668,7 @@ const (
 	// of the same topic. Targeted to the SENDER of the original
 	// message (not the readers) — the sender's client uses the
 	// receipt to update its UI from "delivered" to "seen by all."
-	// Outbound payload renames the inbound groupId to chatId,
-	// matching the conversation_updated vocabulary bridge.
+	// Outbound payload renames the inbound groupId to chatId.
 	GroupMessageFullySeen = "group:message:fully:seen"
 
 	// GroupMessageDeleted fires on a messages_deleted action of

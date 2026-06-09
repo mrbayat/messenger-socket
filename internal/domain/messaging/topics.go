@@ -23,15 +23,6 @@ const (
 	// out to every contact so their UI refreshes the avatar.
 	TopicUserAccountSettingsUpdated = "user-account-settings-updated"
 
-	// TopicConversationUpdated carries conversation-level state
-	// changes (archive flag, pin flag, group metadata, group avatar).
-	// Four action variants today — two emit socket events now, two
-	// are wire-validated stubs deferred to a future phase. Inbound
-	// JSON casing is intentionally mixed (camelCase for the chat
-	// flags, snake_case for the group metadata variants) — the
-	// producer's contract.
-	TopicConversationUpdated = "conversation_updated"
-
 	// TopicGroupMembershipChanged carries group-membership lifecycle
 	// events. Four action variants share one inbound shape
 	// ({userIds, groupId}); two of them are dual-target — they
@@ -61,7 +52,7 @@ const (
 	// (messages_deleted; realtime sync deferred) and two emit
 	// variants (group_cleared, message_fully_read). The
 	// message_fully_read variant applies a groupId → chatId
-	// vocabulary rename on outbound, matching conversation_updated.
+	// vocabulary rename on outbound.
 	TopicGroupChatEvents = "group-chat-events"
 
 	// TopicDeviceEventStore is the Phase 2 device-event substrate
@@ -185,14 +176,6 @@ const (
 	// fan-out target differs (self vs contacts).
 	ActionUserProfileUpdated        = "UserProfileUpdated"
 	ActionUserProfilePictureUpdated = "UserProfilePictureUpdated"
-
-	// ActionGroupEdited / ActionGroupProfilePictureUpdated
-	// discriminate the two variants of TopicConversationUpdated.
-	// Values are literal, case-sensitive, and preserve the
-	// producer's mixed-style formatting (snake_case for the first,
-	// dot-and-hyphen for the second). Do NOT normalise.
-	ActionGroupEdited                = "group_edited"
-	ActionGroupProfilePictureUpdated = "group.profile-picture.updated"
 
 	// ActionMembershipRemoved / Leaved / Added / Created
 	// discriminate the four variants of

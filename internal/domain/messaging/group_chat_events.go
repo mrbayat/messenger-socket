@@ -52,8 +52,7 @@ type GroupMessageClearEvent struct {
 // nomenclature); the WebSocket client API says "chatId"
 // (chat-client nomenclature). The gateway is the cheapest place
 // to bridge — two characters at the assignment site, no
-// abstraction. Same justified exception used by
-// conversation_updated.
+// abstraction.
 //
 // Note: no senderId on the outbound — the recipient (the sender)
 // already knows who they are; that field would be redundant on

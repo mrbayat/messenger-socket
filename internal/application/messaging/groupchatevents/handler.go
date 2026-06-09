@@ -5,7 +5,6 @@
 //   - group_cleared       → single-user emit (group:message:clear)
 //   - message_fully_read  → sender emit  (group:message:fully:seen),
 //                           with a groupId → chatId vocabulary rename
-//                           matching the conversation_updated pattern
 //
 // The recipient for message_fully_read is the SENDER of the
 // original message, not the readers — read-receipt model: when
@@ -57,9 +56,8 @@ func (*Handler) Topic() string { return messaging.TopicGroupChatEvents }
 // room and the message is effectively lost for that recipient. A
 // future phase will coordinate with the cross-consumer offline-sync
 // utility (see the matching TODOs in user-contacts-updated,
-// user-blocking-events, user-account-settings-updated, and
-// conversation_updated). This consumer-
-// level TODO covers all three actions on this topic; per-action
+// user-blocking-events, and user-account-settings-updated). This
+// consumer-level TODO covers all three actions on this topic; per-action
 // TODOs are reserved for action-specific deferred work (see
 // handleGroupMessagesDeleted).
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
@@ -210,7 +208,6 @@ func (h *Handler) handleGroupCleared(ctx context.Context, data json.RawMessage) 
 // Outbound applies the groupId → chatId vocabulary rename:
 // producer says "group", client API says "chat", gateway bridges
 // at the assignment site (one struct-field copy, no abstraction).
-// Same justified exception used by conversation_updated.
 func (h *Handler) handleMessageFullyRead(ctx context.Context, data json.RawMessage) error {
 	var p messaging.MessageFullyReadData
 	if err := json.Unmarshal(data, &p); err != nil {

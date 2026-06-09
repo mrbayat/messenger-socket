@@ -9,7 +9,6 @@ package main
 import (
 	"context"
 	"github.com/google/wire"
-	"socket-gateway-service/internal/application/messaging/conversationupdated"
 	"socket-gateway-service/internal/application/messaging/deviceeventstore"
 	"socket-gateway-service/internal/application/messaging/groupchatevents"
 	"socket-gateway-service/internal/application/messaging/groupmembershipchanged"
@@ -283,9 +282,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	userblockService := userblock.NewService(client)
 	usercontactService := usercontact.NewService(client, userblockService)
 	useraccountsettingsHandler := useraccountsettings.NewHandler(emitter, usercontactService)
-	usergroupsService := usergroups.NewService(client, groupchatClient)
-	conversationupdatedHandler := conversationupdated.NewHandler(emitter, usergroupsService)
 	groupmembershipchangedHandler := groupmembershipchanged.NewHandler(emitter)
+	usergroupsService := usergroups.NewService(client, groupchatClient)
 	groupchateventsHandler := groupchatevents.NewHandler(emitter, usergroupsService)
 	activeChatSessionConfig := config.ActiveChatSessionCfg(configConfig)
 	ttl := provideActiveChatSessionTTL(activeChatSessionConfig)
@@ -311,7 +309,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	notificationdispatcherService := notificationdispatcher.NewService(provider)
 	notificationhandlerService := notificationhandler.NewService(notificationdispatcherService)
 	sendnotificationConsumer := sendnotification.NewConsumer(notificationhandlerService)
-	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, conversationupdatedHandler, groupmembershipchangedHandler, groupchateventsHandler, userpresenceHandler, deviceeventstoreHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer)
+	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, groupmembershipchangedHandler, groupchateventsHandler, userpresenceHandler, deviceeventstoreHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer)
 	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
 	accountService := account.NewService(client, useraccountClient)
 	chatunreadService := chatunread.NewService(client)
@@ -530,7 +528,7 @@ var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*asyn
 // that gathers them into a slice, and the ConsumerRunner that owns
 // the Sarama lifecycle. Adding a new consumer = append a constructor
 // here AND a parameter to provideTopicHandlers; nothing else changes.
-var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, conversationupdated.NewHandler, groupmembershipchanged.NewHandler, groupchatevents.NewHandler, userpresence2.NewHandler, deviceeventstore.NewHandler, keybundleopklow.NewHandler, userdeviceschanged.NewHandler, usersessionslogoutrequested.NewHandler, sendnotification.NewConsumer, provideTopicHandlers, kafka.NewConsumerRunner)
+var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, groupmembershipchanged.NewHandler, groupchatevents.NewHandler, userpresence2.NewHandler, deviceeventstore.NewHandler, keybundleopklow.NewHandler, userdeviceschanged.NewHandler, usersessionslogoutrequested.NewHandler, sendnotification.NewConsumer, provideTopicHandlers, kafka.NewConsumerRunner)
 
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers
