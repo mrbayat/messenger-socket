@@ -178,13 +178,12 @@ const (
 	ActionUserBlocked   = "UserBlocked"
 	ActionUserUnblocked = "UserUnblocked"
 
-	// ActionUserProfileUpdated / ActionUserProfilePictureUpdated
-	// discriminate the two variants of
-	// TopicUserAccountSettingsUpdated. Both variants currently share
-	// the same data shape (UserAccountSettingsData) — only the
-	// fan-out target differs (self vs contacts).
-	ActionUserProfileUpdated        = "UserProfileUpdated"
-	ActionUserProfilePictureUpdated = "UserProfilePictureUpdated"
+	// ActionUserProfileUpdated is the sole variant of
+	// TopicUserAccountSettingsUpdated handled today: a self-targeted
+	// profile update carrying UserAccountSettingsData. (Profile-picture
+	// changes are handled on the dedicated TopicUserProfilePictureEvents
+	// consumer, not here.)
+	ActionUserProfileUpdated = "UserProfileUpdated"
 
 	// ActionMembershipRemoved / Leaved / Added / Created
 	// discriminate the four variants of
