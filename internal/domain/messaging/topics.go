@@ -144,6 +144,15 @@ const (
 	// If a future variant lands, add it as a sibling action constant
 	// the same way other topics do.
 	TopicKeyBundleOPKLow = "key_bundle.opk.low"
+
+	// TopicUserProfilePictureEvents carries notifications that a user
+	// changed their profile picture. Two action variants today —
+	// profile_picture.uploaded and profile_picture.deleted (see the
+	// Action* constants below) — both sharing the same inbound shape
+	// ({userId}). Phase 1 is consume-and-log only: the consumer
+	// deserialises the envelope and logs the event; downstream
+	// fan-out / side effects are deferred to a later phase.
+	TopicUserProfilePictureEvents = "user.profile-picture.events"
 )
 
 // Consumer-group identifiers are NOT defined here. The gateway uses
@@ -229,6 +238,15 @@ const (
 	// Declared for single-action symmetry with the other
 	// single-variant topics; the handler doesn't switch on it.
 	ActionUserSessionsLogoutRequested = "logout-requested"
+
+	// ActionProfilePictureUploaded / ActionProfilePictureDeleted
+	// discriminate the two variants of TopicUserProfilePictureEvents.
+	// Both share the same inbound shape (ProfilePictureEventData);
+	// the handler switches on the action to log the correct intent
+	// (upload vs delete). Values are case-sensitive and match the
+	// producer's contract bit-for-bit.
+	ActionProfilePictureUploaded = "profile_picture.uploaded"
+	ActionProfilePictureDeleted  = "profile_picture.deleted"
 )
 
 // Scope discriminators carried in inbound payloads (currently the

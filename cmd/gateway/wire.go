@@ -17,6 +17,7 @@ import (
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
 	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
+	userprofilepictureeventshandler "socket-gateway-service/internal/application/messaging/userprofilepictureevents"
 	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
 	accountsvc "socket-gateway-service/internal/application/service/account"
@@ -567,6 +568,17 @@ var kafkaConsumerSet = wire.NewSet(
 	// (currently the placeholder push provider). Infrastructure
 	// groundwork — no business flow consumes the publisher yet.
 	sendnotificationconsumer.NewConsumer,
+	// PROFILE-PICTURE-EVENTS consumer (Phase 2: contact fan-out +
+	// multi-device sync). The consumer-facing Handler owns
+	// deserialisation + action branching and delegates each action to
+	// the inner ProfilePictureEventHandler use-case; the binding below
+	// points that interface at the real SyncHandler implementation.
+	userprofilepictureeventshandler.NewHandler,
+	userprofilepictureeventshandler.NewSyncHandler,
+	wire.Bind(
+		new(userprofilepictureeventshandler.ProfilePictureEventHandler),
+		new(*userprofilepictureeventshandler.SyncHandler),
+	),
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )

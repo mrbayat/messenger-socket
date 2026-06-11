@@ -19,6 +19,7 @@ import (
 	"socket-gateway-service/internal/application/messaging/usercontactsupdated"
 	"socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userpresence2 "socket-gateway-service/internal/application/messaging/userpresence"
+	"socket-gateway-service/internal/application/messaging/userprofilepictureevents"
 	"socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/account"
@@ -309,9 +310,12 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	notificationdispatcherService := notificationdispatcher.NewService(provider)
 	notificationhandlerService := notificationhandler.NewService(notificationdispatcherService)
 	sendnotificationConsumer := sendnotification.NewConsumer(notificationhandlerService)
-	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, groupmembershipchangedHandler, groupchateventsHandler, userpresenceHandler, deviceeventstoreHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer)
-	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
 	accountService := account.NewService(client, useraccountClient)
+	useronlinedevicesService := useronlinedevices.NewService(client)
+	syncHandler := userprofilepictureevents.NewSyncHandler(accountService, usercontactService, useronlinedevicesService, emitter)
+	userprofilepictureeventsHandler := userprofilepictureevents.NewHandler(syncHandler)
+	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, groupmembershipchangedHandler, groupchateventsHandler, userpresenceHandler, deviceeventstoreHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer, userprofilepictureeventsHandler)
+	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
 	chatunreadService := chatunread.NewService(client)
 	userpresenceService := userpresence3.NewService(client, userpresenceClient)
 	privacypolicyService := privacypolicy.NewService(accountService, userblockService, usercontactService)
@@ -370,7 +374,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	directmessageresponseService := directmessageresponse.NewService(uuiDv7Generator)
 	directmessagedeliveryService := directmessagedelivery.NewService(eventdispatcherService)
 	directmessageunreadService := directmessageunread.NewService(activechatsessionService, chatunreadService, runner)
-	useronlinedevicesService := useronlinedevices.NewService(client)
 	notificationpublisherService := notificationpublisher.NewService(syncProducer)
 	directmessagenotificationService := directmessagenotification.NewService(useronlinedevicesService, notificationpublisherService, runner)
 	directmessagesendersyncService := directmessagesendersync.NewService(eventdispatcherService)
@@ -528,7 +531,11 @@ var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*asyn
 // that gathers them into a slice, and the ConsumerRunner that owns
 // the Sarama lifecycle. Adding a new consumer = append a constructor
 // here AND a parameter to provideTopicHandlers; nothing else changes.
-var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, groupmembershipchanged.NewHandler, groupchatevents.NewHandler, userpresence2.NewHandler, deviceeventstore.NewHandler, keybundleopklow.NewHandler, userdeviceschanged.NewHandler, usersessionslogoutrequested.NewHandler, sendnotification.NewConsumer, provideTopicHandlers, kafka.NewConsumerRunner)
+var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, groupmembershipchanged.NewHandler, groupchatevents.NewHandler, userpresence2.NewHandler, deviceeventstore.NewHandler, keybundleopklow.NewHandler, userdeviceschanged.NewHandler, usersessionslogoutrequested.NewHandler, sendnotification.NewConsumer, userprofilepictureevents.NewHandler, userprofilepictureevents.NewSyncHandler, wire.Bind(
+	new(userprofilepictureevents.ProfilePictureEventHandler),
+	new(*userprofilepictureevents.SyncHandler),
+), provideTopicHandlers, kafka.NewConsumerRunner,
+)
 
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers

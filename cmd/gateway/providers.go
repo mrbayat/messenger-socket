@@ -13,6 +13,7 @@ import (
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
 	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
+	userprofilepictureeventshandler "socket-gateway-service/internal/application/messaging/userprofilepictureevents"
 	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
@@ -187,6 +188,7 @@ func provideTopicHandlers(
 	udc *userdeviceschangedhandler.Handler,
 	uslr *usersessionslogoutrequestedhandler.Handler,
 	sn *sendnotificationconsumer.Consumer,
+	uppe *userprofilepictureeventshandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, gmc, gce, up, des, kbol, udc, uslr, sn}
+	return []port.TopicHandler{uc, ub, uas, gmc, gce, up, des, kbol, udc, uslr, sn, uppe}
 }

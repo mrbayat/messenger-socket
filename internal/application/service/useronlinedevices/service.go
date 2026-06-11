@@ -134,6 +134,18 @@ type UserOnlineDevicesService interface {
 	// semantics. Returns a non-nil error only on Redis-transport
 	// failure; callers decide their own fail-open/closed policy.
 	IsOnline(ctx context.Context, userID string) (bool, error)
+
+	// CountDevices returns the number of currently-online devices for
+	// userID — the cardinality of the online-devices SET. Backed by a
+	// single SCARD (port.Cache.SetCardinality): it transfers only the
+	// COUNT, never the member ids. Use it when the question is "how
+	// many?" (e.g. multi-device sync gating) rather than "which?".
+	//
+	// Empty userID returns (0, nil) — defensive, mirroring GetDevices.
+	// A missing key reports 0 with no error, matching SCARD semantics.
+	// Returns a non-nil error only on Redis-transport failure; callers
+	// decide their own fail-open/closed policy.
+	CountDevices(ctx context.Context, userID string) (int64, error)
 }
 
 // Service is the canonical UserOnlineDevicesService backed by the
@@ -245,14 +257,26 @@ func (s *Service) GetDevices(ctx context.Context, userID string) ([]string, erro
 
 // IsOnline implements UserOnlineDevicesService.IsOnline.
 //
-// Empty userID returns (false, nil) — defensive, mirroring GetDevices.
-// Otherwise a single SCARD: cardinality > 0 means at least one
-// connected device. SetCardinality returns 0 (not an error) for a
-// missing key, so an absent SET reads as offline without a separate
-// exists-check round-trip.
+// Delegates to CountDevices and reports cardinality > 0 — "online" is
+// just "has at least one connected device". Keeping the SCARD read in
+// one place (CountDevices) avoids two copies of the same cache call.
 func (s *Service) IsOnline(ctx context.Context, userID string) (bool, error) {
+	count, err := s.CountDevices(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// CountDevices implements UserOnlineDevicesService.CountDevices.
+//
+// Empty userID returns (0, nil) — defensive, mirroring GetDevices.
+// Otherwise a single SCARD. SetCardinality returns 0 (not an error)
+// for a missing key, so an absent SET reads as zero connected devices
+// without a separate exists-check round-trip.
+func (s *Service) CountDevices(ctx context.Context, userID string) (int64, error) {
 	if userID == "" {
-		return false, nil
+		return 0, nil
 	}
 	key := keys.UserOnlineDevices(userID)
 	count, err := s.cache.SetCardinality(ctx, key)
@@ -261,9 +285,9 @@ func (s *Service) IsOnline(ctx context.Context, userID string) (bool, error) {
 			"category", "ONLINE_DEVICES",
 			"user_id", userID,
 			"err", err)
-		return false, err
+		return 0, err
 	}
-	return count > 0, nil
+	return count, nil
 }
 
 // Compile-time assertion that Service satisfies the interface.
