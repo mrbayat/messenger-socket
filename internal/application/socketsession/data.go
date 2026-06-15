@@ -46,3 +46,18 @@ type UserSessionData struct {
 	Platform    string `json:"platform"`
 	DisplayName string `json:"displayName"`
 }
+
+// RoleAdmin is the role value the auth-issuing service writes for
+// admin sessions. Match the producer's contract bit-for-bit; do not
+// "fix" the literal without a coordinated cross-service change. The
+// single source of truth for the admin-role literal across the
+// gateway — every admin gate compares against it via IsAdmin.
+const RoleAdmin = "admin"
+
+// IsAdmin reports whether this session carries the admin role.
+// Case-sensitive direct equality — the role is an opaque cross-
+// service contract. The one place authorization gates ask "is this
+// session an admin?", so the rule lives in exactly one spot.
+func (d UserSessionData) IsAdmin() bool {
+	return d.Role == RoleAdmin
+}

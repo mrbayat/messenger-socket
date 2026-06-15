@@ -22,6 +22,7 @@ import (
 	"socket-gateway-service/internal/application/port"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
+	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
 	archivechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/archivechatsyncvalidator"
 	callacceptvalidatorsvc "socket-gateway-service/internal/application/service/callacceptvalidator"
@@ -687,6 +688,15 @@ var applicationServicesSet = wire.NewSet(
 	// for the contract details.
 	useronlinedevicessvc.NewService,
 	wire.Bind(new(useronlinedevicessvc.UserOnlineDevicesService), new(*useronlinedevicessvc.Service)),
+
+	// AdminOnlineDeviceService — gateway-owned Redis key tracking the
+	// device an ADMIN user is currently connected on
+	// (admin:online-device:{userID} = deviceID, 30-min TTL). Written
+	// on IDENTIFY and deleted on disconnect, both gated on the
+	// session's admin role. See adminonlinedevice package +
+	// keys.AdminOnlineDevice for the contract.
+	adminonlinedevicesvc.NewService,
+	wire.Bind(new(adminonlinedevicesvc.AdminOnlineDeviceService), new(*adminonlinedevicesvc.Service)),
 
 	// NOTIFICATION infrastructure stack — four-layer chain:
 	// Consumer → Handler → Dispatcher → Provider. Pure groundwork:

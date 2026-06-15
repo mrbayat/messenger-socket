@@ -33,6 +33,7 @@ import (
 	"context"
 
 	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	"socket-gateway-service/internal/application/service/devicesyncsession"
 	"socket-gateway-service/internal/application/service/useronlinedevices"
@@ -66,6 +67,7 @@ type Service struct {
 	syncSessions  *devicesyncsession.Manager
 	checkpoint    *devicecheckpointsvc.Service
 	onlineDevices useronlinedevices.UserOnlineDevicesService
+	adminDevices  adminonlinedevice.AdminOnlineDeviceService
 }
 
 // NewService wires the handler from its seven ports. No timeout
@@ -86,6 +88,10 @@ type Service struct {
 // devices SET (mirror of the IDENTIFY-side AddDevice). Pruned
 // synchronously inside Handle — Redis is cheap (sub-ms) so async-
 // dispatching it would be overkill; failure logged + swallowed.
+//
+// adminDevices owns the admin-online-device key (mirror of the
+// IDENTIFY-side Track). Cleared synchronously inside Handle ONLY for
+// admin sessions; same best-effort discipline as onlineDevices.
 func NewService(
 	sessions socketsession.SocketSessionStore,
 	rooms port.RoomJoiner,
@@ -94,6 +100,7 @@ func NewService(
 	syncSessions *devicesyncsession.Manager,
 	checkpoint *devicecheckpointsvc.Service,
 	onlineDevices useronlinedevices.UserOnlineDevicesService,
+	adminDevices adminonlinedevice.AdminOnlineDeviceService,
 ) *Service {
 	return &Service{
 		sessions:      sessions,
@@ -103,6 +110,7 @@ func NewService(
 		syncSessions:  syncSessions,
 		checkpoint:    checkpoint,
 		onlineDevices: onlineDevices,
+		adminDevices:  adminDevices,
 	}
 }
 
@@ -160,6 +168,20 @@ func (s *Service) Handle(socketID string) {
 			"err", err)
 		// Do NOT return — the remaining cleanup steps below
 		// MUST proceed.
+	}
+
+	// Admin sessions only: drop the admin-online-device key (mirror
+	// of the IDENTIFY-side Track). Gated on the session role so a
+	// non-admin disconnect issues no needless DELETE. Same best-
+	// effort + synchronous discipline as RemoveDevice above; failure
+	// logged + swallowed, cleanup continues.
+	if session.IsAdmin() {
+		if err := s.adminDevices.Untrack(context.Background(), userID); err != nil {
+			logger.Warn("disconnect: admin Untrack failed (best-effort; continuing cleanup)",
+				"kind", "disconnect", "scope", "websocket",
+				"user_id", userID, "device_id", deviceID,
+				"err", err)
+		}
 	}
 
 	// Phase 3: release the per-device sync runtime state +

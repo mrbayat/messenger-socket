@@ -1,0 +1,116 @@
+// Package adminonlinedevice is the reusable application-side
+// abstraction for tracking the device an admin user is currently
+// connected on. It owns a single Redis string key per admin user
+// (keys.AdminOnlineDevice = admin:online-device:{userID}) whose value
+// is the admin's deviceID.
+//
+// Lifecycle:
+//   - Track   on IDENTIFY when the authenticated session carries the
+//     admin role — SET value=deviceID with a 30-minute TTL.
+//   - Untrack on disconnect of an admin session — DELETE the key.
+//
+// The TTL is a safety net: an ungraceful disconnect (process crash,
+// force-kill, network partition) where Untrack never runs leaves the
+// key to expire within the window rather than lingering forever. A
+// re-IDENTIFY before then refreshes the value (and the TTL).
+//
+// Onion: this package depends only on the application Cache port and
+// the domain key-builder. The go-redis driver never crosses this
+// boundary — same shape as userdevicequery / useronlinedevices.
+//
+// Authorization gating lives at the call sites (the IDENTIFY and
+// disconnect handlers, which hold the session and decide via
+// socketsession.UserSessionData.IsAdmin). This service is
+// role-agnostic: it is told a userID + deviceID and persists them,
+// nothing more (single-responsibility).
+package adminonlinedevice
+
+import (
+	"context"
+	"time"
+
+	"socket-gateway-service/internal/application/cache/keys"
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/pkg/logger"
+)
+
+// adminOnlineDeviceTTL is the lifetime applied to every
+// admin:online-device:{userID} key by Track. 30 minutes: long enough
+// to outlive normal session blips between reconnects, short enough
+// that an abandoned entry from an ungraceful disconnect is reaped in
+// a bounded window. A re-IDENTIFY within the window refreshes it.
+const adminOnlineDeviceTTL = 30 * time.Minute
+
+// AdminOnlineDeviceService is the application-side abstraction for the
+// admin-online-device key. Handlers inject the interface (testable,
+// swappable) rather than the concrete Service.
+type AdminOnlineDeviceService interface {
+	// Track records deviceID as the device userID (an admin) is
+	// currently connected on — SET admin:online-device:{userID} =
+	// deviceID with a 30-minute TTL. Overwrites any previous value
+	// and refreshes the TTL. Empty userID/deviceID is a defensive
+	// no-op. Returns a non-nil error only on Redis-transport failure;
+	// callers log + swallow per the best-effort contract.
+	Track(ctx context.Context, userID, deviceID string) error
+
+	// Untrack removes the admin-online-device key for userID. DELETE
+	// is idempotent: removing a missing key is not an error. Empty
+	// userID is a defensive no-op. Returns a non-nil error only on
+	// Redis-transport failure.
+	Untrack(ctx context.Context, userID string) error
+}
+
+// Service is the concrete AdminOnlineDeviceService backed by the
+// project's Cache port. Stateless; safe for concurrent use.
+type Service struct {
+	cache port.Cache
+}
+
+// NewService wires the service from its single dependency.
+func NewService(cache port.Cache) *Service {
+	return &Service{cache: cache}
+}
+
+// Track implements AdminOnlineDeviceService.Track.
+func (s *Service) Track(ctx context.Context, userID, deviceID string) error {
+	if userID == "" || deviceID == "" {
+		return nil
+	}
+	key := keys.AdminOnlineDevice(userID)
+	if err := s.cache.Set(ctx, key, []byte(deviceID), adminOnlineDeviceTTL); err != nil {
+		logger.Warn("admin-online-device: SET failed",
+			"category", "ADMIN_ONLINE_DEVICE",
+			"user_id", userID,
+			"device_id", deviceID,
+			"err", err)
+		return err
+	}
+	logger.Debug("admin-online-device: device tracked",
+		"category", "ADMIN_ONLINE_DEVICE",
+		"user_id", userID,
+		"device_id", deviceID,
+		"ttl", adminOnlineDeviceTTL.String())
+	return nil
+}
+
+// Untrack implements AdminOnlineDeviceService.Untrack.
+func (s *Service) Untrack(ctx context.Context, userID string) error {
+	if userID == "" {
+		return nil
+	}
+	key := keys.AdminOnlineDevice(userID)
+	if err := s.cache.Delete(ctx, key); err != nil {
+		logger.Warn("admin-online-device: DELETE failed",
+			"category", "ADMIN_ONLINE_DEVICE",
+			"user_id", userID,
+			"err", err)
+		return err
+	}
+	logger.Debug("admin-online-device: device untracked",
+		"category", "ADMIN_ONLINE_DEVICE",
+		"user_id", userID)
+	return nil
+}
+
+// Compile-time assertion that Service satisfies the interface.
+var _ AdminOnlineDeviceService = (*Service)(nil)

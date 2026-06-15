@@ -41,11 +41,6 @@ import (
 	"socket-gateway-service/pkg/logger"
 )
 
-// roleAdmin is the role value the auth-issuing service writes for
-// admin sessions. Match the producer's contract bit-for-bit; do not
-// "fix" the literal without a coordinated cross-service change.
-const roleAdmin = "admin"
-
 // AckData is the wire shape of GET_MY_FULL_DEVICES_ACK's data
 // block. Empty array is a valid response (cache miss + gRPC
 // failure, or single-device admin). The response distinguishes
@@ -125,7 +120,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 	// The denial log records the FACT of denial + the userId; it
 	// MUST NOT log the actual role value (RBAC structure can be
 	// sensitive).
-	if session.Role != roleAdmin {
+	if !session.IsAdmin() {
 		logger.Warn("get-my-full-devices: access denied (non-admin)",
 			"user_id", session.UserID)
 		_ = h.errors.EmitAccessDenied(ctx, socketID)

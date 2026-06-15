@@ -58,6 +58,7 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
 	"socket-gateway-service/internal/application/service/devicesyncsession"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
@@ -170,6 +171,7 @@ type Handler struct {
 	bootstrap       usercachebootstrap.UserCacheBootstrapService
 	userDeviceQuery userdevicequery.UserDeviceQueryService
 	onlineDevices   useronlinedevices.UserOnlineDevicesService
+	adminDevices    adminonlinedevice.AdminOnlineDeviceService
 	syncSessions    *devicesyncsession.Manager
 	sync            *devicesyncsvc.Service
 }
@@ -195,6 +197,7 @@ func NewHandler(
 	bootstrap usercachebootstrap.UserCacheBootstrapService,
 	userDeviceQuery userdevicequery.UserDeviceQueryService,
 	onlineDevices useronlinedevices.UserOnlineDevicesService,
+	adminDevices adminonlinedevice.AdminOnlineDeviceService,
 	syncSessions *devicesyncsession.Manager,
 	sync *devicesyncsvc.Service,
 ) *Handler {
@@ -210,6 +213,7 @@ func NewHandler(
 		bootstrap:       bootstrap,
 		userDeviceQuery: userDeviceQuery,
 		onlineDevices:   onlineDevices,
+		adminDevices:    adminDevices,
 		syncSessions:    syncSessions,
 		sync:            sync,
 	}
@@ -367,6 +371,27 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 				)
 			}
 		})
+
+		// Step 4.45 — ADMIN sessions only: record the device this
+		// admin is connected on in the admin-online-device key (SET
+		// with a 30-minute TTL). Gated on the session role so a
+		// non-admin IDENTIFY does zero extra Redis work. Same
+		// fire-and-forget discipline as Step 4.4: submit the SET and
+		// return immediately, capture identity by value, never block
+		// IDENTIFY_ACK; the disconnect handler clears the key on a
+		// graceful close and the TTL reaps it on an ungraceful one.
+		if session.IsAdmin() {
+			adminDevs := h.adminDevices
+			h.async.Run(func(taskCtx context.Context) {
+				if err := adminDevs.Track(taskCtx, addUserID, addDeviceID); err != nil {
+					logger.Warn("identify: admin Track failed (best-effort; fire-and-forget)",
+						"user_id", addUserID,
+						"device_id", addDeviceID,
+						"err", err,
+					)
+				}
+			})
+		}
 
 		// Step 4.5 — fetch the user's OTHER device IDs to inline in
 		// the IDENTIFY_ACK. Same call (and same shape) as
