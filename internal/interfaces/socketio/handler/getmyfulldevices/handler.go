@@ -12,8 +12,8 @@
 //     Redis or gRPC work). Non-admin → emit ACCESS_DENIED with the
 //     standard empty-data envelope; no detail leakage.
 //
-// Roles come from the AUTHENTICATED SESSION
-// (socketsession.UserSessionData.Roles), never from a client
+// The role comes from the AUTHENTICATED SESSION
+// (socketsession.UserSessionData.Role), never from a client
 // payload. The payload is ignored (the event carries none); a
 // client that smuggled an "isAdmin" field could not get through
 // because the check reads exclusively from the session.
@@ -27,7 +27,6 @@ package getmyfulldevices
 
 import (
 	"context"
-	"slices"
 
 	"github.com/zishang520/socket.io/v2/socket"
 
@@ -120,13 +119,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 	// authorization decision must be cheap and side-effect free so
 	// (a) non-admin requests do zero downstream work and (b)
 	// admin-vs-non-admin paths do not differ in timing in a way
-	// that leaks role information. Roles read from the
+	// that leaks role information. Role read from the
 	// authenticated session only.
 	//
 	// The denial log records the FACT of denial + the userId; it
-	// MUST NOT log the actual roles list (RBAC structure can be
+	// MUST NOT log the actual role value (RBAC structure can be
 	// sensitive).
-	if !hasAdminRole(session.Roles) {
+	if session.Role != roleAdmin {
 		logger.Warn("get-my-full-devices: access denied (non-admin)",
 			"user_id", session.UserID)
 		_ = h.errors.EmitAccessDenied(ctx, socketID)
@@ -162,13 +161,4 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 			"socket_id", socketID, "user_id", session.UserID, "err", err)
 	}
 	return nil
-}
-
-// hasAdminRole reports whether roles contains the admin literal.
-// Case-sensitive direct equality — roles are an opaque cross-
-// service contract. Inline + small on purpose: this is the only
-// admin-gated event today; if a third event needs the check,
-// promote to a socketsession-level helper.
-func hasAdminRole(roles []string) bool {
-	return slices.Contains(roles, roleAdmin)
 }

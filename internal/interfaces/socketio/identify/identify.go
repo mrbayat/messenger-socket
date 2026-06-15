@@ -94,7 +94,7 @@ const (
 
 // IdentifyAckProfile carries the only piece of session data that
 // crosses the wire — the user id. The full UserSessionData has
-// Roles, IPAddress, etc., all of which are SERVER-INTERNAL. Only
+// Role, IPAddress, etc., all of which are SERVER-INTERNAL. Only
 // UserID is exposed.
 type IdentifyAckProfile struct {
 	ID string `json:"id"`
