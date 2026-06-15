@@ -13,7 +13,7 @@
 //     function returning the payload) preserves the lazy-build
 //     contract the dispatcher's spec requires.
 //
-// Full message logic (persistence, validation, blocks, unread,
+// Full message logic (persistence, validation, blocks,
 // etc.) is out of scope for Phase 1.
 package devicemessage
 
@@ -42,10 +42,10 @@ func NewService(dispatcher *eventdispatcher.Service) *Service {
 // that device (the encryption layer is out of scope here — the
 // caller supplies the per-device ciphertexts).
 type SendMessageInput struct {
-	ChatID              string
-	MessageID           string
-	SenderUserID        string
-	SenderDeviceID      string
+	ChatID         string
+	MessageID      string
+	SenderUserID   string
+	SenderDeviceID string
 	// TargetUserID is the user whose devices appear in
 	// PerDeviceCiphertext (receiver fanout: receiverUserID;
 	// self-sync to sender's other devices: senderUserID). Required

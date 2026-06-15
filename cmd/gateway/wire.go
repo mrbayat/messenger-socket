@@ -37,7 +37,6 @@ import (
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
-	chatunreadsvc "socket-gateway-service/internal/application/service/chatunread"
 	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
@@ -62,7 +61,6 @@ import (
 	directmessageseensvc "socket-gateway-service/internal/application/service/directmessageseen"
 	directmessageseenackvalidatorsvc "socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
-	directmessageunreadsvc "socket-gateway-service/internal/application/service/directmessageunread"
 	directmessagevalidatorsvc "socket-gateway-service/internal/application/service/directmessagevalidator"
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
@@ -250,11 +248,7 @@ var handlersSet = wire.NewSet(
 	directmessagedeliverysvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageDeliveryDispatcher), new(*directmessagedeliverysvc.Service)),
 
-	directmessageunreadsvc.NewService,
-	wire.Bind(new(directmessage.UnreadProcessor), new(*directmessageunreadsvc.Service)),
-
-	// MessageNotificationProcessor — structural sibling of
-	// UnreadProcessor. Triggers a chat:direct:new push
+	// MessageNotificationProcessor — triggers a chat:direct:new push
 	// notification in DIRECT_MESSAGE_SEND's post-ack fanout when
 	// the receiver is NOT active in the chat. First business
 	// consumer of the notification-publisher infrastructure built
@@ -595,9 +589,6 @@ var applicationServicesSet = wire.NewSet(
 	provideActiveChatSessionTTL,
 	activechatsessionsvc.NewService,
 	wire.Bind(new(activechatsessionsvc.ActiveChatSessionService), new(*activechatsessionsvc.Service)),
-
-	chatunreadsvc.NewService,
-	wire.Bind(new(chatunreadsvc.ChatUnreadService), new(*chatunreadsvc.Service)),
 
 	userblocksvc.NewService,
 	wire.Bind(new(userblocksvc.UserBlockService), new(*userblocksvc.Service)),

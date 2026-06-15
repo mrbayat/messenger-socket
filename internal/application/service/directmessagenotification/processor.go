@@ -6,7 +6,7 @@
 // the realtime substrate event, so pushing a notification on top
 // would be redundant + annoying noise).
 //
-// STRUCTURAL SIBLING of directmessageunread.Service — same shape:
+// Shape:
 //
 //   - AsyncRunner.Run for off-hot-path execution.
 //   - UserOnlineDevicesService for the per-receiver online gate.
@@ -19,16 +19,11 @@
 // the realtime substrate and saw the message live, so a push on top
 // would be redundant noise.
 //
-// Differs from unread in:
-//
-//   - Action on offline: publish a chat:direct:new notification
-//     via notificationpublisher.Service instead of incrementing the
-//     unread counter.
-//   - Fail-as-online on the online lookup failure (vs fail-closed in
-//     unread). Rationale: a false-positive push notification is
-//     annoying user-facing noise (their phone buzzes for a message
-//     they may be actively viewing); a missed unread badge is silent
-//     data loss. Different failure modes → different defaults.
+// On the online lookup failure the processor fails AS-ONLINE (skips
+// the push). Rationale: a false-positive push notification is annoying
+// user-facing noise (the phone buzzes for a message the user may be
+// actively viewing), so suppressing on uncertainty is the safe
+// default.
 //
 // Onion: depends on three application-layer abstractions
 // (UserOnlineDevicesService, notificationpublisher.Service,
@@ -54,11 +49,10 @@ type Service struct {
 }
 
 // NewService wires the processor from its three dependencies.
-// The AsyncRunner is the project-wide bounded worker pool — same
-// instance used by directmessageunread.Service and every other
-// async-publisher. Per-task timeout, queue size, and shutdown
-// drain are configured at runner construction (ASYNC_RUNNER_*
-// env). This processor does NOT manage its own pool.
+// The AsyncRunner is the project-wide bounded worker pool — the same
+// instance shared by every async-publisher. Per-task timeout, queue
+// size, and shutdown drain are configured at runner construction
+// (ASYNC_RUNNER_* env). This processor does NOT manage its own pool.
 func NewService(
 	onlineDevices useronlinedevicessvc.UserOnlineDevicesService,
 	publisher *notificationpublishersvc.Service,
@@ -126,10 +120,6 @@ func (s *Service) Process(
 			// notification on a real offline receiver) just means
 			// the user finds out about the new message on their
 			// next chat-list refresh — much less harmful.
-			//
-			// Opposite of UnreadProcessor's fail-CLOSED choice (a
-			// missed unread badge is silent data loss; a missed
-			// notification just defers discovery).
 			logger.Warn("direct-message-notification: online lookup failed; skipping notification (fail-as-online)",
 				"category", "NOTIFICATION",
 				"sub_category", "CHAT_DIRECT_NEW",

@@ -10,7 +10,10 @@ import (
 	"socket-gateway-service/internal/application/port"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
-	chatunreadsvc "socket-gateway-service/internal/application/service/chatunread"
+	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
+	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
+	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
+	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
@@ -20,10 +23,6 @@ import (
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/infrastructure/async"
-	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
-	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
-	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
-	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	cassandrainfra "socket-gateway-service/internal/infrastructure/cassandra"
 	"socket-gateway-service/internal/infrastructure/config"
 	grpcmanager "socket-gateway-service/internal/infrastructure/grpc/manager"
@@ -61,10 +60,10 @@ type app struct {
 	// entry point for the new device:event channel; example services
 	// are registered so Wire materializes the graph (no consumers
 	// yet — future feature handlers will inject them).
-	DeviceSequence *devicesequencesvc.Service
+	DeviceSequence  *devicesequencesvc.Service
 	EventDispatcher *eventdispatchersvc.Service
-	DeviceMessage  *devicemessagesvc.Service
-	DeviceChat     *devicechatsvc.Service
+	DeviceMessage   *devicemessagesvc.Service
+	DeviceChat      *devicechatsvc.Service
 
 	AsyncRunner *async.Runner
 
@@ -72,7 +71,6 @@ type app struct {
 
 	AccountService           accountsvc.UserAccountService
 	ActiveChatSessionService activechatsessionsvc.ActiveChatSessionService
-	ChatUnreadService        chatunreadsvc.ChatUnreadService
 	UserBlockService         userblocksvc.UserBlockService
 	UserPresenceService      userpresencesvc.UserPresenceService
 	UserContactService       usercontactsvc.UserContactService

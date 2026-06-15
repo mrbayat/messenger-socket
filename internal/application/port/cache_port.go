@@ -42,8 +42,13 @@ type Cache interface {
 	// Implementations must NOT issue one round-trip per key.
 	//
 	// Empty keys is a no-op (returns nil without contacting the backend).
-	// Per-key INCR results are intentionally discarded: the hot
-	// "increment unread on new message" path doesn't need them.
+	// Per-key INCR results are intentionally discarded — this is the
+	// fire-and-forget counter-bump variant; callers that need the new
+	// values back use IncrBatchValues.
+	//
+	// NOTE: no caller today (the former unread-counter consumer was
+	// removed). Kept as the values-discarding counterpart to
+	// IncrBatchValues; wire it up or drop it if still unused later.
 	IncrBatch(ctx context.Context, keys []string) error
 
 	// Incr atomically increments the integer value at key by 1 and

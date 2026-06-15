@@ -71,7 +71,6 @@ import (
 //
 //   - No response builder (no new UUIDv7 generation — edits
 //     reference an existing messageId supplied by the client).
-//   - No unread processor (edits don't change unread counts).
 //   - Different dispatcher types (EditDirectMessageDeliveryDispatcher,
 //     EditDirectMessageSenderSyncDispatcher).
 //

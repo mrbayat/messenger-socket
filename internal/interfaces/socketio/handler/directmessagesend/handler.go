@@ -18,13 +18,13 @@
 //     - Emit ack to the originating socket (block is invisible to
 //     sender per messenger UX convention — silent-drop would
 //     cause the sender's client to time out).
-//     - SKIP receiver delivery + unread. No downstream consumer
+//     - SKIP receiver delivery. No downstream consumer
 //     learns of the attempt; receiver sees nothing.
 //
 //     5b. NON-BLOCKED branch:
 //     - Emit ack to the originating socket.
-//     - Fire post-ack fan-out (receiver delivery, unread,
-//     sender sync) — best-effort, doesn't gate the ack.
+//     - Fire post-ack fan-out (receiver delivery, push
+//     notification, sender sync) — best-effort, doesn't gate the ack.
 //
 // Both ack and validation-error emits target the originating socket
 // via EmitToSocket — NOT the user's personal room (which would
@@ -74,18 +74,14 @@ import (
 //     emit per device with per-device ciphertext on a
 //     per-device room. Best-effort; per-device failures
 //     are isolated inside the dispatcher.
-//   - unread     — async unread-counter maintenance. Submits the
-//     IsActive check + IncrementUnread call to the
-//     shared AsyncRunner so the realtime path never
-//     waits on Redis. Process returns immediately;
-//     the actual work runs on a worker goroutine.
 //   - senderSync — sender multi-device sync placeholder. Today a
 //     no-op (empty struct, returns nil); the contract
 //     is locked here so the future implementation
 //     phase is additive. Wired into the handler flow
-//     between unread and the sender ack — mirrors the
-//     receiver dispatcher's position relative to the
-//     ack ("server does the work, then confirms").
+//     between receiver delivery and the sender ack —
+//     mirrors the receiver dispatcher's position
+//     relative to the ack ("server does the work,
+//     then confirms").
 //   - errors     — centralised SocketErrorResponder. Three methods
 //     (EmitBadRequest / EmitInternalError /
 //     EmitNotFound) all emit the same minimal envelope
@@ -100,7 +96,6 @@ type Handler struct {
 	emit         port.Emitter
 	userBlocks   userblocksvc.UserBlockService
 	dispatcher   directmessage.DirectMessageDeliveryDispatcher
-	unread       directmessage.UnreadProcessor
 	notification directmessage.MessageNotificationProcessor
 	senderSync   directmessage.SenderDeviceSyncDispatcher
 	errors       domainsocketio.SocketErrorResponder
@@ -109,18 +104,17 @@ type Handler struct {
 
 // NewHandler wires the handler from its dependencies.
 //
-// notification is the structural sibling of unread — same async,
-// IsActive-gated, post-ack-fanout processor. Fires a
-// chat:direct:new push notification when the receiver is NOT
-// currently active in the chat. First business consumer of the
-// notification infrastructure built in the prior phase.
+// notification is an async, IsActive-gated, post-ack-fanout
+// processor. Fires a chat:direct:new push notification when the
+// receiver is NOT currently active in the chat. First business
+// consumer of the notification infrastructure built in the prior
+// phase.
 func NewHandler(
 	validator directmessage.DirectMessageSendValidator,
 	builder directmessage.DirectMessageSendResponseBuilder,
 	emit port.Emitter,
 	userBlocks userblocksvc.UserBlockService,
 	dispatcher directmessage.DirectMessageDeliveryDispatcher,
-	unread directmessage.UnreadProcessor,
 	notification directmessage.MessageNotificationProcessor,
 	senderSync directmessage.SenderDeviceSyncDispatcher,
 	errors domainsocketio.SocketErrorResponder,
@@ -132,7 +126,6 @@ func NewHandler(
 		emit:         emit,
 		userBlocks:   userBlocks,
 		dispatcher:   dispatcher,
-		unread:       unread,
 		notification: notification,
 		senderSync:   senderSync,
 		errors:       errors,
@@ -241,7 +234,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if blocked {
 		// BLOCKED branch.
 		//
-		// Receiver-side work (delivery + unread) is skipped — the
+		// Receiver-side work (delivery) is skipped — the
 		// receiver must not see the message (privacy guarantee).
 		//
 		// Sender-side sync STILL runs because the sender's OTHER
@@ -285,9 +278,10 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 }
 
 // dispatchAsyncFanout runs the post-ack best-effort work:
-// receiver delivery, async unread processing, and sender-device
-// sync. Sequential dispatch (Shape A) — the concurrency analysis
-// is in the package-level doc comment / commit message:
+// receiver delivery, async push-notification processing, and
+// sender-device sync. Sequential dispatch (Shape A) — the
+// concurrency analysis is in the package-level doc comment /
+// commit message:
 //
 //   - Sender-sync is a no-op placeholder today; running it in
 //     parallel with receiver-delivery saves zero µs.
@@ -310,15 +304,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 //     devices; per-device errors isolated inside the dispatcher;
 //     return error ignored (best-effort).
 //
-//   - unread.Process — INTERNALLY ASYNC. The call submits a closure
-//     to the shared AsyncRunner and returns immediately. The
-//     IsActive lookup + IncrementUnread happen on a worker
+//   - notification.Process — INTERNALLY ASYNC. The call submits a
+//     closure to the shared AsyncRunner and returns immediately.
+//     The IsActive lookup + Kafka publish happen on a worker
 //     goroutine with its own bounded context (independent of ctx
-//     here; the work must outlive the handler return). Calling it
-//     at this position is a no-op-cost ordering choice — placing
-//     the call structurally inside the post-ack fan-out makes the
-//     "ack does not wait on unread" dependency clear in code, even
-//     though it's already true at runtime.
+//     here; the work must outlive the handler return).
 //
 //   - senderSync.Dispatch — placeholder; returns nil. The future
 //     implementation will fan out to the sender's other devices;
@@ -331,14 +321,11 @@ func (h *Handler) dispatchAsyncFanout(
 	serverTimestamp int64,
 ) {
 	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(envelope, payload, senderUserID, senderDeviceID, senderDisplayName, serverTimestamp))
-	h.unread.Process(ctx, payload.ChatID, payload.ReceiverUserID)
-	// Sibling of h.unread.Process above — same async + IsActive-
-	// gated shape. Triggers a chat:direct:new push notification
-	// for the receiver IF they are NOT currently active in the
-	// chat. Zero hot-path cost (the IsActive lookup + Kafka
-	// publish happen on the AsyncRunner pool); failures are
-	// logged + swallowed inside the processor and never affect
-	// the send flow.
+	// Async + IsActive-gated: triggers a chat:direct:new push
+	// notification for the receiver IF they are NOT currently active
+	// in the chat. Zero hot-path cost (the IsActive lookup + Kafka
+	// publish happen on the AsyncRunner pool); failures are logged +
+	// swallowed inside the processor and never affect the send flow.
 	h.notification.Process(ctx, payload.ChatID, payload.ReceiverUserID, envelope.Data.MessageID, string(payload.MessageType))
 	_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID, serverTimestamp))
 }
