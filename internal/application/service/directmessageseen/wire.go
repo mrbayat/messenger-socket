@@ -47,10 +47,9 @@ const WireEventDirectMessageSeen = "DIRECT_MESSAGE_SEEN"
 // DirectMessageSeenWirePayload is the PUBLIC, client-facing `data`
 // shape for the DIRECT_MESSAGE_SEEN event.
 //
-// PRESERVED from the pre-substrate wire contract — both legacy
-// fields kept verbatim:
+// Wire fields:
 //   - chatId
-//   - messageId
+//   - messageIds  (the batch of first-seen message ids)
 //
 // ADDED by the substrate migration:
 //   - deviceEventSeq — the per-device monotonic sequence allocated
@@ -73,13 +72,13 @@ const WireEventDirectMessageSeen = "DIRECT_MESSAGE_SEEN"
 //	  "data": {
 //	    "deviceEventSeq": 156,
 //	    "chatId":         "chat_1",
-//	    "messageId":      "msg_1"
+//	    "messageIds":     ["msg_1", "msg_2"]
 //	  }
 //	}
 type DirectMessageSeenWirePayload struct {
-	DeviceEventSeq int64  `json:"deviceEventSeq"`
-	ChatID         string `json:"chatId"`
-	MessageID      string `json:"messageId"`
+	DeviceEventSeq int64    `json:"deviceEventSeq"`
+	ChatID         string   `json:"chatId"`
+	MessageIDs     []string `json:"messageIds"`
 }
 
 // toDirectMessageSeenWirePayload is the substrate-to-wire
@@ -87,9 +86,9 @@ type DirectMessageSeenWirePayload struct {
 // to the public {event, status, data} wire shape.
 //
 // FIELD MAPPINGS:
-//   - envelope.DeviceSeq          → data.deviceEventSeq  (rename)
-//   - envelope.Payload.ChatID     → data.chatId          (verbatim)
-//   - envelope.Payload.MessageID  → data.messageId       (verbatim)
+//   - envelope.DeviceSeq           → data.deviceEventSeq  (rename)
+//   - envelope.Payload.ChatID      → data.chatId          (verbatim)
+//   - envelope.Payload.MessageIDs  → data.messageIds      (verbatim)
 //
 // DROPPED (internal-only, never leak to clients):
 //   - envelope.EventType
@@ -110,7 +109,7 @@ func toDirectMessageSeenWirePayload(envelope deviceevent.DeviceEvent) any {
 		DirectMessageSeenWirePayload{
 			DeviceEventSeq: envelope.DeviceSeq,
 			ChatID:         payload.ChatID,
-			MessageID:      payload.MessageID,
+			MessageIDs:     payload.MessageIDs,
 		},
 	)
 }

@@ -1,39 +1,44 @@
 // Package directmessagedeliveredack contains the Socket.IO event
 // handler for DIRECT_MESSAGE_DELIVERED_ACK. The handler is the
-// receiver-side acknowledgement endpoint: a receiver's device
-// emits this event on receipt of a DIRECT_MESSAGE_DELIVERED, and
+// receiver-side acknowledgement endpoint: a receiver's device emits
+// this event carrying a BATCH of messageIds it has just received, and
 // the gateway:
 //
-//  1. Decodes + validates → BAD_REQUEST on failure (no detail
-//     leaks; the validator's error is observability-only).
+//  1. Decodes + validates the batch → BAD_REQUEST on failure (no
+//     detail leaks; the validator's error is observability-only).
 //
-//  2. Emits a local-ACK echo back to the originating socket. Done
-//     UNCONDITIONALLY (even for duplicate acks) so the client
-//     always gets a structural round-trip confirmation.
+//  2. Emits a local-ACK echo back to the originating socket, carrying
+//     the FULL request list. Done UNCONDITIONALLY (even when every id
+//     is a duplicate) so the client always gets a structural
+//     round-trip confirmation of the whole batch.
 //
-//  3. Atomically marks the (DELIVERED, chat, message, user) tuple
-//     via MessageAckTracker.MarkFirst. The atomicity is the
-//     idempotency guarantee — concurrent acks from a user's
-//     multiple devices cannot both win "first."
+//  3. Atomically computes a first-delivered MASK over the whole batch
+//     in ONE Redis round-trip via MessageAckTracker.MarkFirstBatch
+//     (HSETNX per messageId field on the per-(chat,user) hash). The
+//     atomicity is the idempotency guarantee — concurrent acks from a
+//     user's multiple devices cannot both win "first" for a message.
 //
-//  4. ONLY if first-delivery: broadcast
-//     DIRECT_MESSAGE_DELIVERED_CONFIRM to the original sender's
-//     personal room (every device of the sender renders "✓✓
-//     delivered").
+//  4. ONLY for the first-delivered subset (mask == true): fan ONE
+//     DIRECT_MESSAGE_DELIVERED_CONFIRM (carrying the list of
+//     first-delivered ids) out to the original sender's devices.
+//     Empty subset → nothing to broadcast.
 //
 // Error-mode asymmetry:
 //
-//   - Redis MarkFirst failure → return non-nil error → wrapper
-//     surfaces INTERNAL_SERVER_ERROR. The receiver's client
-//     retries; on retry Redis is hopefully back and the marker
-//     gets set cleanly.
+//   - Redis MarkFirstBatch failure → return non-nil error → wrapper
+//     surfaces INTERNAL_SERVER_ERROR. The receiver's client retries;
+//     on retry Redis is hopefully back and the markers get set
+//     cleanly. (The echo already fired.)
 //
 //   - Broadcast failure → best-effort, log and continue. If the
 //     sender isn't connected the broadcast naturally goes nowhere.
 //
-// PERSISTENCE: there is none on this path. The Redis first-
-// delivered marker via MessageAckTracker handles idempotency for
-// repeated acks; no durable record of ack events is kept.
+//   - Decode / validation failure → categorical BAD_REQUEST (data:
+//     {}), return nil.
+//
+// PERSISTENCE: there is none on this path. The Redis first-delivered
+// markers via MessageAckTracker handle idempotency for repeated acks;
+// no durable record of ack events is kept.
 package directmessagedeliveredack
 
 import (
@@ -69,12 +74,12 @@ import (
 //     WithErrorRecovery wrapper, for INTERNAL_SERVER_ERROR
 //     on panics / unexpected non-nil returns).
 type Handler struct {
-	validator      directmessage.DirectMessageDeliveredAckValidator
-	emit           port.Emitter
-	tracker        directmessage.MessageAckTracker
-	confirmFanout  directmessage.DirectMessageDeliveredConfirmDispatcher
-	errors         domainsocketio.SocketErrorResponder
-	sessions       socketsession.SocketSessionStore
+	validator     directmessage.DirectMessageDeliveredAckValidator
+	emit          port.Emitter
+	tracker       directmessage.MessageAckTracker
+	confirmFanout directmessage.DirectMessageDeliveredConfirmDispatcher
+	errors        domainsocketio.SocketErrorResponder
+	sessions      socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
@@ -158,87 +163,86 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	receiverUserID := session.UserID
 	receiverDeviceID := session.DeviceID
 	// Step 1: Local ACK echo to the originating socket. Fires
-	// UNCONDITIONALLY — even for duplicate acks. The client's
-	// retry logic shouldn't have to distinguish "you're being
-	// silently dropped" from "the server already saw this": every
-	// ack gets a server response. Emit failures here are
+	// UNCONDITIONALLY — even when every id is a duplicate. The
+	// client's retry logic shouldn't have to distinguish "you're
+	// being silently dropped" from "the server already saw this":
+	// every ack gets a server response. The echo carries the FULL
+	// request list (not just the first-delivered subset) — it
+	// confirms receipt of the whole batch. Emit failures here are
 	// best-effort (the client's own ack-retry flow covers it).
 	echo := directmessage.DirectMessageDeliveredAckEcho{
-		ChatID:    payload.ChatID,
-		MessageID: payload.MessageID,
+		ChatID:     payload.ChatID,
+		MessageIDs: payload.MessageIDs,
 	}
 	if err := h.emit.EmitToSocket(ctx, socketID, response.Success(event.DirectMessageDeliveredAck, echo)); err != nil {
 		// Continue — the idempotency check still needs to run so
 		// duplicate-ack accounting stays correct.
 		logger.Warn("direct-message-delivered-ack: echo emit failed",
 			"socket_id", socketID,
-			"message_id", payload.MessageID,
+			"message_count", len(payload.MessageIDs),
 			"err", err,
 		)
 	}
 
-	// Step 2: Atomic first-delivery check + claim. Single Redis
-	// round-trip; concurrent acks from the user's multiple devices
-	// race here and exactly one wins "first" (the others return
-	// false). The atomicity is the entire correctness story —
-	// there is intentionally NO separate IsFirst + Mark pair.
-	first, err := h.tracker.MarkFirst(
+	// Step 2: Atomic first-delivery mask over the WHOLE batch in a
+	// single Redis round-trip. mask[i] reports whether messageIDs[i]
+	// is the first (DELIVERED, chat, message, user) claim. Concurrent
+	// acks from the user's multiple devices race here per-field and
+	// exactly one wins "first" per message. The atomicity is the
+	// entire correctness story — there is intentionally NO separate
+	// IsFirst + Mark pair.
+	mask, err := h.tracker.MarkFirstBatch(
 		ctx,
 		directmessage.AckTypeDelivered,
 		payload.ChatID,
-		payload.MessageID,
 		receiverUserID,
+		payload.MessageIDs,
 	)
-
 	if err != nil {
 		// Transient Redis failure. Return non-nil so the wrapper
 		// emits INTERNAL_SERVER_ERROR; the client's ack retry will
 		// race through this path again, and Redis-up resolves
-		// cleanly. Returning nil would silently lose the side
-		// effects for this message.
-		return fmt.Errorf("direct-message-delivered-ack: mark-first: %w", err)
+		// cleanly. The echo already fired above; returning nil would
+		// silently lose the side effects for this batch.
+		return fmt.Errorf("direct-message-delivered-ack: mark-first-batch: %w", err)
 	}
-	if !first {
-		// Duplicate ack from this user (their own previous device
-		// already claimed first). Local echo already fired above;
-		// no further work.
-		// TODO(observability): increment a "ack_duplicate" counter.
+
+	// Step 3: collect the first-delivered subset. mask is
+	// index-aligned with payload.MessageIDs (we never reordered it),
+	// so firstIDs preserves the original order. An intra-batch
+	// duplicate id is marked first only on its first occurrence.
+	firstIDs := collectFirstDelivered(payload.MessageIDs, mask)
+	if len(firstIDs) == 0 {
+		// All ids were duplicates (other device / retry). The local
+		// echo already fired; nothing to broadcast.
+		// TODO(observability): increment a "ack_duplicate_batch" counter.
 		return nil
 	}
 
-	// Step 3: First-delivery side effect — fan the DELIVERED_CONFIRM
-	// out to the original sender's devices via the device-event
-	// substrate. The Redis MarkFirst above is the idempotency gate;
-	// if the fanout below silently no-ops (sender offline / device
-	// resolution failure / per-device dispatch failure), the marker
-	// remains set and a client retry would skip this step — the
-	// right outcome: we don't want duplicate confirms from a retry,
-	// we accept that this single attempt is the one shot.
+	// Step 4: First-delivery side effect — fan ONE DELIVERED_CONFIRM
+	// (carrying all firstIDs) out to the original sender's devices via
+	// the device-event substrate. The MarkFirstBatch above is the
+	// idempotency gate; if the fanout below silently no-ops (sender
+	// offline / device resolution failure / per-device dispatch
+	// failure), the markers remain set and a client retry would skip
+	// this step — the right outcome: we don't want duplicate confirms
+	// from a retry, we accept that this single attempt is the one shot.
 	//
-	// MIGRATED — per-device dispatch via the substrate (replaces
-	// the legacy direct UserPersonal broadcast):
+	// Per-device dispatch via the substrate (device_seq allocated ONCE
+	// per device for the batched event, Kafka-persisted, then per-device
+	// emit). Wire data carries {chatId, messageIds, userId, deviceId,
+	// status} + deviceEventSeq; the broadcast event name
+	// (DIRECT_MESSAGE_DELIVERED_CONFIRM) is unchanged.
 	//
-	//   - device resolution via userdevicequery.GetOtherUserDeviceIDs
-	//     inside the dispatcher (filters the receiver's deviceId in
-	//     the self-message edge case; no-op when sender != receiver)
-	//   - per-device device_seq allocated by EventDispatcher (one
-	//     Redis-pipeline INCR for N devices)
-	//   - Kafka publish to device-event-store BEFORE the socket emit
-	//     (persistence is the source of truth for offline replay)
-	//   - per-device emit to deviceevent.DeviceRoom(deviceID)
-	//   - Wire data preserves all five legacy fields (chatId,
-	//     messageId, userId, deviceId, status); adds deviceEventSeq
-	//
-	// Best-effort: confirmFanout.Dispatch never returns a non-nil
-	// error (the substrate is fire-and-forget per its contract); the
-	// dispatcher logs every failure mode itself. We swallow the
-	// returned nil-or-error defensively + continue.
+	// Best-effort: confirmFanout.Dispatch returns nil for every handled
+	// outcome (fire-and-forget by contract). We swallow the returned
+	// nil-or-error defensively + continue.
 	dispatchErr := h.confirmFanout.Dispatch(ctx, directmessage.DeliveredConfirmDispatchInput{
 		SenderID:         payload.SenderID,
 		ReceiverUserID:   receiverUserID,
 		ReceiverDeviceID: receiverDeviceID,
 		ChatID:           payload.ChatID,
-		MessageID:        payload.MessageID,
+		MessageIDs:       firstIDs,
 		Status:           directmessage.AckTypeDelivered,
 	})
 	if dispatchErr != nil {
@@ -249,7 +253,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 			"category", "DISPATCH",
 			"subCategory", "DELIVERED_CONFIRM",
 			"sender_id", payload.SenderID,
-			"message_id", payload.MessageID,
+			"message_count", len(firstIDs),
 			"err", dispatchErr,
 		)
 	}
@@ -257,10 +261,36 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	return nil
 }
 
-// decode pulls the first event argument out of Socket.IO's
-// variadic args and unmarshals it into the DTO. Supports JSON objects
-// or JSON.stringify (string / []byte). Returns false on any decode
-// failure so the caller surfaces a single BAD_REQUEST rather than partial state.
+// collectFirstDelivered returns the subset of ids whose index-aligned
+// mask entry is true, preserving original order. mask MUST be aligned
+// with ids (same length, positional) — the handler passes the exact
+// slice it gave MarkFirstBatch, so alignment holds. A length mismatch
+// is treated defensively as "nothing first" rather than risking an
+// out-of-range read; the tracker already guards the length invariant.
+func collectFirstDelivered(ids []string, mask []bool) []string {
+	if len(mask) != len(ids) {
+		return nil
+	}
+	firstIDs := make([]string, 0, len(ids))
+	for i, isFirst := range mask {
+		if isFirst {
+			firstIDs = append(firstIDs, ids[i])
+		}
+	}
+	return firstIDs
+}
+
+// decode pulls the first event argument out of Socket.IO's variadic
+// args and unmarshals it into the batch DTO. Supports JSON objects or
+// JSON.stringify (string / []byte). Returns false on any decode
+// failure so the caller surfaces a single BAD_REQUEST rather than
+// partial state.
+//
+// ROLLOUT COMPAT: a pre-batch client sending a single `messageId` (and
+// no `messageIds`) is folded into a one-element MessageIDs so both
+// wire shapes work during the migration. New clients send `messageIds`
+// and the legacy field is ignored. Validation of the folded result
+// happens downstream in the validator.
 func decode(args []any) (directmessage.DirectChatDeliveredAckPayload, bool) {
 	var p directmessage.DirectChatDeliveredAckPayload
 	if len(args) == 0 {
@@ -271,12 +301,10 @@ func decode(args []any) (directmessage.DirectChatDeliveredAckPayload, bool) {
 		if err := json.Unmarshal([]byte(v), &p); err != nil {
 			return p, false
 		}
-		return p, true
 	case []byte:
 		if err := json.Unmarshal(v, &p); err != nil {
 			return p, false
 		}
-		return p, true
 	default:
 		raw, err := json.Marshal(v)
 		if err != nil {
@@ -285,6 +313,18 @@ func decode(args []any) (directmessage.DirectChatDeliveredAckPayload, bool) {
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return p, false
 		}
-		return p, true
 	}
+	foldLegacyMessageID(&p)
+	return p, true
+}
+
+// foldLegacyMessageID maps a legacy single `messageId` into MessageIDs
+// when the client did not send the batch field. No-op for batch
+// clients (MessageIDs already populated) and for the empty case (the
+// validator rejects an empty MessageIDs).
+func foldLegacyMessageID(p *directmessage.DirectChatDeliveredAckPayload) {
+	if len(p.MessageIDs) == 0 && p.MessageID != "" {
+		p.MessageIDs = []string{p.MessageID}
+	}
+	p.MessageID = ""
 }

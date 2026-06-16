@@ -53,9 +53,20 @@ const (
 // SenderID is the user who SENT the original message (NOT the
 // receiver who's acking) — needed so the gateway knows whose
 // personal room to broadcast DELIVERED_CONFIRM into.
+//
+// BATCH: MessageIDs carries the full set of messages this ack covers
+// (one event acks N messages → one Redis round-trip, one fanout).
+// MessageID is a ROLLOUT-COMPAT shim for pre-batch clients that still
+// send a single `messageId`; decode() folds it into a one-element
+// MessageIDs when MessageIDs is empty. New clients send `messageIds`.
 type DirectChatDeliveredAckPayload struct {
-	ChatID    string `json:"chatId"`
-	SenderID  string `json:"senderId"`
+	ChatID     string   `json:"chatId"`
+	SenderID   string   `json:"senderId"`
+	MessageIDs []string `json:"messageIds"`
+
+	// MessageID is the legacy single-message field. Accepted during
+	// rollout only; folded into MessageIDs by decode(). Do not read it
+	// in business logic — branch on MessageIDs.
 	MessageID string `json:"messageId"`
 }
 
@@ -65,9 +76,13 @@ type DirectChatDeliveredAckPayload struct {
 // the client always gets a server response, so its retry logic
 // doesn't have to distinguish "I'm being silently dropped" from
 // "server already saw this."
+//
+// BATCH: echoes the FULL request list (every messageId the client
+// asked to ack), NOT just the first-delivered subset — it confirms
+// receipt of the whole batch.
 type DirectMessageDeliveredAckEcho struct {
-	ChatID    string `json:"chatId"`
-	MessageID string `json:"messageId"`
+	ChatID     string   `json:"chatId"`
+	MessageIDs []string `json:"messageIds"`
 }
 
 // DirectMessageDeliveredConfirmEvent is the LEGACY broadcast shape
@@ -127,9 +142,12 @@ type DeliveredConfirmDispatchInput struct {
 	//      originator when sender == receiver (self-message).
 	ReceiverDeviceID string
 
-	// ChatID + MessageID identify the message being confirmed.
-	ChatID    string
-	MessageID string
+	// ChatID identifies the conversation; MessageIDs is the batch of
+	// first-delivered messages being confirmed (the dispatcher fans
+	// out ONE confirm carrying the whole list, allocating device_seq
+	// once per device — not once per message).
+	ChatID     string
+	MessageIDs []string
 
 	// Status is the AckType ("DELIVERED" today; "SEEN" later if
 	// the same dispatcher backs the SEEN confirm).
@@ -215,4 +233,30 @@ type MessageAckTracker interface {
 		ackType AckType,
 		chatID, messageID, userID string,
 	) (firstDelivery bool, err error)
+
+	// MarkFirstBatch atomically claims first-ack status for a BATCH of
+	// messageIDs for the (ackType, chatID, userID) tuple, in a SINGLE
+	// Redis round-trip. Returns a mask index-aligned with messageIDs:
+	// true = first ack for that message (caller broadcasts), false =
+	// duplicate (other device / retry / intra-batch repeat — skip).
+	//
+	// The mask is positional: firstMask[i] corresponds to
+	// messageIDs[i], so callers MUST NOT reorder messageIDs between
+	// the call and consuming the mask. An empty messageIDs slice
+	// returns (nil, nil) without touching Redis.
+	//
+	// This is the single source of truth for first-ack idempotency:
+	// MarkFirst is the one-element special case and routes through the
+	// same hash key, so single-message and batch acks for the same
+	// message dedup against each other. Same TTL-bounded semantics as
+	// MarkFirst; only freshly-inserted markers get the TTL (a duplicate
+	// does not refresh the window). A transient Redis failure returns a
+	// non-nil error — surfaced as INTERNAL_SERVER_ERROR; the client
+	// retries.
+	MarkFirstBatch(
+		ctx context.Context,
+		ackType AckType,
+		chatID, userID string,
+		messageIDs []string,
+	) (firstMask []bool, err error)
 }

@@ -121,7 +121,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveredConfir
 			"category", "DISPATCH",
 			"subCategory", "DELIVERED_CONFIRM",
 			"sender_id", in.SenderID,
-			"message_id", in.MessageID,
+			"message_count", len(in.MessageIDs),
 			"err", err,
 		)
 		return nil
@@ -134,7 +134,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveredConfir
 			"category", "DISPATCH",
 			"subCategory", "DELIVERED_CONFIRM",
 			"sender_id", in.SenderID,
-			"message_id", in.MessageID,
+			"message_count", len(in.MessageIDs),
 		)
 		return nil
 	}
@@ -146,11 +146,11 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveredConfir
 	// but the map shape is what DispatchToDevices accepts — one
 	// builder per device, closing over the shared value.
 	payload := deviceevent.DirectMessageDeliveredConfirmPayload{
-		ChatID:    in.ChatID,
-		MessageID: in.MessageID,
-		UserID:    in.ReceiverUserID,
-		DeviceID:  in.ReceiverDeviceID,
-		Status:    string(in.Status),
+		ChatID:     in.ChatID,
+		MessageIDs: in.MessageIDs,
+		UserID:     in.ReceiverUserID,
+		DeviceID:   in.ReceiverDeviceID,
+		Status:     string(in.Status),
 	}
 	builders := make(map[string]eventdispatcher.PayloadBuilder, len(deviceIDs))
 	for _, dID := range deviceIDs {

@@ -166,6 +166,15 @@ type Cache interface {
 	// concurrent writers).
 	Eval(ctx context.Context, script string, keys []string, args []any) (int64, error)
 
+	// EvalInt64s runs a Lua script whose reply is an ARRAY of integers,
+	// returning them as []int64 index-aligned with the script's return
+	// table. Same server-side atomicity and KEYS[]/ARGV[] binding as
+	// Eval — this is the array-returning sibling for batch operations
+	// that need a per-element result (e.g. a per-messageId
+	// first-claim mask). A nil-bulk reply normalises to (nil, nil).
+	// A non-array reply, or a non-integer element, is a typed error.
+	EvalInt64s(ctx context.Context, script string, keys []string, args []any) ([]int64, error)
+
 	// Exists reports whether key is present in the cache, agnostic to
 	// the value's underlying type (STRING, SET, HASH, …). Maps to the
 	// Redis EXISTS command. Returns (false, nil) on a clean miss;

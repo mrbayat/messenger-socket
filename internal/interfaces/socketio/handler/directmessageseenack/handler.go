@@ -1,37 +1,45 @@
 // Package directmessageseenack contains the Socket.IO event handler
 // for DIRECT_MESSAGE_SEEN_ACK. The handler is the receiver-side
-// read-receipt endpoint: a receiver's device emits this event when
-// the user has actually viewed the message, and the gateway:
+// read-receipt endpoint: a receiver's device emits this event
+// carrying a BATCH of messageIds the user has actually viewed, and
+// the gateway:
 //
-//  1. Decodes + validates → BAD_REQUEST on failure (no detail leaks).
-//  2. Emits a local-ACK echo back to the originating socket
-//     UNCONDITIONALLY (even for duplicate acks).
-//  3. Atomically marks the (SEEN, chat, message, user) tuple via the
-//     SHARED MessageAckTracker — the same atomic SET-NX-EX primitive
-//     used by the DELIVERED handler. The AckType parameter namespaces
-//     the Redis key so DELIVERED and SEEN markers coexist for the
-//     same message without colliding.
-//  4. ONLY if first-seen: broadcast DIRECT_MESSAGE_SEEN (NOT
-//     _CONFIRM — the cross-platform spec uses the unsuffixed name;
-//     do not "fix" the asymmetry with DELIVERED_CONFIRM) to the
-//     original sender's personal room. Minimal 2-field payload —
-//     chatId + messageId only.
+//  1. Decodes + validates the batch → BAD_REQUEST on failure (no
+//     detail leaks).
+//  2. Emits a local-ACK echo back to the originating socket carrying
+//     the FULL request list, UNCONDITIONALLY (even when every id is a
+//     duplicate).
+//  3. Atomically computes a first-seen MASK over the whole batch in
+//     ONE Redis round-trip via the SHARED MessageAckTracker
+//     (MarkFirstBatch — HSETNX per messageId field on the
+//     per-(chat,user) hash). The AckType parameter namespaces the
+//     Redis key so DELIVERED and SEEN markers coexist for the same
+//     message without colliding.
+//  4. ONLY for the first-seen subset (mask == true): fan ONE
+//     DIRECT_MESSAGE_SEEN (NOT _CONFIRM — the cross-platform spec
+//     uses the unsuffixed name; do not "fix" the asymmetry with
+//     DELIVERED_CONFIRM) carrying the list of first-seen ids out to
+//     the original sender's devices. Minimal payload — chatId +
+//     messageIds only. Empty subset → nothing to broadcast.
 //
 // Error-mode asymmetry (identical to DELIVERED handler — see its
 // package doc):
 //
-//   - Redis MarkFirst failure → return non-nil → wrapper emits
-//     INTERNAL_SERVER_ERROR; client retries.
+//   - Redis MarkFirstBatch failure → return non-nil → wrapper emits
+//     INTERNAL_SERVER_ERROR; client retries. (The echo already fired.)
 //   - Broadcast failure → log + continue (best-effort).
+//   - Decode / validation failure → categorical BAD_REQUEST (data:
+//     {}), return nil.
 //
 // PERSISTENCE: there is none on this path. The Redis first-seen
-// marker via MessageAckTracker handles idempotency for repeated
-// acks; no durable record of ack events is kept.
+// markers via MessageAckTracker handle idempotency for repeated acks;
+// no durable record of ack events is kept.
 //
-// REUSE STATEMENT: this handler shares MessageAckTracker and
-// MessageAckMarker (via the tracker) with the DELIVERED handler.
-// The two handlers are intentional twins; extracting a base type
-// would over-abstract for only two ack types.
+// REUSE STATEMENT: this handler shares MessageAckTracker (and thus the
+// per-(chat,user) ack hash) with the DELIVERED handler — single and
+// batch acks for the same message dedup against each other through the
+// same MarkFirstBatch. The two handlers are intentional twins;
+// extracting a base type would over-abstract for only two ack types.
 package directmessageseenack
 
 import (
@@ -56,12 +64,12 @@ import (
 // SocketErrorResponder are wired ONCE in DI and injected into both
 // handlers.
 type Handler struct {
-	validator   directmessage.DirectMessageSeenAckValidator
-	emit        port.Emitter
-	tracker     directmessage.MessageAckTracker
-	seenFanout  directmessage.DirectMessageSeenDispatcher
-	errors      domainsocketio.SocketErrorResponder
-	sessions    socketsession.SocketSessionStore
+	validator  directmessage.DirectMessageSeenAckValidator
+	emit       port.Emitter
+	tracker    directmessage.MessageAckTracker
+	seenFanout directmessage.DirectMessageSeenDispatcher
+	errors     domainsocketio.SocketErrorResponder
+	sessions   socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
@@ -137,14 +145,16 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	receiverUserID := session.UserID
 
 	// Step 1: Local ACK echo to the originating socket. Fires
-	// UNCONDITIONALLY — every ack gets a server response so the
-	// client's retry logic doesn't have to distinguish "silently
-	// dropped" from "already seen." Best-effort: emit failure here
-	// does not abort the flow (the idempotency check still needs
-	// to run for correct accounting).
+	// UNCONDITIONALLY — even when every id is a duplicate. Every ack
+	// gets a server response so the client's retry logic doesn't have
+	// to distinguish "silently dropped" from "already seen." The echo
+	// carries the FULL request list (not just the first-seen subset)
+	// — it confirms receipt of the whole batch. Best-effort: emit
+	// failure here does not abort the flow (the idempotency check
+	// still needs to run for correct accounting).
 	echo := directmessage.DirectMessageSeenAckEcho{
-		ChatID:    payload.ChatID,
-		MessageID: payload.MessageID,
+		ChatID:     payload.ChatID,
+		MessageIDs: payload.MessageIDs,
 	}
 	if err := h.emit.EmitToSocket(ctx, socketID, ackEnvelope{
 		Event: event.DirectMessageSeenAck,
@@ -152,69 +162,68 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}); err != nil {
 		logger.Warn("direct-message-seen-ack: echo emit failed",
 			"socket_id", socketID,
-			"message_id", payload.MessageID,
+			"message_count", len(payload.MessageIDs),
 			"err", err,
 		)
 	}
 
-	// Step 2: Atomic first-seen check + claim. Reuses the same
-	// MessageAckTracker as DELIVERED — only the AckType differs.
-	// The Redis key namespaces by AckType, so DELIVERED and SEEN
-	// markers for the same message coexist independently. A user
-	// can have both markers set (the normal case once they view the
-	// message) without one erasing the other.
-	first, err := h.tracker.MarkFirst(
+	// Step 2: Atomic first-seen mask over the WHOLE batch in a single
+	// Redis round-trip. mask[i] reports whether messageIDs[i] is the
+	// first (SEEN, chat, message, user) claim. Reuses the same
+	// MessageAckTracker as DELIVERED — only the AckType differs. The
+	// Redis key namespaces by AckType, so DELIVERED and SEEN markers
+	// for the same message coexist independently (a user normally ends
+	// up with both, neither erasing the other).
+	mask, err := h.tracker.MarkFirstBatch(
 		ctx,
 		directmessage.AckTypeSeen,
 		payload.ChatID,
-		payload.MessageID,
 		receiverUserID,
+		payload.MessageIDs,
 	)
 	if err != nil {
 		// Transient Redis failure. Surface as INTERNAL_SERVER_ERROR
-		// via the wrapper; client's ack retry races through this
-		// path again, and Redis-up resolves cleanly.
-		return fmt.Errorf("direct-message-seen-ack: mark-first: %w", err)
+		// via the wrapper; the client's ack retry races through this
+		// path again, and Redis-up resolves cleanly. The echo already
+		// fired above.
+		return fmt.Errorf("direct-message-seen-ack: mark-first-batch: %w", err)
 	}
-	if !first {
-		// Duplicate SEEN ack from this user (their previous device
-		// already claimed first). Local echo above already fired;
-		// no further work.
-		// TODO(observability): increment a "seen_ack_duplicate" counter.
+
+	// Step 3: collect the first-seen subset. mask is index-aligned
+	// with payload.MessageIDs (we never reordered it), so firstIDs
+	// preserves the original order. An intra-batch duplicate id is
+	// marked first only on its first occurrence.
+	firstIDs := collectFirstSeen(payload.MessageIDs, mask)
+	if len(firstIDs) == 0 {
+		// All ids were duplicates (other device / retry). The local
+		// echo already fired; nothing to broadcast.
+		// TODO(observability): increment a "seen_ack_duplicate_batch" counter.
 		return nil
 	}
 
-	// Step 3: Fan DIRECT_MESSAGE_SEEN out to the original sender's
-	// devices via the device-event substrate. The Redis MarkFirst
-	// above is the idempotency gate; if the fanout below silently
-	// no-ops (sender offline / device-resolution failure / per-device
-	// dispatch failure), the marker remains set and a client retry
-	// would skip this step — the right outcome: no duplicate
-	// broadcasts from a retry; this single attempt is the one shot.
+	// Step 4: Fan ONE DIRECT_MESSAGE_SEEN (carrying all firstIDs) out
+	// to the original sender's devices via the device-event substrate.
+	// The MarkFirstBatch above is the idempotency gate; if the fanout
+	// below silently no-ops (sender offline / device-resolution
+	// failure / per-device dispatch failure), the markers remain set
+	// and a client retry would skip this step — the right outcome: no
+	// duplicate broadcasts from a retry; this single attempt is the
+	// one shot.
 	//
-	// MIGRATED — per-device dispatch via the substrate (replaces
-	// the legacy direct UserPersonal broadcast):
+	// Per-device dispatch via the substrate (device_seq allocated ONCE
+	// per device for the batched event, Kafka-persisted, then per-device
+	// emit). Wire data carries {chatId, messageIds} + deviceEventSeq;
+	// the broadcast event name (DIRECT_MESSAGE_SEEN, unsuffixed) is
+	// unchanged.
 	//
-	//   - device resolution via userdevicequery.GetOtherUserDeviceIDs
-	//     inside the dispatcher (filters the receiver's deviceId in
-	//     the self-message edge case; no-op when sender != receiver)
-	//   - per-device device_seq allocated by EventDispatcher (one
-	//     Redis-pipeline INCR for N devices)
-	//   - Kafka publish to device-event-store BEFORE the socket emit
-	//     (persistence is the source of truth for offline replay)
-	//   - per-device emit to deviceevent.DeviceRoom(deviceID)
-	//   - Wire data preserves the two legacy fields (chatId,
-	//     messageId); adds deviceEventSeq
-	//
-	// Best-effort: seenFanout.Dispatch never returns a non-nil error
-	// (the substrate is fire-and-forget per its contract); the
-	// dispatcher logs every failure mode itself. We swallow the
-	// returned nil-or-error defensively + continue.
+	// Best-effort: seenFanout.Dispatch returns nil for every handled
+	// outcome (fire-and-forget by contract). We swallow the returned
+	// nil-or-error defensively + continue.
 	dispatchErr := h.seenFanout.Dispatch(ctx, directmessage.SeenDispatchInput{
 		SenderID:         payload.SenderID,
 		ReceiverDeviceID: session.DeviceID,
 		ChatID:           payload.ChatID,
-		MessageID:        payload.MessageID,
+		MessageIDs:       firstIDs,
 	})
 	if dispatchErr != nil {
 		// Defensive: the dispatcher contract says nil-only. If a
@@ -224,12 +233,31 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 			"category", "DISPATCH",
 			"subCategory", "SEEN",
 			"sender_id", payload.SenderID,
-			"message_id", payload.MessageID,
+			"message_count", len(firstIDs),
 			"err", dispatchErr,
 		)
 	}
 
 	return nil
+}
+
+// collectFirstSeen returns the subset of ids whose index-aligned mask
+// entry is true, preserving original order. mask MUST be aligned with
+// ids (same length, positional) — the handler passes the exact slice
+// it gave MarkFirstBatch, so alignment holds. A length mismatch is
+// treated defensively as "nothing first" rather than risking an
+// out-of-range read; the tracker already guards the length invariant.
+func collectFirstSeen(ids []string, mask []bool) []string {
+	if len(mask) != len(ids) {
+		return nil
+	}
+	firstIDs := make([]string, 0, len(ids))
+	for i, isFirst := range mask {
+		if isFirst {
+			firstIDs = append(firstIDs, ids[i])
+		}
+	}
+	return firstIDs
 }
 
 // ackEnvelope is the wire envelope every emit in this handler wraps
@@ -242,8 +270,14 @@ type ackEnvelope struct {
 }
 
 // decode pulls the first event argument out of Socket.IO's variadic
-// args and unmarshals it into the DTO. Supports JSON objects or
+// args and unmarshals it into the batch DTO. Supports JSON objects or
 // JSON.stringify (string / []byte).
+//
+// ROLLOUT COMPAT: a pre-batch client sending a single `messageId` (and
+// no `messageIds`) is folded into a one-element MessageIDs so both
+// wire shapes work during the migration. New clients send `messageIds`
+// and the legacy field is ignored. Validation of the folded result
+// happens downstream in the validator.
 func decode(args []any) (directmessage.DirectChatSeenAckPayload, bool) {
 	var p directmessage.DirectChatSeenAckPayload
 	if len(args) == 0 {
@@ -254,12 +288,10 @@ func decode(args []any) (directmessage.DirectChatSeenAckPayload, bool) {
 		if err := json.Unmarshal([]byte(v), &p); err != nil {
 			return p, false
 		}
-		return p, true
 	case []byte:
 		if err := json.Unmarshal(v, &p); err != nil {
 			return p, false
 		}
-		return p, true
 	default:
 		raw, err := json.Marshal(v)
 		if err != nil {
@@ -268,6 +300,18 @@ func decode(args []any) (directmessage.DirectChatSeenAckPayload, bool) {
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return p, false
 		}
-		return p, true
 	}
+	foldLegacyMessageID(&p)
+	return p, true
+}
+
+// foldLegacyMessageID maps a legacy single `messageId` into MessageIDs
+// when the client did not send the batch field. No-op for batch
+// clients (MessageIDs already populated) and for the empty case (the
+// validator rejects an empty MessageIDs).
+func foldLegacyMessageID(p *directmessage.DirectChatSeenAckPayload) {
+	if len(p.MessageIDs) == 0 && p.MessageID != "" {
+		p.MessageIDs = []string{p.MessageID}
+	}
+	p.MessageID = ""
 }

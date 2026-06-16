@@ -428,6 +428,41 @@ func (c *Client) Eval(ctx context.Context, script string, keys []string, args []
 	return res, nil
 }
 
+// EvalInt64s runs a Lua script whose reply is an ARRAY, returning the
+// elements as []int64. keys bind to KEYS[]; args to ARGV[]. A nil-bulk
+// reply (goredis.Nil) normalises to (nil, nil). go-redis decodes RESP
+// integers as int64, so a well-formed integer array maps cleanly; a
+// non-array reply or a non-integer element surfaces as a typed error
+// so a caller never silently misreads a mask.
+//
+// Array-returning sibling of Eval. Used by the batch first-ack claim
+// (one HSETNX per field, returning a per-field 1/0 mask).
+func (c *Client) EvalInt64s(ctx context.Context, script string, keys []string, args []any) ([]int64, error) {
+	if c.inner == nil {
+		return nil, ErrClientClosed
+	}
+	raw, err := c.inner.WithContext(ctx).Eval(script, keys, args...).Result()
+	if err != nil {
+		if err == goredis.Nil {
+			return nil, nil
+		}
+		return nil, err
+	}
+	arr, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("redis: eval-int64s: unexpected reply type %T", raw)
+	}
+	out := make([]int64, len(arr))
+	for i, v := range arr {
+		n, ok := v.(int64)
+		if !ok {
+			return nil, fmt.Errorf("redis: eval-int64s: element %d not int64 (%T)", i, v)
+		}
+		out[i] = n
+	}
+	return out, nil
+}
+
 // Close releases pooled connections. Safe to call multiple times.
 func (c *Client) Close() error {
 	if c.inner == nil {

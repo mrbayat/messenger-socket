@@ -15,9 +15,20 @@ import "context"
 //
 // SenderID is the user who SENT the original message — the gateway
 // uses it to compute the personal-room target of the SEEN broadcast.
+//
+// BATCH: MessageIDs carries the full set of messages this ack covers
+// (one event acks N messages → one Redis round-trip, one fanout).
+// MessageID is a ROLLOUT-COMPAT shim for pre-batch clients that still
+// send a single `messageId`; decode() folds it into a one-element
+// MessageIDs when MessageIDs is empty. New clients send `messageIds`.
 type DirectChatSeenAckPayload struct {
-	ChatID    string `json:"chatId"`
-	SenderID  string `json:"senderId"`
+	ChatID     string   `json:"chatId"`
+	SenderID   string   `json:"senderId"`
+	MessageIDs []string `json:"messageIds"`
+
+	// MessageID is the legacy single-message field. Accepted during
+	// rollout only; folded into MessageIDs by decode(). Do not read it
+	// in business logic — branch on MessageIDs.
 	MessageID string `json:"messageId"`
 }
 
@@ -30,9 +41,13 @@ type DirectChatSeenAckPayload struct {
 // Same shape as DirectMessageDeliveredAckEcho; kept as a distinct
 // type for the same reason as the inbound DTO — semantically two
 // events, even when the wire shape currently matches.
+//
+// BATCH: echoes the FULL request list (every messageId the client
+// asked to ack), NOT just the first-seen subset — it confirms receipt
+// of the whole batch.
 type DirectMessageSeenAckEcho struct {
-	ChatID    string `json:"chatId"`
-	MessageID string `json:"messageId"`
+	ChatID     string   `json:"chatId"`
+	MessageIDs []string `json:"messageIds"`
 }
 
 // DirectMessageSeenEvent is the LEGACY broadcast shape for the
@@ -94,11 +109,14 @@ type SeenDispatchInput struct {
 	// DELIVERED_CONFIRM).
 	ReceiverDeviceID string
 
-	// ChatID + MessageID identify the message being marked seen.
-	// These are the only two fields that reach the sender's wire
-	// frame (plus the substrate-injected deviceEventSeq).
-	ChatID    string
-	MessageID string
+	// ChatID identifies the conversation; MessageIDs is the batch of
+	// first-seen messages being broadcast. ChatID + MessageIDs are the
+	// only fields that reach the sender's wire frame (plus the
+	// substrate-injected deviceEventSeq). The dispatcher fans out ONE
+	// SEEN event carrying the whole list, allocating device_seq once
+	// per device (not once per message).
+	ChatID     string
+	MessageIDs []string
 }
 
 // DirectMessageSeenDispatcher fans the first-seen broadcast out to

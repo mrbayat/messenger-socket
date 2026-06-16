@@ -80,7 +80,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.SeenDispatchInp
 			"category", "DISPATCH",
 			"subCategory", "SEEN",
 			"sender_id", in.SenderID,
-			"message_id", in.MessageID,
+			"message_count", len(in.MessageIDs),
 			"err", err,
 		)
 		return nil
@@ -90,7 +90,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.SeenDispatchInp
 			"category", "DISPATCH",
 			"subCategory", "SEEN",
 			"sender_id", in.SenderID,
-			"message_id", in.MessageID,
+			"message_count", len(in.MessageIDs),
 		)
 		return nil
 	}
@@ -100,8 +100,8 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.SeenDispatchInp
 	// DispatchToDevices see an independent copy — no shared-mutable-
 	// state hazard.
 	payload := deviceevent.DirectMessageSeenPayload{
-		ChatID:    in.ChatID,
-		MessageID: in.MessageID,
+		ChatID:     in.ChatID,
+		MessageIDs: in.MessageIDs,
 	}
 	builders := make(map[string]eventdispatcher.PayloadBuilder, len(deviceIDs))
 	for _, dID := range deviceIDs {

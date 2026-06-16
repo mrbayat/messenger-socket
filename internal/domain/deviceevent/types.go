@@ -485,7 +485,11 @@ type DirectMessageClearedPayload struct {
 //
 // FIELD ROLES:
 //
-//   - ChatID / MessageID: identify the message being confirmed.
+//   - ChatID: identifies the conversation.
+//   - MessageIDs: the BATCH of first-delivered messages this confirm
+//     covers — wire field "messageIds". One confirm event carries the
+//     whole list (device_seq allocated once per device, not per
+//     message).
 //   - UserID: the RECEIVER's userId (who acked) — wire field
 //     "userId", semantically "the receiver-user whose device acked".
 //   - DeviceID: the RECEIVER's deviceId (which specific device
@@ -495,19 +499,17 @@ type DirectMessageClearedPayload struct {
 //     for "SEEN" later via the same substrate path).
 //
 // Wire contract owned by the transformer in
-// directmessagedeliveredconfirm/wire.go: adds deviceEventSeq;
-// preserves all five existing wire fields verbatim from the
-// pre-substrate DirectMessageDeliveredConfirmEvent.
+// directmessagedeliveredconfirm/wire.go: adds deviceEventSeq.
 //
 // Status is `string` (not directmessage.AckType) to keep this
 // substrate package free of cross-domain imports — wire-equivalent
 // either way (both serialize as "DELIVERED").
 type DirectMessageDeliveredConfirmPayload struct {
-	ChatID    string `json:"chatId"`
-	MessageID string `json:"messageId"`
-	UserID    string `json:"userId"`
-	DeviceID  string `json:"deviceId"`
-	Status    string `json:"status"`
+	ChatID     string   `json:"chatId"`
+	MessageIDs []string `json:"messageIds"`
+	UserID     string   `json:"userId"`
+	DeviceID   string   `json:"deviceId"`
+	Status     string   `json:"status"`
 }
 
 // DirectMessageSeenPayload — INTERNAL per-device body for
@@ -515,20 +517,20 @@ type DirectMessageDeliveredConfirmPayload struct {
 // ORIGINAL SENDER's devices on first-seen (gated by
 // MessageAckTracker.MarkFirst with AckTypeSeen).
 //
-// MINIMAL by cross-platform-spec design — just chatId + messageId.
-// Asymmetric with DirectMessageDeliveredConfirmPayload (which
-// carries user/device/status). Intentional: the sender's UI
-// already knows the chat and message; the SEEN broadcast just
-// flips one icon. Do NOT add UserID / DeviceID / Status here —
-// that would expand the wire contract beyond what the spec allows.
+// MINIMAL by cross-platform-spec design — just chatId + messageIds
+// (the BATCH of first-seen messages; one event carries the whole
+// list, device_seq allocated once per device). Asymmetric with
+// DirectMessageDeliveredConfirmPayload (which carries
+// user/device/status). Intentional: the sender's UI already knows the
+// chat and messages; the SEEN broadcast just flips icons. Do NOT add
+// UserID / DeviceID / Status here — that would expand the wire
+// contract beyond what the spec allows.
 //
 // Wire contract owned by the transformer in
-// directmessageseen/wire.go: adds deviceEventSeq; preserves the
-// two existing wire fields verbatim from the pre-substrate
-// DirectMessageSeenEvent.
+// directmessageseen/wire.go: adds deviceEventSeq.
 type DirectMessageSeenPayload struct {
-	ChatID    string `json:"chatId"`
-	MessageID string `json:"messageId"`
+	ChatID     string   `json:"chatId"`
+	MessageIDs []string `json:"messageIds"`
 }
 
 // ChatPinnedPayload — INTERNAL per-device body for
