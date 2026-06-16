@@ -21,6 +21,7 @@ type Config struct {
 	ActiveChatSession ActiveChatSessionConfig
 	Cassandra         CassandraConfig
 	DeviceReplay      DeviceReplayConfig
+	Bootstrap         BootstrapConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -99,6 +100,7 @@ var envKeys = []string{
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
 	"ACTIVE_CHAT_SESSION_TTL",
 	"DEVICE_REPLAY_BATCH_SIZE",
+	"BOOTSTRAP_SCOPE_WINDOW_HOURS",
 	"CASSANDRA_HOSTS", "CASSANDRA_PORT",
 	"CASSANDRA_KEYSPACE", "CASSANDRA_DATACENTER",
 	"CASSANDRA_USERNAME", "CASSANDRA_PASSWORD",
@@ -157,6 +159,9 @@ func Load() (*Config, error) {
 	// Phase 3 substrate was built against (production-neutral
 	// when the env var is unset).
 	v.SetDefault("DEVICE_REPLAY_BATCH_SIZE", 100)
+	// Bootstrap sync-scope window default — 24h when the env var is
+	// unset (see BootstrapConfig.ScopeWindowHours).
+	v.SetDefault("BOOTSTRAP_SCOPE_WINDOW_HOURS", 24)
 
 	cfg := &Config{}
 	decode := func(c *mapstructure.DecoderConfig) {
@@ -189,6 +194,9 @@ func Load() (*Config, error) {
 	}
 	if err := v.Unmarshal(&cfg.Cassandra, decode); err != nil {
 		return nil, fmt.Errorf("config: decode cassandra: %w", err)
+	}
+	if err := v.Unmarshal(&cfg.Bootstrap, decode); err != nil {
+		return nil, fmt.Errorf("config: decode bootstrap: %w", err)
 	}
 
 	// gRPC services use per-service env prefixes that don't fit cleanly into
@@ -233,3 +241,4 @@ func AsyncRunnerCfg(c *Config) AsyncRunnerConfig             { return c.AsyncRun
 func ActiveChatSessionCfg(c *Config) ActiveChatSessionConfig { return c.ActiveChatSession }
 func DeviceReplayCfg(c *Config) DeviceReplayConfig           { return c.DeviceReplay }
 func CassandraCfg(c *Config) CassandraConfig                 { return c.Cassandra }
+func BootstrapCfg(c *Config) BootstrapConfig                 { return c.Bootstrap }

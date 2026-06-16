@@ -37,6 +37,7 @@ import (
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
+	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
@@ -147,6 +148,8 @@ import (
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getuserdevices"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
+	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapaccepted"
+	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
 	identifyhandler "socket-gateway-service/internal/interfaces/socketio/identify"
@@ -165,6 +168,7 @@ var configSet = wire.NewSet(
 	config.ActiveChatSessionCfg,
 	config.DeviceReplayCfg,
 	config.CassandraCfg,
+	config.BootstrapCfg,
 )
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
@@ -238,6 +242,8 @@ var handlersSet = wire.NewSet(
 
 	uuidinfra.NewV7Generator,
 	wire.Bind(new(directmessage.MessageIDGenerator), new(*uuidinfra.UUIDv7Generator)),
+	// Same UUIDv7 generator backs the bootstrap session id (server-owned).
+	wire.Bind(new(devicebootstrapsvc.SessionIDGenerator), new(*uuidinfra.UUIDv7Generator)),
 
 	directmessageresponsesvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponsesvc.Service)),
@@ -638,6 +644,21 @@ var applicationServicesSet = wire.NewSet(
 	devicereplaysvc.NewService,
 	devicesyncsvc.NewService,
 	devicesyncnexthandler.NewHandler,
+
+	// Bootstrap Sync — Phase 1. The bootstrap service owns the Redis
+	// session lifecycle (primary-device lookup + idempotent
+	// create-or-reuse via SET NX EX); the handler is the
+	// sync:device:request_bootstrap transport seam. The session id is
+	// the server-owned UUIDv7 (same generator bound for message/call
+	// ids, exposed to this domain via its own SessionIDGenerator).
+	devicebootstrapsvc.NewService,
+	wire.Bind(new(devicebootstrapsvc.BootstrapService), new(*devicebootstrapsvc.Service)),
+	provideBootstrapScopeWindowHours,
+	syncdevicerequestbootstraphandler.NewHandler,
+	// Phase 4 — the primary device's silent acceptance
+	// (sync:device:bootstrap:accepted), advancing the session
+	// pending → in_progress. Reuses the same BootstrapService.
+	syncdevicebootstrapacceptedhandler.NewHandler,
 
 	// Disconnect-time checkpoint upsert. Reads the substrate's
 	// current device_seq from Redis and writes one row to

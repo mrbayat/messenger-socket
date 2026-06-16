@@ -1,0 +1,329 @@
+// Package devicebootstrap is the application-layer owner of
+// device bootstrap-sync SESSION STATE (Bootstrap Sync — Phase 1).
+//
+// Responsibility: given a bootstrapping (web) device, resolve the
+// user's primary device and create — or idempotently reuse — the
+// bootstrap session stored in Redis under
+// keys.BootstrapSession(deviceID). Redis is the source of truth.
+//
+// Phase 1 is INITIALIZATION ONLY: no message syncing, no batch
+// transfer, no mobile notification. Those land in Phase 2, which
+// extends THIS service (all session-state logic is centralized here so
+// the transport handler stays thin).
+//
+// Idempotency + race-safety: a reconnect/retry from the same device
+// must never create a second session. StartBootstrap does a cheap
+// read-first, then an atomic SET NX EX on miss; if the atomic create
+// loses a race with a concurrent request it re-reads and returns the
+// winner's session. Either way the same deviceId yields one session.
+//
+// Onion: depends only on the application Cache port, the
+// AdminOnlineDeviceService (primary-device lookup), and a
+// SessionIDGenerator abstraction. No Redis driver or transport types
+// cross this boundary.
+package devicebootstrap
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"socket-gateway-service/internal/application/cache/keys"
+	"socket-gateway-service/internal/application/port"
+	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
+	"socket-gateway-service/pkg/logger"
+)
+
+// bootstrapSessionTTL is the lifetime applied to every bootstrap
+// session key (SET ... EX). 2 hours: long enough to span the whole
+// bootstrap lifecycle (Phase 2 batch transfer included) with reconnect
+// headroom, short enough that an abandoned session self-reaps.
+const bootstrapSessionTTL = 2 * time.Hour
+
+// Bootstrap status values. Phase 1 only ever writes StatusPending;
+// the richer states are defined here as the single vocabulary Phase 2
+// transitions through.
+const (
+	StatusPending    = "pending"
+	StatusQueued     = "queued"
+	StatusInProgress = "in_progress"
+	StatusCompleted  = "completed"
+	StatusFailed     = "failed"
+)
+
+// Primary-device presence values carried in the session +
+// bootstrap:started frame.
+const (
+	PrimaryOnline  = "online"
+	PrimaryOffline = "offline"
+)
+
+// Session is the bootstrap-session state persisted in Redis (JSON) and
+// returned to the caller. lowerCamelCase JSON tags match the gateway's
+// wire conventions and let Phase 2 read the same shape back.
+type Session struct {
+	SessionID       string `json:"sessionId"`
+	DeviceID        string `json:"deviceId"`
+	UserID          string `json:"userId"`
+	PrimaryDeviceID string `json:"primaryDeviceId"`
+	Status          string `json:"status"`
+	PrimaryStatus   string `json:"primaryStatus"`
+	NextBatchIndex  int    `json:"nextBatchIndex"`
+	CreatedAt       int64  `json:"createdAt"`
+	UpdatedAt       int64  `json:"updatedAt"`
+}
+
+// SessionIDGenerator produces the server-owned bootstrap session id.
+// Defined here (consumer-side) so the client NEVER supplies a session
+// id and the service stays decoupled from the concrete UUID adapter.
+type SessionIDGenerator interface {
+	NewBootstrapSessionID() string
+}
+
+// BootstrapService is the reusable surface for bootstrap-session
+// lifecycle. Handlers inject the interface (testable, swappable).
+type BootstrapService interface {
+	// StartBootstrap creates the bootstrap session for (userID,
+	// deviceID) if none exists, or returns the existing one unchanged
+	// (idempotent). The returned Session is what the caller echoes to
+	// the client. A non-nil error indicates an infrastructure failure
+	// (Redis transport, JSON corruption) — never "session already
+	// exists", which is a success.
+	StartBootstrap(ctx context.Context, userID, deviceID string) (Session, error)
+
+	// AcceptBootstrap transitions the session resolved by targetDeviceID
+	// from pending → in_progress, but ONLY when sessionID matches the
+	// resolved session AND callerDeviceID is the session's primary
+	// device. Silent + idempotent: a missing session, a sessionId
+	// mismatch, a non-primary caller, or a non-pending session are all
+	// no-ops (logged, no error, no client effect). The existing TTL is
+	// preserved on write. Returns a non-nil error ONLY on an
+	// infrastructure failure (Redis transport / JSON) — never as a
+	// business signal; the caller logs and swallows it.
+	AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string) error
+}
+
+// keepTTLSetScript overwrites a key's value while PRESERVING its
+// existing TTL (server-side Redis SET ... KEEPTTL, Redis 6.0+). The
+// EXISTS guard ensures we never resurrect a key that expired between
+// the application's read and this write — KEEPTTL on a missing key
+// would recreate it with NO expiry, leaking the session forever.
+// go-redis/v7 has no KeepTTL constant, so KEEPTTL is applied via this
+// script. Returns 1 when written, 0 when the key was already gone.
+const keepTTLSetScript = `if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
+redis.call('SET', KEYS[1], ARGV[1], 'KEEPTTL')
+return 1`
+
+// Service is the canonical BootstrapService. Stateless; safe for
+// concurrent use.
+type Service struct {
+	cache   port.Cache
+	primary adminonlinedevicesvc.AdminOnlineDeviceService
+	idgen   SessionIDGenerator
+}
+
+// NewService wires the service from the Cache port, the primary-device
+// lookup, and the session-id generator.
+func NewService(
+	cache port.Cache,
+	primary adminonlinedevicesvc.AdminOnlineDeviceService,
+	idgen SessionIDGenerator,
+) *Service {
+	return &Service{cache: cache, primary: primary, idgen: idgen}
+}
+
+// StartBootstrap implements BootstrapService.StartBootstrap.
+//
+// Phase 1 resolves (creates or reuses) the per-device session; Phase 2
+// then records the requesting device in the user's requesting-devices
+// SET. The SET write runs only AFTER the session is resolved, and is
+// best-effort: the session is already committed, so a tracking failure
+// must not fail the bootstrap.
+func (s *Service) StartBootstrap(ctx context.Context, userID, deviceID string) (Session, error) {
+	session, err := s.resolveSession(ctx, userID, deviceID)
+	if err != nil {
+		return Session{}, err
+	}
+	// Phase 2 — track this device in the user's requesting-devices SET.
+	s.trackRequestingDevice(ctx, userID, deviceID)
+	return session, nil
+}
+
+// resolveSession is the Phase 1 session lifecycle: create the per-device
+// bootstrap session if absent, or return the existing one (idempotent),
+// race-safe via SET NX EX.
+func (s *Service) resolveSession(ctx context.Context, userID, deviceID string) (Session, error) {
+	key := keys.BootstrapSession(deviceID)
+
+	// Case 2 (fast path) — a session already exists: reuse it verbatim
+	// so reconnects/retries are idempotent.
+	if existing, found, err := s.readSession(ctx, key); err != nil {
+		return Session{}, err
+	} else if found {
+		return existing, nil
+	}
+
+	// Case 1 — first bootstrap. Resolve the user's primary (mobile)
+	// device. A missing primary device is NOT an error: the session is
+	// created with an empty primaryDeviceId and primaryStatus=offline.
+	primaryDeviceID, primaryOnline, err := s.primary.GetPrimaryDevice(ctx, userID)
+	if err != nil {
+		return Session{}, fmt.Errorf("device-bootstrap: resolve primary device: %w", err)
+	}
+	primaryStatus := PrimaryOffline
+	if primaryOnline {
+		primaryStatus = PrimaryOnline
+	}
+
+	now := time.Now().UnixMilli()
+	session := Session{
+		SessionID:       s.idgen.NewBootstrapSessionID(), // server-owned; client never supplies it
+		DeviceID:        deviceID,
+		UserID:          userID,
+		PrimaryDeviceID: primaryDeviceID,
+		Status:          StatusPending,
+		PrimaryStatus:   primaryStatus,
+		NextBatchIndex:  0,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	blob, err := json.Marshal(session)
+	if err != nil {
+		return Session{}, fmt.Errorf("device-bootstrap: marshal session: %w", err)
+	}
+
+	// Atomic create-if-absent — SET key value NX EX 7200. NX guarantees
+	// only the first concurrent request creates the session; EX bounds
+	// its lifetime. created==false means another request won the race.
+	created, err := s.cache.SetNX(ctx, key, blob, bootstrapSessionTTL)
+	if err != nil {
+		return Session{}, fmt.Errorf("device-bootstrap: setnx session: %w", err)
+	}
+	if created {
+		return session, nil
+	}
+
+	// Lost the create race: a concurrent request already created the
+	// session between our read and our SETNX. Re-read and return the
+	// winner's session (degrade to Case 2) rather than creating a
+	// duplicate.
+	existing, found, err := s.readSession(ctx, key)
+	if err != nil {
+		return Session{}, err
+	}
+	if !found {
+		// created==false yet the key is now absent — only possible if
+		// it expired in the microsecond window. Surface as infra error;
+		// the client retries.
+		return Session{}, fmt.Errorf("device-bootstrap: session absent after lost SET NX race (device %q)", deviceID)
+	}
+	return existing, nil
+}
+
+// trackRequestingDevice records deviceID in the user's
+// requesting-devices SET (Phase 2). SADD + EXPIRE run in a SINGLE
+// pipelined round-trip (SAddWithExpireBatch) so the SET is never left
+// without a TTL — the atomicity the spec requires. SADD is naturally
+// idempotent, so repeated requests from the same device never
+// duplicate, and the TTL is refreshed (aligned with the session's
+// 2-hour TTL) on every call so the SET stays alive while devices keep
+// requesting.
+//
+// BEST-EFFORT: the session is already committed by the time we get
+// here, so a SET-write failure is logged and swallowed rather than
+// failing the bootstrap. A missed add self-heals on the device's next
+// request_bootstrap.
+func (s *Service) trackRequestingDevice(ctx context.Context, userID, deviceID string) {
+	item := port.SAddItem{Key: keys.BootstrapRequestedDevices(userID), Members: []string{deviceID}}
+	if err := s.cache.SAddWithExpireBatch(ctx, []port.SAddItem{item}, bootstrapSessionTTL); err != nil {
+		logger.Warn("device-bootstrap: track requesting device failed (best-effort; session already committed)",
+			"user_id", userID, "device_id", deviceID, "err", err)
+	}
+}
+
+// AcceptBootstrap implements BootstrapService.AcceptBootstrap — the
+// Phase 4 primary-device acceptance. Every rejection path is a silent
+// logged no-op (the flow emits nothing to any client).
+func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string) error {
+	// Required fields are validated at the transport edge; guard again
+	// defensively so a direct caller cannot no-op-write on empties.
+	if sessionID == "" || targetDeviceID == "" {
+		return nil
+	}
+
+	key := keys.BootstrapSession(targetDeviceID)
+	session, found, err := s.readSession(ctx, key)
+	if err != nil {
+		return err // infra failure — caller logs; nothing reaches a client
+	}
+	if !found {
+		// No session for this device — nothing to advance.
+		logger.Info("device-bootstrap: accept ignored — no session",
+			"target_device_id", targetDeviceID)
+		return nil
+	}
+
+	// Integrity: the accept must reference the session we resolved.
+	if sessionID != session.SessionID {
+		logger.Warn("device-bootstrap: accept ignored — sessionId mismatch",
+			"target_device_id", targetDeviceID, "session_id", sessionID)
+		return nil
+	}
+
+	// Caller authorization: ONLY the session's primary (mobile) device
+	// may advance it. Any other caller is silently ignored — this is
+	// what stops a non-primary device from progressing the session.
+	if callerDeviceID == "" || callerDeviceID != session.PrimaryDeviceID {
+		logger.Warn("device-bootstrap: accept ignored — caller is not the primary device",
+			"target_device_id", targetDeviceID, "caller_device_id", callerDeviceID)
+		return nil
+	}
+
+	// Pending-only guard. Any other state is an IDEMPOTENT no-op: a
+	// second accept after the first transition changes nothing.
+	if session.Status != StatusPending {
+		logger.Debug("device-bootstrap: accept is a no-op — session not pending",
+			"target_device_id", targetDeviceID, "status", session.Status)
+		return nil
+	}
+
+	// Transition pending → in_progress and refresh updatedAt.
+	session.Status = StatusInProgress
+	session.UpdatedAt = time.Now().UnixMilli()
+	blob, err := json.Marshal(session)
+	if err != nil {
+		return fmt.Errorf("device-bootstrap: marshal accepted session: %w", err)
+	}
+
+	// Persist preserving the existing TTL (see keepTTLSetScript) so the
+	// session still expires on its original schedule.
+	if _, err := s.cache.Eval(ctx, keepTTLSetScript, []string{key}, []any{string(blob)}); err != nil {
+		return fmt.Errorf("device-bootstrap: persist accepted session: %w", err)
+	}
+	logger.Info("device-bootstrap: session accepted (pending → in_progress)",
+		"target_device_id", targetDeviceID, "session_id", session.SessionID)
+	return nil
+}
+
+// readSession GETs the session blob and unmarshals it. found=false on
+// a clean miss (err==nil). A JSON-unmarshal failure is surfaced as an
+// error (corrupt session state is an infra/contract problem, not a
+// miss).
+func (s *Service) readSession(ctx context.Context, key string) (Session, bool, error) {
+	raw, found, err := s.cache.Get(ctx, key)
+	if err != nil {
+		return Session{}, false, fmt.Errorf("device-bootstrap: get session: %w", err)
+	}
+	if !found {
+		return Session{}, false, nil
+	}
+	var session Session
+	if err := json.Unmarshal(raw, &session); err != nil {
+		return Session{}, false, fmt.Errorf("device-bootstrap: unmarshal session: %w", err)
+	}
+	return session, true, nil
+}
+
+// Compile-time assertion that Service satisfies the interface.
+var _ BootstrapService = (*Service)(nil)

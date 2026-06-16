@@ -58,6 +58,17 @@ type AdminOnlineDeviceService interface {
 	// userID is a defensive no-op. Returns a non-nil error only on
 	// Redis-transport failure.
 	Untrack(ctx context.Context, userID string) error
+
+	// GetPrimaryDevice returns the device id the user's PRIMARY
+	// (admin/mobile) device is currently connected on — the value of
+	// the admin-online-device key. found is false when the user has no
+	// primary device online (the key is absent or expired); that is
+	// NOT an error. Because the key only exists while the primary
+	// device is connected (Track on IDENTIFY, Untrack on disconnect,
+	// 30-min TTL), found doubles as the primary device's online
+	// signal. Empty userID returns ("", false, nil). Returns a non-nil
+	// error only on Redis-transport failure.
+	GetPrimaryDevice(ctx context.Context, userID string) (deviceID string, found bool, err error)
 }
 
 // Service is the concrete AdminOnlineDeviceService backed by the
@@ -110,6 +121,30 @@ func (s *Service) Untrack(ctx context.Context, userID string) error {
 		"category", "ADMIN_ONLINE_DEVICE",
 		"user_id", userID)
 	return nil
+}
+
+// GetPrimaryDevice implements AdminOnlineDeviceService.GetPrimaryDevice.
+//
+// A single GET on the admin-online-device key. A clean miss
+// (found=false) means the user has no primary device online — not an
+// error. Empty userID is a defensive no-op returning ("", false, nil).
+func (s *Service) GetPrimaryDevice(ctx context.Context, userID string) (string, bool, error) {
+	if userID == "" {
+		return "", false, nil
+	}
+	key := keys.AdminOnlineDevice(userID)
+	value, found, err := s.cache.Get(ctx, key)
+	if err != nil {
+		logger.Warn("admin-online-device: GET failed",
+			"category", "ADMIN_ONLINE_DEVICE",
+			"user_id", userID,
+			"err", err)
+		return "", false, err
+	}
+	if !found {
+		return "", false, nil
+	}
+	return string(value), true, nil
 }
 
 // Compile-time assertion that Service satisfies the interface.

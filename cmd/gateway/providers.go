@@ -63,6 +63,8 @@ import (
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getuserdevices"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
+	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapaccepted"
+	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove this import,
 	// the param, and the slice entry when the identify package is
@@ -120,11 +122,13 @@ func provideRegistrars(
 	gmd *getmydeviceshandler.Handler,
 	gud *getuserdeviceshandler.Handler,
 	gmfd *getmyfulldeviceshandler.Handler,
+	sdrb *syncdevicerequestbootstraphandler.Handler,
+	sdba *syncdevicebootstrapacceptedhandler.Handler,
 	// TODO(cleanup): temporary IDENTIFY handler — remove when the
 	// identify package is deleted.
 	id *identifyhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, id}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, sdrb, sdba, id}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config
@@ -133,6 +137,20 @@ func provideRegistrars(
 // the cmd composition root is the only place that knows both shapes.
 func provideActiveChatSessionTTL(cfg config.ActiveChatSessionConfig) activechatsessionsvc.TTL {
 	return activechatsessionsvc.TTL(cfg.TTL)
+}
+
+// provideBootstrapScopeWindowHours translates the infrastructure-side
+// bootstrap config into the handler's typed scope-window value. A
+// non-positive configured value is soft-corrected to the 24-hour
+// default here (the composition root is the single place that knows
+// both shapes) so an invalid knob degrades gracefully rather than
+// failing startup.
+func provideBootstrapScopeWindowHours(cfg config.BootstrapConfig) syncdevicerequestbootstraphandler.ScopeWindowHours {
+	const defaultWindowHours = 24
+	if cfg.ScopeWindowHours <= 0 {
+		return syncdevicerequestbootstraphandler.ScopeWindowHours(defaultWindowHours)
+	}
+	return syncdevicerequestbootstraphandler.ScopeWindowHours(cfg.ScopeWindowHours)
 }
 
 // provideWireTransformerRegistry constructs the Phase 3 replay

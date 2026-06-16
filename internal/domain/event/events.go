@@ -370,6 +370,51 @@ const (
 	DeviceEventBatch = "DEVICE_EVENT_BATCH"
 )
 
+// Device bootstrap-sync events (Bootstrap Sync — Phase 1). A NEW web
+// client connecting for the first time initiates a bootstrap against
+// the user's primary (mobile) device. Phase 1 is initialization only:
+// validate the request, resolve the primary device, and create (or
+// reuse, idempotently) the bootstrap session in Redis. No message
+// syncing happens yet — that is Phase 2.
+const (
+	// SyncDeviceRequestBootstrap is sent by a web client to initiate
+	// its first-time bootstrap. Payload: {requestId (uuid v7),
+	// timestamp}. Admin devices are rejected (this flow is for normal
+	// user devices only). Auth-gated like every inbound event after
+	// IDENTIFY.
+	SyncDeviceRequestBootstrap = "sync:device:request_bootstrap"
+
+	// SyncDeviceBootstrapStarted is the server's acknowledgement that
+	// a bootstrap session was created or reused. Data shape:
+	// {requestId, sessionId, status, primaryStatus, nextBatchIndex}.
+	SyncDeviceBootstrapStarted = "sync:device:bootstrap:started"
+
+	// SyncDeviceBootstrapRequested notifies the user's ONLINE primary
+	// (mobile) device that a web device requested a bootstrap. Emitted
+	// server→mobile to the primary device's UserDevice room. Data
+	// shape: {sessionId, targetDeviceId (the requesting web device),
+	// status, nextBatchIndex, timestamp, scope:{mode, windowHours}}.
+	// Skipped silently when the primary device is offline (a later
+	// phase handles offline/push).
+	SyncDeviceBootstrapRequested = "sync:device:bootstrap:requested"
+
+	// SyncDeviceBootstrapAccepted is sent by the PRIMARY (mobile)
+	// device to accept a bootstrap request. Payload: {sessionId,
+	// targetDeviceId}. Server-side state transition only
+	// (pending → in_progress); fully SILENT — no ack/error is emitted
+	// to any client. Idempotent: repeated accepts after the first
+	// transition are no-ops.
+	SyncDeviceBootstrapAccepted = "sync:device:bootstrap:accepted"
+
+	// SyncError is the sync subdomain's client-fault error channel.
+	// Carries a typed code (e.g. INVALID_PAYLOAD, ADMIN_NOT_ALLOWED)
+	// in the standard {event, status, data} envelope. Server-fault
+	// failures (Redis outage, etc.) still surface as the cross-cutting
+	// INTERNAL_SERVER_ERROR via WithErrorRecovery — sync:error is for
+	// the client's actionable mistakes only.
+	SyncError = "sync:error"
+)
+
 // Chat-pin sync events. Structural twin of the
 // DIRECT_MESSAGE_CLEAR_SYNC pair — top-level array DTO,
 // companion-only fanout, originating-device excluded, substrate-

@@ -66,6 +66,15 @@ func (g *UUIDv7Generator) NewCallRoomID() string {
 	return g.NewMessageID()
 }
 
+// NewBootstrapSessionID produces one UUIDv7 string for a device
+// bootstrap-sync session. Same generator + same panic-on-entropy-
+// failure rationale as NewMessageID (see above); a distinct method
+// name lets the devicebootstrap domain depend on its own
+// SessionIDGenerator without coupling to the message-id vocabulary.
+func (g *UUIDv7Generator) NewBootstrapSessionID() string {
+	return g.NewMessageID()
+}
+
 // Compile-time assertions that UUIDv7Generator satisfies the domain
 // interfaces. Catches accidental breaking changes to either side at
 // build time, not at DI resolution time.
