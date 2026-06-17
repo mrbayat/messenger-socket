@@ -191,6 +191,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// exactly one wins "first" per message. The atomicity is the
 	// entire correctness story — there is intentionally NO separate
 	// IsFirst + Mark pair.
+	fmt.Println("directmessagedeliveredack >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>", payload.MessageIDs)
 	mask, err := h.tracker.MarkFirstBatch(
 		ctx,
 		directmessage.AckTypeDelivered,

@@ -434,7 +434,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	bootstrapConfig := config.BootstrapCfg(configConfig)
 	scopeWindowHours := provideBootstrapScopeWindowHours(bootstrapConfig)
 	syncdevicerequestbootstrapHandler := syncdevicerequestbootstrap.NewHandler(devicebootstrapService, emitter, socketerrorService, socketSessionStore, scopeWindowHours)
-	syncdevicebootstrapacceptedHandler := syncdevicebootstrapaccepted.NewHandler(devicebootstrapService, socketerrorService, socketSessionStore)
+	syncdevicebootstrapacceptedHandler := syncdevicebootstrapaccepted.NewHandler(devicebootstrapService, emitter, socketerrorService, socketSessionStore, scopeWindowHours)
 	sessionExtractor := socketsession.NewSessionExtractor()
 	sessionReader := socketsession.NewSessionReader(client)
 	usercachebootstrapService := usercachebootstrap.NewService(client, syncProducer, runner)

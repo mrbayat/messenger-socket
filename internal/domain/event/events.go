@@ -406,6 +406,14 @@ const (
 	// transition are no-ops.
 	SyncDeviceBootstrapAccepted = "sync:device:bootstrap:accepted"
 
+	// SyncDeviceBootstrapStartTransfer is emitted back to the PRIMARY
+	// (mobile) device after it accepts a bootstrap, instructing it to
+	// begin the batch transfer. Sent to the accepting socket on every
+	// AUTHORIZED accept (including idempotent re-accepts). Data:
+	// {sessionId, targetDeviceId, status, nextBatchIndex,
+	// scope:{mode, windowHours}}.
+	SyncDeviceBootstrapStartTransfer = "sync:device:bootstrap:start_transfer"
+
 	// SyncError is the sync subdomain's client-fault error channel.
 	// Carries a typed code (e.g. INVALID_PAYLOAD, ADMIN_NOT_ALLOWED)
 	// in the standard {event, status, data} envelope. Server-fault
