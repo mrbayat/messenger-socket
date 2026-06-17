@@ -95,13 +95,18 @@ type BootstrapService interface {
 	// AcceptBootstrap transitions the session resolved by targetDeviceID
 	// from pending → in_progress, but ONLY when sessionID matches the
 	// resolved session AND callerDeviceID is the session's primary
-	// device. Silent + idempotent: a missing session, a sessionId
-	// mismatch, a non-primary caller, or a non-pending session are all
-	// no-ops (logged, no error, no client effect). The existing TTL is
-	// preserved on write. Returns a non-nil error ONLY on an
-	// infrastructure failure (Redis transport / JSON) — never as a
-	// business signal; the caller logs and swallows it.
-	AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string) error
+	// device. The existing TTL is preserved on write.
+	//
+	// Returns (session, authorized, err). authorized is true once the
+	// caller passes the session-found, sessionId-match, and caller-is-
+	// primary checks — the caller uses it to gate the start_transfer
+	// emit. A non-pending session is an IDEMPOTENT no-op (no write) but
+	// still authorized, so the returned session reflects current state.
+	// The three rejection paths (no session, sessionId mismatch,
+	// non-primary caller) return (Session{}, false, nil) and are logged.
+	// A non-nil error means an infrastructure failure (Redis transport /
+	// JSON) ONLY — never a business signal; the caller logs and swallows.
+	AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string) (Session, bool, error)
 }
 
 // keepTTLSetScript overwrites a key's value while PRESERVING its
@@ -245,30 +250,30 @@ func (s *Service) trackRequestingDevice(ctx context.Context, userID, deviceID st
 // AcceptBootstrap implements BootstrapService.AcceptBootstrap — the
 // Phase 4 primary-device acceptance. Every rejection path is a silent
 // logged no-op (the flow emits nothing to any client).
-func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string) error {
+func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string) (Session, bool, error) {
 	// Required fields are validated at the transport edge; guard again
 	// defensively so a direct caller cannot no-op-write on empties.
 	if sessionID == "" || targetDeviceID == "" {
-		return nil
+		return Session{}, false, nil
 	}
 
 	key := keys.BootstrapSession(targetDeviceID)
 	session, found, err := s.readSession(ctx, key)
 	if err != nil {
-		return err // infra failure — caller logs; nothing reaches a client
+		return Session{}, false, err // infra failure — caller logs; nothing reaches a client
 	}
 	if !found {
 		// No session for this device — nothing to advance.
 		logger.Info("device-bootstrap: accept ignored — no session",
 			"target_device_id", targetDeviceID)
-		return nil
+		return Session{}, false, nil
 	}
 
 	// Integrity: the accept must reference the session we resolved.
 	if sessionID != session.SessionID {
 		logger.Warn("device-bootstrap: accept ignored — sessionId mismatch",
 			"target_device_id", targetDeviceID, "session_id", sessionID)
-		return nil
+		return Session{}, false, nil
 	}
 
 	// Caller authorization: ONLY the session's primary (mobile) device
@@ -277,15 +282,17 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 	if callerDeviceID == "" || callerDeviceID != session.PrimaryDeviceID {
 		logger.Warn("device-bootstrap: accept ignored — caller is not the primary device",
 			"target_device_id", targetDeviceID, "caller_device_id", callerDeviceID)
-		return nil
+		return Session{}, false, nil
 	}
 
-	// Pending-only guard. Any other state is an IDEMPOTENT no-op: a
-	// second accept after the first transition changes nothing.
+	// Authorized from here on. A non-pending session is an IDEMPOTENT
+	// no-op: a re-accept after the first transition changes nothing, so
+	// skip the write but still return the session (authorized=true) so
+	// the caller re-emits start_transfer reflecting current state.
 	if session.Status != StatusPending {
 		logger.Debug("device-bootstrap: accept is a no-op — session not pending",
 			"target_device_id", targetDeviceID, "status", session.Status)
-		return nil
+		return session, true, nil
 	}
 
 	// Transition pending → in_progress and refresh updatedAt.
@@ -293,17 +300,17 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 	session.UpdatedAt = time.Now().UnixMilli()
 	blob, err := json.Marshal(session)
 	if err != nil {
-		return fmt.Errorf("device-bootstrap: marshal accepted session: %w", err)
+		return Session{}, false, fmt.Errorf("device-bootstrap: marshal accepted session: %w", err)
 	}
 
 	// Persist preserving the existing TTL (see keepTTLSetScript) so the
 	// session still expires on its original schedule.
 	if _, err := s.cache.Eval(ctx, keepTTLSetScript, []string{key}, []any{string(blob)}); err != nil {
-		return fmt.Errorf("device-bootstrap: persist accepted session: %w", err)
+		return Session{}, false, fmt.Errorf("device-bootstrap: persist accepted session: %w", err)
 	}
 	logger.Info("device-bootstrap: session accepted (pending → in_progress)",
 		"target_device_id", targetDeviceID, "session_id", session.SessionID)
-	return nil
+	return session, true, nil
 }
 
 // readSession GETs the session blob and unmarshals it. found=false on

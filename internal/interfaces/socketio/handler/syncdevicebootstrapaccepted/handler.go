@@ -2,16 +2,17 @@
 // for sync:device:bootstrap:accepted — the PRIMARY (mobile) device's
 // acceptance of a bootstrap request (Bootstrap Sync — Phase 4).
 //
-// This is a SERVER-SIDE STATE TRANSITION ONLY: it advances the
-// bootstrap session pending → in_progress via the BootstrapService.
-// The flow is FULLY SILENT — no ack, no error, no event is emitted to
-// any client on any path (success, validation failure, or infra
-// failure). Every rejection is logged and returns nil.
+// It advances the bootstrap session pending → in_progress via the
+// BootstrapService and, on every AUTHORIZED accept, emits
+// sync:device:bootstrap:start_transfer back to the accepting socket
+// (the sender) instructing it to begin the batch transfer. Rejection
+// paths (invalid payload, missing session, sessionId mismatch,
+// non-primary caller, infra failure) stay SILENT — logged, no emit.
 //
 // Transport responsibilities only: decode + presence-validate the
 // payload, read the CALLER's deviceId from the authenticated socket
-// session (never the payload), and delegate. All authorization and the
-// pending-only / idempotency rules live in BootstrapService.
+// session (never the payload), delegate, and emit. All authorization
+// and the pending-only / idempotency rules live in BootstrapService.
 //
 // Auth-gated like every inbound event after IDENTIFY.
 package syncdevicebootstrapaccepted
@@ -22,13 +23,21 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+	syncdevicerequestbootstrap "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
 	"socket-gateway-service/pkg/logger"
 )
+
+// scopeModeRecentPerChat is the fixed sync-scope mode advertised in the
+// start_transfer frame. Mirrors the request-bootstrap handler; frozen
+// for this phase.
+const scopeModeRecentPerChat = "recent_per_chat"
 
 // acceptedPayload is the inbound wire shape. Both fields are required.
 type acceptedPayload struct {
@@ -36,22 +45,44 @@ type acceptedPayload struct {
 	TargetDeviceID string `json:"targetDeviceId"`
 }
 
-// Handler implements handler.Registrar for sync:device:bootstrap:accepted.
-type Handler struct {
-	bootstrap devicebootstrapsvc.BootstrapService
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
+// startTransferData is the data block of the
+// sync:device:bootstrap:start_transfer frame (rides inside the standard
+// {event, status, data} envelope).
+type startTransferData struct {
+	SessionID      string         `json:"sessionId"`
+	TargetDeviceID string         `json:"targetDeviceId"`
+	Status         string         `json:"status"`
+	NextBatchIndex int            `json:"nextBatchIndex"`
+	Scope          bootstrapScope `json:"scope"`
 }
 
-// NewHandler wires the handler. errors is used only by the
-// WithErrorRecovery wrapper for panic safety; this handler never emits
-// a business-level frame.
+// bootstrapScope describes the sync scope advertised to the primary
+// device: a fixed mode and an env-configured window.
+type bootstrapScope struct {
+	Mode        string `json:"mode"`
+	WindowHours int    `json:"windowHours"`
+}
+
+// Handler implements handler.Registrar for sync:device:bootstrap:accepted.
+type Handler struct {
+	bootstrap   devicebootstrapsvc.BootstrapService
+	emit        port.Emitter
+	errors      domainsocketio.SocketErrorResponder
+	sessions    socketsession.SocketSessionStore
+	windowHours syncdevicerequestbootstrap.ScopeWindowHours
+}
+
+// NewHandler wires the handler. errors is used by the WithErrorRecovery
+// wrapper for panic safety; emit delivers the start_transfer frame back
+// to the accepting socket on an authorized accept.
 func NewHandler(
 	bootstrap devicebootstrapsvc.BootstrapService,
+	emit port.Emitter,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
+	windowHours syncdevicerequestbootstrap.ScopeWindowHours,
 ) *Handler {
-	return &Handler{bootstrap: bootstrap, errors: errors, sessions: sessions}
+	return &Handler{bootstrap: bootstrap, emit: emit, errors: errors, sessions: sessions, windowHours: windowHours}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -69,9 +100,10 @@ func (h *Handler) Bind(s *socket.Socket) {
 }
 
 // handle decodes the payload, resolves the caller's authenticated
-// device, and delegates the transition. Returns nil on EVERY outcome —
-// invalid payload, missing session, and infra failure are all logged
-// and swallowed (silent flow, no client emit).
+// device, delegates the transition, and emits start_transfer back to
+// the accepting socket on an AUTHORIZED accept. Returns nil on EVERY
+// outcome — invalid payload, missing session, unauthorized, and infra
+// failure are all logged and swallowed (no client emit on those paths).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, ok := decode(args)
 	if !ok || payload.SessionID == "" || payload.TargetDeviceID == "" {
@@ -90,10 +122,33 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// The caller's deviceId comes from the AUTHENTICATED socket session,
 	// never the payload — the service enforces caller == primaryDeviceId.
-	if err := h.bootstrap.AcceptBootstrap(ctx, payload.SessionID, payload.TargetDeviceID, session.DeviceID); err != nil {
-		// Silent flow: infra failures are logged, never emitted.
+	sess, authorized, err := h.bootstrap.AcceptBootstrap(ctx, payload.SessionID, payload.TargetDeviceID, session.DeviceID)
+	if err != nil {
+		// Infra failures are logged, never emitted.
 		logger.Warn("sync bootstrap:accepted: accept failed",
 			"socket_id", socketID, "target_device_id", payload.TargetDeviceID, "err", err)
+		return nil
+	}
+	if !authorized {
+		// Unauthorized / no session / sessionId mismatch — stay silent.
+		return nil
+	}
+
+	// Tell the accepting (primary) device to begin the batch transfer.
+	// Best-effort: a dropped socket is logged, not surfaced.
+	frame := response.Success(event.SyncDeviceBootstrapStartTransfer, startTransferData{
+		SessionID:      sess.SessionID,
+		TargetDeviceID: sess.DeviceID,
+		Status:         sess.Status,
+		NextBatchIndex: sess.NextBatchIndex,
+		Scope: bootstrapScope{
+			Mode:        scopeModeRecentPerChat,
+			WindowHours: int(h.windowHours),
+		},
+	})
+	if err := h.emit.EmitToSocket(ctx, socketID, frame); err != nil {
+		logger.Warn("sync bootstrap:accepted: start_transfer emit failed",
+			"socket_id", socketID, "session_id", sess.SessionID, "err", err)
 	}
 	return nil
 }
