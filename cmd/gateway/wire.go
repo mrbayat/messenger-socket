@@ -169,6 +169,7 @@ var configSet = wire.NewSet(
 	config.DeviceReplayCfg,
 	config.CassandraCfg,
 	config.BootstrapCfg,
+	config.IdentifyCfg,
 )
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
@@ -748,6 +749,7 @@ var applicationServicesSet = wire.NewSet(
 	// TODO(cleanup): temporary IDENTIFY handler — remove with the
 	// identify package. Leaves the three socketsession.* providers
 	// above intact.
+	provideIdentifyAckConfig,
 	identifyhandler.NewHandler,
 )
 

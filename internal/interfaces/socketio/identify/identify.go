@@ -48,9 +48,10 @@
 package identify
 
 import (
-	"encoding/json"
 	"context"
+	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"time"
 
@@ -88,10 +89,46 @@ const (
 // itself; the client uses them to drive its own heartbeat /
 // reconnect behaviour.
 const (
-	identifyHeartbeatIntervalMs   = 30000
-	identifyMaxReconnects         = 3
-	identifyReconnectIntervalSecs = 3
+	// Heartbeat jitter bounds in milliseconds, INCLUSIVE. A random
+	// value in [heartbeatJitterMinMs, heartbeatJitterMaxMs] is ADDED
+	// to the (env-configured) base interval per IDENTIFY_ACK so a wave
+	// of clients that connected together don't align their heartbeat
+	// ticks onto the same instant (thundering-herd spread). With a
+	// 30000ms base the emitted heartbeatIntervalMilliSeconds lands in
+	// [30100, 30999].
+	heartbeatJitterMinMs = 100
+	heartbeatJitterMaxMs = 999
 )
+
+// AckConfig is the env-sourced IDENTIFY_ACK config block — the
+// client's connection-lifecycle tuning. Injected as ONE value so the
+// interfaces-layer handler stays free of the infrastructure config
+// package; the composition root's provideIdentifyAckConfig maps
+// config.IdentifyConfig onto it.
+//
+// HeartbeatIntervalMs is the BASE interval; the handler adds a fixed
+// [100,999]ms jitter at emit time (see heartbeatIntervalWithJitterMs).
+// The remaining fields are passed through to the wire verbatim — they
+// describe the client's reconnect backoff policy and the gateway does
+// not act on them itself.
+type AckConfig struct {
+	HeartbeatIntervalMs int
+	InitialDelayMs      int
+	MaxDelayMs          int
+	BackoffMultiplier   float64
+	JitterPercentage    int
+	MaxAttempts         int
+}
+
+// heartbeatIntervalWithJitterMs returns the env-configured base
+// heartbeat interval plus a random jitter in [heartbeatJitterMinMs,
+// heartbeatJitterMaxMs] (inclusive). math/rand/v2's top-level
+// generator is auto-seeded and safe for concurrent use, so no per-call
+// seeding is needed.
+func (h *Handler) heartbeatIntervalWithJitterMs() int {
+	span := heartbeatJitterMaxMs - heartbeatJitterMinMs + 1 // 900 possible values
+	return h.ackCfg.HeartbeatIntervalMs + heartbeatJitterMinMs + rand.IntN(span)
+}
 
 // IdentifyAckProfile carries the only piece of session data that
 // crosses the wire — the user id. The full UserSessionData has
@@ -101,13 +138,19 @@ type IdentifyAckProfile struct {
 	ID string `json:"id"`
 }
 
-// IdentifyAckConfig carries protocol-tuning constants the client
-// uses to drive its connection lifecycle.
+// IdentifyAckConfig carries protocol-tuning constants the client uses
+// to drive its connection lifecycle: the heartbeat cadence and the
+// reconnect backoff policy. All values are env-sourced (see
+// config.IdentifyConfig) except heartbeatIntervalMilliSeconds, which is
+// the env base plus per-ack jitter.
 type IdentifyAckConfig struct {
-	Timestamp                     int64 `json:"timestamp"`
-	HeartbeatIntervalMilliSeconds int   `json:"heartbeatIntervalMilliSeconds"`
-	MaxReconnects                 int   `json:"maxReconnects"`
-	ReconnectIntervalSeconds      int   `json:"reconnectIntervalSeconds"`
+	Timestamp                     int64   `json:"timestamp"`
+	HeartbeatIntervalMilliSeconds int     `json:"heartbeatIntervalMilliSeconds"`
+	InitialDelayMilliseconds      int     `json:"initialDelayMilliseconds"`
+	MaxDelayMilliseconds          int     `json:"maxDelayMilliseconds"`
+	BackoffMultiplier             float64 `json:"backoffMultiplier"`
+	JitterPercentage              int     `json:"jitterPercentage"`
+	MaxAttempts                   int     `json:"maxAttempts"`
 }
 
 // IdentifyAckData is the data block of the IDENTIFY_ACK envelope.
@@ -174,6 +217,7 @@ type Handler struct {
 	adminDevices    adminonlinedevice.AdminOnlineDeviceService
 	syncSessions    *devicesyncsession.Manager
 	sync            *devicesyncsvc.Service
+	ackCfg          AckConfig
 }
 
 // NewHandler wires the handler from its dependencies. presenceCli +
@@ -200,6 +244,7 @@ func NewHandler(
 	adminDevices adminonlinedevice.AdminOnlineDeviceService,
 	syncSessions *devicesyncsession.Manager,
 	sync *devicesyncsvc.Service,
+	ackCfg AckConfig,
 ) *Handler {
 	return &Handler{
 		extractor:       extractor,
@@ -216,6 +261,7 @@ func NewHandler(
 		adminDevices:    adminDevices,
 		syncSessions:    syncSessions,
 		sync:            sync,
+		ackCfg:          ackCfg,
 	}
 }
 
@@ -436,9 +482,12 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 			Profile: IdentifyAckProfile{ID: session.UserID},
 			Config: IdentifyAckConfig{
 				Timestamp:                     time.Now().Unix(),
-				HeartbeatIntervalMilliSeconds: identifyHeartbeatIntervalMs,
-				MaxReconnects:                 identifyMaxReconnects,
-				ReconnectIntervalSeconds:      identifyReconnectIntervalSecs,
+				HeartbeatIntervalMilliSeconds: h.heartbeatIntervalWithJitterMs(),
+				InitialDelayMilliseconds:      h.ackCfg.InitialDelayMs,
+				MaxDelayMilliseconds:          h.ackCfg.MaxDelayMs,
+				BackoffMultiplier:             h.ackCfg.BackoffMultiplier,
+				JitterPercentage:              h.ackCfg.JitterPercentage,
+				MaxAttempts:                   h.ackCfg.MaxAttempts,
 			},
 			Devices: otherDevices,
 		}

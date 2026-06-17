@@ -22,6 +22,7 @@ type Config struct {
 	Cassandra         CassandraConfig
 	DeviceReplay      DeviceReplayConfig
 	Bootstrap         BootstrapConfig
+	Identify          IdentifyConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -101,6 +102,12 @@ var envKeys = []string{
 	"ACTIVE_CHAT_SESSION_TTL",
 	"DEVICE_REPLAY_BATCH_SIZE",
 	"BOOTSTRAP_SCOPE_WINDOW_HOURS",
+	"IDENTIFY_HEARTBEAT_INTERVAL_MS",
+	"IDENTIFY_INITIAL_DELAY_MS",
+	"IDENTIFY_MAX_DELAY_MS",
+	"IDENTIFY_BACKOFF_MULTIPLIER",
+	"IDENTIFY_JITTER_PERCENTAGE",
+	"IDENTIFY_MAX_ATTEMPTS",
 	"CASSANDRA_HOSTS", "CASSANDRA_PORT",
 	"CASSANDRA_KEYSPACE", "CASSANDRA_DATACENTER",
 	"CASSANDRA_USERNAME", "CASSANDRA_PASSWORD",
@@ -162,6 +169,15 @@ func Load() (*Config, error) {
 	// Bootstrap sync-scope window default — 24h when the env var is
 	// unset (see BootstrapConfig.ScopeWindowHours).
 	v.SetDefault("BOOTSTRAP_SCOPE_WINDOW_HOURS", 24)
+	// IDENTIFY_ACK config defaults (see IdentifyConfig). Base heartbeat
+	// + the client's reconnect backoff policy. MaxAttempts default 0 =
+	// unlimited.
+	v.SetDefault("IDENTIFY_HEARTBEAT_INTERVAL_MS", 30000)
+	v.SetDefault("IDENTIFY_INITIAL_DELAY_MS", 1000)
+	v.SetDefault("IDENTIFY_MAX_DELAY_MS", 30000)
+	v.SetDefault("IDENTIFY_BACKOFF_MULTIPLIER", 2)
+	v.SetDefault("IDENTIFY_JITTER_PERCENTAGE", 20)
+	v.SetDefault("IDENTIFY_MAX_ATTEMPTS", 0)
 
 	cfg := &Config{}
 	decode := func(c *mapstructure.DecoderConfig) {
@@ -197,6 +213,9 @@ func Load() (*Config, error) {
 	}
 	if err := v.Unmarshal(&cfg.Bootstrap, decode); err != nil {
 		return nil, fmt.Errorf("config: decode bootstrap: %w", err)
+	}
+	if err := v.Unmarshal(&cfg.Identify, decode); err != nil {
+		return nil, fmt.Errorf("config: decode identify: %w", err)
 	}
 
 	// gRPC services use per-service env prefixes that don't fit cleanly into
@@ -242,3 +261,4 @@ func ActiveChatSessionCfg(c *Config) ActiveChatSessionConfig { return c.ActiveCh
 func DeviceReplayCfg(c *Config) DeviceReplayConfig           { return c.DeviceReplay }
 func CassandraCfg(c *Config) CassandraConfig                 { return c.Cassandra }
 func BootstrapCfg(c *Config) BootstrapConfig                 { return c.Bootstrap }
+func IdentifyCfg(c *Config) IdentifyConfig                   { return c.Identify }

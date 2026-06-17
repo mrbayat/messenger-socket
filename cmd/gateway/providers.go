@@ -153,6 +153,32 @@ func provideBootstrapScopeWindowHours(cfg config.BootstrapConfig) syncdevicerequ
 	return syncdevicerequestbootstraphandler.ScopeWindowHours(cfg.ScopeWindowHours)
 }
 
+// provideIdentifyAckConfig translates the infrastructure-side identify
+// config into the IDENTIFY handler's AckConfig value (the composition
+// root is the single place that knows both shapes, keeping the handler
+// free of the config package).
+//
+// HeartbeatIntervalMs is soft-corrected to the 30000ms default on a
+// non-positive value (a zero heartbeat would be nonsensical). The
+// reconnect-policy fields are passed through verbatim — in particular
+// MaxAttempts == 0 is a valid "unlimited" value, NOT an error — with
+// their .env defaults already applied by Load's SetDefaults.
+func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConfig {
+	const defaultHeartbeatIntervalMs = 30000
+	heartbeat := cfg.HeartbeatIntervalMs
+	if heartbeat <= 0 {
+		heartbeat = defaultHeartbeatIntervalMs
+	}
+	return identifyhandler.AckConfig{
+		HeartbeatIntervalMs: heartbeat,
+		InitialDelayMs:      cfg.InitialDelayMs,
+		MaxDelayMs:          cfg.MaxDelayMs,
+		BackoffMultiplier:   cfg.BackoffMultiplier,
+		JitterPercentage:    cfg.JitterPercentage,
+		MaxAttempts:         cfg.MaxAttempts,
+	}
+}
+
 // provideWireTransformerRegistry constructs the Phase 3 replay
 // registry by aggregating each per-event wire.go module's
 // WireMappings() output. Single central composition site — keeps
