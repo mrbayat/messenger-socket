@@ -174,6 +174,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// Redis key namespaces by AckType, so DELIVERED and SEEN markers
 	// for the same message coexist independently (a user normally ends
 	// up with both, neither erasing the other).
+	fmt.Println("directmessageseenack >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>", payload.MessageIDs)
 	mask, err := h.tracker.MarkFirstBatch(
 		ctx,
 		directmessage.AckTypeSeen,
