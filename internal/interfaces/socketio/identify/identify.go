@@ -138,12 +138,12 @@ type IdentifyAckProfile struct {
 	ID string `json:"id"`
 }
 
-// IdentifyAckConfig carries protocol-tuning constants the client uses
-// to drive its connection lifecycle: the heartbeat cadence and the
+// IdentifyAckSocketConfig carries protocol-tuning constants the client
+// uses to drive its connection lifecycle: the heartbeat cadence and the
 // reconnect backoff policy. All values are env-sourced (see
 // config.IdentifyConfig) except heartbeatIntervalMilliSeconds, which is
 // the env base plus per-ack jitter.
-type IdentifyAckConfig struct {
+type IdentifyAckSocketConfig struct {
 	Timestamp                     int64   `json:"timestamp"`
 	HeartbeatIntervalMilliSeconds int     `json:"heartbeatIntervalMilliSeconds"`
 	InitialDelayMilliseconds      int     `json:"initialDelayMilliseconds"`
@@ -151,6 +151,13 @@ type IdentifyAckConfig struct {
 	BackoffMultiplier             float64 `json:"backoffMultiplier"`
 	JitterPercentage              int     `json:"jitterPercentage"`
 	MaxAttempts                   int     `json:"maxAttempts"`
+}
+
+// IdentifyAckConfig is the IDENTIFY_ACK config block. It namespaces the
+// socket protocol-tuning constants under a "socket" key, leaving room
+// for sibling config groups to land alongside it later.
+type IdentifyAckConfig struct {
+	Socket IdentifyAckSocketConfig `json:"socket"`
 }
 
 // IdentifyAckData is the data block of the IDENTIFY_ACK envelope.
@@ -162,7 +169,7 @@ type IdentifyAckConfig struct {
 //	  "status": "success",
 //	  "data": {
 //	    profile: { id: ... },
-//	    config: { ... },
+//	    config: { socket: { ... } },
 //	    devices: [...]
 //	  }
 //	}
@@ -481,13 +488,15 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		ack := IdentifyAckData{
 			Profile: IdentifyAckProfile{ID: session.UserID},
 			Config: IdentifyAckConfig{
-				Timestamp:                     time.Now().Unix(),
-				HeartbeatIntervalMilliSeconds: h.heartbeatIntervalWithJitterMs(),
-				InitialDelayMilliseconds:      h.ackCfg.InitialDelayMs,
-				MaxDelayMilliseconds:          h.ackCfg.MaxDelayMs,
-				BackoffMultiplier:             h.ackCfg.BackoffMultiplier,
-				JitterPercentage:              h.ackCfg.JitterPercentage,
-				MaxAttempts:                   h.ackCfg.MaxAttempts,
+				Socket: IdentifyAckSocketConfig{
+					Timestamp:                     time.Now().Unix(),
+					HeartbeatIntervalMilliSeconds: h.heartbeatIntervalWithJitterMs(),
+					InitialDelayMilliseconds:      h.ackCfg.InitialDelayMs,
+					MaxDelayMilliseconds:          h.ackCfg.MaxDelayMs,
+					BackoffMultiplier:             h.ackCfg.BackoffMultiplier,
+					JitterPercentage:              h.ackCfg.JitterPercentage,
+					MaxAttempts:                   h.ackCfg.MaxAttempts,
+				},
 			},
 			Devices: otherDevices,
 		}
