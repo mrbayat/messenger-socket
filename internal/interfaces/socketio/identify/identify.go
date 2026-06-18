@@ -318,11 +318,13 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		// sync check. Negative values are invalid and rejected
 		// (BAD_REQUEST). The handshake-derived sessionID stays the
 		// auth path; this payload contributes only to the sync cursor.
+		fmt.Println("11111111111111")
 		payload, decodeOK := decodeIdentifyPayload(args)
 		if !decodeOK {
 			_ = h.errors.EmitBadRequest(ctx, socketID)
 			return nil
 		}
+		fmt.Println("222222222222", payload)
 		if payload.LastDeviceEventSeq < 0 {
 			_ = h.errors.EmitBadRequest(ctx, socketID)
 			return nil
@@ -343,6 +345,7 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		//   err != nil          → INTERNAL_SERVER_ERROR (return non-nil).
 		//   found == false      → ACCESS_DENIED (revoked / expired).
 		//   found == true       → proceed.
+		fmt.Println("333333333333", sessionID)
 		session, found, err := h.reader.Read(ctx, sessionID)
 		if err != nil {
 			// TODO(observability): log err.
@@ -382,6 +385,7 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		if err := h.rooms.Join(ctx, socketID, room.UserDevice(session.UserID, session.DeviceID)); err != nil {
 			return fmt.Errorf("identify: join device room: %w", err)
 		}
+		fmt.Println("444444444444")
 		// Device-event substrate (Phase 1): join the slimmer
 		// device-only room consumed by the EventDispatcher. Distinct
 		// from room.UserDevice (which is user-prefixed); the new
@@ -445,7 +449,7 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 				}
 			})
 		}
-
+		fmt.Println("555555555")
 		// Step 4.5 — fetch the user's OTHER device IDs to inline in
 		// the IDENTIFY_ACK. Same call (and same shape) as
 		// GET_MY_DEVICES_ACK so the client can avoid a round-trip
@@ -478,7 +482,7 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		if otherDevices == nil {
 			otherDevices = []string{}
 		}
-
+		fmt.Println("666666666")
 		// Step 5 — emit IDENTIFY_ACK LAST. Wire shape matches every
 		// other server→client frame: emit via port.Emitter on the
 		// fixed event.MessageChannel ("message") with a
@@ -500,6 +504,8 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 			},
 			Devices: otherDevices,
 		}
+
+		fmt.Println("7777777777")
 
 		if err := h.emit.EmitToSocket(ctx, socketID, response.Success(EventIdentifyAck, ack)); err != nil {
 			// ACK emit failed (socket gone mid-flow). Store.Set
@@ -572,6 +578,7 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		// realtime dispatches buffer, then emits the first
 		// DEVICE_EVENT_BATCH. Client drives subsequent pages
 		// via DEVICE_SYNC_NEXT.
+		fmt.Println("777777777")
 		_ = h.sync.OnIdentify(ctx, socketID, deviceID, payload.LastDeviceEventSeq)
 		return nil
 	}
