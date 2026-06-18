@@ -24,6 +24,7 @@ package hello
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -82,7 +83,9 @@ var defaultExtractor socketsession.SessionExtractor = socketsession.NewSessionEx
 //     emitted; the client receives a transport-level disconnect
 //     with no payload explaining WHY.
 //   - Present → Emit EventHello with a fresh nonce + Unix-seconds
-//     timestamp + base64-encoded session id.
+//     timestamp + base64-encoded session id. If that emit fails the
+//     transport is already unhealthy, so the socket is disconnected
+//     (silent, same as the missing-session path).
 //
 // Returns nothing so the permanent connection handler doesn't have
 // to branch on this temporary feature's outcome. The integration
@@ -123,9 +126,13 @@ func OnConnect(_ context.Context, s *socket.Socket) {
 	// the Socket.IO channel and a bare payload on the wire —
 	// diverging from every other server→client frame and breaking
 	// client-side dispatch that keys on payload.event.
+	fmt.Println("hello >>>>>>>>>>>>")
 	if err := s.Emit(event.MessageChannel, response.Success(EventHello, payload)); err != nil {
+		// Emit failed — the transport is already unhealthy. Disconnect so
+		// the socket doesn't linger in a half-open state. Same silent
+		// Disconnect(true) used for the missing-session path above.
 		// TODO(observability): log emit failure at DEBUG.
-		_ = err
+		s.Disconnect(true)
 	}
 }
 

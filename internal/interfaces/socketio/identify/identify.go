@@ -292,12 +292,20 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	sessionID, _ := h.extractor.Extract(s)
 	wrapped := socketiohandler.WithErrorRecovery(
-		h.handleWith(sessionID),
+		h.handleWith(s, sessionID),
 		h.errors,
 		h.Event(),
 	)
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if err := wrapped(context.Background(), socketID, args); err != nil {
+			// Infra error / panic: WithErrorRecovery already surfaced
+			// INTERNAL_SERVER_ERROR. Close the socket so a failed
+			// IDENTIFY never leaves a connected-but-unauthenticated
+			// socket. The handled-failure paths (BAD_REQUEST /
+			// ACCESS_DENIED) disconnect inline inside handleWith and
+			// return nil, so they don't reach here.
+			s.Disconnect(true)
+		}
 	})
 }
 
@@ -310,7 +318,13 @@ func (h *Handler) Bind(s *socket.Socket) {
 // expired session); returns non-nil for genuinely unexpected
 // failures (Redis down, room-join failure) so the wrapper surfaces
 // INTERNAL_SERVER_ERROR.
-func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
+//
+// Every FAILURE outcome disconnects the socket after responding: the
+// handled-failure paths (BAD_REQUEST / ACCESS_DENIED) emit their
+// envelope and call s.Disconnect(true) inline before returning nil;
+// the infra paths return non-nil and are disconnected by the Bind
+// closure. A failed IDENTIFY never leaves a live socket.
+func (h *Handler) handleWith(s *socket.Socket, sessionID string) socketiohandler.HandlerFunc {
 	return func(ctx context.Context, socketID string, args []any) error {
 		// PHASE 3: decode the inbound payload. Empty payload (legacy
 		// clients pre-Phase-3) decodes as lastDeviceEventSeq=0 →
@@ -322,11 +336,13 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		payload, decodeOK := decodeIdentifyPayload(args)
 		if !decodeOK {
 			_ = h.errors.EmitBadRequest(ctx, socketID)
+			s.Disconnect(true)
 			return nil
 		}
 		fmt.Println("222222222222", payload)
 		if payload.LastDeviceEventSeq < 0 {
 			_ = h.errors.EmitBadRequest(ctx, socketID)
+			s.Disconnect(true)
 			return nil
 		}
 		// Step 1 — handshake must have carried a session id. The
@@ -336,6 +352,7 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		if sessionID == "" {
 			// TODO(observability): log "identify: no handshake session" at DEBUG.
 			_ = h.errors.EmitAccessDenied(ctx, socketID)
+			s.Disconnect(true)
 			return nil
 		}
 
@@ -354,6 +371,7 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 		if !found {
 			// TODO(observability): log "identify: session not found" at DEBUG.
 			_ = h.errors.EmitAccessDenied(ctx, socketID)
+			s.Disconnect(true)
 			return nil
 		}
 
@@ -517,6 +535,10 @@ func (h *Handler) handleWith(sessionID string) socketiohandler.HandlerFunc {
 			// failed to talk to it.
 			// TODO(observability): log + metric.
 			fmt.Fprintf(os.Stderr, "identify: ack emit failed: socket=%s err=%v\n", socketID, err)
+			// The socket is already gone (emit failed); Disconnect(true)
+			// no-ops on an already-closed socket but keeps the
+			// "every failure disconnects" invariant uniform.
+			s.Disconnect(true)
 			return nil
 		}
 
