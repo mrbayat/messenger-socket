@@ -18,6 +18,7 @@ import (
 	"socket-gateway-service/internal/application/port"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
+	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
@@ -151,6 +152,20 @@ func provideBootstrapScopeWindowHours(cfg config.BootstrapConfig) syncdevicerequ
 		return syncdevicerequestbootstraphandler.ScopeWindowHours(defaultWindowHours)
 	}
 	return syncdevicerequestbootstraphandler.ScopeWindowHours(cfg.ScopeWindowHours)
+}
+
+// provideChatsBatchSize translates the infrastructure-side bootstrap
+// config into the devicebootstrap service's typed chats-per-batch value.
+// A non-positive configured value is soft-corrected to the 5 default
+// here (matching the Load-time CHATS_BATCH_SIZE default), mirroring
+// provideBootstrapScopeWindowHours — so an invalid knob degrades
+// gracefully rather than failing startup or dividing by zero downstream.
+func provideChatsBatchSize(cfg config.BootstrapConfig) devicebootstrapsvc.ChatsBatchSize {
+	const defaultChatsBatchSize = 5
+	if cfg.ChatsBatchSize <= 0 {
+		return devicebootstrapsvc.ChatsBatchSize(defaultChatsBatchSize)
+	}
+	return devicebootstrapsvc.ChatsBatchSize(cfg.ChatsBatchSize)
 }
 
 // provideIdentifyAckConfig translates the infrastructure-side identify

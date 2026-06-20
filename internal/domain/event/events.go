@@ -400,18 +400,28 @@ const (
 
 	// SyncDeviceBootstrapAccepted is sent by the PRIMARY (mobile)
 	// device to accept a bootstrap request. Payload: {sessionId,
-	// targetDeviceId}. Server-side state transition only
-	// (pending → in_progress); fully SILENT — no ack/error is emitted
-	// to any client. Idempotent: repeated accepts after the first
-	// transition are no-ops.
+	// targetDeviceId, chatsCount}. chatsCount is the total number of
+	// chats currently available on the mobile client — REQUIRED and a
+	// non-negative integer; a missing/negative/non-integer value makes
+	// the event invalid and it is silently ignored (no state
+	// transition). Server-side state transition only
+	// (pending → in_progress), persisting THREE values onto the Redis
+	// session: chatsCount, the derived totalBatches =
+	// ceil(chatsCount / chatsBatchSize), and chatsBatchSize itself
+	// (the env-configured CHATS_BATCH_SIZE, default 5). Fully SILENT —
+	// no ack/error is emitted to any client. Idempotent: repeated
+	// accepts after the first transition are no-ops.
 	SyncDeviceBootstrapAccepted = "sync:device:bootstrap:accepted"
 
 	// SyncDeviceBootstrapStartTransfer is emitted back to the PRIMARY
 	// (mobile) device after it accepts a bootstrap, instructing it to
 	// begin the batch transfer. Sent to the accepting socket on every
 	// AUTHORIZED accept (including idempotent re-accepts). Data:
-	// {sessionId, targetDeviceId, status, nextBatchIndex,
-	// scope:{mode, windowHours}}.
+	// {sessionId, targetDeviceId, status, nextBatchIndex, totalBatches,
+	// chatsBatchSize, scope:{mode, windowHours}}. totalBatches is the
+	// session's persisted ceil(chatsCount / chatsBatchSize); chatsBatchSize
+	// is the env-configured CHATS_BATCH_SIZE so the client batches chats
+	// the same way the server counted.
 	SyncDeviceBootstrapStartTransfer = "sync:device:bootstrap:start_transfer"
 
 	// SyncError is the sync subdomain's client-fault error channel.

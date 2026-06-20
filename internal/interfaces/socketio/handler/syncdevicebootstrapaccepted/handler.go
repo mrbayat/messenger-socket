@@ -5,14 +5,21 @@
 // It advances the bootstrap session pending → in_progress via the
 // BootstrapService and, on every AUTHORIZED accept, emits
 // sync:device:bootstrap:start_transfer back to the accepting socket
-// (the sender) instructing it to begin the batch transfer. Rejection
-// paths (invalid payload, missing session, sessionId mismatch,
+// (the sender) instructing it to begin the batch transfer. That frame
+// carries the session's persisted totalBatches and chatsBatchSize so the
+// client knows how many batches to expect and how to split its chats.
+// Rejection paths (invalid payload, missing session, sessionId mismatch,
 // non-primary caller, infra failure) stay SILENT — logged, no emit.
 //
-// Transport responsibilities only: decode + presence-validate the
-// payload, read the CALLER's deviceId from the authenticated socket
-// session (never the payload), delegate, and emit. All authorization
-// and the pending-only / idempotency rules live in BootstrapService.
+// Transport responsibilities only: decode + validate the payload
+// ({sessionId, targetDeviceId, chatsCount} — chatsCount is a REQUIRED
+// non-negative integer), read the CALLER's deviceId from the
+// authenticated socket session (never the payload), delegate, and emit.
+// The validated chatsCount is forwarded to BootstrapService, which
+// persists it onto the session and derives totalBatches =
+// ceil(chatsCount / CHATS_BATCH_SIZE). All authorization, the
+// batch-count math, and the pending-only / idempotency rules live in
+// BootstrapService.
 //
 // Auth-gated like every inbound event after IDENTIFY.
 package syncdevicebootstrapaccepted
@@ -39,20 +46,35 @@ import (
 // for this phase.
 const scopeModeRecentPerChat = "recent_per_chat"
 
-// acceptedPayload is the inbound wire shape. Both fields are required.
+// acceptedPayload is the inbound wire shape. All fields are required.
+//
+// ChatsCount is the total number of chats currently available on the
+// mobile client at accept time. It is a *int so a MISSING key (or an
+// explicit null) is distinguishable from a legitimate 0 — both nil and a
+// negative value are rejected by handle. A non-integer JSON number (e.g.
+// 1.5) fails to unmarshal into *int and is rejected at decode.
 type acceptedPayload struct {
 	SessionID      string `json:"sessionId"`
 	TargetDeviceID string `json:"targetDeviceId"`
+	ChatsCount     *int   `json:"chatsCount"`
 }
 
 // startTransferData is the data block of the
 // sync:device:bootstrap:start_transfer frame (rides inside the standard
 // {event, status, data} envelope).
+//
+// TotalBatches is the session's persisted ceil(chatsCount / batchSize) —
+// how many transfer batches the primary device should expect. ChatsBatchSize
+// echoes the env-configured CHATS_BATCH_SIZE so the client splits chats into
+// the same batches the server counted. Both are added alongside the existing
+// fields; nothing pre-existing is removed.
 type startTransferData struct {
 	SessionID      string         `json:"sessionId"`
 	TargetDeviceID string         `json:"targetDeviceId"`
 	Status         string         `json:"status"`
 	NextBatchIndex int            `json:"nextBatchIndex"`
+	TotalBatches   int            `json:"totalBatches"`
+	ChatsBatchSize int            `json:"chatsBatchSize"`
 	Scope          bootstrapScope `json:"scope"`
 }
 
@@ -74,7 +96,10 @@ type Handler struct {
 
 // NewHandler wires the handler. errors is used by the WithErrorRecovery
 // wrapper for panic safety; emit delivers the start_transfer frame back
-// to the accepting socket on an authorized accept.
+// to the accepting socket on an authorized accept. The chats batch size
+// is NOT injected here — the service snapshots it onto the session, and
+// the handler echoes that persisted value (sess.ChatsBatchSize) so the
+// client is told exactly what was stored.
 func NewHandler(
 	bootstrap devicebootstrapsvc.BootstrapService,
 	emit port.Emitter,
@@ -106,9 +131,11 @@ func (h *Handler) Bind(s *socket.Socket) {
 // failure are all logged and swallowed (no client emit on those paths).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, ok := decode(args)
-	if !ok || payload.SessionID == "" || payload.TargetDeviceID == "" {
-		// Silent flow: malformed / missing required fields → log + return.
-		// No sync:error, no ack.
+	if !ok || payload.SessionID == "" || payload.TargetDeviceID == "" ||
+		payload.ChatsCount == nil || *payload.ChatsCount < 0 {
+		// Silent flow: malformed / missing required fields (including a
+		// missing, null, negative, or non-integer chatsCount) → log +
+		// return. No sync:error, no ack.
 		logger.Warn("sync bootstrap:accepted: invalid payload; ignoring",
 			"socket_id", socketID)
 		return nil
@@ -122,7 +149,9 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// The caller's deviceId comes from the AUTHENTICATED socket session,
 	// never the payload — the service enforces caller == primaryDeviceId.
-	sess, authorized, err := h.bootstrap.AcceptBootstrap(ctx, payload.SessionID, payload.TargetDeviceID, session.DeviceID)
+	// chatsCount is validated non-nil + non-negative above, so the deref
+	// is safe.
+	sess, authorized, err := h.bootstrap.AcceptBootstrap(ctx, payload.SessionID, payload.TargetDeviceID, session.DeviceID, *payload.ChatsCount)
 	if err != nil {
 		// Infra failures are logged, never emitted.
 		logger.Warn("sync bootstrap:accepted: accept failed",
@@ -141,6 +170,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		TargetDeviceID: sess.DeviceID,
 		Status:         sess.Status,
 		NextBatchIndex: sess.NextBatchIndex,
+		// totalBatches and chatsBatchSize both come from the session the
+		// service just persisted — the client is told exactly what was
+		// stored, and splits its chats with the same batch size the
+		// server counted with.
+		TotalBatches:   sess.TotalBatches,
+		ChatsBatchSize: sess.ChatsBatchSize,
 		Scope: bootstrapScope{
 			Mode:        scopeModeRecentPerChat,
 			WindowHours: int(h.windowHours),

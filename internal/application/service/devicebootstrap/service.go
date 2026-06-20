@@ -41,6 +41,12 @@ import (
 // headroom, short enough that an abandoned session self-reaps.
 const bootstrapSessionTTL = 2 * time.Hour
 
+// defaultChatsBatchSize is the fallback chats-per-batch used when the
+// injected ChatsBatchSize is non-positive. Mirrors the Load-time default
+// for CHATS_BATCH_SIZE; keeps totalBatches' ceiling-division safe even
+// if the composition root is bypassed.
+const defaultChatsBatchSize = 5
+
 // Bootstrap status values. Phase 1 only ever writes StatusPending;
 // the richer states are defined here as the single vocabulary Phase 2
 // transitions through.
@@ -59,9 +65,31 @@ const (
 	PrimaryOffline = "offline"
 )
 
+// ChatsBatchSize is the injected, env-sourced number of chats per
+// transfer batch (CHATS_BATCH_SIZE). A typed alias — not a bare int — so
+// Wire matches it by type and the dependency reads self-documenting at
+// the call site. The composition root (provideChatsBatchSize) guarantees
+// a positive value, so the ceiling-division in totalBatches never
+// divides by zero.
+type ChatsBatchSize int
+
 // Session is the bootstrap-session state persisted in Redis (JSON) and
 // returned to the caller. lowerCamelCase JSON tags match the gateway's
 // wire conventions and let Phase 2 read the same shape back.
+//
+// ChatsCount is the total number of chats reported by the mobile
+// (primary) device at accept time. It is zero at creation (the count is
+// unknown until the accept arrives) and is set by AcceptBootstrap from
+// the SyncDeviceBootstrapAccepted payload.
+//
+// TotalBatches is ceil(ChatsCount / ChatsBatchSize) — the number of
+// transfer batches the primary device must send. ChatsBatchSize is the
+// env-configured chats-per-batch the service used for that division,
+// snapshotted onto the session so the value the client is told matches
+// the one persisted (and survives a later env change). All three —
+// ChatsCount, TotalBatches, ChatsBatchSize — are set together on the
+// accept transition and are then available to downstream (Phase 2
+// transfer) logic that reads the session back from Redis.
 type Session struct {
 	SessionID       string `json:"sessionId"`
 	DeviceID        string `json:"deviceId"`
@@ -70,6 +98,9 @@ type Session struct {
 	Status          string `json:"status"`
 	PrimaryStatus   string `json:"primaryStatus"`
 	NextBatchIndex  int    `json:"nextBatchIndex"`
+	ChatsCount      int    `json:"chatsCount"`
+	TotalBatches    int    `json:"totalBatches"`
+	ChatsBatchSize  int    `json:"chatsBatchSize"`
 	CreatedAt       int64  `json:"createdAt"`
 	UpdatedAt       int64  `json:"updatedAt"`
 }
@@ -95,18 +126,27 @@ type BootstrapService interface {
 	// AcceptBootstrap transitions the session resolved by targetDeviceID
 	// from pending → in_progress, but ONLY when sessionID matches the
 	// resolved session AND callerDeviceID is the session's primary
-	// device. The existing TTL is preserved on write.
+	// device. On the transition write the session's ChatsCount is set to
+	// the supplied chatsCount (the mobile client's current chat total),
+	// ChatsBatchSize is snapshotted from the service's configured batch
+	// size, and TotalBatches is derived as ceil(chatsCount / batchSize).
+	// The existing TTL is preserved on write.
+	//
+	// chatsCount MUST be non-negative; the transport edge validates it,
+	// and a negative value here is treated as an unauthorized no-op
+	// (defensive parity with the empty-id guards).
 	//
 	// Returns (session, authorized, err). authorized is true once the
 	// caller passes the session-found, sessionId-match, and caller-is-
 	// primary checks — the caller uses it to gate the start_transfer
-	// emit. A non-pending session is an IDEMPOTENT no-op (no write) but
-	// still authorized, so the returned session reflects current state.
-	// The three rejection paths (no session, sessionId mismatch,
-	// non-primary caller) return (Session{}, false, nil) and are logged.
-	// A non-nil error means an infrastructure failure (Redis transport /
+	// emit. A non-pending session is an IDEMPOTENT no-op (no write, so
+	// chatsCount is NOT overwritten) but still authorized, so the
+	// returned session reflects current state. The rejection paths (no
+	// session, sessionId mismatch, non-primary caller, negative
+	// chatsCount) return (Session{}, false, nil) and are logged. A
+	// non-nil error means an infrastructure failure (Redis transport /
 	// JSON) ONLY — never a business signal; the caller logs and swallows.
-	AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string) (Session, bool, error)
+	AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string, chatsCount int) (Session, bool, error)
 }
 
 // keepTTLSetScript overwrites a key's value while PRESERVING its
@@ -123,19 +163,28 @@ return 1`
 // Service is the canonical BootstrapService. Stateless; safe for
 // concurrent use.
 type Service struct {
-	cache   port.Cache
-	primary adminonlinedevicesvc.AdminOnlineDeviceService
-	idgen   SessionIDGenerator
+	cache     port.Cache
+	primary   adminonlinedevicesvc.AdminOnlineDeviceService
+	idgen     SessionIDGenerator
+	batchSize int
 }
 
 // NewService wires the service from the Cache port, the primary-device
-// lookup, and the session-id generator.
+// lookup, the session-id generator, and the chats-per-batch size used to
+// derive a session's TotalBatches on accept. batchSize is soft-corrected
+// to a positive default here so a direct caller (or a misconfigured
+// provider) can never make totalBatches divide by zero.
 func NewService(
 	cache port.Cache,
 	primary adminonlinedevicesvc.AdminOnlineDeviceService,
 	idgen SessionIDGenerator,
+	batchSize ChatsBatchSize,
 ) *Service {
-	return &Service{cache: cache, primary: primary, idgen: idgen}
+	size := int(batchSize)
+	if size < 1 {
+		size = defaultChatsBatchSize
+	}
+	return &Service{cache: cache, primary: primary, idgen: idgen, batchSize: size}
 }
 
 // StartBootstrap implements BootstrapService.StartBootstrap.
@@ -190,6 +239,9 @@ func (s *Service) resolveSession(ctx context.Context, userID, deviceID string) (
 		Status:          StatusPending,
 		PrimaryStatus:   primaryStatus,
 		NextBatchIndex:  0,
+		ChatsCount:      0, // unknown until the accept event supplies it
+		TotalBatches:    0, // derived from ChatsCount on accept
+		ChatsBatchSize:  0, // snapshotted from config on accept
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
@@ -250,10 +302,11 @@ func (s *Service) trackRequestingDevice(ctx context.Context, userID, deviceID st
 // AcceptBootstrap implements BootstrapService.AcceptBootstrap — the
 // Phase 4 primary-device acceptance. Every rejection path is a silent
 // logged no-op (the flow emits nothing to any client).
-func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string) (Session, bool, error) {
+func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string, chatsCount int) (Session, bool, error) {
 	// Required fields are validated at the transport edge; guard again
-	// defensively so a direct caller cannot no-op-write on empties.
-	if sessionID == "" || targetDeviceID == "" {
+	// defensively so a direct caller cannot no-op-write on empties or a
+	// negative chatsCount.
+	if sessionID == "" || targetDeviceID == "" || chatsCount < 0 {
 		return Session{}, false, nil
 	}
 
@@ -295,8 +348,14 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 		return session, true, nil
 	}
 
-	// Transition pending → in_progress and refresh updatedAt.
+	// Transition pending → in_progress, record the mobile client's chat
+	// total + the derived batch count + the batch size used, and refresh
+	// updatedAt. All three batch fields are written together so a reader
+	// (and the start_transfer frame) sees a consistent snapshot.
 	session.Status = StatusInProgress
+	session.ChatsCount = chatsCount
+	session.ChatsBatchSize = s.batchSize
+	session.TotalBatches = totalBatches(chatsCount, s.batchSize)
 	session.UpdatedAt = time.Now().UnixMilli()
 	blob, err := json.Marshal(session)
 	if err != nil {
@@ -311,6 +370,17 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 	logger.Info("device-bootstrap: session accepted (pending → in_progress)",
 		"target_device_id", targetDeviceID, "session_id", session.SessionID)
 	return session, true, nil
+}
+
+// totalBatches returns the number of transfer batches needed for
+// chatsCount chats at batchSize chats per batch: ceil(chatsCount /
+// batchSize). chatsCount is validated non-negative upstream and
+// batchSize is guaranteed >= 1 by NewService, so the integer
+// ceiling-division (chatsCount + batchSize - 1) / batchSize is exact and
+// panic-free. chatsCount == 0 yields 0 (no empty batch); an exact
+// multiple yields no trailing partial batch.
+func totalBatches(chatsCount, batchSize int) int {
+	return (chatsCount + batchSize - 1) / batchSize
 }
 
 // readSession GETs the session blob and unmarshals it. found=false on

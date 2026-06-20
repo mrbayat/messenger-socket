@@ -655,6 +655,7 @@ var applicationServicesSet = wire.NewSet(
 	devicebootstrapsvc.NewService,
 	wire.Bind(new(devicebootstrapsvc.BootstrapService), new(*devicebootstrapsvc.Service)),
 	provideBootstrapScopeWindowHours,
+	provideChatsBatchSize,
 	syncdevicerequestbootstraphandler.NewHandler,
 	// Phase 4 — the primary device's silent acceptance
 	// (sync:device:bootstrap:accepted), advancing the session

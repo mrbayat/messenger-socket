@@ -102,6 +102,7 @@ var envKeys = []string{
 	"ACTIVE_CHAT_SESSION_TTL",
 	"DEVICE_REPLAY_BATCH_SIZE",
 	"BOOTSTRAP_SCOPE_WINDOW_HOURS",
+	"CHATS_BATCH_SIZE",
 	"IDENTIFY_HEARTBEAT_INTERVAL_MS",
 	"IDENTIFY_INITIAL_DELAY_MS",
 	"IDENTIFY_MAX_DELAY_MS",
@@ -169,6 +170,9 @@ func Load() (*Config, error) {
 	// Bootstrap sync-scope window default — 24h when the env var is
 	// unset (see BootstrapConfig.ScopeWindowHours).
 	v.SetDefault("BOOTSTRAP_SCOPE_WINDOW_HOURS", 24)
+	// Chats-per-batch default — 5 when the env var is unset (see
+	// BootstrapConfig.ChatsBatchSize). Drives totalBatches on accept.
+	v.SetDefault("CHATS_BATCH_SIZE", 5)
 	// IDENTIFY_ACK config defaults (see IdentifyConfig). Base heartbeat
 	// + the client's reconnect backoff policy. MaxAttempts default 0 =
 	// unlimited.
