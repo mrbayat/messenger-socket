@@ -24,7 +24,6 @@ package hello
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -126,7 +125,6 @@ func OnConnect(_ context.Context, s *socket.Socket) {
 	// the Socket.IO channel and a bare payload on the wire —
 	// diverging from every other server→client frame and breaking
 	// client-side dispatch that keys on payload.event.
-	fmt.Println("hello >>>>>>>>>>>>")
 	if err := s.Emit(event.MessageChannel, response.Success(EventHello, payload)); err != nil {
 		// Emit failed — the transport is already unhealthy. Disconnect so
 		// the socket doesn't linger in a half-open state. Same silent
