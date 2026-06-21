@@ -90,19 +90,29 @@ type ChatsBatchSize int
 // ChatsCount, TotalBatches, ChatsBatchSize — are set together on the
 // accept transition and are then available to downstream (Phase 2
 // transfer) logic that reads the session back from Redis.
+//
+// LastDeliveredBatch / LastAckedByWebBatch are the Phase 2 batch-transfer
+// progress counters: the index of the last batch the primary delivered
+// and the last batch the web client acknowledged. They are NOT carried on
+// any inbound event today; they are INITIALIZED to 0 when the session is
+// created during sync:device:request_bootstrap and advanced by later
+// transfer/ack steps. Persisted on the session so progress survives
+// reconnects within the existing TTL.
 type Session struct {
-	SessionID       string `json:"sessionId"`
-	DeviceID        string `json:"deviceId"`
-	UserID          string `json:"userId"`
-	PrimaryDeviceID string `json:"primaryDeviceId"`
-	Status          string `json:"status"`
-	PrimaryStatus   string `json:"primaryStatus"`
-	NextBatchIndex  int    `json:"nextBatchIndex"`
-	ChatsCount      int    `json:"chatsCount"`
-	TotalBatches    int    `json:"totalBatches"`
-	ChatsBatchSize  int    `json:"chatsBatchSize"`
-	CreatedAt       int64  `json:"createdAt"`
-	UpdatedAt       int64  `json:"updatedAt"`
+	SessionID           string `json:"sessionId"`
+	DeviceID            string `json:"deviceId"`
+	UserID              string `json:"userId"`
+	PrimaryDeviceID     string `json:"primaryDeviceId"`
+	Status              string `json:"status"`
+	PrimaryStatus       string `json:"primaryStatus"`
+	NextBatchIndex      int    `json:"nextBatchIndex"`
+	ChatsCount          int    `json:"chatsCount"`
+	TotalBatches        int    `json:"totalBatches"`
+	ChatsBatchSize      int    `json:"chatsBatchSize"`
+	LastDeliveredBatch  int    `json:"lastDeliveredBatch"`
+	LastAckedByWebBatch int    `json:"lastAckedByWebBatch"`
+	CreatedAt           int64  `json:"createdAt"`
+	UpdatedAt           int64  `json:"updatedAt"`
 }
 
 // SessionIDGenerator produces the server-owned bootstrap session id.
@@ -232,18 +242,20 @@ func (s *Service) resolveSession(ctx context.Context, userID, deviceID string) (
 
 	now := time.Now().UnixMilli()
 	session := Session{
-		SessionID:       s.idgen.NewBootstrapSessionID(), // server-owned; client never supplies it
-		DeviceID:        deviceID,
-		UserID:          userID,
-		PrimaryDeviceID: primaryDeviceID,
-		Status:          StatusPending,
-		PrimaryStatus:   primaryStatus,
-		NextBatchIndex:  0,
-		ChatsCount:      0, // unknown until the accept event supplies it
-		TotalBatches:    0, // derived from ChatsCount on accept
-		ChatsBatchSize:  0, // snapshotted from config on accept
-		CreatedAt:       now,
-		UpdatedAt:       now,
+		SessionID:           s.idgen.NewBootstrapSessionID(), // server-owned; client never supplies it
+		DeviceID:            deviceID,
+		UserID:              userID,
+		PrimaryDeviceID:     primaryDeviceID,
+		Status:              StatusPending,
+		PrimaryStatus:       primaryStatus,
+		NextBatchIndex:      0,
+		ChatsCount:          0, // unknown until the accept event supplies it
+		TotalBatches:        0, // derived from ChatsCount on accept
+		ChatsBatchSize:      0, // snapshotted from config on accept
+		LastDeliveredBatch:  0, // batch-transfer progress; advanced in Phase 2
+		LastAckedByWebBatch: 0, // batch-transfer progress; advanced in Phase 2
+		CreatedAt:           now,
+		UpdatedAt:           now,
 	}
 	blob, err := json.Marshal(session)
 	if err != nil {
