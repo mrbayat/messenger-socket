@@ -424,6 +424,71 @@ const (
 	// the same way the server counted.
 	SyncDeviceBootstrapStartTransfer = "sync:device:bootstrap:start_transfer"
 
+	// SyncDeviceBootstrapBatch is sent by the PRIMARY (mobile) device
+	// during transfer, carrying ONE ordered batch of conversations.
+	// Payload: {sessionId, targetDeviceId, batchIndex,
+	// conversations:[{conversationId, receiverUserId,
+	// messages:[{messageId, messageType, replyToMessageId (optional),
+	// isForward, ciphertext, timestamp}]}]}. targetDeviceId is the
+	// bootstrapping WEB device — it IS the session's Redis key, and must
+	// match session.deviceId. The server validates (session exists +
+	// status in_progress, caller's deviceId == primaryDeviceId,
+	// targetDeviceId == session.deviceId, batchIndex == nextBatchIndex,
+	// conversations.length <= chatsBatchSize, nested shape), PERSISTS the
+	// batch to sync:device:bootstrap:batches:{sessionId}:{batchIndex} with
+	// a 2h TTL BEFORE relaying, then ATOMICALLY sets lastDeliveredBatch
+	// (= batchIndex) and advances nextBatchIndex — EXCEPT on the LAST batch
+	// (1-based: batchIndex == totalBatches), where nextBatchIndex is NOT
+	// advanced past totalBatches (no next batch exists). IDEMPOTENT: a
+	// duplicate (batchIndex <= lastDeliveredBatch — already processed) is a
+	// full NO-OP — the stored batch key is NOT overwritten, NO session field
+	// changes, and NOTHING is re-emitted to web — yet the SAME
+	// sync:device:bootstrap:batch:ack is re-sent to the mobile so it can
+	// continue safely. Race-safe under concurrent identical sends via the
+	// atomic compare-and-set on the session write. Client-fault validation
+	// failures surface as sync:error{code:INVALID_PAYLOAD}.
+	SyncDeviceBootstrapBatch = "sync:device:bootstrap:batch"
+
+	// SyncDeviceBootstrapData is the server→WEB relay of one persisted
+	// batch. Data: {sessionId, batchIndex, isLastBatch, conversations}.
+	// Indexing is 1-based (nextBatchIndex defaults to 1), so isLastBatch is
+	// batchIndex == totalBatches (totalBatches is the session's persisted
+	// ceil(chatsCount / chatsBatchSize)). Emitted to
+	// the targetDeviceId web device's UserDevice room. Retry-safe: a
+	// redelivered batchIndex carries identical content keyed by index, so
+	// downstream de-dupes by (sessionId, batchIndex).
+	SyncDeviceBootstrapData = "sync:device:bootstrap:data"
+
+	// SyncDeviceBootstrapBatchAck is the server→SENDER (mobile) ack emitted
+	// to the originating socket AFTER a batch has been persisted, the
+	// session advanced, and the batch relayed to web — so it truthfully
+	// reflects committed state. Data: {sessionId, nextBatchIndex,
+	// targetDeviceId, batchIndex, isLastBatch}. batchIndex echoes the index
+	// the sender just sent; nextBatchIndex (the session's cursor) tells the
+	// sender which batch to send next — on the LAST batch it is NOT advanced
+	// past totalBatches (it stays equal to the final index), and isLastBatch
+	// = true signals the sender to stop. isLastBatch is the SAME value
+	// relayed to web (sync:device:bootstrap:data) for this batchIndex.
+	// Retry-safe: re-sending the last batch re-emits the same ack (the
+	// persisted nextBatchIndex is unchanged on a duplicate).
+	SyncDeviceBootstrapBatchAck = "sync:device:bootstrap:batch:ack"
+
+	// SyncDeviceBootstrapDataAck is sent by the WEB client to acknowledge a
+	// relayed batch (sync:device:bootstrap:data), and is ALSO the server's
+	// reply to that same socket — one wire name, both directions. Inbound
+	// payload: {sessionId, batchIndex}. Phase 1: the server validates the
+	// input, confirms the session exists and the socket's deviceId equals
+	// the session's deviceId (the web device), records batchIndex in the
+	// per-session delivered-set sync:device:bootstrap:data:acked:{sessionId}
+	// (race-safe SADD, 2h TTL), then echoes {sessionId, batchIndex,
+	// isLastBatch} back to the sender socket. isLastBatch (Phase 2) is true
+	// when the set's cardinality (read AFTER the add) equals the session's
+	// totalBatches — i.e. every distinct batch has been acked; false when
+	// totalBatches is not positive, and a duplicate ack (which doesn't grow
+	// the set) never flips it true prematurely. Client-fault failures surface
+	// as sync:error{code:INVALID_PAYLOAD}.
+	SyncDeviceBootstrapDataAck = "sync:device:bootstrap:data:ack"
+
 	// SyncError is the sync subdomain's client-fault error channel.
 	// Carries a typed code (e.g. INVALID_PAYLOAD, ADMIN_NOT_ALLOWED)
 	// in the standard {event, status, data} envelope. Server-fault

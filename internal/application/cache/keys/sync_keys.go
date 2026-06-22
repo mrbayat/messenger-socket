@@ -1,5 +1,7 @@
 package keys
 
+import "strconv"
+
 // Device bootstrap-sync cache keys.
 
 // BootstrapSession builds the cache key holding a web client's
@@ -33,4 +35,32 @@ func BootstrapSession(deviceID string) string {
 // devicebootstrap.Service.
 func BootstrapRequestedDevices(userID string) string {
 	return "sync:device:bootstrap:requested_devices:" + userID
+}
+
+// BootstrapBatch builds the cache key holding one persisted transfer batch
+// (its conversations payload) for a bootstrap session. Format:
+//
+//	sync:device:bootstrap:batches:{sessionId}:{batchIndex}
+//
+// Written ("persist first") before the batch is relayed to the web client,
+// with a 2-hour TTL. Keyed by sessionId + batchIndex so a retried batch
+// overwrites its own slot idempotently (same index → same key → no
+// duplication). Gateway-internal; owned by devicebootstrap.Service.
+func BootstrapBatch(sessionID string, batchIndex int) string {
+	return "sync:device:bootstrap:batches:" + sessionID + ":" + strconv.Itoa(batchIndex)
+}
+
+// BootstrapDataAcked builds the cache key holding the SET of batchIndex
+// values the WEB client has acknowledged delivery of (via
+// sync:device:bootstrap:data:ack), scoped per session. Format:
+//
+//	sync:device:bootstrap:data:acked:{sessionId}
+//
+// A Redis SET (SADD, member = batchIndex as a decimal string). SADD's
+// natural idempotency gives a race-safe check-and-add: a member newly
+// added returns 1, an already-present one returns 0. Carries a 2-hour TTL
+// (refreshed on each ack) so it expires alongside the bootstrap session.
+// Gateway-internal; owned by devicebootstrap.Service.
+func BootstrapDataAcked(sessionID string) string {
+	return "sync:device:bootstrap:data:acked:" + sessionID
 }
