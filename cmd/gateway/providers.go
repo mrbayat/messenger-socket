@@ -18,6 +18,7 @@ import (
 	"socket-gateway-service/internal/application/port"
 	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
+	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
@@ -64,6 +65,8 @@ import (
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getuserdevices"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapaccepted"
+	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapbatch"
+	syncdevicebootstrapdataackhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapdataack"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove this import,
@@ -124,11 +127,13 @@ func provideRegistrars(
 	gmfd *getmyfulldeviceshandler.Handler,
 	sdrb *syncdevicerequestbootstraphandler.Handler,
 	sdba *syncdevicebootstrapacceptedhandler.Handler,
+	sdbb *syncdevicebootstrapbatchhandler.Handler,
+	sdbda *syncdevicebootstrapdataackhandler.Handler,
 	// TODO(cleanup): temporary IDENTIFY handler — remove when the
 	// identify package is deleted.
 	id *identifyhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, sdrb, sdba, id}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, id}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config
@@ -151,6 +156,20 @@ func provideBootstrapScopeWindowHours(cfg config.BootstrapConfig) syncdevicerequ
 		return syncdevicerequestbootstraphandler.ScopeWindowHours(defaultWindowHours)
 	}
 	return syncdevicerequestbootstraphandler.ScopeWindowHours(cfg.ScopeWindowHours)
+}
+
+// provideChatsBatchSize translates the infrastructure-side bootstrap
+// config into the devicebootstrap service's typed chats-per-batch value.
+// A non-positive configured value is soft-corrected to the 5 default
+// here (matching the Load-time CHATS_BATCH_SIZE default), mirroring
+// provideBootstrapScopeWindowHours — so an invalid knob degrades
+// gracefully rather than failing startup or dividing by zero downstream.
+func provideChatsBatchSize(cfg config.BootstrapConfig) devicebootstrapsvc.ChatsBatchSize {
+	const defaultChatsBatchSize = 5
+	if cfg.ChatsBatchSize <= 0 {
+		return devicebootstrapsvc.ChatsBatchSize(defaultChatsBatchSize)
+	}
+	return devicebootstrapsvc.ChatsBatchSize(cfg.ChatsBatchSize)
 }
 
 // provideIdentifyAckConfig translates the infrastructure-side identify

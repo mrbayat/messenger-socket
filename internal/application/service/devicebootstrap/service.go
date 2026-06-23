@@ -27,6 +27,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"time"
 
 	"socket-gateway-service/internal/application/cache/keys"
@@ -40,6 +41,12 @@ import (
 // bootstrap lifecycle (Phase 2 batch transfer included) with reconnect
 // headroom, short enough that an abandoned session self-reaps.
 const bootstrapSessionTTL = 2 * time.Hour
+
+// defaultChatsBatchSize is the fallback chats-per-batch used when the
+// injected ChatsBatchSize is non-positive. Mirrors the Load-time default
+// for CHATS_BATCH_SIZE; keeps totalBatches' ceiling-division safe even
+// if the composition root is bypassed.
+const defaultChatsBatchSize = 5
 
 // Bootstrap status values. Phase 1 only ever writes StatusPending;
 // the richer states are defined here as the single vocabulary Phase 2
@@ -59,19 +66,52 @@ const (
 	PrimaryOffline = "offline"
 )
 
+// ChatsBatchSize is the injected, env-sourced number of chats per
+// transfer batch (CHATS_BATCH_SIZE). A typed alias — not a bare int — so
+// Wire matches it by type and the dependency reads self-documenting at
+// the call site. The composition root (provideChatsBatchSize) guarantees
+// a positive value, so the ceiling-division in totalBatches never
+// divides by zero.
+type ChatsBatchSize int
+
 // Session is the bootstrap-session state persisted in Redis (JSON) and
 // returned to the caller. lowerCamelCase JSON tags match the gateway's
 // wire conventions and let Phase 2 read the same shape back.
+//
+// ChatsCount is the total number of chats reported by the mobile
+// (primary) device at accept time. It is zero at creation (the count is
+// unknown until the accept arrives) and is set by AcceptBootstrap from
+// the SyncDeviceBootstrapAccepted payload.
+//
+// TotalBatches is ceil(ChatsCount / ChatsBatchSize) — the number of
+// transfer batches the primary device must send. ChatsBatchSize is the
+// env-configured chats-per-batch the service used for that division,
+// snapshotted onto the session so the value the client is told matches
+// the one persisted (and survives a later env change). All three —
+// ChatsCount, TotalBatches, ChatsBatchSize — are set together on the
+// accept transition and are then available to downstream (Phase 2
+// transfer) logic that reads the session back from Redis.
+//
+// LastDeliveredBatch is the Phase 2 batch-transfer progress counter: the
+// index of the last batch the primary delivered. It is NOT carried on any
+// inbound event today; it is INITIALIZED to 0 when the session is created
+// during sync:device:request_bootstrap and advanced as batches are
+// processed. Persisted on the session so progress survives reconnects
+// within the existing TTL.
 type Session struct {
-	SessionID       string `json:"sessionId"`
-	DeviceID        string `json:"deviceId"`
-	UserID          string `json:"userId"`
-	PrimaryDeviceID string `json:"primaryDeviceId"`
-	Status          string `json:"status"`
-	PrimaryStatus   string `json:"primaryStatus"`
-	NextBatchIndex  int    `json:"nextBatchIndex"`
-	CreatedAt       int64  `json:"createdAt"`
-	UpdatedAt       int64  `json:"updatedAt"`
+	SessionID          string `json:"sessionId"`
+	DeviceID           string `json:"deviceId"`
+	UserID             string `json:"userId"`
+	PrimaryDeviceID    string `json:"primaryDeviceId"`
+	Status             string `json:"status"`
+	PrimaryStatus      string `json:"primaryStatus"`
+	NextBatchIndex     int    `json:"nextBatchIndex"`
+	ChatsCount         int    `json:"chatsCount"`
+	TotalBatches       int    `json:"totalBatches"`
+	ChatsBatchSize     int    `json:"chatsBatchSize"`
+	LastDeliveredBatch int    `json:"lastDeliveredBatch"`
+	CreatedAt          int64  `json:"createdAt"`
+	UpdatedAt          int64  `json:"updatedAt"`
 }
 
 // SessionIDGenerator produces the server-owned bootstrap session id.
@@ -95,19 +135,92 @@ type BootstrapService interface {
 	// AcceptBootstrap transitions the session resolved by targetDeviceID
 	// from pending → in_progress, but ONLY when sessionID matches the
 	// resolved session AND callerDeviceID is the session's primary
-	// device. The existing TTL is preserved on write.
+	// device. On the transition write the session's ChatsCount is set to
+	// the supplied chatsCount (the mobile client's current chat total),
+	// ChatsBatchSize is snapshotted from the service's configured batch
+	// size, and TotalBatches is derived as ceil(chatsCount / batchSize).
+	// The existing TTL is preserved on write.
+	//
+	// chatsCount MUST be non-negative; the transport edge validates it,
+	// and a negative value here is treated as an unauthorized no-op
+	// (defensive parity with the empty-id guards).
 	//
 	// Returns (session, authorized, err). authorized is true once the
 	// caller passes the session-found, sessionId-match, and caller-is-
 	// primary checks — the caller uses it to gate the start_transfer
-	// emit. A non-pending session is an IDEMPOTENT no-op (no write) but
-	// still authorized, so the returned session reflects current state.
-	// The three rejection paths (no session, sessionId mismatch,
-	// non-primary caller) return (Session{}, false, nil) and are logged.
-	// A non-nil error means an infrastructure failure (Redis transport /
+	// emit. A non-pending session is an IDEMPOTENT no-op (no write, so
+	// chatsCount is NOT overwritten) but still authorized, so the
+	// returned session reflects current state. The rejection paths (no
+	// session, sessionId mismatch, non-primary caller, negative
+	// chatsCount) return (Session{}, false, nil) and are logged. A
+	// non-nil error means an infrastructure failure (Redis transport /
 	// JSON) ONLY — never a business signal; the caller logs and swallows.
-	AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string) (Session, bool, error)
+	AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string, chatsCount int) (Session, bool, error)
+
+	// AppendBatch validates, persists, and accounts for one transfer
+	// batch (Phase 2). The session is resolved DIRECTLY by targetDeviceID
+	// (the bootstrapping web device — the session's Redis key); conversations
+	// is the opaque JSON blob to persist; convCount is its element count
+	// (for the chatsBatchSize bound). callerDeviceID is the AUTHENTICATED
+	// socket device (the mobile) — it must equal the session's primaryDeviceId.
+	//
+	// On a fresh, in-order batch (batchIndex == nextBatchIndex) it PERSISTS
+	// the batch to keys.BootstrapBatch(sessionId, batchIndex) with a 2h TTL
+	// FIRST, then ATOMICALLY sets lastDeliveredBatch (= batchIndex) and
+	// advances nextBatchIndex — EXCEPT on the LAST batch (1-based:
+	// batchIndex == totalBatches), where nextBatchIndex is NOT advanced past
+	// totalBatches (there is no next batch) but lastDeliveredBatch is still
+	// set. Both writes happen in a single Lua script guarded by an optimistic
+	// compare-and-set, so concurrent batches cannot corrupt the counters.
+	// Re-sending the last delivered batchIndex re-persists the (identical)
+	// batch and returns BatchDuplicate WITHOUT touching counters (idempotent,
+	// retry-safe).
+	//
+	// Returns (session, outcome, err). outcome is BatchApplied or
+	// BatchDuplicate on success (caller relays to web in both cases),
+	// BatchRejected for any client-fault validation failure (no session,
+	// sessionId/targetDeviceId mismatch, wrong status, non-primary caller,
+	// out-of-order index, too many conversations — caller emits sync:error).
+	// A non-nil err is an infrastructure failure ONLY (Redis transport / JSON
+	// / exhausted CAS retries) — the caller surfaces INTERNAL_SERVER_ERROR.
+	AppendBatch(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string, batchIndex, convCount int, conversations []byte) (Session, BatchOutcome, error)
+
+	// AckDataDelivered records that the WEB client acknowledged delivery of
+	// one relayed batch (sync:device:bootstrap:data:ack — Phase 1).
+	// deviceID is the AUTHENTICATED socket device (the web device) — it IS
+	// the session's Redis key, so the session is resolved directly by it.
+	//
+	// Validation: the session must exist AND its SessionID must equal
+	// sessionID AND its DeviceID must equal deviceID — otherwise ok=false
+	// (client fault; the caller emits sync:error). On success it adds
+	// batchIndex to the per-session delivered-set
+	// keys.BootstrapDataAcked(sessionID) via a race-safe atomic SADD +
+	// EXPIRE (2h TTL refreshed each call) and returns newlyAdded = whether
+	// the index was added now (true) vs already present (false). Phase 1
+	// acks regardless of newlyAdded; later phases may branch on it. A
+	// non-nil err is an infrastructure failure ONLY.
+	//
+	// Phase 2: isLastBatch is computed AFTER the add as (set cardinality ==
+	// session.TotalBatches) — i.e. every distinct batch has now been acked.
+	// It is false when TotalBatches is not positive. A duplicate ack does not
+	// grow the set, so it never flips isLastBatch true prematurely.
+	AckDataDelivered(ctx context.Context, deviceID, sessionID string, batchIndex int) (newlyAdded bool, isLastBatch bool, ok bool, err error)
 }
+
+// BatchOutcome is the result classification of AppendBatch.
+type BatchOutcome int
+
+const (
+	// BatchRejected — a client-fault validation failure; nothing was
+	// persisted or relayed. The handler emits a sync:error.
+	BatchRejected BatchOutcome = iota
+	// BatchApplied — a fresh, in-order batch was persisted and the
+	// session counters advanced. The handler relays to web.
+	BatchApplied
+	// BatchDuplicate — a re-sent last batch; persisted idempotently, no
+	// counter change. The handler still relays to web (retry-safe).
+	BatchDuplicate
+)
 
 // keepTTLSetScript overwrites a key's value while PRESERVING its
 // existing TTL (server-side Redis SET ... KEEPTTL, Redis 6.0+). The
@@ -120,22 +233,87 @@ const keepTTLSetScript = `if redis.call('EXISTS', KEYS[1]) == 0 then return 0 en
 redis.call('SET', KEYS[1], ARGV[1], 'KEEPTTL')
 return 1`
 
+// batchTTL is the lifetime of a persisted transfer batch — 2 hours, the
+// same horizon as the bootstrap session, so an abandoned batch self-reaps
+// alongside it.
+const batchTTL = 2 * time.Hour
+
+// dataAckedSetTTL is the lifetime of the per-session web-delivered-set
+// (keys.BootstrapDataAcked) — 2 hours, refreshed on each data-ack, so it
+// expires alongside the bootstrap session.
+const dataAckedSetTTL = 2 * time.Hour
+
+// dataAckSAddScript atomically adds batchIndex to the per-session
+// delivered-set, refreshes its TTL, and reads the resulting cardinality —
+// all in one round-trip so the count reflects exactly this batch's add with
+// no interleaving.
+//
+//	KEYS[1] = delivered-set key   ARGV[1] = batchIndex (decimal string)
+//	                              ARGV[2] = TTL seconds
+//
+// Returns a 2-element array {added, count}: added is 1 if the member was
+// newly added / 0 if already present (race-safe check-and-add — SADD is
+// atomic, so two concurrent calls for the same index can never both see
+// "newly added"); count is SCARD AFTER the add (the number of distinct acked
+// batches, used to derive isLastBatch).
+const dataAckSAddScript = `local added = redis.call('SADD', KEYS[1], ARGV[1])
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+local count = redis.call('SCARD', KEYS[1])
+return {added, count}`
+
+// casMaxRetries bounds the optimistic compare-and-set loop in AppendBatch.
+// A conflict means a concurrent writer changed the session blob between our
+// read and our write; we re-read (re-validating ordering) and retry.
+// Sequential per-device transfer makes conflicts rare, so a small bound is
+// plenty; exhausting it surfaces as a transient infra error the client can
+// retry.
+const casMaxRetries = 5
+
+// appendBatchScript atomically PERSISTS one batch then advances the session
+// — both writes in one round-trip, guarded by an optimistic compare-and-set
+// on the session blob so concurrent batches cannot interleave a lost update.
+//
+//	KEYS[1] = session key        ARGV[1] = expected (pre-image) session blob
+//	KEYS[2] = batch key          ARGV[2] = new session blob
+//	                             ARGV[3] = batch (conversations) blob
+//	                             ARGV[4] = batch TTL seconds
+//
+// Returns: 1 applied, 2 conflict (caller re-reads + retries), 0 no session
+// (expired between read and write). The batch is written with EX (its own
+// 2h TTL); the session is written with KEEPTTL (its original TTL preserved).
+// Persist-first holds: the batch SET precedes the session SET in the script.
+const appendBatchScript = `local cur = redis.call('GET', KEYS[1])
+if cur == false then return 0 end
+if cur ~= ARGV[1] then return 2 end
+redis.call('SET', KEYS[2], ARGV[3], 'EX', tonumber(ARGV[4]))
+redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
+return 1`
+
 // Service is the canonical BootstrapService. Stateless; safe for
 // concurrent use.
 type Service struct {
-	cache   port.Cache
-	primary adminonlinedevicesvc.AdminOnlineDeviceService
-	idgen   SessionIDGenerator
+	cache     port.Cache
+	primary   adminonlinedevicesvc.AdminOnlineDeviceService
+	idgen     SessionIDGenerator
+	batchSize int
 }
 
 // NewService wires the service from the Cache port, the primary-device
-// lookup, and the session-id generator.
+// lookup, the session-id generator, and the chats-per-batch size used to
+// derive a session's TotalBatches on accept. batchSize is soft-corrected
+// to a positive default here so a direct caller (or a misconfigured
+// provider) can never make totalBatches divide by zero.
 func NewService(
 	cache port.Cache,
 	primary adminonlinedevicesvc.AdminOnlineDeviceService,
 	idgen SessionIDGenerator,
+	batchSize ChatsBatchSize,
 ) *Service {
-	return &Service{cache: cache, primary: primary, idgen: idgen}
+	size := int(batchSize)
+	if size < 1 {
+		size = defaultChatsBatchSize
+	}
+	return &Service{cache: cache, primary: primary, idgen: idgen, batchSize: size}
 }
 
 // StartBootstrap implements BootstrapService.StartBootstrap.
@@ -183,15 +361,19 @@ func (s *Service) resolveSession(ctx context.Context, userID, deviceID string) (
 
 	now := time.Now().UnixMilli()
 	session := Session{
-		SessionID:       s.idgen.NewBootstrapSessionID(), // server-owned; client never supplies it
-		DeviceID:        deviceID,
-		UserID:          userID,
-		PrimaryDeviceID: primaryDeviceID,
-		Status:          StatusPending,
-		PrimaryStatus:   primaryStatus,
-		NextBatchIndex:  0,
-		CreatedAt:       now,
-		UpdatedAt:       now,
+		SessionID:          s.idgen.NewBootstrapSessionID(), // server-owned; client never supplies it
+		DeviceID:           deviceID,
+		UserID:             userID,
+		PrimaryDeviceID:    primaryDeviceID,
+		Status:             StatusPending,
+		PrimaryStatus:      primaryStatus,
+		NextBatchIndex:     1,
+		ChatsCount:         0, // unknown until the accept event supplies it
+		TotalBatches:       0, // derived from ChatsCount on accept
+		ChatsBatchSize:     0, // snapshotted from config on accept
+		LastDeliveredBatch: 0, // batch-transfer progress; advanced in Phase 2
+		CreatedAt:          now,
+		UpdatedAt:          now,
 	}
 	blob, err := json.Marshal(session)
 	if err != nil {
@@ -250,10 +432,11 @@ func (s *Service) trackRequestingDevice(ctx context.Context, userID, deviceID st
 // AcceptBootstrap implements BootstrapService.AcceptBootstrap — the
 // Phase 4 primary-device acceptance. Every rejection path is a silent
 // logged no-op (the flow emits nothing to any client).
-func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string) (Session, bool, error) {
+func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string, chatsCount int) (Session, bool, error) {
 	// Required fields are validated at the transport edge; guard again
-	// defensively so a direct caller cannot no-op-write on empties.
-	if sessionID == "" || targetDeviceID == "" {
+	// defensively so a direct caller cannot no-op-write on empties or a
+	// negative chatsCount.
+	if sessionID == "" || targetDeviceID == "" || chatsCount < 0 {
 		return Session{}, false, nil
 	}
 
@@ -295,8 +478,14 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 		return session, true, nil
 	}
 
-	// Transition pending → in_progress and refresh updatedAt.
+	// Transition pending → in_progress, record the mobile client's chat
+	// total + the derived batch count + the batch size used, and refresh
+	// updatedAt. All three batch fields are written together so a reader
+	// (and the start_transfer frame) sees a consistent snapshot.
 	session.Status = StatusInProgress
+	session.ChatsCount = chatsCount
+	session.ChatsBatchSize = s.batchSize
+	session.TotalBatches = totalBatches(chatsCount, s.batchSize)
 	session.UpdatedAt = time.Now().UnixMilli()
 	blob, err := json.Marshal(session)
 	if err != nil {
@@ -311,6 +500,17 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 	logger.Info("device-bootstrap: session accepted (pending → in_progress)",
 		"target_device_id", targetDeviceID, "session_id", session.SessionID)
 	return session, true, nil
+}
+
+// totalBatches returns the number of transfer batches needed for
+// chatsCount chats at batchSize chats per batch: ceil(chatsCount /
+// batchSize). chatsCount is validated non-negative upstream and
+// batchSize is guaranteed >= 1 by NewService, so the integer
+// ceiling-division (chatsCount + batchSize - 1) / batchSize is exact and
+// panic-free. chatsCount == 0 yields 0 (no empty batch); an exact
+// multiple yields no trailing partial batch.
+func totalBatches(chatsCount, batchSize int) int {
+	return (chatsCount + batchSize - 1) / batchSize
 }
 
 // readSession GETs the session blob and unmarshals it. found=false on
@@ -330,6 +530,172 @@ func (s *Service) readSession(ctx context.Context, key string) (Session, bool, e
 		return Session{}, false, fmt.Errorf("device-bootstrap: unmarshal session: %w", err)
 	}
 	return session, true, nil
+}
+
+// readSessionRaw is readSession plus the raw stored bytes. The raw blob is
+// the pre-image for the optimistic compare-and-set in AppendBatch: passing
+// the exact stored bytes back as the CAS expectation is safe because every
+// write goes through json.Marshal of the same Session struct (deterministic
+// field order, no whitespace), so the stored blob equals our re-read of it.
+func (s *Service) readSessionRaw(ctx context.Context, key string) (Session, []byte, bool, error) {
+	raw, found, err := s.cache.Get(ctx, key)
+	if err != nil {
+		return Session{}, nil, false, fmt.Errorf("device-bootstrap: get session: %w", err)
+	}
+	if !found {
+		return Session{}, nil, false, nil
+	}
+	var session Session
+	if err := json.Unmarshal(raw, &session); err != nil {
+		return Session{}, nil, false, fmt.Errorf("device-bootstrap: unmarshal session: %w", err)
+	}
+	return session, raw, true, nil
+}
+
+// AppendBatch implements BootstrapService.AppendBatch. The session is keyed
+// DIRECTLY by targetDeviceID (the web device) — no secondary index needed,
+// since targetDeviceID is exactly the session's Redis key. The body is the
+// validate → persist-first → atomic CAS-advance pipeline.
+func (s *Service) AppendBatch(ctx context.Context, sessionID, targetDeviceID, callerDeviceID string, batchIndex, convCount int, conversations []byte) (Session, BatchOutcome, error) {
+	if sessionID == "" || targetDeviceID == "" || callerDeviceID == "" || batchIndex < 0 {
+		return Session{}, BatchRejected, nil
+	}
+
+	key := keys.BootstrapSession(targetDeviceID)
+	batchKey := keys.BootstrapBatch(sessionID, batchIndex)
+	ttlSeconds := int(batchTTL / time.Second)
+
+	for range casMaxRetries {
+		session, raw, ok, err := s.readSessionRaw(ctx, key)
+		if err != nil {
+			return Session{}, BatchRejected, err
+		}
+		if !ok {
+			// No session for this device — nothing to advance.
+			return Session{}, BatchRejected, nil
+		}
+
+		// Integrity + authorization gates (client faults → BatchRejected).
+		// targetDeviceID resolved the key, so session.DeviceID must equal it
+		// (defensive); the sessionId must reference the same session.
+		if session.SessionID != sessionID || session.DeviceID != targetDeviceID {
+			return Session{}, BatchRejected, nil
+		}
+		if session.Status != StatusInProgress {
+			return Session{}, BatchRejected, nil
+		}
+		if session.PrimaryDeviceID == "" || callerDeviceID != session.PrimaryDeviceID {
+			return Session{}, BatchRejected, nil
+		}
+		if session.ChatsBatchSize > 0 && convCount > session.ChatsBatchSize {
+			return Session{}, BatchRejected, nil
+		}
+
+		switch {
+		case batchIndex >= 1 && batchIndex <= session.LastDeliveredBatch:
+			// DUPLICATE — this batchIndex was already processed (it sits at or
+			// below the last delivered batch). Fully IDEMPOTENT NO-OP: do NOT
+			// overwrite the stored batch key, do NOT touch any session field.
+			// The caller skips the web relay and re-emits the SAME ack rebuilt
+			// from this (unchanged) session. Covers re-sends of any prior
+			// batch INCLUDING the last (where NextBatchIndex stays equal to
+			// TotalBatches, so this check — not the fresh one below — catches
+			// it). Detected on the consistent read snapshot; no write, so no
+			// race. Concurrent fresh+duplicate of the same index resolves via
+			// the fresh path's CAS, which re-reads and lands here on retry.
+			logger.Info("device-bootstrap: duplicate batch ignored (idempotent no-op)",
+				"session_id", sessionID, "batch_index", batchIndex,
+				"last_delivered_batch", session.LastDeliveredBatch)
+			return session, BatchDuplicate, nil
+
+		case batchIndex == session.NextBatchIndex:
+			// Fresh, in-order batch: persist-first + atomic advance.
+			// Indexing is 1-based (NextBatchIndex defaults to 1), so the
+			// LAST batch is batchIndex == TotalBatches. On the last batch we
+			// record delivery but do NOT advance NextBatchIndex past
+			// TotalBatches — there is no next batch. Non-last batches advance
+			// as before. (On the last batch NextBatchIndex therefore stays
+			// equal to the final index; isLastBatch=true tells the client to
+			// stop sending.)
+			next := session
+			next.LastDeliveredBatch = batchIndex
+			if session.TotalBatches > 0 && batchIndex == session.TotalBatches {
+				next.NextBatchIndex = session.NextBatchIndex // final batch — keep, do not advance
+			} else {
+				next.NextBatchIndex = session.NextBatchIndex + 1
+			}
+			next.UpdatedAt = time.Now().UnixMilli()
+			newBlob, err := json.Marshal(next)
+			if err != nil {
+				return Session{}, BatchRejected, fmt.Errorf("device-bootstrap: marshal batch session: %w", err)
+			}
+			res, err := s.cache.Eval(ctx, appendBatchScript,
+				[]string{key, batchKey},
+				[]any{string(raw), string(newBlob), string(conversations), ttlSeconds})
+			if err != nil {
+				return Session{}, BatchRejected, fmt.Errorf("device-bootstrap: append batch eval: %w", err)
+			}
+			switch res {
+			case 1:
+				logger.Info("device-bootstrap: batch persisted + session advanced",
+					"session_id", sessionID, "batch_index", batchIndex, "next_batch_index", next.NextBatchIndex)
+				return next, BatchApplied, nil
+			case 2:
+				continue // CAS conflict — re-read (re-validating order) and retry
+			default:
+				return Session{}, BatchRejected, nil // 0: session vanished
+			}
+
+		default:
+			// Out of order (gap, batchIndex 0, or far future) — reject.
+			logger.Warn("device-bootstrap: batch rejected — out of order",
+				"session_id", sessionID, "batch_index", batchIndex, "next_batch_index", session.NextBatchIndex)
+			return Session{}, BatchRejected, nil
+		}
+	}
+	// Exhausted CAS retries under sustained contention — transient.
+	return Session{}, BatchRejected, fmt.Errorf("device-bootstrap: append batch: exhausted %d CAS retries (session %q)", casMaxRetries, sessionID)
+}
+
+// AckDataDelivered implements BootstrapService.AckDataDelivered (Phase 1).
+// The session is resolved directly by deviceID (the web device — the
+// session's Redis key); see the interface doc for the contract.
+func (s *Service) AckDataDelivered(ctx context.Context, deviceID, sessionID string, batchIndex int) (bool, bool, bool, error) {
+	if deviceID == "" || sessionID == "" || batchIndex < 0 {
+		return false, false, false, nil
+	}
+
+	session, found, err := s.readSession(ctx, keys.BootstrapSession(deviceID))
+	if err != nil {
+		return false, false, false, err
+	}
+	if !found || session.SessionID != sessionID || session.DeviceID != deviceID {
+		// No session, the ack references a different session, or the socket
+		// device isn't this session's web device — client fault.
+		return false, false, false, nil
+	}
+
+	// Atomic SADD + EXPIRE + SCARD → [added, count]. count is read AFTER the
+	// add, so it reflects this batch.
+	res, err := s.cache.EvalInt64s(ctx, dataAckSAddScript,
+		[]string{keys.BootstrapDataAcked(sessionID)},
+		[]any{strconv.Itoa(batchIndex), int(dataAckedSetTTL / time.Second)})
+	if err != nil {
+		return false, false, false, fmt.Errorf("device-bootstrap: data-ack sadd: %w", err)
+	}
+	newlyAdded := len(res) > 0 && res[0] == 1
+	var ackedCount int64
+	if len(res) > 1 {
+		ackedCount = res[1]
+	}
+	// isLastBatch: every distinct batch acked. Guarded on a positive
+	// TotalBatches (false when it's 0/unset). A duplicate ack doesn't grow
+	// the set, so it can't flip this true prematurely.
+	isLastBatch := session.TotalBatches > 0 && ackedCount == int64(session.TotalBatches)
+	logger.Info("device-bootstrap: data delivery acked",
+		"session_id", sessionID, "batch_index", batchIndex,
+		"newly_added", newlyAdded, "acked_count", ackedCount, "is_last_batch", isLastBatch)
+	return newlyAdded, isLastBatch, true, nil
 }
 
 // Compile-time assertion that Service satisfies the interface.

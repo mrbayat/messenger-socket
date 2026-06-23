@@ -149,6 +149,8 @@ import (
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getuserdevices"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapaccepted"
+	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapbatch"
+	syncdevicebootstrapdataackhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapdataack"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
@@ -655,11 +657,19 @@ var applicationServicesSet = wire.NewSet(
 	devicebootstrapsvc.NewService,
 	wire.Bind(new(devicebootstrapsvc.BootstrapService), new(*devicebootstrapsvc.Service)),
 	provideBootstrapScopeWindowHours,
+	provideChatsBatchSize,
 	syncdevicerequestbootstraphandler.NewHandler,
 	// Phase 4 — the primary device's silent acceptance
 	// (sync:device:bootstrap:accepted), advancing the session
 	// pending → in_progress. Reuses the same BootstrapService.
 	syncdevicebootstrapacceptedhandler.NewHandler,
+	// Phase 2 — batch transfer (sync:device:bootstrap:batch). Reuses the
+	// same BootstrapService (persist-first + atomic CAS advance), relays
+	// to the targetDeviceId web device via sync:device:bootstrap:data.
+	syncdevicebootstrapbatchhandler.NewHandler,
+	// Phase 2 — web data-ack (sync:device:bootstrap:data:ack). Records the
+	// web-delivered batch index in a per-session SADD set and acks back.
+	syncdevicebootstrapdataackhandler.NewHandler,
 
 	// Disconnect-time checkpoint upsert. Reads the substrate's
 	// current device_seq from Redis and writes one row to
