@@ -1,8 +1,8 @@
 // Package typingbroadcaster owns the shared fan-out pipeline for
 // realtime typing events. CHAT_TYPING_START and CHAT_TYPING_END (and
 // any future typing-shaped event) call into the single method here
-// rather than reimplementing "resolve active users → drop the sender
-// → build personal rooms → broadcast" each time.
+// rather than reimplementing "take the caller's recipient set →
+// gate on any-online → build personal rooms → broadcast" each time.
 //
 // Extraction rationale: two distinct events ran the exact same
 // pipeline differing only in (a) the outbound payload struct shape
@@ -12,17 +12,20 @@
 // payload struct, with zero new orchestration.
 //
 // Onion: this package depends only on the application port
-// (Emitter), an existing application service (ActiveChatSessionService),
+// (Emitter), an existing application service (UserOnlineDevicesService),
 // the centralised room builder, and the response wrapper. It exposes
 // one interface for the use cases to depend on.
 package typingbroadcaster
 
 import (
 	"context"
+	"sync/atomic"
+
+	"golang.org/x/sync/errgroup"
 
 	"socket-gateway-service/internal/application/port"
-	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
 	"socket-gateway-service/internal/application/response"
+	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
 	"socket-gateway-service/internal/domain/chat/room"
 )
 
@@ -43,21 +46,23 @@ import (
 // zero observable benefit; `any` lands at the same JSON path the
 // existing Emitter port uses for every other event.
 type TypingBroadcaster interface {
-	// BroadcastToOtherActiveUsers resolves the users currently
-	// active in chatID, drops senderID from the recipients (so the
-	// sender doesn't echo back to themselves), builds the
-	// per-recipient personal-room targets, wraps payload in the
-	// standard response envelope keyed on eventName, and fans the
+	// BroadcastToOtherActiveUsers takes the EXPLICIT recipient set
+	// userIds (the caller resolves it — e.g. just the receiverId for a
+	// DIRECT chat), concurrently checks whether any of them is online
+	// (UserOnlineDevicesService.IsOnline), and — when at least one is —
+	// builds the per-recipient personal-room targets, wraps payload in
+	// the standard response envelope keyed on eventName, and fans the
 	// frame out in a single underlying batch broadcast.
 	//
-	// No-op early return when no other user is active. Validation
-	// of payload-specific fields (chatType, messageType, …) is the
-	// caller's responsibility — this method assumes chatID is
-	// non-empty and trusts the caller has validated its DTO.
+	// No-op early return when userIds is empty or no recipient is
+	// online. Validation of payload-specific fields (chatType,
+	// messageType, …) is the caller's responsibility — this method
+	// trusts the caller has validated its DTO and resolved userIds.
 	BroadcastToOtherActiveUsers(
 		ctx context.Context,
 		chatID string,
 		senderID string,
+		userIds []string,
 		eventName string,
 		payload any,
 	) error
@@ -65,39 +70,63 @@ type TypingBroadcaster interface {
 
 // Service is the canonical implementation.
 type Service struct {
-	activeChat activechatsessionsvc.ActiveChatSessionService
-	emit       port.Emitter
+	onlineDevices useronlinedevicessvc.UserOnlineDevicesService
+	emit          port.Emitter
 }
 
 // NewService wires the broadcaster from its two dependencies.
 func NewService(
-	activeChat activechatsessionsvc.ActiveChatSessionService,
+	onlineDevices useronlinedevicessvc.UserOnlineDevicesService,
 	emit port.Emitter,
 ) *Service {
 	return &Service{
-		activeChat: activeChat,
-		emit:       emit,
+		onlineDevices: onlineDevices,
+		emit:          emit,
 	}
 }
 
-// BroadcastToOtherActiveUsers implements TypingBroadcaster.
+// BroadcastToOtherActiveUsers implements TypingBroadcaster. The recipient
+// set arrives via userIds (resolved by the caller); this method only gates
+// the broadcast on whether any of them is online.
 func (s *Service) BroadcastToOtherActiveUsers(
 	ctx context.Context,
 	chatID string,
 	senderID string,
+	userIds []string,
 	eventName string,
 	payload any,
 ) error {
-	users, err := s.activeChat.ListActiveUsers(ctx, chatID, senderID)
-	if err != nil {
-		return err
-	}
-	if len(users) == 0 {
+	if len(userIds) == 0 {
 		return nil
 	}
 
-	rooms := make([]string, len(users))
-	for i, u := range users {
+	// Check IsOnline for every recipient concurrently (errgroup — the
+	// codebase's standard fan-out). gctx propagates cancellation: a Redis
+	// error from any check cancels the rest. A single online user is
+	// enough to warrant the broadcast, so we aggregate into an atomic flag.
+	var anyOnline atomic.Bool
+	g, gctx := errgroup.WithContext(ctx)
+	for _, userID := range userIds {
+		g.Go(func() error {
+			online, err := s.onlineDevices.IsOnline(gctx, userID)
+			if err != nil {
+				return err
+			}
+			if online {
+				anyOnline.Store(true)
+			}
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return err
+	}
+	if !anyOnline.Load() {
+		return nil
+	}
+
+	rooms := make([]string, len(userIds))
+	for i, u := range userIds {
 		rooms[i] = room.UserPersonal(u)
 	}
 

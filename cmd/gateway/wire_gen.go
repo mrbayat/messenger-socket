@@ -342,7 +342,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(joiner, activechatsessionService, runner, socketSessionStore)
 	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
-	typingbroadcasterService := typingbroadcaster.NewService(activechatsessionService, emitter)
+	typingbroadcasterService := typingbroadcaster.NewService(useronlinedevicesService, emitter)
 	chattypingstartService := chattypingstart.NewService(typingbroadcasterService, socketSessionStore)
 	chattypingstartHandler := chattypingstart2.NewHandler(chattypingstartService)
 	chattypingendService := chattypingend.NewService(typingbroadcasterService, socketSessionStore)

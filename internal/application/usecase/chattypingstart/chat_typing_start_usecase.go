@@ -60,10 +60,14 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		return nil
 	}
 	senderID := session.UserID
+	// Only DIRECT chats are implemented today, so the recipient set is
+	// exactly the receiver. (GROUP/CHANNEL will resolve a wider set here.)
+	userIds := []string{req.ReceiverID}
 	return s.broadcaster.BroadcastToOtherActiveUsers(
 		ctx,
 		req.ChatID,
 		senderID,
+		userIds,
 		event.ChatTypingStart,
 		chatevent.ChatTypingStartEvent{
 			ChatID:      req.ChatID,
