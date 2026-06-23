@@ -104,18 +104,15 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	fmt.Println("aaaaaaaaaa")
 	// Step 1 — input validation.
 	payload, ok := decode(args)
 	if !ok || payload.SessionID == "" || payload.BatchIndex == nil || *payload.BatchIndex < 0 {
 		h.emitError(ctx, socketID, codeInvalidPayload)
 		return nil
 	}
-	fmt.Println("bbbbbbbbbbbb")
 	// Steps 2 + 3 — session/device check + race-safe dedup-set add. The
 	// service also computes isLastBatch (acked-set cardinality == totalBatches).
 	newlyAdded, isLastBatch, valid, err := h.bootstrap.AckDataDelivered(ctx, session.DeviceID, payload.SessionID, *payload.BatchIndex)
-	fmt.Println("cccccccccccc")
 	if err != nil {
 		// Infrastructure failure → INTERNAL_SERVER_ERROR via WithErrorRecovery.
 		return fmt.Errorf("sync bootstrap:data:ack: %w", err)

@@ -142,7 +142,6 @@ func (h *Handler) Bind(s *socket.Socket) {
 // caller == primaryDeviceId. Returns nil for every HANDLED outcome; non-nil
 // only for genuinely unexpected infra failures.
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
-	fmt.Println("aaaaaaaaaaaaaa")
 	session, ok := h.sessions.Get(socketID)
 	if !ok {
 		// Auth middleware should have gated this; defensive silent return.
@@ -159,14 +158,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if payload.Conversations == nil {
 		payload.Conversations = []conversation{}
 	}
-	fmt.Println("bbbbbbbbbbbbbb")
 	// Serialize the conversations once for persistence (opaque blob to the
 	// service); the typed slice is reused for the web relay.
 	convBlob, err := json.Marshal(payload.Conversations)
 	if err != nil {
 		return fmt.Errorf("sync bootstrap:batch: marshal conversations: %w", err)
 	}
-	fmt.Println("ccccccccccccccccc")
 	sess, outcome, err := h.bootstrap.AppendBatch(
 		ctx, payload.SessionID, payload.TargetDeviceID, session.DeviceID,
 		*payload.BatchIndex, len(payload.Conversations), convBlob)
@@ -174,7 +171,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// Infrastructure failure → INTERNAL_SERVER_ERROR via WithErrorRecovery.
 		return fmt.Errorf("sync bootstrap:batch: %w", err)
 	}
-	fmt.Println("ddddddddddddddddd", sess, outcome, err)
 	if outcome == devicebootstrapsvc.BatchRejected {
 		h.emitError(ctx, socketID, codeInvalidPayload)
 		return nil
@@ -216,7 +212,6 @@ func (h *Handler) relayToWeb(ctx context.Context, sess devicebootstrapsvc.Sessio
 		IsLastBatch:   isLast,
 		Conversations: conversations,
 	})
-	fmt.Println("eeeeeeeeeeeeeee")
 	if err := h.emit.EmitToRooms(ctx, []string{target}, frame); err != nil {
 		logger.Warn("sync bootstrap:batch: relay to web failed (best-effort)",
 			"session_id", sess.SessionID, "batch_index", batchIndex,
