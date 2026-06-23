@@ -170,6 +170,7 @@ func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, 
 		return
 	}
 
+	fmt.Println("devicesync data >>>>>>>>>>>>>>>>>>>>>", batch.Events, batch.NextSeq)
 	wirePayload := response.Success(event.DeviceEventBatch, DeviceEventBatchData{
 		Events:  batch.Events,
 		NextSeq: batch.NextSeq,
