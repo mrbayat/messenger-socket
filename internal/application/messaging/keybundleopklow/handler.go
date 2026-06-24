@@ -8,8 +8,7 @@
 //   - NO device-event substrate involvement. The handler does NOT
 //     call eventdispatcher.Service, does NOT allocate a device_seq
 //     via devicesequence, does NOT publish to the device-event-store
-//     persistence pipeline, does NOT interact with the
-//     devicesyncsession SYNCING buffer. None of that.
+//     persistence pipeline. None of that.
 //   - NO Cassandra write. NO device_event row. NO replay-pipeline
 //     entry.
 //   - JUST port.Emitter.EmitToRoom — the project's thin

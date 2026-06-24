@@ -45,7 +45,6 @@ import (
 	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
 	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
-	devicesyncsessionsvc "socket-gateway-service/internal/application/service/devicesyncsession"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
 	directmessageclearsyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessageclearsyncvalidator"
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
@@ -643,7 +642,6 @@ var applicationServicesSet = wire.NewSet(
 	// provider that aggregates each per-event wire.go's
 	// WireMappings() so replay can reconstruct realtime wire
 	// shapes from stored payloads.
-	devicesyncsessionsvc.NewManager,
 	provideWireTransformerRegistry,
 	devicereplaysvc.NewService,
 	devicesyncsvc.NewService,

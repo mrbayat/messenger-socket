@@ -61,7 +61,6 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
-	"socket-gateway-service/internal/application/service/devicesyncsession"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/service/useronlinedevices"
@@ -222,7 +221,6 @@ type Handler struct {
 	userDeviceQuery userdevicequery.UserDeviceQueryService
 	onlineDevices   useronlinedevices.UserOnlineDevicesService
 	adminDevices    adminonlinedevice.AdminOnlineDeviceService
-	syncSessions    *devicesyncsession.Manager
 	sync            *devicesyncsvc.Service
 	ackCfg          AckConfig
 }
@@ -249,7 +247,6 @@ func NewHandler(
 	userDeviceQuery userdevicequery.UserDeviceQueryService,
 	onlineDevices useronlinedevices.UserOnlineDevicesService,
 	adminDevices adminonlinedevice.AdminOnlineDeviceService,
-	syncSessions *devicesyncsession.Manager,
 	sync *devicesyncsvc.Service,
 	ackCfg AckConfig,
 ) *Handler {
@@ -266,7 +263,6 @@ func NewHandler(
 		userDeviceQuery: userDeviceQuery,
 		onlineDevices:   onlineDevices,
 		adminDevices:    adminDevices,
-		syncSessions:    syncSessions,
 		sync:            sync,
 		ackCfg:          ackCfg,
 	}
@@ -377,18 +373,6 @@ func (h *Handler) handleWith(s *socket.Socket, sessionID string) socketiohandler
 		// validation finds a stored session and gates subsequent
 		// events against the Redis copy.
 		h.store.Set(socketID, session)
-
-		// Step 3.5 (Phase 3) — initialize the per-device sync
-		// runtime state. Starts at StateNormal; the sync hook
-		// (Step 8) flips to StateSyncing synchronously if a
-		// replay is required. Initialization MUST happen before
-		// any room-join (joining the device-event room makes the
-		// socket reachable from the substrate's emit path; a
-		// dispatch arriving between join and Initialize would
-		// find no runtime state and fall through to direct emit
-		// — harmless on this side, but Initialize is cheap, so
-		// we do it first to keep the state model crisp).
-		h.syncSessions.Initialize(session.DeviceID, socketID)
 
 		// Step 4 — join the user's rooms via the room joiner port.
 		// The joiner uses the broadcast-operator pattern (socketID
@@ -586,12 +570,11 @@ func (h *Handler) handleWith(s *socket.Socket, sessionID string) socketiohandler
 		// the device list for the ACK.)
 
 		// Step 8 (Phase 3) — sync hook. Compares the client's
-		// lastDeviceEventSeq to the server's currentDeviceSeq;
-		// if behind, flips device state to StateSyncing
-		// SYNCHRONOUSLY (BEFORE any await) so concurrent
-		// realtime dispatches buffer, then emits the first
-		// DEVICE_EVENT_BATCH. Client drives subsequent pages
-		// via DEVICE_SYNC_NEXT.
+		// lastDeviceEventSeq to the server's currentDeviceSeq; if
+		// behind, emits the first DEVICE_EVENT_BATCH (realtime
+		// dispatches during replay are delivered directly — no
+		// buffering). Client drives subsequent pages via
+		// DEVICE_SYNC_NEXT.
 		_ = h.sync.OnIdentify(ctx, socketID, deviceID, payload.LastDeviceEventSeq)
 		return nil
 	}

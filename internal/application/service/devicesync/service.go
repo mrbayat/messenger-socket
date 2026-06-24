@@ -1,25 +1,18 @@
 // Package devicesync is the orchestration layer for Phase 3 sync:
-// IDENTIFY-side sync detection + replay-batch emission, client-
-// driven pagination via DEVICE_SYNC_NEXT, and sync-complete buffer
-// flush.
+// IDENTIFY-side sync detection + replay-batch emission and client-
+// driven pagination via DEVICE_SYNC_NEXT.
 //
-// The three public methods correspond to the three sync-lifecycle
-// hooks:
+// The two public methods correspond to the sync-lifecycle hooks:
 //
-//   - OnIdentify     — at IDENTIFY: detect sync requirement, flip
-//     state to SYNCING (synchronously, BEFORE any
-//     await), emit the first batch.
+//   - OnIdentify     — at IDENTIFY: detect sync requirement, emit the
+//     first replay batch.
 //   - EmitNextBatch  — at DEVICE_SYNC_NEXT: load + emit the next
-//     batch; trigger completion on hasMore=false.
-//   - completeSync   — internal: flush buffer + transition to
-//     StateNormal.
+//     batch; log completion on hasMore=false.
 //
-// CRITICAL ATOMICITY at OnIdentify: the synchronous state flip to
-// StateSyncing happens BEFORE the goroutine awaits the first
-// batch's Cassandra fetch. From the moment of the flip, any
-// concurrent dispatch through the substrate finds this device in
-// StateSyncing and buffers instead of emitting. The "before any
-// await" rule is what makes that race-safe.
+// Realtime events that arrive while a device is replaying are NOT
+// buffered — the substrate's dispatcher delivers them directly. Offline
+// recovery is the Cassandra-backed replay alone; persisted events are
+// re-read on reconnect.
 package devicesync
 
 import (
@@ -29,8 +22,6 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/service/devicereplay"
 	"socket-gateway-service/internal/application/service/devicesequence"
-	"socket-gateway-service/internal/application/service/devicesyncsession"
-	"socket-gateway-service/internal/domain/devicesync"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/pkg/logger"
 )
@@ -49,28 +40,23 @@ type DeviceEventBatchData struct {
 }
 
 // Service orchestrates the sync lifecycle. Stateless beyond its
-// injected dependencies; safe for concurrent use across sockets
-// (the Manager + EventDispatcher carry the per-device serializing
-// state).
+// injected dependencies; safe for concurrent use across sockets.
 type Service struct {
-	sessions *devicesyncsession.Manager
-	replay   *devicereplay.Service
-	seq      *devicesequence.Service
-	emit     port.Emitter
+	replay *devicereplay.Service
+	seq    *devicesequence.Service
+	emit   port.Emitter
 }
 
 // NewService wires the sync service.
 func NewService(
-	sessions *devicesyncsession.Manager,
 	replay *devicereplay.Service,
 	seq *devicesequence.Service,
 	emit port.Emitter,
 ) *Service {
 	return &Service{
-		sessions: sessions,
-		replay:   replay,
-		seq:      seq,
-		emit:     emit,
+		replay: replay,
+		seq:    seq,
+		emit:   emit,
 	}
 }
 
@@ -79,19 +65,16 @@ func NewService(
 //
 // Decision tree:
 //
-//   - currentDeviceSeq ≤ lastDeviceEventSeq → no replay required.
-//     The Manager record (Initialize'd at IDENTIFY) stays at
-//     StateNormal; realtime dispatch flows straight to the wire.
+//   - currentDeviceSeq ≤ lastDeviceEventSeq → no replay required;
+//     realtime dispatch already flows straight to the wire.
 //
-//   - currentDeviceSeq > lastDeviceEventSeq → replay required.
-//     Flip state to StateSyncing SYNCHRONOUSLY (before any
-//     await); subsequent concurrent dispatches buffer instead of
-//     emit. Then load + emit the first batch.
+//   - currentDeviceSeq > lastDeviceEventSeq → replay required: load +
+//     emit the first batch. Realtime dispatches during replay are
+//     delivered directly (not buffered).
 //
 // Fire-and-forget at the API level: returns nil even on replay
 // load failure (the failure path emits INTERNAL_SERVER_ERROR to
-// the originating socket and keeps the device in StateSyncing —
-// the client retries via reconnect).
+// the originating socket; the client retries via reconnect).
 func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, lastDeviceEventSeq int64) error {
 	currentSeq, err := s.seq.GetCurrentSeq(ctx, deviceID)
 	if err != nil {
@@ -115,16 +98,7 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 		return nil
 	}
 
-	// SYNCHRONOUS state flip — no await between this and the next
-	// statement. From the moment SetState returns, the dispatcher's
-	// per-device check sees StateSyncing and buffers. The
-	// lastSyncedSeq write happens before the first batch loads so
-	// the drain filter (strict >) is correct from the very first
-	// buffered event.
-	s.sessions.SetState(deviceID, devicesync.StateSyncing)
-	s.sessions.SetLastSyncedSeq(deviceID, lastDeviceEventSeq)
-
-	logger.Info("devicesync: entering SYNCING",
+	logger.Info("devicesync: replay required",
 		"category", "DEVICE_SYNC",
 		"deviceId", deviceID,
 		"lastDeviceEventSeq", lastDeviceEventSeq,
@@ -137,8 +111,8 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 }
 
 // EmitNextBatch loads the next page from Cassandra, emits it via
-// the originating socket, updates the per-device cursor, and (on
-// hasMore=false) triggers sync completion + buffer flush.
+// the originating socket, and (on hasMore=false) logs replay
+// completion.
 //
 // Called from:
 //   - OnIdentify (for the first batch).
@@ -146,21 +120,19 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 //
 // Errors are isolated inside this method — the caller's
 // fire-and-forget contract is preserved. On error: emit
-// INTERNAL_SERVER_ERROR to the originating socket; DO NOT
-// transition the device to StateNormal (the client must retry
-// via reconnect; transitioning would flush the buffer and resume
-// realtime even though replayed events are still missing).
+// INTERNAL_SERVER_ERROR to the originating socket; the client must
+// retry the replay via reconnect.
 func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, afterSeq int64) {
 	batch, err := s.replay.LoadBatch(ctx, deviceID, afterSeq)
 	if err != nil {
-		logger.Error("devicesync: load batch failed; staying in SYNCING",
+		logger.Error("devicesync: load batch failed",
 			"category", "DEVICE_SYNC",
 			"deviceId", deviceID,
 			"afterSeq", afterSeq,
 			"error", err.Error(),
 		)
-		// Per-spec: stay in SYNCING. The client surfaces the
-		// INTERNAL_SERVER_ERROR and the SDK reconnects.
+		// The client surfaces the INTERNAL_SERVER_ERROR and the SDK
+		// reconnects to re-drive replay.
 		_ = s.emit.EmitToSocket(ctx, socketID, response.SuccessEmpty(event.InternalServerError))
 		return
 	}
@@ -185,8 +157,6 @@ func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, 
 		return
 	}
 
-	s.sessions.SetLastSyncedSeq(deviceID, batch.NextSeq)
-
 	logger.Debug("devicesync: batch emitted",
 		"category", "DEVICE_SYNC",
 		"deviceId", deviceID,
@@ -197,52 +167,12 @@ func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, 
 	)
 
 	if !batch.HasMore {
-		s.completeSync(ctx, socketID, deviceID, batch.NextSeq)
+		// Replay complete. Nothing to flush — realtime events were
+		// delivered directly throughout the replay (no buffering).
+		logger.Info("devicesync: replay complete",
+			"category", "DEVICE_SYNC",
+			"deviceId", deviceID,
+			"lastReplayedSeq", batch.NextSeq,
+		)
 	}
-}
-
-// completeSync runs after the final batch (hasMore=false): drains
-// the buffer with strict-> filter, emits each event in ASC order,
-// transitions the device back to StateNormal.
-//
-// State transition happens AFTER buffer emit so any dispatch that
-// arrives mid-flush still finds StateSyncing and buffers — but
-// the events it buffers will never flush (next sync would be a
-// fresh window). To narrow that race, the implementation order is:
-//
-//  1. Drain buffer (atomic — clears + returns under the lock).
-//  2. Emit drained events.
-//  3. Flip state to StateNormal.
-//
-// Between (1) and (3), new dispatches still buffer; those events
-// go to a newly-empty buffer. After (3), new dispatches go
-// realtime. The "events buffered during flush" case: those events
-// survive until disconnect, at which point the buffer is
-// disposed. The replay path on the next reconnect will pick them
-// up from Cassandra (Phase 2 persistence is the safety net).
-func (s *Service) completeSync(ctx context.Context, socketID, deviceID string, lastReplayedSeq int64) {
-	buffered := s.sessions.DrainBuffer(deviceID, lastReplayedSeq)
-
-	logger.Info("devicesync: complete; flushing buffer",
-		"category", "DEVICE_SYNC",
-		"deviceId", deviceID,
-		"lastReplayedSeq", lastReplayedSeq,
-		"bufferedCount", len(buffered),
-	)
-
-	// Per-event-emit failures log + continue. One adapter blip
-	// should not block the rest of the flush.
-	for _, ev := range buffered {
-		if err := s.emit.EmitToSocket(ctx, socketID, ev.WirePayload); err != nil {
-			logger.Error("devicesync: buffered emit failed",
-				"category", "DEVICE_SYNC",
-				"deviceId", deviceID,
-				"deviceSeq", ev.DeviceSeq,
-				"wireEventName", ev.WireEventName,
-				"error", err.Error(),
-			)
-		}
-	}
-
-	s.sessions.SetState(deviceID, devicesync.StateNormal)
 }

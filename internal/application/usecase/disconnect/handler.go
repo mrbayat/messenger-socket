@@ -35,7 +35,6 @@ import (
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
-	"socket-gateway-service/internal/application/service/devicesyncsession"
 	"socket-gateway-service/internal/application/service/useronlinedevices"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/room"
@@ -64,7 +63,6 @@ type Service struct {
 	rooms         port.RoomJoiner
 	async         port.AsyncRunner
 	presenceCli   port.UserPresenceClient
-	syncSessions  *devicesyncsession.Manager
 	checkpoint    *devicecheckpointsvc.Service
 	onlineDevices useronlinedevices.UserOnlineDevicesService
 	adminDevices  adminonlinedevice.AdminOnlineDeviceService
@@ -73,11 +71,6 @@ type Service struct {
 // NewService wires the handler from its seven ports. No timeout
 // parameter: the AsyncRunner provides the per-task budget centrally
 // via the taskCtx it hands to the submitted closure.
-//
-// syncSessions (Phase 3) is the per-device sync runtime state store
-// — disposed here BEFORE the SocketSessionStore.Delete that
-// follows in the installer, so the device's in-memory buffer +
-// state record are released as part of disconnect cleanup.
 //
 // checkpoint writes the device's currently-allocated device_seq
 // to Cassandra (device_seq_checkpoint table) on every disconnect.
@@ -97,7 +90,6 @@ func NewService(
 	rooms port.RoomJoiner,
 	async port.AsyncRunner,
 	presenceCli port.UserPresenceClient,
-	syncSessions *devicesyncsession.Manager,
 	checkpoint *devicecheckpointsvc.Service,
 	onlineDevices useronlinedevices.UserOnlineDevicesService,
 	adminDevices adminonlinedevice.AdminOnlineDeviceService,
@@ -107,7 +99,6 @@ func NewService(
 		rooms:         rooms,
 		async:         async,
 		presenceCli:   presenceCli,
-		syncSessions:  syncSessions,
 		checkpoint:    checkpoint,
 		onlineDevices: onlineDevices,
 		adminDevices:  adminDevices,
@@ -183,18 +174,6 @@ func (s *Service) Handle(socketID string) {
 				"err", err)
 		}
 	}
-
-	// Phase 3: release the per-device sync runtime state +
-	// in-memory event buffer. Idempotent — a second dispose for
-	// the same deviceID (e.g., rapid reconnect with old state
-	// already gone) is a no-op. Sequenced BEFORE sessionStore.
-	// Delete (which the installer runs right after Handle returns)
-	// so the dispose runs while the session is still resolvable —
-	// not strictly needed for correctness today (Dispose only
-	// needs deviceID, which we captured above), but keeps the
-	// per-device cleanup colocated with the rest of session
-	// teardown.
-	s.syncSessions.Dispose(deviceID)
 
 	// Room cleanup is synchronous because RoomJoiner is in-process
 	// (Socket.IO adapter wraps a map lookup + Leave). Errors are
