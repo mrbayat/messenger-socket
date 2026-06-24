@@ -251,15 +251,15 @@ func (s *Service) DispatchToDevice(
 //
 // PHASE 2 PER-DEVICE PIPELINE:
 //
-//	1. Read pre-allocated device_seq from seqMap (batched INCR
-//	   already happened upstream of the loop).
-//	2. Build the substrate envelope (DeviceEvent with seq + type +
-//	   payload + metadata + created_at).
-//	3. Publish to Kafka (topic device-event-store, key=deviceID).
-//	4. On publish failure: log, SKIP this device's emit, return.
-//	   Other devices' goroutines proceed independently.
-//	5. On publish success: apply transformer (or default wrap), emit
-//	   to the device's room.
+//  1. Read pre-allocated device_seq from seqMap (batched INCR
+//     already happened upstream of the loop).
+//  2. Build the substrate envelope (DeviceEvent with seq + type +
+//     payload + metadata + created_at).
+//  3. Publish to Kafka (topic device-event-store, key=deviceID).
+//  4. On publish failure: log, SKIP this device's emit, return.
+//     Other devices' goroutines proceed independently.
+//  5. On publish success: apply transformer (or default wrap), emit
+//     to the device's room.
 //
 // Cross-device parallelism via the per-device goroutine + WaitGroup
 // pattern (preserved from Phase 1). Per-device ordering preserved
@@ -413,6 +413,7 @@ func (s *Service) deliverOrBuffer(
 ) {
 	if s.syncSessions != nil {
 		if state, ok := s.syncSessions.Get(deviceID); ok && state.State == devicesync.StateSyncing {
+			fmt.Println("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 			s.syncSessions.AppendToBuffer(deviceID, devicesync.BufferedEvent{
 				DeviceSeq:     envelope.DeviceSeq,
 				WireEventName: wireEventNameOf(options, envelope.EventType),
@@ -429,6 +430,7 @@ func (s *Service) deliverOrBuffer(
 		}
 	}
 
+	fmt.Println("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
 	if err := s.emit.EmitToRoom(ctx, deviceevent.DeviceRoom(deviceID), wire); err != nil {
 		// Persistence already succeeded; emit failure is
 		// best-effort (replay on next client connect will pick up
