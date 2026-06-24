@@ -8,32 +8,32 @@
 // tracking + offline replay (Phase 3+) land HERE — inside the
 // dispatcher — without touching business code.
 //
-// PHASE 2 SEMANTICS (NEW):
+// PHASE 2 SEMANTICS:
 //
-//   - Every dispatched event is published to Kafka BEFORE it is
-//     emitted to the device's socket room. The Kafka pipeline
-//     (topic device-event-store, key=deviceID for partition
-//     affinity) carries the event to a same-process consumer that
-//     writes it to the Cassandra device_events table. Persistence
-//     is the source of truth for offline replay (Phase 3+).
+//   - Every dispatched event is published to Kafka (topic
+//     device-event-store, key=deviceID for partition affinity); a
+//     same-process consumer writes it to the Cassandra device_events
+//     table. Persistence is the source of truth for offline replay
+//     (Phase 3+).
 //
-//   - Strict per-device order: INCR (Redis) → Kafka publish →
-//     socket emit. Reversing — publishing after emit, or running
-//     both in parallel — would create the unrecoverability
-//     scenario where a crash between emit and Kafka publish
-//     leaves the receiver with the event but no server-side
-//     record for replay.
+//   - The Kafka publish (publishToStore) is now FIRE-AND-FORGET: it runs
+//     on a detached background goroutine and the dispatcher does NOT wait
+//     on it before emitting. INCR (Redis) is still synchronous (the seq
+//     is needed to build the envelope), but persistence and the socket
+//     emit then proceed independently.
 //
-//   - Per-device failure isolation: if Kafka publish fails for
-//     device X, the socket emit for device X is SKIPPED (no point
-//     emitting an event that can't be replayed for offline
-//     devices later). Other devices' pipelines proceed
-//     independently — one device's Kafka blip does not abort the
-//     fanout.
+//   - BREAKING vs the prior design: emit NO LONGER gates on persistence.
+//     Previously a publish failure SKIPPED the emit to preserve the
+//     "if a client has the event, the server has it persisted"
+//     invariant. With async publish that invariant is relaxed — the
+//     emit always happens; a failed/slow persist is logged and recovered
+//     on the background goroutine. A crash (or persist failure) after
+//     emit can now leave a receiver holding an event the server never
+//     persisted; offline replay would miss it. This is the accepted
+//     trade for not blocking delivery on Kafka latency.
 //
-//   - Cross-device parallelism preserved: each device's
-//     INCR-publish-emit triplet runs in its own goroutine.
-//     Per-device serial; cross-device parallel.
+//   - Cross-device parallelism preserved: each device's emit runs in its
+//     own goroutine; the publish is detached on top of that.
 //
 // PHASE 1 SEMANTICS (PRESERVED):
 //
@@ -188,9 +188,9 @@ func NewService(
 // forget: failures are logged and the method returns nil — never
 // propagates the error to the caller's business flow.
 //
-// PHASE 2 PIPELINE: INCR → Kafka publish → socket emit. Kafka
-// publish failure SKIPS the socket emit (consistent with the
-// per-device semantics in DispatchToDevices).
+// PHASE 2 PIPELINE: INCR (sync) → async persist (detached, fire-and-
+// forget) → socket emit. The emit no longer waits on or gates on the
+// persist (see the BREAKING note in the package doc).
 //
 // Returns nil unless deviceID is empty (defensive — should never
 // happen on the established call sites).
@@ -225,11 +225,10 @@ func (s *Service) DispatchToDevice(
 		CreatedAt: now.UnixMilli(),
 	}
 
-	// Phase 2 publish — BEFORE emit. Failure skips the emit (see
-	// DispatchToDevices for the full rationale).
-	if !s.publishToStore(ctx, deviceID, userIDFor(options, deviceID), envelope, now) {
-		return nil
-	}
+	// Phase 2 persistence — ASYNC fire-and-forget. Delivery proceeds
+	// immediately and NO LONGER gates on persistence (see the BREAKING
+	// note in the package doc).
+	s.publishToStoreAsync(ctx, deviceID, userIDFor(options, deviceID), envelope, now)
 
 	wire, ok := buildWirePayload(envelope, options)
 	if !ok {
@@ -254,19 +253,16 @@ func (s *Service) DispatchToDevice(
 //     already happened upstream of the loop).
 //  2. Build the substrate envelope (DeviceEvent with seq + type +
 //     payload + metadata + created_at).
-//  3. Publish to Kafka (topic device-event-store, key=deviceID).
-//  4. On publish failure: log, SKIP this device's emit, return.
-//     Other devices' goroutines proceed independently.
-//  5. On publish success: apply transformer (or default wrap), emit
-//     to the device's room.
+//  3. Persist ASYNC (detached goroutine, fire-and-forget) to the
+//     device-event store. The emit does NOT wait on it.
+//  4. Apply transformer (or default wrap) and emit to the device's
+//     room — regardless of the persist outcome (see the BREAKING note
+//     in the package doc).
 //
 // Cross-device parallelism via the per-device goroutine + WaitGroup
-// pattern (preserved from Phase 1). Per-device ordering preserved
-// implicitly: each device's goroutine runs publish-then-emit
-// sequentially within itself; cross-device interleaving is
-// irrelevant because Kafka's per-key ordering (key=deviceID) +
-// Cassandra's clustering (device_seq ASC) handle the per-device
-// stream natively.
+// pattern. The WaitGroup tracks the per-device EMIT goroutines, not the
+// detached persist goroutines — DispatchToDevices returns once every
+// device has been emitted to; persists complete independently after.
 //
 // Fire-and-forget at the batch level (sequence-allocation failure)
 // AND at the per-device level (individual publish or emit failure).
@@ -346,23 +342,13 @@ func (s *Service) DispatchToDevices(
 				CreatedAt: createdAtMs,
 			}
 
-			// PHASE 2 STEP: Kafka publish BEFORE socket emit. The
-			// persisted payload is the INTERNAL substrate payload
-			// (envelope.Payload — the builder's output), NOT the
-			// post-transformer wire envelope. Persistence is the
-			// source of truth; the wire shape is transport.
-			//
-			// On publish failure, log + SKIP this device's emit.
-			// The cross-device WaitGroup still completes (other
-			// goroutines proceed independently). This is the
-			// unrecoverability defense: if the receiver got the
-			// event but the server has no record, future offline-
-			// replay can't reach them — skipping the emit on
-			// publish failure preserves the invariant "if a
-			// client has the event, the server has it persisted".
-			if !s.publishToStore(ctx, deviceID, userID, envelope, now) {
-				return
-			}
+			// PHASE 2 STEP: persist the INTERNAL substrate payload
+			// (envelope.Payload — the builder's output, NOT the
+			// post-transformer wire envelope) to the device-event store.
+			// Now ASYNC fire-and-forget: spawned on a detached goroutine,
+			// the per-device emit below NO LONGER waits on or gates on it
+			// (see the BREAKING note in the package doc).
+			s.publishToStoreAsync(ctx, deviceID, userID, envelope, now)
 
 			wire, ok := buildWirePayload(envelope, options)
 			if !ok {
@@ -413,14 +399,55 @@ func (s *Service) deliver(
 	}
 }
 
+// publishToStoreAsync runs publishToStore on a DETACHED background
+// goroutine — fire-and-forget persistence. The dispatcher's delivery path
+// neither waits on nor gates on it (see the BREAKING note in the package
+// doc: emit no longer depends on persistence success).
+//
+// context.WithoutCancel keeps ctx's VALUES (tracing/correlation) but
+// detaches CANCELLATION, so the publish is not killed when the
+// request-scoped ctx is cancelled right after delivery returns. A
+// recover() guards the goroutine so a panic in the publish path cannot
+// take down the process; publishToStore already logs its own failures, so
+// the return value is discarded here.
+//
+// The envelope is passed by value (DeviceEvent copy); its Payload is read
+// (json.Marshal) here and READ (transformer) on the delivery path — both
+// read-only, so the concurrent access is safe.
+func (s *Service) publishToStoreAsync(
+	ctx context.Context,
+	deviceID, userID string,
+	envelope deviceevent.DeviceEvent,
+	now time.Time,
+) {
+	bgCtx := context.WithoutCancel(ctx)
+	go func() {
+		defer func() {
+			if r := recover(); r != nil {
+				logger.Error("event-dispatcher: async publishToStore panic recovered",
+					"category", "DISPATCH",
+					"subCategory", "DEVICE_EVENT_STORE",
+					"deviceId", deviceID,
+					"eventType", string(envelope.EventType),
+					"deviceSeq", envelope.DeviceSeq,
+					"panic", fmt.Sprintf("%v", r),
+				)
+			}
+		}()
+		_ = s.publishToStore(bgCtx, deviceID, userID, envelope, now)
+	}()
+}
+
 // publishToStore serializes the internal payload and publishes the
-// device-event-store Message. Returns true on success (caller
-// proceeds to emit), false on failure (caller SKIPS the emit).
+// device-event-store Message. Returns true when the event is persisted (or
+// intentionally skipped for a missing userID), false on a marshal/publish
+// failure. The return value is now informational only — the sole caller
+// (publishToStoreAsync) runs detached and discards it; delivery no longer
+// gates on persistence.
 //
 // userID may be empty (DeviceUserIDs lacks an entry for this
 // device) — in that case the publish is SKIPPED (we can't persist
-// a row without a user_id) but the function returns true so the
-// emit still proceeds. This preserves the Phase 1 fire-and-forget
+// a row without a user_id). This preserves the Phase 1 fire-and-forget
 // contract for callers that don't (yet) supply DeviceUserIDs;
 // migration is gradual without breaking the wire.
 func (s *Service) publishToStore(
@@ -446,11 +473,11 @@ func (s *Service) publishToStore(
 
 	payloadBytes, err := json.Marshal(envelope.Payload)
 	if err != nil {
-		// Marshal failure on the internal payload — programmer
-		// error (the payload struct should always be JSON-encodable).
-		// Log + SKIP emit so we don't ship an event we can't
-		// persist (preserves the unrecoverability invariant).
-		logger.Error("event-dispatcher: internal payload marshal failed; skipping device",
+		// Marshal failure on the internal payload — programmer error
+		// (the payload struct should always be JSON-encodable). Log +
+		// return false (not persisted). The emit already happened (or
+		// will) on the delivery path — persistence is now best-effort.
+		logger.Error("event-dispatcher: internal payload marshal failed; not persisted",
 			"category", "DISPATCH",
 			"subCategory", "DEVICE_EVENT_STORE",
 			"deviceId", deviceID,
@@ -471,9 +498,12 @@ func (s *Service) publishToStore(
 	}
 
 	if err := s.publisher.Publish(ctx, msg); err != nil {
-		// Kafka publish failed — SKIP the emit. The publisher has
-		// already logged the failure with full context; this layer
-		// just signals the skip-emit decision to the caller.
+		// Kafka publish failed — return false (not persisted). The
+		// publisher already logged the failure with full context. The
+		// emit is unaffected (delivery no longer gates on persistence);
+		// the gap is recovered by the client's next reconnect replay
+		// only if the event was in fact persisted elsewhere — see the
+		// BREAKING note in the package doc.
 		return false
 	}
 	return true
