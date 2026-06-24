@@ -151,6 +151,7 @@ import (
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapbatch"
 	syncdevicebootstrapdataackhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapdataack"
+	syncdevicebootstrapsessioninfohandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapsessioninfo"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
@@ -670,6 +671,8 @@ var applicationServicesSet = wire.NewSet(
 	// Phase 2 — web data-ack (sync:device:bootstrap:data:ack). Records the
 	// web-delivered batch index in a per-session SADD set and acks back.
 	syncdevicebootstrapdataackhandler.NewHandler,
+	// Read-only session-info query (sync:device:bootstrap:session:info).
+	syncdevicebootstrapsessioninfohandler.NewHandler,
 
 	// Disconnect-time checkpoint upsert. Reads the substrate's
 	// current device_seq from Redis and writes one row to

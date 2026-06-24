@@ -477,17 +477,44 @@ const (
 	// relayed batch (sync:device:bootstrap:data), and is ALSO the server's
 	// reply to that same socket — one wire name, both directions. Inbound
 	// payload: {sessionId, batchIndex}. Phase 1: the server validates the
-	// input, confirms the session exists and the socket's deviceId equals
-	// the session's deviceId (the web device), records batchIndex in the
+	// input, confirms the session exists and the socket's deviceId equals the
+	// session's deviceId (the web device). If the session is already completed
+	// it short-circuits to a finished ack ({…, isLastBatch:true}) with ZERO
+	// side effects (idempotent + repeatable); a non-in_progress, non-completed
+	// status rejects. On in_progress it requires batchIndex within the 1-based
+	// range [1, session.totalBatches] (any violation rejects without mutating
+	// state), then records batchIndex
+	// in the
 	// per-session delivered-set sync:device:bootstrap:data:acked:{sessionId}
 	// (race-safe SADD, 2h TTL), then echoes {sessionId, batchIndex,
 	// isLastBatch} back to the sender socket. isLastBatch (Phase 2) is true
 	// when the set's cardinality (read AFTER the add) equals the session's
 	// totalBatches — i.e. every distinct batch has been acked; false when
 	// totalBatches is not positive, and a duplicate ack (which doesn't grow
-	// the set) never flips it true prematurely. Client-fault failures surface
-	// as sync:error{code:INVALID_PAYLOAD}.
+	// the set) never flips it true prematurely. On the last batch — and ONLY
+	// the ack that newly added it (atomic SADD result) — the session status
+	// transitions in_progress → completed (atomic, TTL-preserving) before the
+	// ack; gating on the newly-added signal makes this fire exactly once and
+	// race-safe. IDEMPOTENT: a duplicate batchIndex is NOT an error — it
+	// mutates no state, never re-triggers/reverts completed, and still
+	// returns the same {sessionId, batchIndex, isLastBatch} ack. Client-fault
+	// failures surface as sync:error{code:INVALID_PAYLOAD}.
 	SyncDeviceBootstrapDataAck = "sync:device:bootstrap:data:ack"
+
+	// SyncDeviceBootstrapSessionInfo is a READ-ONLY query (one wire name for
+	// the inbound request and the server's reply to the same socket). Inbound
+	// payload: {deviceId}. The server validates deviceId, confirms the
+	// device's bootstrap session exists, the requesting user's userId equals
+	// the session's userId, and — for NON-admins — the session's deviceId
+	// equals the requester's own deviceId (admins are exempt from the device
+	// match). On success it echoes {primaryDeviceId, nextBatchIndex,
+	// totalBatches, chatsBatchSize, lastDeliveredBatch, targetDeviceId
+	// (= input deviceId), status (the session's status, e.g. in_progress)}
+	// back to the requesting socket; for NON-admins it
+	// additionally includes ackedBatches — the ascending batch indices in the
+	// per-session BootstrapDataAcked set ([] when none). No state is mutated.
+	// Client-fault failures surface as sync:error{code:INVALID_PAYLOAD}.
+	SyncDeviceBootstrapSessionInfo = "sync:device:bootstrap:session:info"
 
 	// SyncError is the sync subdomain's client-fault error channel.
 	// Carries a typed code (e.g. INVALID_PAYLOAD, ADMIN_NOT_ALLOWED)

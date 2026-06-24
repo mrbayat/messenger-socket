@@ -27,6 +27,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strconv"
 	"time"
 
@@ -135,7 +136,11 @@ type BootstrapService interface {
 	// AcceptBootstrap transitions the session resolved by targetDeviceID
 	// from pending → in_progress, but ONLY when sessionID matches the
 	// resolved session AND callerDeviceID is the session's primary
-	// device. On the transition write the session's ChatsCount is set to
+	// device. EXCEPTION: if the session has an empty PrimaryDeviceID (the
+	// primary device wasn't resolvable at request time), this is NOT an
+	// error — the accepting callerDeviceID claims the primary role
+	// (PrimaryDeviceID = callerDeviceID, PrimaryStatus = online), persisted
+	// with the transition. On the transition write the session's ChatsCount is set to
 	// the supplied chatsCount (the mobile client's current chat total),
 	// ChatsBatchSize is snapshotted from the service's configured batch
 	// size, and TotalBatches is derived as ceil(chatsCount / batchSize).
@@ -191,8 +196,15 @@ type BootstrapService interface {
 	// the session's Redis key, so the session is resolved directly by it.
 	//
 	// Validation: the session must exist AND its SessionID must equal
-	// sessionID AND its DeviceID must equal deviceID — otherwise ok=false
-	// (client fault; the caller emits sync:error). On success it adds
+	// sessionID AND its DeviceID must equal deviceID. Then on status:
+	//   - completed → already-finished idempotent no-op: returns
+	//     (false, true, true, nil) — a successful isLastBatch=true ack with
+	//     ZERO side effects (no SADD, no session/TTL mutation). Repeatable.
+	//   - in_progress → normal flow below (requires batchIndex within the
+	//     1-based range [1, session.TotalBatches], TotalBatches positive).
+	//   - any other status (pending/queued/failed) → ok=false (client fault;
+	//     the caller emits sync:error), nothing mutated.
+	// On the in_progress path it adds
 	// batchIndex to the per-session delivered-set
 	// keys.BootstrapDataAcked(sessionID) via a race-safe atomic SADD +
 	// EXPIRE (2h TTL refreshed each call) and returns newlyAdded = whether
@@ -204,7 +216,36 @@ type BootstrapService interface {
 	// session.TotalBatches) — i.e. every distinct batch has now been acked.
 	// It is false when TotalBatches is not positive. A duplicate ack does not
 	// grow the set, so it never flips isLastBatch true prematurely.
+	//
+	// IDEMPOTENCY: newlyAdded comes from the atomic SADD, so a DUPLICATE ack
+	// (batchIndex already in the set) returns (false, isLastBatch, true, nil)
+	// — NO error, NO session mutation, and the same ack the original produced
+	// (isLastBatch is recomputed from the unchanged cardinality, so it is
+	// stable). The cardinality never grows on a duplicate.
+	//
+	// When isLastBatch is true AND newlyAdded is true (only the ack that
+	// newly added the final batch), the session is transitioned in_progress →
+	// StatusCompleted (atomic, TTL-preserving) BEFORE returning, so the ack
+	// the caller emits reflects a completed session. Gating the transition on
+	// newlyAdded makes it fire EXACTLY ONCE and race-safe: a duplicate
+	// last-batch ack (even a concurrent one that also sees isLastBatch=true)
+	// never re-triggers or reverts completed.
 	AckDataDelivered(ctx context.Context, deviceID, sessionID string, batchIndex int) (newlyAdded bool, isLastBatch bool, ok bool, err error)
+
+	// SessionInfo is the READ-ONLY lookup behind sync:device:bootstrap:session:info.
+	// It resolves the session keyed by deviceID and enforces access: the
+	// session must exist, its UserID must equal callerUserID, and — UNLESS
+	// isAdmin — its DeviceID must equal callerDeviceID (admins may read any of
+	// the user's device sessions; non-admins only their own). Returns
+	// (session, ok, err); ok=false on any access failure (client fault, the
+	// caller emits sync:error). Nothing is mutated.
+	SessionInfo(ctx context.Context, deviceID, callerUserID, callerDeviceID string, isAdmin bool) (Session, bool, error)
+
+	// AckedBatches returns the batch indices recorded in the per-session
+	// BootstrapDataAcked set, ascending. A missing/empty set yields an empty
+	// (non-nil) slice. READ-ONLY (SMEMBERS); non-numeric members are skipped
+	// defensively.
+	AckedBatches(ctx context.Context, sessionID string) ([]int, error)
 }
 
 // BatchOutcome is the result classification of AppendBatch.
@@ -459,10 +500,29 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 		return Session{}, false, nil
 	}
 
-	// Caller authorization: ONLY the session's primary (mobile) device
-	// may advance it. Any other caller is silently ignored — this is
-	// what stops a non-primary device from progressing the session.
-	if callerDeviceID == "" || callerDeviceID != session.PrimaryDeviceID {
+	// Caller authorization. An authenticated caller device is required
+	// either way.
+	if callerDeviceID == "" {
+		logger.Warn("device-bootstrap: accept ignored — empty caller device",
+			"target_device_id", targetDeviceID)
+		return Session{}, false, nil
+	}
+	if session.PrimaryDeviceID == "" {
+		// The session was created without a resolvable primary device
+		// (primaryDeviceId empty, primaryStatus offline). Do NOT reject:
+		// the accepting device CLAIMS the primary role and is marked online.
+		// These are persisted by the pending → in_progress transition write
+		// below — an empty primaryDeviceId only occurs on a still-pending
+		// session (the first accept), so that write always runs and the
+		// values survive on the session's existing TTL. The mutated session
+		// is also what we return, so later steps see the populated values.
+		session.PrimaryDeviceID = callerDeviceID
+		session.PrimaryStatus = PrimaryOnline
+		logger.Info("device-bootstrap: primary device claimed on accept",
+			"target_device_id", targetDeviceID, "primary_device_id", callerDeviceID)
+	} else if callerDeviceID != session.PrimaryDeviceID {
+		// Primary already set and the caller isn't it — silently ignored;
+		// this is what stops a non-primary device from progressing the session.
 		logger.Warn("device-bootstrap: accept ignored — caller is not the primary device",
 			"target_device_id", targetDeviceID, "caller_device_id", callerDeviceID)
 		return Session{}, false, nil
@@ -674,12 +734,41 @@ func (s *Service) AckDataDelivered(ctx context.Context, deviceID, sessionID stri
 		// device isn't this session's web device — client fault.
 		return false, false, false, nil
 	}
+	if session.Status == StatusCompleted {
+		// Already finished — idempotent, PURE read + respond. No SADD, no set
+		// growth, no session/status/TTL mutation: return a successful
+		// "finished" ack with isLastBatch=true (the handler echoes the
+		// request's batchIndex) so the client knows the transfer is complete.
+		// Re-sending always yields this same ack with zero side effects.
+		logger.Info("device-bootstrap: data ack on already-completed session (idempotent no-op)",
+			"session_id", sessionID, "device_id", deviceID, "batch_index", batchIndex)
+		return false, true, true, nil // newlyAdded=false, isLastBatch=true, ok=true
+	}
+	if session.Status != StatusInProgress {
+		// Any other status (pending/queued/failed) is not a valid ack state —
+		// reject without touching the dedup set or emitting an ack.
+		return false, false, false, nil
+	}
+	// Cross-field bounds. Indexing is 1-based (NextBatchIndex defaults to 1),
+	// so batches are numbered 1..TotalBatches: the request is invalid when
+	// TotalBatches is not positive, or batchIndex is outside [1, TotalBatches]
+	// — in particular batchIndex MUST NOT exceed TotalBatches (== TotalBatches
+	// is the valid last batch). Rejected BEFORE the SADD/ack so no state is
+	// mutated; same ok=false rejection (the caller emits
+	// sync:error{code:INVALID_PAYLOAD}, this gateway's 400 Bad Request).
+	if session.TotalBatches < 1 || batchIndex < 1 || batchIndex > session.TotalBatches {
+		logger.Warn("device-bootstrap: invalid bootstrap data ack - batchIndex exceeds totalBatches",
+			"device_id", deviceID, "session_id", sessionID,
+			"batch_index", batchIndex, "total_batches", session.TotalBatches)
+		return false, false, false, nil
+	}
 
 	// Atomic SADD + EXPIRE + SCARD → [added, count]. count is read AFTER the
 	// add, so it reflects this batch.
 	res, err := s.cache.EvalInt64s(ctx, dataAckSAddScript,
 		[]string{keys.BootstrapDataAcked(sessionID)},
 		[]any{strconv.Itoa(batchIndex), int(dataAckedSetTTL / time.Second)})
+
 	if err != nil {
 		return false, false, false, fmt.Errorf("device-bootstrap: data-ack sadd: %w", err)
 	}
@@ -692,10 +781,83 @@ func (s *Service) AckDataDelivered(ctx context.Context, deviceID, sessionID stri
 	// TotalBatches (false when it's 0/unset). A duplicate ack doesn't grow
 	// the set, so it can't flip this true prematurely.
 	isLastBatch := session.TotalBatches > 0 && ackedCount == int64(session.TotalBatches)
+
+	if isLastBatch && newlyAdded {
+		// All batches acked AND this ack is the one that NEWLY added the final
+		// batch (atomic SADD returned added==1) → transition the session
+		// in_progress → completed. Gating on newlyAdded (not on isLastBatch
+		// alone) is what makes the transition idempotent and race-safe: a
+		// DUPLICATE ack of the last batch — including a CONCURRENT one that
+		// also computes isLastBatch=true from SCARD — has newlyAdded=false and
+		// therefore never re-triggers (re-writes) completed. So the transition
+		// fires EXACTLY ONCE, off the reliable atomic dedup signal, and a
+		// duplicate causes no session mutation. (isLastBatch already requires
+		// TotalBatches > 0, so we never mark a zero-batch session completed.)
+		// Atomic + TTL-preserving via keepTTLSetScript (the SAME write the
+		// pending → in_progress transition uses), committed BEFORE the caller
+		// emits the ack so downstream readers see completed.
+		completed := session
+		completed.Status = StatusCompleted
+		completed.UpdatedAt = time.Now().UnixMilli()
+		blob, err := json.Marshal(completed)
+		if err != nil {
+			return false, false, false, fmt.Errorf("device-bootstrap: marshal completed session: %w", err)
+		}
+		if _, err := s.cache.Eval(ctx, keepTTLSetScript,
+			[]string{keys.BootstrapSession(deviceID)}, []any{string(blob)}); err != nil {
+			return false, false, false, fmt.Errorf("device-bootstrap: persist completed session: %w", err)
+		}
+		logger.Info("device-bootstrap: session completed (all batches acked)",
+			"session_id", sessionID, "device_id", deviceID, "total_batches", session.TotalBatches)
+	}
+
 	logger.Info("device-bootstrap: data delivery acked",
 		"session_id", sessionID, "batch_index", batchIndex,
 		"newly_added", newlyAdded, "acked_count", ackedCount, "is_last_batch", isLastBatch)
 	return newlyAdded, isLastBatch, true, nil
+}
+
+// SessionInfo implements BootstrapService.SessionInfo — a read-only,
+// access-checked session lookup. See the interface doc for the contract.
+func (s *Service) SessionInfo(ctx context.Context, deviceID, callerUserID, callerDeviceID string, isAdmin bool) (Session, bool, error) {
+	if deviceID == "" || callerUserID == "" {
+		return Session{}, false, nil
+	}
+	session, found, err := s.readSession(ctx, keys.BootstrapSession(deviceID))
+	if err != nil {
+		return Session{}, false, err
+	}
+	if !found {
+		return Session{}, false, nil
+	}
+	// User must own the session.
+	if session.UserID != callerUserID {
+		return Session{}, false, nil
+	}
+	// Non-admins may only read their OWN device's session; admins are exempt.
+	if !isAdmin && session.DeviceID != callerDeviceID {
+		return Session{}, false, nil
+	}
+	return session, true, nil
+}
+
+// AckedBatches implements BootstrapService.AckedBatches — the ascending list
+// of acked batch indices from the per-session BootstrapDataAcked set.
+func (s *Service) AckedBatches(ctx context.Context, sessionID string) ([]int, error) {
+	members, err := s.cache.SMembers(ctx, keys.BootstrapDataAcked(sessionID))
+	if err != nil {
+		return nil, fmt.Errorf("device-bootstrap: smembers acked batches: %w", err)
+	}
+	out := make([]int, 0, len(members)) // non-nil → marshals to [] when empty
+	for _, m := range members {
+		n, convErr := strconv.Atoi(m)
+		if convErr != nil {
+			continue // defensive: skip non-numeric members
+		}
+		out = append(out, n)
+	}
+	sort.Ints(out)
+	return out, nil
 }
 
 // Compile-time assertion that Service satisfies the interface.

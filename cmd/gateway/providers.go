@@ -67,6 +67,7 @@ import (
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapbatch"
 	syncdevicebootstrapdataackhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapdataack"
+	syncdevicebootstrapsessioninfohandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapsessioninfo"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove this import,
@@ -129,11 +130,12 @@ func provideRegistrars(
 	sdba *syncdevicebootstrapacceptedhandler.Handler,
 	sdbb *syncdevicebootstrapbatchhandler.Handler,
 	sdbda *syncdevicebootstrapdataackhandler.Handler,
+	sdbsi *syncdevicebootstrapsessioninfohandler.Handler,
 	// TODO(cleanup): temporary IDENTIFY handler — remove when the
 	// identify package is deleted.
 	id *identifyhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, id}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, sdbsi, id}
 }
 
 // provideActiveChatSessionTTL translates the infrastructure-side config

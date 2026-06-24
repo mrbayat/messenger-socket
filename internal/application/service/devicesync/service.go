@@ -24,7 +24,6 @@ package devicesync
 
 import (
 	"context"
-	"fmt"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
@@ -94,9 +93,7 @@ func NewService(
 // the originating socket and keeps the device in StateSyncing —
 // the client retries via reconnect).
 func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, lastDeviceEventSeq int64) error {
-	fmt.Println(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 111", lastDeviceEventSeq)
 	currentSeq, err := s.seq.GetCurrentSeq(ctx, deviceID)
-	fmt.Println(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 222", currentSeq)
 	if err != nil {
 		logger.Error("devicesync: read current seq failed",
 			"category", "DEVICE_SYNC",
@@ -109,7 +106,6 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 	}
 
 	if currentSeq <= lastDeviceEventSeq {
-		fmt.Println(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 333")
 		logger.Info("devicesync: no replay required",
 			"category", "DEVICE_SYNC",
 			"deviceId", deviceID,
@@ -134,7 +130,6 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 		"lastDeviceEventSeq", lastDeviceEventSeq,
 		"currentSeq", currentSeq,
 	)
-	fmt.Println(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 444")
 	// Load + emit the first batch. Subsequent batches are
 	// pull-driven by the client (DEVICE_SYNC_NEXT).
 	s.EmitNextBatch(ctx, socketID, deviceID, lastDeviceEventSeq)
@@ -170,7 +165,6 @@ func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, 
 		return
 	}
 
-	fmt.Println("devicesync data >>>>>>>>>>>>>>>>>>>>>", batch.Events, batch.NextSeq)
 	wirePayload := response.Success(event.DeviceEventBatch, DeviceEventBatchData{
 		Events:  batch.Events,
 		NextSeq: batch.NextSeq,
