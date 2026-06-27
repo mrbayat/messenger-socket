@@ -7,11 +7,17 @@ import "socket-gateway-service/internal/domain/chat"
 // the use case Validates it before any I/O.
 //
 // JSON tags use camelCase to match the cross-platform contract. The
-// payload is intentionally minimal — a chatId is all the client needs
-// to identify the membership being torn down (the user / device come
-// from the authenticated session once auth lands).
+// chatId identifies the membership being torn down; receiverId and
+// chatType mirror the CHAT_JOIN payload's fields (same types/tags) and
+// feed the presence-subscription teardown (the user / device come from
+// the authenticated session). receiverId/chatType are optional on the
+// wire — older clients that omit them keep the prior CHAT_LEAVE
+// behaviour (the presence SREM is simply skipped when receiverId is
+// absent).
 type Request struct {
-	ChatID string `json:"chatId"`
+	ChatID     string        `json:"chatId"`
+	ReceiverID string        `json:"receiverId"`
+	ChatType   chat.ChatType `json:"chatType"`
 }
 
 // Validate enforces the inbound shape. Returns chat-domain error

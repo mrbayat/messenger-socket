@@ -2,14 +2,14 @@
 // CHAT_LEAVE socket event. It composes:
 //
 //   - RoomJoiner               — Socket.IO room membership (Phase 16)
-//   - ActiveChatSessionService — active-chat tracking (Phase 18, async)
+//   - PresenceSubscriber       — receiver presence subscription (async)
 //   - AsyncRunner              — fire-and-forget background scheduling (Phase 6)
 //
 // CHAT_LEAVE is the symmetric counterpart of CHAT_JOIN. There is no
 // ACK and no client-bound emit: the client treats the event as
 // fire-and-forget on the wire. Server-side, the use case drops the
 // requester from the per-chat Socket.IO room and tears down the
-// user-in-chat membership via the active-chat-session service.
+// receiver's presence subscription for the sender socket.
 //
 // Onion: depends only on application-layer ports/services and domain
 // types. Socket.IO types never reach this package.
@@ -19,9 +19,10 @@ import (
 	"context"
 
 	"socket-gateway-service/internal/application/port"
-	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
+	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/pkg/logger"
 )
 
 // UseCase is the interface the handler depends on. Keeping it as an
@@ -31,30 +32,30 @@ type UseCase interface {
 	// Handle runs the full CHAT_LEAVE flow for one inbound event. It
 	// MUST NOT block on the cache mutation — the socket goroutine
 	// returns as soon as the room leave is on the local broadcast
-	// path. The Deactivate call is handed off to AsyncRunner.
+	// path. The presence Unsubscribe is handed off to AsyncRunner.
 	Handle(ctx context.Context, socketID string, req Request) error
 }
 
 // Service is the canonical implementation.
 type Service struct {
-	rooms      port.RoomJoiner
-	activeChat activechatsessionsvc.ActiveChatSessionService
-	async      port.AsyncRunner
-	sessions   socketsession.SocketSessionStore
+	rooms    port.RoomJoiner
+	presence presencesubscribersvc.PresenceSubscriber
+	async    port.AsyncRunner
+	sessions socketsession.SocketSessionStore
 }
 
 // NewService wires the use case from its four ports.
 func NewService(
 	rooms port.RoomJoiner,
-	activeChat activechatsessionsvc.ActiveChatSessionService,
+	presence presencesubscribersvc.PresenceSubscriber,
 	async port.AsyncRunner,
 	sessions socketsession.SocketSessionStore,
 ) *Service {
 	return &Service{
-		rooms:      rooms,
-		activeChat: activeChat,
-		async:      async,
-		sessions:   sessions,
+		rooms:    rooms,
+		presence: presence,
+		async:    async,
+		sessions: sessions,
 	}
 }
 
@@ -62,20 +63,17 @@ func NewService(
 //
 //  1. Validate → swallow on failure (no ACK; fire-and-forget).
 //  2. Leave the requester's per-chat room via RoomJoiner.
-//  3. Schedule Deactivate via AsyncRunner (fire-and-forget).
+//  3. Schedule the presence Unsubscribe via AsyncRunner (fire-and-forget).
 //
-// Sync vs. async deactivation — decision: AsyncRunner (choice B).
-// CHAT_JOIN's symmetric Activate runs through AsyncRunner because the
-// established pattern for "Redis cache mutations triggered by socket
-// events that don't gate the response" is the bounded worker pool: it
-// already enforces TaskTimeout per task, drops tasks on queue
-// saturation (backpressure as a drop, not a stall), and drains
-// in-flight tasks on shutdown via app.shutdown(). A synchronous
-// `context.WithTimeout` call would block the Socket.IO goroutine for
-// the Redis round-trip without buying any correctness — CHAT_LEAVE
-// has no ACK to deliver and no downstream step that depends on the
-// mutation completing inline. Mirroring CHAT_JOIN keeps the two paths
-// symmetric and the latency budget consistent.
+// Async teardown — decision: AsyncRunner. The established pattern for
+// "Redis cache mutations triggered by socket events that don't gate the
+// response" is the bounded worker pool: it enforces TaskTimeout per
+// task, drops tasks on queue saturation (backpressure as a drop, not a
+// stall), and drains in-flight tasks on shutdown via app.shutdown(). A
+// synchronous call would block the Socket.IO goroutine for the Redis
+// round-trip without buying any correctness — CHAT_LEAVE has no ACK to
+// deliver and no downstream step that depends on the mutation completing
+// inline. Mirroring CHAT_JOIN keeps the two paths symmetric.
 func (s *Service) Handle(ctx context.Context, socketID string, req Request) error {
 	if err := req.Validate(); err != nil {
 		return err
@@ -91,7 +89,6 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		return nil
 	}
 	requesterID := session.UserID
-	requesterDeviceID := session.DeviceID
 
 	// Room leave is in-process and synchronous at the Socket.IO layer
 	// (the underlying SocketsLeave routes through the Redis adapter
@@ -103,12 +100,21 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		return err
 	}
 
-	// Schedule the cache mutation on the bounded pool. Captured
-	// values are immutable strings, so no race on the closure.
-	chatID := req.ChatID
-	s.async.Run(func(asyncCtx context.Context) {
-		_ = s.activeChat.Deactivate(asyncCtx, requesterID, chatID, requesterDeviceID)
-	})
+	// Presence subscription teardown. SREM the sender
+	// socket from presence:subs:{receiverID} on the bounded pool — never
+	// blocks CHAT_LEAVE, and the runner's detached context + panic
+	// recovery keep a failure isolated from the main flow (logged
+	// best-effort). Skipped when receiverId is absent (older clients) so
+	// we never issue a SREM against a malformed key.
+	receiverID := req.ReceiverID
+	if receiverID != "" {
+		s.async.Run(func(asyncCtx context.Context) {
+			if err := s.presence.Unsubscribe(asyncCtx, receiverID, socketID); err != nil {
+				logger.Warn("chat-leave: presence unsubscribe failed (best-effort)",
+					"receiver_id", receiverID, "socket_id", socketID, "err", err)
+			}
+		})
+	}
 
 	return nil
 }

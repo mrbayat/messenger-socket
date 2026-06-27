@@ -12,17 +12,16 @@ import (
 // Config is the top-level configuration object aggregating one struct per
 // concern. Use Load to build it from env / .env.
 type Config struct {
-	App               AppConfig
-	Redis             RedisConfig
-	Kafka             KafkaConfig
-	SocketIO          SocketIOConfig
-	GRPC              GRPCConfig
-	AsyncRunner       AsyncRunnerConfig
-	ActiveChatSession ActiveChatSessionConfig
-	Cassandra         CassandraConfig
-	DeviceReplay      DeviceReplayConfig
-	Bootstrap         BootstrapConfig
-	Identify          IdentifyConfig
+	App          AppConfig
+	Redis        RedisConfig
+	Kafka        KafkaConfig
+	SocketIO     SocketIOConfig
+	GRPC         GRPCConfig
+	AsyncRunner  AsyncRunnerConfig
+	Cassandra    CassandraConfig
+	DeviceReplay DeviceReplayConfig
+	Bootstrap    BootstrapConfig
+	Identify     IdentifyConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -44,9 +43,6 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.AsyncRunner.Validate(); err != nil {
-		return err
-	}
-	if err := c.ActiveChatSession.Validate(); err != nil {
 		return err
 	}
 	if err := c.DeviceReplay.Validate(); err != nil {
@@ -99,7 +95,6 @@ var envKeys = []string{
 	"USER_DEVICE_CACHE_GRPC_INSECURE",
 	"ASYNC_RUNNER_TASK_TIMEOUT", "ASYNC_RUNNER_SHUTDOWN_GRACE",
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
-	"ACTIVE_CHAT_SESSION_TTL",
 	"DEVICE_REPLAY_BATCH_SIZE",
 	"BOOTSTRAP_SCOPE_WINDOW_HOURS",
 	"CHATS_BATCH_SIZE",
@@ -206,9 +201,6 @@ func Load() (*Config, error) {
 	if err := v.Unmarshal(&cfg.AsyncRunner, decode); err != nil {
 		return nil, fmt.Errorf("config: decode async-runner: %w", err)
 	}
-	if err := v.Unmarshal(&cfg.ActiveChatSession, decode); err != nil {
-		return nil, fmt.Errorf("config: decode active-chat-session: %w", err)
-	}
 	if err := v.Unmarshal(&cfg.DeviceReplay, decode); err != nil {
 		return nil, fmt.Errorf("config: decode device-replay: %w", err)
 	}
@@ -255,14 +247,13 @@ func trimAll(in []string) []string {
 // AppCfg, RedisCfg, KafkaCfg, SocketIOCfg are accessors used by Wire
 // to bind sub-configs without forcing every adapter to depend on the
 // whole Config struct.
-func AppCfg(c *Config) AppConfig                             { return c.App }
-func RedisCfg(c *Config) RedisConfig                         { return c.Redis }
-func KafkaCfg(c *Config) KafkaConfig                         { return c.Kafka }
-func SocketIOCfg(c *Config) SocketIOConfig                   { return c.SocketIO }
-func GRPCCfg(c *Config) GRPCConfig                           { return c.GRPC }
-func AsyncRunnerCfg(c *Config) AsyncRunnerConfig             { return c.AsyncRunner }
-func ActiveChatSessionCfg(c *Config) ActiveChatSessionConfig { return c.ActiveChatSession }
-func DeviceReplayCfg(c *Config) DeviceReplayConfig           { return c.DeviceReplay }
-func CassandraCfg(c *Config) CassandraConfig                 { return c.Cassandra }
-func BootstrapCfg(c *Config) BootstrapConfig                 { return c.Bootstrap }
-func IdentifyCfg(c *Config) IdentifyConfig                   { return c.Identify }
+func AppCfg(c *Config) AppConfig                   { return c.App }
+func RedisCfg(c *Config) RedisConfig               { return c.Redis }
+func KafkaCfg(c *Config) KafkaConfig               { return c.Kafka }
+func SocketIOCfg(c *Config) SocketIOConfig         { return c.SocketIO }
+func GRPCCfg(c *Config) GRPCConfig                 { return c.GRPC }
+func AsyncRunnerCfg(c *Config) AsyncRunnerConfig   { return c.AsyncRunner }
+func DeviceReplayCfg(c *Config) DeviceReplayConfig { return c.DeviceReplay }
+func CassandraCfg(c *Config) CassandraConfig       { return c.Cassandra }
+func BootstrapCfg(c *Config) BootstrapConfig       { return c.Bootstrap }
+func IdentifyCfg(c *Config) IdentifyConfig         { return c.Identify }

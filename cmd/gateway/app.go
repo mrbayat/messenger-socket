@@ -9,7 +9,6 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	accountsvc "socket-gateway-service/internal/application/service/account"
-	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
 	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
 	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
 	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
@@ -69,13 +68,12 @@ type app struct {
 
 	KafkaConsumerRunner *kafkainfra.ConsumerRunner
 
-	AccountService           accountsvc.UserAccountService
-	ActiveChatSessionService activechatsessionsvc.ActiveChatSessionService
-	UserBlockService         userblocksvc.UserBlockService
-	UserPresenceService      userpresencesvc.UserPresenceService
-	UserContactService       usercontactsvc.UserContactService
-	UserGroupsService        usergroupssvc.UserGroupsService
-	PrivacyPolicyService     privacypolicysvc.PrivacyPolicyService
+	AccountService       accountsvc.UserAccountService
+	UserBlockService     userblocksvc.UserBlockService
+	UserPresenceService  userpresencesvc.UserPresenceService
+	UserContactService   usercontactsvc.UserContactService
+	UserGroupsService    usergroupssvc.UserGroupsService
+	PrivacyPolicyService privacypolicysvc.PrivacyPolicyService
 
 	Registrars []socketiohandler.Registrar
 

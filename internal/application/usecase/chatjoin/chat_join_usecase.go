@@ -2,7 +2,7 @@
 // CHAT_JOIN socket event. It composes:
 //
 //   - RoomJoiner               — Socket.IO room membership (Phase 16)
-//   - ActiveChatSessionService — active-chat tracking (Phase 9, async)
+//   - PresenceSubscriber       — receiver presence subscription (async)
 //   - Emitter                  — outbound socket emit (Phase 4)
 //   - AsyncRunner              — fire-and-forget background scheduling (Phase 6)
 //   - UserDeviceQueryService   — receiver's device list for the ack
@@ -22,7 +22,7 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
-	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
+	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat"
@@ -54,7 +54,7 @@ type UseCase interface {
 // the rationale.
 type Service struct {
 	rooms       port.RoomJoiner
-	activeChat  activechatsessionsvc.ActiveChatSessionService
+	presence    presencesubscribersvc.PresenceSubscriber
 	emit        port.Emitter
 	async       port.AsyncRunner
 	errors      domainsocketio.SocketErrorResponder
@@ -71,7 +71,7 @@ type Service struct {
 // itself is the primary success signal).
 func NewService(
 	rooms port.RoomJoiner,
-	activeChat activechatsessionsvc.ActiveChatSessionService,
+	presence presencesubscribersvc.PresenceSubscriber,
 	emit port.Emitter,
 	async port.AsyncRunner,
 	errors domainsocketio.SocketErrorResponder,
@@ -80,7 +80,7 @@ func NewService(
 ) *Service {
 	return &Service{
 		rooms:       rooms,
-		activeChat:  activeChat,
+		presence:    presence,
 		emit:        emit,
 		async:       async,
 		errors:      errors,
@@ -97,7 +97,7 @@ func NewService(
 //  4. Fetch the receiver's device list via UserDeviceQueryService
 //     (best-effort — Redis-transport failure degrades to []).
 //  5. Emit ACK with the device list.
-//  6. Schedule Activate via AsyncRunner (fire-and-forget).
+//  6. Schedule the presence Subscribe via AsyncRunner (fire-and-forget).
 func (s *Service) Handle(ctx context.Context, socketID string, req Request) error {
 	// Identity comes from the per-socket session store, populated
 	// by IDENTIFY and validated by the auth middleware on every
@@ -110,7 +110,6 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		return nil
 	}
 	requesterID := session.UserID
-	requesterDeviceID := session.DeviceID
 
 	// Validation failures are CLIENT-side bugs → BAD_REQUEST. The
 	// validator's err carries the per-field reason for server-side
@@ -183,16 +182,19 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		return err
 	}
 
-	// Schedule the fire-and-forget background op. Activate runs inside
-	// the runner's goroutine; its error is intentionally discarded for
-	// now (a future observability phase wires logging here).
-	//
-	// Phase 18: Activate takes deviceID instead of chatType — the
-	// storage layer is now chat-type agnostic, and the DIRECT-only
-	// gate above already discharged the chat-type concern.
-	chatID := req.ChatID
+	// Presence subscription. SADD the sender socket into
+	// presence:subs:{receiverID} with a 2h TTL, on the
+	// bounded async pool so it never blocks CHAT_JOIN_ACK. The runner's
+	// detached, time-boxed context and panic recovery mean a presence
+	// failure can neither cancel prematurely nor crash the flow; we log it
+	// best-effort. ReceiverID is non-empty here (the DIRECT-only gate +
+	// Validate above guarantee it).
+	receiverID := req.ReceiverID
 	s.async.Run(func(asyncCtx context.Context) {
-		_ = s.activeChat.Activate(asyncCtx, requesterID, chatID, requesterDeviceID)
+		if err := s.presence.Subscribe(asyncCtx, receiverID, socketID); err != nil {
+			logger.Warn("chat-join: presence subscribe failed (best-effort)",
+				"receiver_id", receiverID, "socket_id", socketID, "err", err)
+		}
 	})
 
 	return nil

@@ -21,7 +21,6 @@ import (
 	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
 	accountsvc "socket-gateway-service/internal/application/service/account"
-	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
 	archivechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/archivechatsyncvalidator"
@@ -73,6 +72,7 @@ import (
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	pinchatsyncvalidatorsvc "socket-gateway-service/internal/application/service/pinchatsyncvalidator"
 	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
+	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
 	socketerrorsvc "socket-gateway-service/internal/application/service/socketerror"
 	typingbroadcastersvc "socket-gateway-service/internal/application/service/typingbroadcaster"
@@ -167,7 +167,6 @@ var configSet = wire.NewSet(
 	config.SocketIOCfg,
 	config.GRPCCfg,
 	config.AsyncRunnerCfg,
-	config.ActiveChatSessionCfg,
 	config.DeviceReplayCfg,
 	config.CassandraCfg,
 	config.BootstrapCfg,
@@ -595,9 +594,8 @@ var applicationServicesSet = wire.NewSet(
 	accountsvc.NewService,
 	wire.Bind(new(accountsvc.UserAccountService), new(*accountsvc.Service)),
 
-	provideActiveChatSessionTTL,
-	activechatsessionsvc.NewService,
-	wire.Bind(new(activechatsessionsvc.ActiveChatSessionService), new(*activechatsessionsvc.Service)),
+	presencesubscribersvc.NewService,
+	wire.Bind(new(presencesubscribersvc.PresenceSubscriber), new(*presencesubscribersvc.Service)),
 
 	userblocksvc.NewService,
 	wire.Bind(new(userblocksvc.UserBlockService), new(*userblocksvc.Service)),

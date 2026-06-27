@@ -16,7 +16,6 @@ import (
 	userprofilepictureeventshandler "socket-gateway-service/internal/application/messaging/userprofilepictureevents"
 	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
-	activechatsessionsvc "socket-gateway-service/internal/application/service/activechatsession"
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
@@ -136,14 +135,6 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 ) []socketiohandler.Registrar {
 	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, sdbsi, id}
-}
-
-// provideActiveChatSessionTTL translates the infrastructure-side config
-// value into the application-layer's typed TTL alias. The conversion
-// keeps the application service free of any infrastructure import —
-// the cmd composition root is the only place that knows both shapes.
-func provideActiveChatSessionTTL(cfg config.ActiveChatSessionConfig) activechatsessionsvc.TTL {
-	return activechatsessionsvc.TTL(cfg.TTL)
 }
 
 // provideBootstrapScopeWindowHours translates the infrastructure-side
