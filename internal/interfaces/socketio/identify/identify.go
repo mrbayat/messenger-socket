@@ -575,6 +575,7 @@ func (h *Handler) handleWith(s *socket.Socket, sessionID string) socketiohandler
 		// dispatches during replay are delivered directly — no
 		// buffering). Client drives subsequent pages via
 		// DEVICE_SYNC_NEXT.
+		fmt.Println(">>>>>>>>>>>>>>>>>>>>>>", payload.LastDeviceEventSeq)
 		_ = h.sync.OnIdentify(ctx, socketID, deviceID, payload.LastDeviceEventSeq)
 		return nil
 	}
