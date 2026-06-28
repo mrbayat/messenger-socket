@@ -48,8 +48,9 @@ func (*Handler) Topic() string { return messaging.TopicUserContactsUpdated }
 // event. The shape of that work is handler-local plus a connect
 // hook; the consumer framework does not need to change.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
+	fmt.Println("usercontactsupdated 11111")
 	env, err := messaging.DecodeEnvelope[messaging.UserContactsUpdatedData](value)
-
+	fmt.Println("usercontactsupdated 222", env)
 	if err != nil {
 		return fmt.Errorf("user-contacts-updated: decode envelope: %w", err)
 	}
