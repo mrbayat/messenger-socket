@@ -21,6 +21,19 @@ func BootstrapSession(deviceID string) string {
 	return "sync:device:bootstrap:session:" + deviceID
 }
 
+// BootstrapAllow builds the cache key signalling that a device has
+// PERMISSION to start a bootstrap. Format:
+//
+//	sync:device:bootstrap:allow:{deviceId}
+//
+// Written by the secure-QR pairing flow (CompleteSecureQRUseCase) with a
+// 2-hour TTL once the device is authorized. This gateway only CHECKS its
+// existence (read-only EXISTS — never reads the value, never touches the
+// TTL) to gate StartBootstrap: absence ⇒ bootstrap not permitted.
+func BootstrapAllow(deviceID string) string {
+	return "sync:device:bootstrap:allow:" + deviceID
+}
+
 // BootstrapRequestedDevices builds the cache key holding the SET of
 // device ids that have requested a bootstrap, scoped per user. Format:
 //

@@ -26,6 +26,7 @@ package devicebootstrap
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -36,6 +37,14 @@ import (
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	"socket-gateway-service/pkg/logger"
 )
+
+// ErrBootstrapNotAllowed is returned by StartBootstrap when the device
+// lacks bootstrap permission — the keys.BootstrapAllow(deviceID) key
+// (sync:device:bootstrap:allow:{deviceId}, granted by the secure-QR
+// pairing flow) is absent. This is an AUTHORIZATION rejection, NOT an
+// infrastructure failure: callers should surface it as a clean
+// client-facing reject rather than INTERNAL_SERVER_ERROR.
+var ErrBootstrapNotAllowed = errors.New("device-bootstrap: bootstrap not allowed for device")
 
 // bootstrapSessionTTL is the lifetime applied to every bootstrap
 // session key (SET ... EX). 2 hours: long enough to span the whole
@@ -359,12 +368,28 @@ func NewService(
 
 // StartBootstrap implements BootstrapService.StartBootstrap.
 //
-// Phase 1 resolves (creates or reuses) the per-device session; Phase 2
-// then records the requesting device in the user's requesting-devices
+// Permission gate FIRST: the device may bootstrap only if the secure-QR
+// pairing flow granted it — keys.BootstrapAllow(deviceID) must exist.
+// The check is read-only (Redis EXISTS; the value is never read and the
+// TTL is never touched) and runs before resolveSession so NO session or
+// SET side effects happen without permission. Key absent ⇒
+// ErrBootstrapNotAllowed (authorization reject); an EXISTS transport
+// error ⇒ wrapped infra error.
+//
+// Phase 1 then resolves (creates or reuses) the per-device session;
+// Phase 2 records the requesting device in the user's requesting-devices
 // SET. The SET write runs only AFTER the session is resolved, and is
 // best-effort: the session is already committed, so a tracking failure
 // must not fail the bootstrap.
 func (s *Service) StartBootstrap(ctx context.Context, userID, deviceID string) (Session, error) {
+	allowed, err := s.cache.Exists(ctx, keys.BootstrapAllow(deviceID))
+	if err != nil {
+		return Session{}, fmt.Errorf("device-bootstrap: check bootstrap permission: %w", err)
+	}
+	if !allowed {
+		return Session{}, ErrBootstrapNotAllowed
+	}
+
 	session, err := s.resolveSession(ctx, userID, deviceID)
 	if err != nil {
 		return Session{}, err

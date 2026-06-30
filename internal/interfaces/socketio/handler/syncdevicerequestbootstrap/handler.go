@@ -10,8 +10,9 @@
 // handler.
 //
 // Error policy:
-//   - Client-fault (admin device, missing/invalid payload) → emit a
-//     structured sync:error frame and return nil (handled).
+//   - Client-fault (admin device, missing/invalid payload, device not
+//     permitted to bootstrap) → emit a structured sync:error frame and
+//     return nil (handled).
 //   - Server-fault (Redis outage, etc.) → return the error so
 //     WithErrorRecovery emits the cross-cutting INTERNAL_SERVER_ERROR.
 //
@@ -24,6 +25,7 @@ package syncdevicerequestbootstrap
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -43,8 +45,9 @@ import (
 
 // sync:error codes emitted on the client-fault path.
 const (
-	codeInvalidPayload  = "INVALID_PAYLOAD"
-	codeAdminNotAllowed = "ADMIN_NOT_ALLOWED"
+	codeInvalidPayload      = "INVALID_PAYLOAD"
+	codeAdminNotAllowed     = "ADMIN_NOT_ALLOWED"
+	codeBootstrapNotAllowed = "BOOTSTRAP_NOT_ALLOWED"
 )
 
 // scopeModeRecentPerChat is the fixed sync-scope mode advertised in the
@@ -180,6 +183,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// comes from the authenticated session, never the client payload.
 	sess, err := h.bootstrap.StartBootstrap(ctx, session.UserID, session.DeviceID)
 	if err != nil {
+		// Permission denied (the bootstrap-allow key is absent) is an
+		// AUTHORIZATION reject, not a server fault → clean sync:error,
+		// handled (mirrors the admin-not-allowed gate above).
+		if errors.Is(err, devicebootstrapsvc.ErrBootstrapNotAllowed) {
+			h.emitError(ctx, socketID, codeBootstrapNotAllowed)
+			return nil
+		}
 		// Infrastructure failure — propagate so WithErrorRecovery
 		// emits INTERNAL_SERVER_ERROR. sync:error is reserved for
 		// client-fault outcomes only.
