@@ -9,24 +9,26 @@
 // Shape:
 //
 //   - AsyncRunner.Run for off-hot-path execution.
-//   - UserOnlineDevicesService for the per-receiver online gate.
+//   - AdminOnlineDeviceService for the per-receiver online gate.
 //   - Closure captures all inputs by value (Go string semantics).
 //
-// GATING RULE: the notification is sent ONLY when the receiver is
-// OFFLINE. "Online" means the receiver has at least one device in the
-// gateway-owned online-devices SET (UserOnlineDevicesService); an
-// empty set means offline. An online receiver is already connected to
+// GATING RULE: the notification is sent ONLY when the receiver's
+// PRIMARY (mobile) device is OFFLINE. "Online" means an
+// admin-online-device entry exists for the receiver
+// (AdminOnlineDeviceService — the admin:online-device:{userID} key,
+// present only while the primary/mobile device is connected); its
+// ABSENCE means offline. An online receiver is already connected to
 // the realtime substrate and saw the message live, so a push on top
 // would be redundant noise.
 //
-// On the online lookup failure the processor fails AS-ONLINE (skips
+// On the presence lookup failure the processor fails AS-ONLINE (skips
 // the push). Rationale: a false-positive push notification is annoying
 // user-facing noise (the phone buzzes for a message the user may be
 // actively viewing), so suppressing on uncertainty is the safe
 // default.
 //
 // Onion: depends on three application-layer abstractions
-// (UserOnlineDevicesService, notificationpublisher.Service,
+// (AdminOnlineDeviceService, notificationpublisher.Service,
 // AsyncRunner). No infrastructure / Kafka / Redis driver imports.
 package directmessagenotification
 
@@ -34,8 +36,8 @@ import (
 	"context"
 
 	"socket-gateway-service/internal/application/port"
+	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
-	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/notification"
 	"socket-gateway-service/pkg/logger"
@@ -43,9 +45,9 @@ import (
 
 // Service implements directmessage.MessageNotificationProcessor.
 type Service struct {
-	onlineDevices useronlinedevicessvc.UserOnlineDevicesService
-	publisher     *notificationpublishersvc.Service
-	async         port.AsyncRunner
+	adminOnlineDevice adminonlinedevicesvc.AdminOnlineDeviceService
+	publisher         *notificationpublishersvc.Service
+	async             port.AsyncRunner
 }
 
 // NewService wires the processor from its three dependencies.
@@ -54,14 +56,14 @@ type Service struct {
 // size, and shutdown drain are configured at runner construction
 // (ASYNC_RUNNER_* env). This processor does NOT manage its own pool.
 func NewService(
-	onlineDevices useronlinedevicessvc.UserOnlineDevicesService,
+	adminOnlineDevice adminonlinedevicesvc.AdminOnlineDeviceService,
 	publisher *notificationpublishersvc.Service,
 	async port.AsyncRunner,
 ) *Service {
 	return &Service{
-		onlineDevices: onlineDevices,
-		publisher:     publisher,
-		async:         async,
+		adminOnlineDevice: adminOnlineDevice,
+		publisher:         publisher,
+		async:             async,
 	}
 }
 
@@ -79,13 +81,13 @@ func NewService(
 // queues a fresh closure with its own captured values — no
 // cross-call aliasing.
 //
-// HOT-PATH COST: zero new I/O on the caller's stack. The online
-// lookup (Redis SCARD) + the Kafka publish both happen on the
+// HOT-PATH COST: zero new I/O on the caller's stack. The presence
+// lookup (Redis GET) + the Kafka publish both happen on the
 // worker goroutine. Online-receiver path (the common case) does ONE
 // extra Redis call inside the goroutine + returns; no Kafka
 // publish — minimal off-hot-path cost.
 //
-// OFFLINE-RECEIVER PATH: one Redis SCARD + one Kafka
+// OFFLINE-RECEIVER PATH: one Redis GET + one Kafka
 // publish, both on the worker goroutine.
 func (s *Service) Process(
 	_ context.Context,
@@ -106,21 +108,23 @@ func (s *Service) Process(
 	// AsyncRunner-derived independent context (not the caller's
 	// ctx) — critical for fire-and-forget after the send returns.
 	s.async.Run(func(taskCtx context.Context) {
-		// Online gate: a receiver with at least one device in the
-		// online-devices SET is connected to the realtime substrate
-		// and already saw the message live — no push needed. IsOnline
-		// is a single SCARD; a missing/empty set means offline.
-		online, err := s.onlineDevices.IsOnline(taskCtx, receiverUserID)
+		// Online gate: a receiver whose PRIMARY (mobile) device is
+		// connected has an admin-online-device entry and already saw
+		// the message live via the realtime substrate — no push
+		// needed. GetPrimaryDevice is a single GET; found doubles as
+		// the primary device's online signal (its ABSENCE means
+		// offline). The device id itself is unused here.
+		_, online, err := s.adminOnlineDevice.GetPrimaryDevice(taskCtx, receiverUserID)
 		if err != nil {
 			// Fail-AS-ONLINE: treat as "online" (skip the
-			// notification) on the online lookup failure. A
+			// notification) on the presence lookup failure. A
 			// false-positive push notification is user-facing
 			// annoyance (their phone buzzes for a chat they may be
 			// actively viewing); a false-negative (suppressed
 			// notification on a real offline receiver) just means
 			// the user finds out about the new message on their
 			// next chat-list refresh — much less harmful.
-			logger.Warn("direct-message-notification: online lookup failed; skipping notification (fail-as-online)",
+			logger.Warn("direct-message-notification: presence lookup failed; skipping notification (fail-as-online)",
 				"category", "NOTIFICATION",
 				"sub_category", "CHAT_DIRECT_NEW",
 				"chat_id", chatID,
@@ -131,8 +135,8 @@ func (s *Service) Process(
 		}
 
 		if online {
-			// Online receiver — already saw the message via the
-			// substrate event. No notification needed.
+			// Primary (mobile) device online — already saw the
+			// message via the substrate event. No notification needed.
 			// TODO(observability): increment a
 			// "message_notification_skip_online" counter.
 			return
