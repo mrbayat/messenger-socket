@@ -65,6 +65,28 @@ const (
 	AccessDenied = "ACCESS_DENIED"
 )
 
+// Auth-lifecycle events. These mirror the cross-platform auth contract
+// verbatim, so they intentionally use the client's namespaced
+// colon-delimited naming rather than SCREAMING_SNAKE — the identifier
+// appears unchanged on both sides of the wire, same discipline as every
+// other event constant here.
+const (
+	// AccessTokenExpired is emitted by the per-event auth guard when a
+	// connected socket's access token has passed its expiry. It fires
+	// in BOTH grace tiers: within the configured grace window (the
+	// event is still processed and the socket stays connected) and past
+	// it (the socket is then disconnected). The client's action is to
+	// refresh its access token and send AccessTokenResume.
+	AccessTokenExpired = "auth:access-token:expired"
+
+	// AccessTokenResume is an INBOUND (client → server) event. After
+	// receiving AccessTokenExpired the mobile client refreshes its
+	// access token and sends the new one here as { "accessToken": "<JWT>" }.
+	// The gateway re-validates the token and syncs the session's expiry
+	// to it, resuming the connection without a reconnect. Mobile-only.
+	AccessTokenResume = "auth:access-token:resume"
+)
+
 // Heartbeat events.
 const (
 	// Heartbeat is sent by the client to verify the connection is alive.

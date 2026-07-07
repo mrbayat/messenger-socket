@@ -133,7 +133,6 @@ func (s *Service) Handle(socketID string) {
 	// runner. The goroutine references only these locals; even
 	// though the installer is about to call sessionStore.Delete,
 	// the captured strings stay valid (Go string immutability).
-	sessionID := session.SessionID
 	userID := session.UserID
 	deviceID := session.DeviceID
 
@@ -166,7 +165,7 @@ func (s *Service) Handle(socketID string) {
 	// non-admin disconnect issues no needless DELETE. Same best-
 	// effort + synchronous discipline as RemoveDevice above; failure
 	// logged + swallowed, cleanup continues.
-	if session.IsAdmin() {
+	if socketsession.IsMobile(session.Role) {
 		if err := s.adminDevices.Untrack(context.Background(), userID); err != nil {
 			logger.Warn("disconnect: admin Untrack failed (best-effort; continuing cleanup)",
 				"kind", "disconnect", "scope", "websocket",
@@ -214,13 +213,12 @@ func (s *Service) Handle(socketID string) {
 			logger.Warn("disconnect: gRPC DeviceOffline failed",
 				"kind", "disconnect", "scope", "websocket",
 				"user_id", userID, "device_id", deviceID,
-				"session_id", sessionID, "err", err)
+				"err", err)
 			return
 		}
 		logger.Info("disconnect: gRPC DeviceOffline ok",
 			"kind", "disconnect", "scope", "websocket",
-			"user_id", userID, "device_id", deviceID,
-			"session_id", sessionID)
+			"user_id", userID, "device_id", deviceID)
 	})
 }
 

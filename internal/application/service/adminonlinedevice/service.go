@@ -19,8 +19,8 @@
 // boundary — same shape as userdevicequery / useronlinedevices.
 //
 // Authorization gating lives at the call sites (the IDENTIFY and
-// disconnect handlers, which hold the session and decide via
-// socketsession.UserSessionData.IsAdmin). This service is
+// disconnect handlers, which hold the session and decide via a
+// role check — socketsession.IsMobile(session.Role)). This service is
 // role-agnostic: it is told a userID + deviceID and persists them,
 // nothing more (single-responsibility).
 package adminonlinedevice

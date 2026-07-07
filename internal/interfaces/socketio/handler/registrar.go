@@ -26,35 +26,30 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/socketsession"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
+	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
-
-	// TODO(cleanup): temporary HELLO handshake feature — remove with the hello package.
 	"socket-gateway-service/internal/interfaces/socketio/hello"
 	"socket-gateway-service/pkg/logger"
 )
 
-// authBypassEvents lists inbound event names that BYPASS the auth
-// middleware. IDENTIFY is here because it is the event that
-// POPULATES the SocketSessionStore — gating it behind a stored
-// session would be a chicken-and-egg deadlock (the very first
-// event from any client could never reach its handler).
+// authBypassEvents lists inbound event names that BYPASS the per-event
+// auth guard.
 //
-// Every other event requires a valid stored + Redis-verified
-// session before its specific listener runs.
+// AccessTokenResume is here because its whole purpose is to RECOVER a
+// socket whose access token has expired — possibly past the grace
+// window, at which point the guard would disconnect the socket before
+// the resume handler could run. Bypassing is safe: the resume use case
+// re-verifies the JWT (signature + HS256) and its ownership against the
+// stored session before touching anything.
 //
-// String literals (not imported constants) — importing the
-// identify package here would create an import cycle (identify
-// imports this package for HandlerFunc + WithErrorRecovery). The
-// literal "IDENTIFY" mirrors the identify package's EventIdentify
-// constant exactly; the two must stay in sync.
-//
-// TODO(cleanup): remove the "IDENTIFY" entry when the identify
-// package is removed. The map itself stays (real auth-handshake
-// events, if any, may land here).
+// Every other event still flows through the guard, which finds the
+// session built from the gateway-injected headers at connect time
+// (hello.OnConnect) and re-validates it (including token expiry).
 var authBypassEvents = map[string]struct{}{
-	"IDENTIFY": {},
+	event.AccessTokenResume: {},
 }
 
 // errAuthBlocked is the sentinel error the auth middleware passes to
@@ -104,6 +99,7 @@ func Install(
 	sessionStore socketsession.SocketSessionStore,
 	authValidator socketsession.SocketAuthValidator,
 	disconnectHandler disconnectuc.Handler,
+	rooms port.RoomJoiner,
 ) {
 	// Build the registered-events set once at installer time. The
 	// set is closed over by the per-socket OnAny listener below.
@@ -127,52 +123,43 @@ func Install(
 		socketID := string(s.Id())
 		logger.Info("socket connected", "socket_id", socketID)
 
-		// TODO(cleanup): temporary HELLO handshake — remove with the hello package.
-		// HELLO is a connect-hook (server-initiated); IDENTIFY by
-		// contrast is a client-initiated event registered via the
-		// registrars slice below and allow-listed in the auth
-		// middleware.
-		hello.OnConnect(context.Background(), s)
+		// Connect-time authentication (server-initiated hook). Builds
+		// the session from the gateway-injected JWT headers, stores it,
+		// and joins the user's rooms — or disconnects the socket on any
+		// invalid/missing header. Runs before any inbound event can be
+		// processed, so the per-event middleware below always finds a
+		// stored session for a valid connection.
+		hello.OnConnect(context.Background(), s, sessionStore, rooms)
 
-		// Permanent authentication middleware.
+		// Permanent per-event authentication guard.
 		//
 		// Installed via socket.Use so it gates EVERY event listener
 		// on this socket — registry-wide application, "secure by
-		// default" for future handlers added to the registrars
-		// slice.
+		// default" for future handlers added to the registrars slice.
 		//
-		//   - HELLO is a server-initiated connect-hook (above);
-		//     it never traverses this middleware (the middleware
-		//     fires only on inbound events).
-		//   - IDENTIFY is a client-initiated event registered via
-		//     the registrars slice. It IS reachable through this
-		//     middleware but is allow-listed in authBypassEvents:
-		//     it is the event that POPULATES the session store,
-		//     so gating it behind a stored session would deadlock.
+		// The session was built from the gateway-injected JWT headers
+		// and stored at connect time (hello.OnConnect). This guard
+		// re-validates that in-memory session — including token
+		// expiry — before every inbound event, so a token that expires
+		// mid-connection stops being accepted. There is NO Redis read
+		// and NO JWT validation here.
 		//
-		// The middleware:
-		//   1. Validates the socket's session via SocketAuthValidator
-		//      (which re-reads Redis on every event for instant
-		//      revocation; see auth.go's NOTE on the future cache).
-		//   2. On AuthValid → next(nil), specific listener runs.
-		//   3. On AuthDenied → emit ACCESS_DENIED on the application
-		//      "message" channel, then next(errAuthBlocked) to stop
-		//      the listener.
-		//   4. On AuthInfraError → emit INTERNAL_SERVER_ERROR, then
-		//      next(errAuthBlocked).
+		//   - AuthValid → next(nil), the specific listener runs.
+		//   - AuthExpiredWithinGrace → the access token expired but is
+		//     still within the grace window: notify the client with
+		//     auth:access-token:expired and STILL run the listener
+		//     (next(nil)); the socket stays connected.
+		//   - AuthExpiredOverGrace → the access token expired past the
+		//     grace window: notify the client (emitted BEFORE the
+		//     disconnect so it actually arrives), then disconnect and
+		//     block the listener.
+		//   - AuthDenied / AuthInfraError (invalid identity) → disconnect
+		//     the socket immediately (silent, no envelope) and block.
 		//
-		// The next(err) call blocks the listener at the library
-		// level; the Socket.IO-internal error packet that ride on
-		// the reserved channel is acceptable noise. The application
-		// client dispatches on payload.event over the "message"
-		// channel and sees only the standardized envelope.
+		// The next(err) call blocks the listener at the library level;
+		// the Socket.IO-internal error packet on the reserved channel is
+		// acceptable noise.
 		s.Use(func(evtArgs []any, next func(error)) {
-			// Allow-list bypass. IDENTIFY is the event that
-			// populates the SocketSessionStore — gating it behind
-			// a stored session would be a chicken-and-egg
-			// deadlock. zishang520/socket.io's SocketMiddleware
-			// passes the event name as evtArgs[0]; matching the
-			// OnAny contract used below.
 			var eventName string
 			if len(evtArgs) > 0 {
 				if name, ok := evtArgs[0].(string); ok {
@@ -190,17 +177,25 @@ func Install(
 			case socketsession.AuthValid:
 				logger.Debug("auth valid", "socket_id", socketID, "event", eventName)
 				next(nil)
-			case socketsession.AuthDenied:
-				logger.Info("auth denied", "socket_id", socketID, "event", eventName)
-				_ = errResponder.EmitAccessDenied(context.Background(), socketID)
-				next(errAuthBlocked)
-			case socketsession.AuthInfraError:
-				logger.Warn("auth infra error", "socket_id", socketID, "event", eventName)
-				_ = errResponder.EmitInternalError(context.Background(), socketID)
+			case socketsession.AuthExpiredWithinGrace:
+				// Token expired but within grace — notify, keep the
+				// socket, and still process this event.
+				logger.Info("auth token expired (within grace); notifying, processing event",
+					"socket_id", socketID, "event", eventName)
+				_ = errResponder.EmitAccessTokenExpired(context.Background(), socketID)
+				next(nil)
+			case socketsession.AuthExpiredOverGrace:
+				// Token expired past grace — notify BEFORE disconnecting
+				// so the client receives the event, then block.
+				logger.Info("auth token expired (over grace); notifying, disconnecting",
+					"socket_id", socketID, "event", eventName)
+				_ = errResponder.EmitAccessTokenExpired(context.Background(), socketID)
+				s.Disconnect(true)
 				next(errAuthBlocked)
 			default:
-				logger.Error("auth unknown result", "socket_id", socketID, "event", eventName, "result", result)
-				_ = errResponder.EmitInternalError(context.Background(), socketID)
+				// Invalid / missing session identity — silent disconnect.
+				logger.Info("auth denied; disconnecting", "socket_id", socketID, "event", eventName)
+				s.Disconnect(true)
 				next(errAuthBlocked)
 			}
 		})

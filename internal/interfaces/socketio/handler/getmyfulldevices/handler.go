@@ -120,7 +120,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 	// The denial log records the FACT of denial + the userId; it
 	// MUST NOT log the actual role value (RBAC structure can be
 	// sensitive).
-	if !session.IsAdmin() {
+	if !socketsession.IsMobile(session.Role) {
 		logger.Warn("get-my-full-devices: access denied (non-admin)",
 			"user_id", session.UserID)
 		_ = h.errors.EmitAccessDenied(ctx, socketID)

@@ -33,10 +33,10 @@ type UseCase struct {
 }
 
 // NewUseCase wires the use case from its dependencies. The session
-// store supplies the authenticated UserID / DeviceID / SessionID that
-// identify which device is heartbeating — those values flow into the
-// gRPC DeviceHeartbeatRequest so the presence service can refresh
-// the right key, not a placeholder.
+// store supplies the authenticated UserID / DeviceID that identify
+// which device is heartbeating — those values flow into the gRPC
+// DeviceHeartbeatRequest so the presence service can refresh the right
+// key, not a placeholder.
 func NewUseCase(
 	emit port.Emitter,
 	presenceCli port.UserPresenceClient,
@@ -103,7 +103,6 @@ func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 	// values stay valid (Go string immutability).
 	userID := session.UserID
 	deviceID := session.DeviceID
-	sessionID := session.SessionID
 	timestampMS := time.Now().UnixMilli()
 
 	cli := u.presenceCli
@@ -111,7 +110,6 @@ func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 		req := presence.DeviceHeartbeatRequest{
 			UserID:      userID,
 			DeviceID:    deviceID,
-			SessionID:   sessionID,
 			TimestampMS: timestampMS,
 		}
 		if _, err := cli.DeviceHeartbeat(taskCtx, req); err != nil {

@@ -92,4 +92,12 @@ var (
 		Code:    "NOT_FOUND",
 		Message: "The requested event is not registered.",
 	}
+
+	// ErrAccessTokenExpired is the standard payload for the
+	// auth:access-token:expired event (the socket's access token has
+	// passed its expiry; see SocketErrorResponder.EmitAccessTokenExpired).
+	ErrAccessTokenExpired = ErrorPayload{
+		Code:    "ACCESS_TOKEN_EXPIRED",
+		Message: "Your access token has expired.",
+	}
 )

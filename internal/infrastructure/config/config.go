@@ -22,6 +22,8 @@ type Config struct {
 	DeviceReplay DeviceReplayConfig
 	Bootstrap    BootstrapConfig
 	Identify     IdentifyConfig
+	Auth         AuthConfig
+	JWT          JWTConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -104,6 +106,8 @@ var envKeys = []string{
 	"IDENTIFY_BACKOFF_MULTIPLIER",
 	"IDENTIFY_JITTER_PERCENTAGE",
 	"IDENTIFY_MAX_ATTEMPTS",
+	"ACCESS_TOKEN_EXPIRY_GRACE_PERIOD",
+	"JWT_MOBILE_ACCESS_SECRET",
 	"CASSANDRA_HOSTS", "CASSANDRA_PORT",
 	"CASSANDRA_KEYSPACE", "CASSANDRA_DATACENTER",
 	"CASSANDRA_USERNAME", "CASSANDRA_PASSWORD",
@@ -177,6 +181,10 @@ func Load() (*Config, error) {
 	v.SetDefault("IDENTIFY_BACKOFF_MULTIPLIER", 2)
 	v.SetDefault("IDENTIFY_JITTER_PERCENTAGE", 20)
 	v.SetDefault("IDENTIFY_MAX_ATTEMPTS", 0)
+	// Per-event access-token expiry grace window (see AuthConfig).
+	// Default 2m when the env var is unset. Parsed as a Go duration by
+	// the StringToTimeDurationHookFunc decode hook below.
+	v.SetDefault("ACCESS_TOKEN_EXPIRY_GRACE_PERIOD", "3m")
 
 	cfg := &Config{}
 	decode := func(c *mapstructure.DecoderConfig) {
@@ -212,6 +220,12 @@ func Load() (*Config, error) {
 	}
 	if err := v.Unmarshal(&cfg.Identify, decode); err != nil {
 		return nil, fmt.Errorf("config: decode identify: %w", err)
+	}
+	if err := v.Unmarshal(&cfg.Auth, decode); err != nil {
+		return nil, fmt.Errorf("config: decode auth: %w", err)
+	}
+	if err := v.Unmarshal(&cfg.JWT, decode); err != nil {
+		return nil, fmt.Errorf("config: decode jwt: %w", err)
 	}
 
 	// gRPC services use per-service env prefixes that don't fit cleanly into
@@ -257,3 +271,5 @@ func DeviceReplayCfg(c *Config) DeviceReplayConfig { return c.DeviceReplay }
 func CassandraCfg(c *Config) CassandraConfig       { return c.Cassandra }
 func BootstrapCfg(c *Config) BootstrapConfig       { return c.Bootstrap }
 func IdentifyCfg(c *Config) IdentifyConfig         { return c.Identify }
+func AuthCfg(c *Config) AuthConfig                 { return c.Auth }
+func JWTCfg(c *Config) JWTConfig                   { return c.JWT }

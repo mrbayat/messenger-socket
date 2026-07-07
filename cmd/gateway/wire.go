@@ -99,6 +99,7 @@ import (
 	chattypingstartuc "socket-gateway-service/internal/application/usecase/chattypingstart"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
+	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	userpresenceupdateuc "socket-gateway-service/internal/application/usecase/userpresenceupdate"
 	"socket-gateway-service/internal/infrastructure/async"
 	cacheredis "socket-gateway-service/internal/infrastructure/cache/redis"
@@ -115,6 +116,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/messaging/kafka"
 	"socket-gateway-service/internal/infrastructure/socketio"
 	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
+	jwtinfra "socket-gateway-service/internal/infrastructure/jwt"
 	socketioroom "socket-gateway-service/internal/infrastructure/socketio/room"
 	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -145,6 +147,7 @@ import (
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmyfulldevices"
+	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/resumeaccesstoken"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getuserdevices"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapaccepted"
@@ -171,6 +174,8 @@ var configSet = wire.NewSet(
 	config.CassandraCfg,
 	config.BootstrapCfg,
 	config.IdentifyCfg,
+	config.AuthCfg,
+	config.JWTCfg,
 )
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
@@ -735,17 +740,15 @@ var applicationServicesSet = wire.NewSet(
 	notificationhandlersvc.NewService,
 	notificationpublishersvc.NewService,
 
-	// Permanent socket-session primitives. Used today by the
-	// temporary IDENTIFY (and HELLO) features; real auth will use
-	// them unchanged when it lands.
-	socketsession.NewSessionExtractor,
+	// Permanent per-socket session store. Populated at connect time
+	// by hello.OnConnect from the gateway-injected JWT headers.
 	socketsession.NewSocketSessionStore,
-	socketsession.NewSessionReader,
 
-	// Permanent authentication validator. Every protected event
-	// flows through this via the s.Use(...) middleware in
-	// socketiohandler.Install. Stateless; depends only on the
-	// store + reader above.
+	// Permanent per-event authentication validator. Every protected
+	// event flows through this via the s.Use(...) middleware in
+	// socketiohandler.Install. Stateless; depends only on the store —
+	// it re-validates the in-memory session (incl. token expiry) with
+	// no Redis read.
 	socketsession.NewSocketAuthValidator,
 
 	// Permanent disconnect-cleanup handler. Reads the session,
@@ -760,6 +763,14 @@ var applicationServicesSet = wire.NewSet(
 	// above intact.
 	provideIdentifyAckConfig,
 	identifyhandler.NewHandler,
+
+	// auth:access-token:resume — mobile client re-validates a freshly
+	// refreshed access token to resume the connection in place. The
+	// verifier reads JWT_MOBILE_ACCESS_SECRET (config.JWTCfg).
+	jwtinfra.NewMobileAccessVerifier,
+	wire.Bind(new(port.AccessTokenVerifier), new(*jwtinfra.MobileAccessVerifier)),
+	resumeaccesstokenuc.NewUseCase,
+	resumeaccesstokenhandler.NewHandler,
 )
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

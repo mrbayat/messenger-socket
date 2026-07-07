@@ -73,7 +73,6 @@ func (c *Client) DeviceHeartbeat(ctx context.Context, req presence.DeviceHeartbe
 	resp, err := c.stub.DeviceHeartbeat(ctx, &pb.DeviceHeartbeatRequest{
 		UserId:      req.UserID,
 		DeviceId:    req.DeviceID,
-		SessionId:   req.SessionID,
 		TimestampMs: req.TimestampMS,
 	})
 

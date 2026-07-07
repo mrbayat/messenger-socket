@@ -51,16 +51,22 @@ import "context"
 //                           failed (missing / mismatched / revoked
 //                           session, missing required role); the
 //                           inner handler did not run
+//   - EmitAccessTokenExpired — the socket's access token has passed
+//                           its expiry. Unlike the others this is NOT
+//                           always fatal: within the configured grace
+//                           window it is a pure notification and the
+//                           event still runs; past the window the
+//                           middleware disconnects after emitting.
 //
-// Four explicit methods instead of one generic Emit(ctx, sid, code)
-// so call sites self-document the category and the ErrorPayload is
-// chosen INSIDE the responder package (not passed in). Adding a
-// fifth event (RATE_LIMITED, UNAUTHORIZED, …) is a new method on
-// this interface + a new ErrorPayload var in domain/response —
-// small, safe, additive.
+// Explicit methods instead of one generic Emit(ctx, sid, code) so call
+// sites self-document the category and the ErrorPayload is chosen
+// INSIDE the responder package (not passed in). Adding another event
+// (RATE_LIMITED, UNAUTHORIZED, …) is a new method on this interface +
+// a new ErrorPayload var in domain/response — small, safe, additive.
 type SocketErrorResponder interface {
 	EmitBadRequest(ctx context.Context, socketID string) error
 	EmitInternalError(ctx context.Context, socketID string) error
 	EmitNotFound(ctx context.Context, socketID string) error
 	EmitAccessDenied(ctx context.Context, socketID string) error
+	EmitAccessTokenExpired(ctx context.Context, socketID string) error
 }

@@ -90,6 +90,17 @@ func (s *Service) EmitAccessDenied(ctx context.Context, socketID string) error {
 	return s.emit(ctx, socketID, event.AccessDenied, domainresponse.ErrAccessDenied)
 }
 
+// EmitAccessTokenExpired emits the auth:access-token:expired event with
+// the typed ErrAccessTokenExpired payload. Emitted by the per-event auth
+// guard whenever the socket's access token has passed its expiry — in
+// BOTH grace tiers. Within the grace window it is a pure notification
+// (the inner handler still runs); past the window the middleware
+// disconnects the socket after this emit. Same no-per-call-data
+// discipline as the other four methods.
+func (s *Service) EmitAccessTokenExpired(ctx context.Context, socketID string) error {
+	return s.emit(ctx, socketID, event.AccessTokenExpired, domainresponse.ErrAccessTokenExpired)
+}
+
 // emit is the single point through which all error responses flow.
 // Private — guarantees no caller from outside this package can
 // supply an arbitrary event name OR an arbitrary payload. The four

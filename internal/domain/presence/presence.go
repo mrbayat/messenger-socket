@@ -23,13 +23,10 @@ type DeviceOnlineResponse struct {
 }
 
 // DeviceHeartbeatRequest is the input for refreshing a device's
-// last-seen timestamp. SessionID identifies the per-connection session
-// the heartbeat originated from (a single device can hold multiple
-// concurrent sessions over its lifetime).
+// last-seen timestamp.
 type DeviceHeartbeatRequest struct {
 	UserID      string
 	DeviceID    string
-	SessionID   string
 	TimestampMS int64
 }
 

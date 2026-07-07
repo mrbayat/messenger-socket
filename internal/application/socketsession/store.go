@@ -1,6 +1,9 @@
 package socketsession
 
-import "sync"
+import (
+	"sync"
+	"time"
+)
 
 // SocketSessionStore holds per-socket session data for the lifetime
 // of each connection. The connect-time write and the many subsequent
@@ -32,6 +35,16 @@ type SocketSessionStore interface {
 	// hook to prevent unbounded growth of the store. Idempotent:
 	// deleting a missing entry is a no-op.
 	Delete(socketID string)
+
+	// UpdateTokenExpireTime atomically sets TokenExpireTime on an
+	// EXISTING session. Returns true if the session was present and
+	// updated, false if no session is stored for socketID (e.g. it
+	// disconnected between a read and this call) — in which case
+	// nothing is created. Used by the access-token resume flow to sync
+	// the session's expiry to a freshly refreshed token's exp WITHOUT
+	// the read-modify-write race of Get + Set (which could resurrect a
+	// just-deleted entry).
+	UpdateTokenExpireTime(socketID string, expiry time.Time) bool
 }
 
 // inMemorySocketSessionStore is the default SocketSessionStore.
@@ -99,4 +112,20 @@ func (s *inMemorySocketSessionStore) Delete(socketID string) {
 	s.mu.Lock()
 	delete(s.sessions, socketID)
 	s.mu.Unlock()
+}
+
+// UpdateTokenExpireTime sets TokenExpireTime on an existing session
+// under the write lock. Does NOT create an entry for a missing socket —
+// returns false so a resume that races a disconnect cannot resurrect a
+// deleted session.
+func (s *inMemorySocketSessionStore) UpdateTokenExpireTime(socketID string, expiry time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	session, ok := s.sessions[socketID]
+	if !ok {
+		return false
+	}
+	session.TokenExpireTime = expiry
+	s.sessions[socketID] = session
+	return true
 }

@@ -89,6 +89,11 @@ type app struct {
 	// disconnect callback can invoke it before the session is
 	// deleted from the store.
 	DisconnectHandler disconnectuc.Handler
+
+	// RoomJoiner is threaded into Install so the connect-time auth
+	// hook (hello.OnConnect) can join the user's rooms after building
+	// the session from the gateway-injected JWT headers.
+	RoomJoiner port.RoomJoiner
 }
 
 // healthCheckAll runs every dependency's health check serially. The
@@ -183,5 +188,6 @@ func (a *app) registerHandlers() {
 		a.SessionStore,
 		a.AuthValidator,
 		a.DisconnectHandler,
+		a.RoomJoiner,
 	)
 }

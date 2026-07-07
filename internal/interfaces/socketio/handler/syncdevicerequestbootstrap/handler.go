@@ -166,7 +166,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// (2) Admin gate. Bootstrap is intended ONLY for normal user
 	// (web) devices; an admin/primary device must not bootstrap.
-	if session.IsAdmin() {
+	if socketsession.IsMobile(session.Role) {
 		h.emitError(ctx, socketID, codeAdminNotAllowed)
 		return nil
 	}

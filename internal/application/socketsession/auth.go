@@ -2,146 +2,122 @@ package socketsession
 
 import (
 	"context"
+	"time"
 )
 
-// AuthValidationResult is the categorical outcome of authenticating
-// a socket event. Three values — NOT a bool — because three genuinely
-// distinct outcomes exist and conflating any two of them is a
-// behaviour bug:
+// AuthValidationResult is the categorical outcome of authenticating a
+// socket event.
 //
-//   - AuthValid:      proceed → run the event handler.
-//   - AuthDenied:     emit ACCESS_DENIED → handler does NOT run.
-//     Session missing, mismatched, or revoked.
-//   - AuthInfraError: emit INTERNAL_SERVER_ERROR → handler does NOT run.
-//     Redis is down or session JSON is corrupt.
-//
-// Collapsing AuthDenied and AuthInfraError into a single "failure"
-// state would either tell legitimate users "access denied" during a
-// Redis outage (self-inflicted lockout) or tell attackers "internal
-// error" (weak information leak). Keeping them distinct is the
-// correctness requirement; downstream branching is exhaustive.
+//   - AuthValid:              proceed → run the event handler.
+//   - AuthExpiredWithinGrace: the access token is expired but still
+//     within the configured grace window → notify the client
+//     (auth:access-token:expired) but STILL run the event handler; the
+//     socket stays connected.
+//   - AuthExpiredOverGrace:   the access token is expired PAST the grace
+//     window → notify the client, then disconnect; the handler does NOT
+//     run.
+//   - AuthDenied:             the stored session is missing or its
+//     identity fields are invalid → disconnect; the handler does NOT
+//     run.
+//   - AuthInfraError:         retained for the middleware switch's
+//     exhaustiveness but no longer produced — the auth path is a pure
+//     in-memory check with no infrastructure dependency that could fail.
 type AuthValidationResult int
 
 const (
-	// AuthValid means the socket's stored session matches the
-	// authoritative Redis copy and the event may proceed.
+	// AuthValid means the socket's stored session passes every identity
+	// check and the token is not expired; the event may proceed.
 	AuthValid AuthValidationResult = iota
 
-	// AuthDenied means the socket has no stored session, OR the
-	// Redis session has been revoked / expired, OR the stored and
-	// Redis sessions disagree on userId / deviceId. All three
-	// branches collapse to the same wire outcome (ACCESS_DENIED with
-	// empty data) — the client never learns which.
+	// AuthDenied means the socket has no stored session OR the stored
+	// session fails an identity check (invalid user id / device id /
+	// role / platform). Collapses to a silent disconnect at the
+	// middleware.
 	AuthDenied
 
-	// AuthInfraError means the validator could not REACH the
-	// authoritative session store (Redis transport failure) OR the
-	// stored JSON failed to decode. The socket's identity is
-	// unknown — distinct from "definitely revoked" — so the wire
-	// outcome is INTERNAL_SERVER_ERROR. The client retries; Redis
-	// recovery makes the retry succeed.
+	// AuthInfraError is retained only so downstream switch statements
+	// stay exhaustive across the enum. The in-memory validator never
+	// returns it.
 	AuthInfraError
+
+	// AuthExpiredWithinGrace means the token expired but the overdue
+	// duration is within (<=) the configured grace period. The client
+	// is notified and the event is still processed.
+	AuthExpiredWithinGrace
+
+	// AuthExpiredOverGrace means the token expired and the overdue
+	// duration exceeds the configured grace period. The client is
+	// notified and the socket is then disconnected.
+	AuthExpiredOverGrace
 )
 
-// SocketAuthValidator is the single decision point for "is this
-// socket allowed to run an event right now". The authentication
-// middleware orchestrates around it; the validator owns the rules.
-//
-// The validator is intentionally narrow: it checks session validity
-// only. AUTHORIZATION (role / permission gating) is a separate
-// concern that would live in a sibling validator and run AFTER this
-// one — auth before authz.
+// SocketAuthValidator is the single decision point for "is this socket
+// allowed to run an event right now". The authentication middleware
+// orchestrates around it; the validator owns the rules.
 //
 // Stateless once constructed; safe for concurrent use across every
 // connected socket's events.
 type SocketAuthValidator interface {
-	// Validate checks the socket's stored session against the
-	// authoritative Redis copy. Returns the categorical outcome
-	// and — on AuthValid — the FRESH session (the Redis copy, which
-	// is authoritative for fields like roles or displayName that
-	// may have changed since IDENTIFY). On non-valid outcomes the
-	// returned UserSessionData is the zero value.
+	// Validate checks the socket's stored in-memory session. Returns
+	// the categorical outcome and — on any outcome other than
+	// AuthDenied/AuthInfraError — the stored session. On the denied
+	// outcomes the returned UserSessionData is the zero value.
 	Validate(ctx context.Context, socketID string) (UserSessionData, AuthValidationResult)
 }
 
-// socketAuthValidator implements SocketAuthValidator over the
-// permanent SocketSessionStore and SessionReader from the IDENTIFY
-// phase. No new Redis-key construction, no new unmarshal — both
-// concerns are owned by SessionReader.
+// socketAuthValidator implements SocketAuthValidator over the in-memory
+// SocketSessionStore populated at connect time by the connect-auth hook
+// (hello.OnConnect). No Redis, no session-id lookup — the session was
+// built from the gateway-injected JWT headers and validated at connect.
 //
-// NOTE: a future short-TTL local cache (1-5 seconds, per socket)
-// would trade a small revocation-latency for a large Redis-load
-// reduction if profiling proves per-event Redis reads to be a
-// hot-path bottleneck. NOT built today — correctness (instant
-// revocation) beats premature optimization, and a Redis GET is
-// sub-millisecond.
+// On every event it re-checks the session's identity fields and applies
+// the two-tier access-token expiry policy: within gracePeriod past the
+// token's expiry the event is still allowed (the middleware notifies the
+// client); past gracePeriod the socket is disconnected.
 type socketAuthValidator struct {
-	store  SocketSessionStore
-	reader SessionReader
+	store       SocketSessionStore
+	gracePeriod time.Duration
 }
 
-// NewSocketAuthValidator wires the validator from its two
-// permanent dependencies — same components the IDENTIFY handler
-// uses; no new infrastructure.
-func NewSocketAuthValidator(store SocketSessionStore, reader SessionReader) SocketAuthValidator {
-	return &socketAuthValidator{store: store, reader: reader}
+// NewSocketAuthValidator wires the validator from the per-socket store
+// and the access-token expiry grace period (env-sourced; see
+// config.AuthConfig.AccessTokenExpiryGracePeriod).
+func NewSocketAuthValidator(store SocketSessionStore, gracePeriod time.Duration) SocketAuthValidator {
+	return &socketAuthValidator{store: store, gracePeriod: gracePeriod}
 }
 
-// Validate runs the four-step gate:
+// Validate runs the in-memory gate:
 //
-//  1. Stored session must exist (socket completed IDENTIFY).
-//  2. Fresh Redis read must succeed (transport health).
-//  3. Fresh Redis session must exist (not revoked since IDENTIFY).
-//  4. UserID AND DeviceID must match across stored and fresh.
+//  1. A session must be stored for this socket (connect succeeded).
+//  2. The stored session's identity fields must be valid.
+//  3. Access-token expiry, two-tier:
+//     - not expired (now <= expiry)          → AuthValid.
+//     - expired, overdue <= gracePeriod      → AuthExpiredWithinGrace.
+//     - expired, overdue >  gracePeriod      → AuthExpiredOverGrace.
 //
-// Both userID and deviceID are checked — checking only one would
-// let a session reassigned to a different device of the SAME user
-// pass through wrongly.
-//
-// On success, the FRESH session is returned — its fields are
-// authoritative over the stored copy, which is a snapshot from
-// IDENTIFY time.
+// The exact boundary (overdue == gracePeriod) is treated as WITHIN the
+// grace window (still allowed).
 func (v *socketAuthValidator) Validate(
 	ctx context.Context,
 	socketID string,
 ) (UserSessionData, AuthValidationResult) {
-	// Step 1 — the socket must have a session stored. Missing
-	// entry = socket never completed IDENTIFY, or its session was
-	// cleared on disconnect/elsewhere.
 	stored, ok := v.store.Get(socketID)
 	if !ok {
 		return UserSessionData{}, AuthDenied
 	}
-
-	// Step 2 + 3 — re-read the session from Redis on EVERY event.
-	// Catches revocations since IDENTIFY (user logged out on
-	// another device, admin forced logout, session TTL elapsed).
-	// SessionReader's contract:
-	//   (data, true,  nil) — found, healthy.
-	//   (zero, false, nil) — not in Redis (revoked / expired).
-	//   (zero, false, err) — transport failure or corrupt JSON.
-	fresh, found, err := v.reader.Read(ctx, stored.SessionID)
-	if err != nil {
-		// Infrastructure failure. NOT an auth denial; the user may
-		// be perfectly legitimate. The middleware translates this
-		// to INTERNAL_SERVER_ERROR.
-		return UserSessionData{}, AuthInfraError
-	}
-	if !found {
-		// Session genuinely gone from Redis — revoked or expired
-		// after IDENTIFY. Legitimate denial.
+	if !stored.HasValidIdentity() {
 		return UserSessionData{}, AuthDenied
 	}
 
-	// Step 4 — the fresh copy must agree with the stored copy on
-	// userID AND deviceID. Either field mismatch means the session
-	// was reassigned or the socket-stored snapshot diverged from
-	// the authoritative state. Both branches deny.
-	if fresh.UserID != stored.UserID || fresh.DeviceID != stored.DeviceID {
-		return UserSessionData{}, AuthDenied
+	// Token-expiry tier. now <= expiry → not expired.
+	now := time.Now()
+	if !now.After(stored.TokenExpireTime) {
+		return stored, AuthValid
 	}
-
-	// All checks pass. Return the FRESH session — its fields are
-	// the authoritative current state.
-	return fresh, AuthValid
+	// Expired: measure how far past expiry we are and compare to grace.
+	overdue := now.Sub(stored.TokenExpireTime)
+	if overdue > v.gracePeriod {
+		return stored, AuthExpiredOverGrace
+	}
+	return stored, AuthExpiredWithinGrace
 }
