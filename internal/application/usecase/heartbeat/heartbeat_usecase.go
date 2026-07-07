@@ -5,7 +5,6 @@ package heartbeat
 
 import (
 	"context"
-	"time"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
@@ -103,14 +102,12 @@ func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 	// values stay valid (Go string immutability).
 	userID := session.UserID
 	deviceID := session.DeviceID
-	timestampMS := time.Now().UnixMilli()
 
 	cli := u.presenceCli
 	u.async.Run(func(taskCtx context.Context) {
 		req := presence.DeviceHeartbeatRequest{
-			UserID:      userID,
-			DeviceID:    deviceID,
-			TimestampMS: timestampMS,
+			UserID:   userID,
+			DeviceID: deviceID,
 		}
 		if _, err := cli.DeviceHeartbeat(taskCtx, req); err != nil {
 			// TODO(observability): structured log + metric (user,

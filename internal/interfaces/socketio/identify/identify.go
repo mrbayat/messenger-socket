@@ -17,8 +17,8 @@
 //     is a shouldn't-happen state — the socket is disconnected.
 //  3. Mark the device online, track admin devices, fetch the user's
 //     other device ids, emit IDENTIFY_ACK, fire the background
-//     DeviceHeartbeat, bootstrap the per-user cache, and run the
-//     device-sync hook.
+//     DeviceOnline registration, bootstrap the per-user cache, and run
+//     the device-sync hook.
 package identify
 
 import (
@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"net/http"
 	"os"
 	"time"
 
@@ -188,7 +189,7 @@ type Handler struct {
 }
 
 // NewHandler wires the handler from its dependencies. presenceCli +
-// async drive the post-ACK DeviceHeartbeat ping so the presence
+// async drive the post-ACK DeviceOnline registration so the presence
 // service learns about the device at connect time. bootstrap drives
 // the per-user cache-warmup: it checks each registered warmup cache
 // and publishes a Kafka populate-request for any that's missing,
@@ -282,7 +283,6 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			s.Disconnect(true)
 			return nil
 		}
-
 		// Read the session stored at connect time by hello.OnConnect.
 		// A missing entry is a shouldn't-happen state (OnConnect
 		// populates the store and the auth middleware gates IDENTIFY on
@@ -298,13 +298,13 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		// Redis-backed user-online-devices SET. FIRE-AND-FORGET via
 		// the AsyncRunner: the handler submits the SADD task and
 		// returns immediately, never waiting on the Redis round-trip.
-		// Same async-publish discipline as the DeviceHeartbeat gRPC
+		// Same async-publish discipline as the DeviceOnline gRPC
 		// call further below (Step 6) — best-effort connect-time
 		// state propagation that must not block IDENTIFY_ACK
 		// latency or affect the handler's success path.
 		//
 		// CAPTURE BY VALUE before the spawn (matches the
-		// DeviceHeartbeat goroutine below). The closure receives
+		// DeviceOnline goroutine below). The closure receives
 		// the runner's taskCtx — a fresh background-derived
 		// context with the runner's per-task timeout. The handler's
 		// ctx MUST NOT be captured: the disconnect from the
@@ -407,8 +407,8 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			// + room.Join already happened; the disconnect hook
 			// in registrar.go will fire store.Delete when the
 			// library closes the dead connection. Skip the
-			// background DeviceHeartbeat: no point telling the
-			// presence service the device is alive when we just
+			// background DeviceOnline: no point telling the
+			// presence service the device is online when we just
 			// failed to talk to it.
 			// TODO(observability): log + metric.
 			fmt.Fprintf(os.Stderr, "identify: ack emit failed: socket=%s err=%v\n", socketID, err)
@@ -419,11 +419,11 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			return nil
 		}
 
-		// Step 6 — ACK delivered. Fire DeviceHeartbeat in the
-		// background so the presence service registers this device
-		// immediately instead of waiting for the client's first
-		// HEARTBEAT event ~30s later. Same discipline as the
-		// heartbeat use case:
+		// Step 6 — ACK delivered. Fire DeviceOnline in the background
+		// so the presence service registers this device immediately at
+		// connect time instead of waiting for the client's first
+		// HEARTBEAT event ~30s later. Same discipline as the heartbeat
+		// use case:
 		//   - capture identity into locals BEFORE submitting; the
 		//     closure must not read session state again (the socket
 		//     could disconnect + store.Delete could race the worker).
@@ -433,22 +433,32 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		//     returns; capturing it would cancel the gRPC call.
 		//   - gRPC failure is swallowed (logged, not propagated);
 		//     the client's first HEARTBEAT will retry naturally.
+		//
+		// userAgent / ip populate the two extra DeviceOnlineRequest
+		// fields. ip is the authenticated real IP the gateway injected
+		// (session.RealIP, from X-Real-Ip). userAgent is read from the
+		// raw handshake User-Agent header — captured synchronously here
+		// (never inside the worker) so the closure works off resolved
+		// locals. Either may be empty if the upstream did not forward
+		// it; empty is a legitimate absent value, not a placeholder.
 		userID := session.UserID
 		deviceID := session.DeviceID
-		timestampMS := time.Now().UnixMilli()
+		ip := session.RealIP
+		userAgent := handshakeUserAgent(s)
 
 		cli := h.presenceCli
 		h.async.Run(func(taskCtx context.Context) {
-			req := presence.DeviceHeartbeatRequest{
-				UserID:      userID,
-				DeviceID:    deviceID,
-				TimestampMS: timestampMS,
+			req := presence.DeviceOnlineRequest{
+				UserID:    userID,
+				DeviceID:  deviceID,
+				UserAgent: userAgent,
+				IP:        ip,
 			}
-			if _, err := cli.DeviceHeartbeat(taskCtx, req); err != nil {
+			if _, err := cli.DeviceOnline(taskCtx, req); err != nil {
 				// TODO(observability): structured log + metric
 				// (gRPC code label). Best-effort: the next
 				// HEARTBEAT IS the retry.
-				logger.Warn("identify: gRPC DeviceHeartbeat failed",
+				logger.Warn("identify: gRPC DeviceOnline failed",
 					"user_id", userID, "device_id", deviceID, "err", err)
 			}
 		})
@@ -538,3 +548,17 @@ func decodeIdentifyPayload(args []any) (IdentifyPayload, bool) {
 // requirement adds a payload shape (e.g., a client-supplied
 // sessionId override or e2ee key-exchange material), add a DTO +
 // decode call inside handleWith above.
+
+// handshakeUserAgent returns the client's User-Agent from the raw
+// WebSocket handshake headers, or "" if the handshake or header is
+// absent (e.g. the upstream proxy did not forward it). The
+// gateway-injected X-* claims don't carry a user agent, so this reads
+// the standard HTTP User-Agent header from the upgrade request that the
+// DeviceOnline call needs.
+func handshakeUserAgent(s *socket.Socket) string {
+	hs := s.Handshake()
+	if hs == nil {
+		return ""
+	}
+	return http.Header(hs.Headers).Get("User-Agent")
+}

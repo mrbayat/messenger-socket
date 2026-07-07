@@ -54,11 +54,10 @@ func (c *Client) DeviceOnline(ctx context.Context, req presence.DeviceOnlineRequ
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
 	resp, err := c.stub.DeviceOnline(ctx, &pb.DeviceOnlineRequest{
-		UserId:        req.UserID,
-		DeviceId:      req.DeviceID,
-		DeviceType:    req.DeviceType,
-		Platform:      req.Platform,
-		ConnectedAtMs: req.ConnectedAtMS,
+		UserId:    req.UserID,
+		DeviceId:  req.DeviceID,
+		UserAgent: req.UserAgent,
+		Ip:        req.IP,
 	})
 	if err != nil {
 		return presence.DeviceOnlineResponse{}, grpcinfra.MapError(err)
@@ -71,9 +70,8 @@ func (c *Client) DeviceHeartbeat(ctx context.Context, req presence.DeviceHeartbe
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
 	resp, err := c.stub.DeviceHeartbeat(ctx, &pb.DeviceHeartbeatRequest{
-		UserId:      req.UserID,
-		DeviceId:    req.DeviceID,
-		TimestampMs: req.TimestampMS,
+		UserId:   req.UserID,
+		DeviceId: req.DeviceID,
 	})
 
 	if err != nil {
@@ -108,8 +106,8 @@ func (c *Client) IsUserOnline(ctx context.Context, req presence.IsUserOnlineRequ
 		return presence.IsUserOnlineResponse{}, grpcinfra.MapError(err)
 	}
 	return presence.IsUserOnlineResponse{
-		Online:      resp.GetOnline(),
-		DeviceCount: resp.GetDeviceCount(),
-		LastSeenAt:  resp.GetLastSeenAtMs(),
+		Online:      resp.GetIsOnline(),
+		DeviceCount: resp.GetOnlineDevices(),
+		LastSeenAt:  resp.GetLastSeenAt(),
 	}, nil
 }

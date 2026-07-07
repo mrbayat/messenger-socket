@@ -10,11 +10,10 @@ package presence
 
 // DeviceOnlineRequest is the input for marking a device as online.
 type DeviceOnlineRequest struct {
-	UserID        string
-	DeviceID      string
-	DeviceType    string // e.g. "mobile", "web", "desktop"
-	Platform      string // e.g. "ios", "android", "web"
-	ConnectedAtMS int64
+	UserID    string
+	DeviceID  string
+	UserAgent string
+	IP        string
 }
 
 // DeviceOnlineResponse is the output of DeviceOnline.
@@ -25,9 +24,8 @@ type DeviceOnlineResponse struct {
 // DeviceHeartbeatRequest is the input for refreshing a device's
 // last-seen timestamp.
 type DeviceHeartbeatRequest struct {
-	UserID      string
-	DeviceID    string
-	TimestampMS int64
+	UserID   string
+	DeviceID string
 }
 
 // DeviceHeartbeatResponse is the output of DeviceHeartbeat.
