@@ -20,7 +20,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/zishang520/socket.io/v2/socket"
 
@@ -69,7 +68,6 @@ func (h *Handler) Bind(s *socket.Socket) {
 // emits INTERNAL_SERVER_ERROR.
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, ok := decodeResumePayload(args)
-	fmt.Println("resumeaccesstoken payload", payload)
 	if !ok || payload.AccessToken == "" {
 		// Malformed request (no/invalid body, or empty token) — the
 		// client sent something structurally wrong.
@@ -78,7 +76,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	err := h.uc.Resume(ctx, socketID, payload.AccessToken)
-	fmt.Println("resumeaccesstoken err", err)
 	switch {
 	case err == nil:
 		// Session expiry synced to the fresh token. No wire ack is part

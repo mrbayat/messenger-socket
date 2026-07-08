@@ -23,7 +23,6 @@ package resumeaccesstoken
 
 import (
 	"context"
-	"fmt"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/socketsession"
@@ -53,7 +52,6 @@ func (u *UseCase) Resume(ctx context.Context, socketID, rawToken string) error {
 		return auth.ErrNoSession
 	}
 
-	fmt.Println("resumeaccesstoken session", session)
 	// (2) Authorization — mobile-only. Read from the AUTHENTICATED
 	// session (built from gateway headers at connect), never the token.
 	if !socketsession.IsMobile(session.Role) {
@@ -75,7 +73,6 @@ func (u *UseCase) Resume(ctx context.Context, socketID, rawToken string) error {
 	if claims.Role != socketsession.RoleUserMobile {
 		return auth.ErrNotMobileUser
 	}
-	fmt.Println("resumeaccesstoken acccesspted")
 	// (5) Sync the session expiry to the fresh token's exp. Atomic +
 	// present-only: if the socket disconnected mid-flow the update
 	// no-ops and we report no session rather than resurrecting it.
