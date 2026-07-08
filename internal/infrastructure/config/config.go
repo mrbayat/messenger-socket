@@ -24,6 +24,7 @@ type Config struct {
 	Identify     IdentifyConfig
 	Auth         AuthConfig
 	JWT          JWTConfig
+	RateLimit    RateLimitConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -108,6 +109,23 @@ var envKeys = []string{
 	"IDENTIFY_MAX_ATTEMPTS",
 	"ACCESS_TOKEN_EXPIRY_GRACE_PERIOD",
 	"JWT_MOBILE_ACCESS_SECRET",
+	"RATELIMIT_ENABLED", "RATELIMIT_LEASE_BATCH", "RATELIMIT_LEASE_TTL",
+	"RATELIMIT_L2_TIMEOUT", "RATELIMIT_KEY_TTL", "RATELIMIT_L1_MAX_KEYS",
+	"RATELIMIT_L1_SWEEP_INTERVAL", "RATELIMIT_IP_MULTIPLIER",
+	"RATELIMIT_USER_ID_HEADER", "RATELIMIT_REAL_IP_HEADER",
+	"RATELIMIT_REJECT_ON_MISSING_USER",
+	"RATELIMIT_DENY_LOG_SAMPLE_N", "RATELIMIT_FAIL_OPEN_LOG_SAMPLE_N",
+	"RATELIMIT_SEND_CAPACITY", "RATELIMIT_SEND_REFILL_PER_SEC",
+	"RATELIMIT_MUTATE_CAPACITY", "RATELIMIT_MUTATE_REFILL_PER_SEC",
+	"RATELIMIT_SIGNAL_CAPACITY", "RATELIMIT_SIGNAL_REFILL_PER_SEC",
+	"RATELIMIT_READ_CAPACITY", "RATELIMIT_READ_REFILL_PER_SEC",
+	"RATELIMIT_ROOM_CAPACITY", "RATELIMIT_ROOM_REFILL_PER_SEC",
+	"RATELIMIT_AUTH_CAPACITY", "RATELIMIT_AUTH_REFILL_PER_SEC",
+	"RATELIMIT_BOOTSTRAP_CAPACITY", "RATELIMIT_BOOTSTRAP_REFILL_PER_SEC",
+	"RATELIMIT_BOOTSTRAP_TRANSFER_CAPACITY", "RATELIMIT_BOOTSTRAP_TRANSFER_REFILL_PER_SEC",
+	"RATELIMIT_CALL_INIT_CAPACITY", "RATELIMIT_CALL_INIT_REFILL_PER_SEC",
+	"RATELIMIT_CALL_SIGNAL_CAPACITY", "RATELIMIT_CALL_SIGNAL_REFILL_PER_SEC",
+	"RATELIMIT_DEFAULT_CAPACITY", "RATELIMIT_DEFAULT_REFILL_PER_SEC",
 	"CASSANDRA_HOSTS", "CASSANDRA_PORT",
 	"CASSANDRA_KEYSPACE", "CASSANDRA_DATACENTER",
 	"CASSANDRA_USERNAME", "CASSANDRA_PASSWORD",
@@ -185,6 +203,43 @@ func Load() (*Config, error) {
 	// Default 2m when the env var is unset. Parsed as a Go duration by
 	// the StringToTimeDurationHookFunc decode hook below.
 	v.SetDefault("ACCESS_TOKEN_EXPIRY_GRACE_PERIOD", "3m")
+	// Per-event rate limiter defaults (see RateLimitConfig). Chat-tuned:
+	// SEND burst 10 / ~5·s⁻¹; MUTATE burst 5 / ~1·s⁻¹; IP safety-net ×3.
+	v.SetDefault("RATELIMIT_ENABLED", true)
+	v.SetDefault("RATELIMIT_LEASE_BATCH", 8)
+	v.SetDefault("RATELIMIT_LEASE_TTL", "1s")
+	v.SetDefault("RATELIMIT_L2_TIMEOUT", "50ms")
+	v.SetDefault("RATELIMIT_KEY_TTL", "10m")
+	v.SetDefault("RATELIMIT_L1_MAX_KEYS", 1_000_000)
+	v.SetDefault("RATELIMIT_L1_SWEEP_INTERVAL", "30s")
+	v.SetDefault("RATELIMIT_IP_MULTIPLIER", 3)
+	v.SetDefault("RATELIMIT_USER_ID_HEADER", "X-User-Id")
+	v.SetDefault("RATELIMIT_REAL_IP_HEADER", "X-Real-Ip")
+	v.SetDefault("RATELIMIT_REJECT_ON_MISSING_USER", true)
+	v.SetDefault("RATELIMIT_DENY_LOG_SAMPLE_N", 100)
+	v.SetDefault("RATELIMIT_FAIL_OPEN_LOG_SAMPLE_N", 20)
+	v.SetDefault("RATELIMIT_SEND_CAPACITY", 10)
+	v.SetDefault("RATELIMIT_SEND_REFILL_PER_SEC", 5)
+	v.SetDefault("RATELIMIT_MUTATE_CAPACITY", 5)
+	v.SetDefault("RATELIMIT_MUTATE_REFILL_PER_SEC", 1)
+	v.SetDefault("RATELIMIT_SIGNAL_CAPACITY", 30)
+	v.SetDefault("RATELIMIT_SIGNAL_REFILL_PER_SEC", 20)
+	v.SetDefault("RATELIMIT_READ_CAPACITY", 5)
+	v.SetDefault("RATELIMIT_READ_REFILL_PER_SEC", 1)
+	v.SetDefault("RATELIMIT_ROOM_CAPACITY", 10)
+	v.SetDefault("RATELIMIT_ROOM_REFILL_PER_SEC", 2)
+	v.SetDefault("RATELIMIT_AUTH_CAPACITY", 5)
+	v.SetDefault("RATELIMIT_AUTH_REFILL_PER_SEC", 0.5)
+	v.SetDefault("RATELIMIT_BOOTSTRAP_CAPACITY", 3)
+	v.SetDefault("RATELIMIT_BOOTSTRAP_REFILL_PER_SEC", 0.5)
+	v.SetDefault("RATELIMIT_BOOTSTRAP_TRANSFER_CAPACITY", 20)
+	v.SetDefault("RATELIMIT_BOOTSTRAP_TRANSFER_REFILL_PER_SEC", 5)
+	v.SetDefault("RATELIMIT_CALL_INIT_CAPACITY", 5)
+	v.SetDefault("RATELIMIT_CALL_INIT_REFILL_PER_SEC", 1)
+	v.SetDefault("RATELIMIT_CALL_SIGNAL_CAPACITY", 30)
+	v.SetDefault("RATELIMIT_CALL_SIGNAL_REFILL_PER_SEC", 10)
+	v.SetDefault("RATELIMIT_DEFAULT_CAPACITY", 0)
+	v.SetDefault("RATELIMIT_DEFAULT_REFILL_PER_SEC", 0)
 
 	cfg := &Config{}
 	decode := func(c *mapstructure.DecoderConfig) {
@@ -226,6 +281,9 @@ func Load() (*Config, error) {
 	}
 	if err := v.Unmarshal(&cfg.JWT, decode); err != nil {
 		return nil, fmt.Errorf("config: decode jwt: %w", err)
+	}
+	if err := v.Unmarshal(&cfg.RateLimit, decode); err != nil {
+		return nil, fmt.Errorf("config: decode ratelimit: %w", err)
 	}
 
 	// gRPC services use per-service env prefixes that don't fit cleanly into
@@ -273,3 +331,4 @@ func BootstrapCfg(c *Config) BootstrapConfig       { return c.Bootstrap }
 func IdentifyCfg(c *Config) IdentifyConfig         { return c.Identify }
 func AuthCfg(c *Config) AuthConfig                 { return c.Auth }
 func JWTCfg(c *Config) JWTConfig                   { return c.JWT }
+func RateLimitCfg(c *Config) RateLimitConfig       { return c.RateLimit }

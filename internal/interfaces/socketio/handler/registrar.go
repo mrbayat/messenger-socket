@@ -32,6 +32,7 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/interfaces/socketio/hello"
+	ratelimitmw "socket-gateway-service/internal/interfaces/socketio/ratelimit"
 	"socket-gateway-service/pkg/logger"
 )
 
@@ -100,6 +101,8 @@ func Install(
 	authValidator socketsession.SocketAuthValidator,
 	disconnectHandler disconnectuc.Handler,
 	rooms port.RoomJoiner,
+	rateLimiter ratelimitmw.Decider,
+	rlRejectOnMissingUser bool,
 ) {
 	// Build the registered-events set once at installer time. The
 	// set is closed over by the per-socket OnAny listener below.
@@ -199,6 +202,28 @@ func Install(
 				next(errAuthBlocked)
 			}
 		})
+
+		// Per-event rate limiter (installed AFTER the auth middleware so
+		// only authenticated events are limited). Identity is bound ONCE
+		// here from the session the connect hook already stored — never
+		// re-read from event payloads. A nil rateLimiter means the feature
+		// is disabled → no middleware attached (zero overhead).
+		if rateLimiter != nil {
+			if sess, found := sessionStore.Get(socketID); found && sess.UserID != "" {
+				ip := sess.RealIP
+				if ip == "" {
+					if hs := s.Handshake(); hs != nil {
+						ip = ratelimitmw.ClientIP(hs.Headers)
+					}
+				}
+				ratelimitmw.Attach(s, sess.UserID, ip, rateLimiter)
+			} else if rlRejectOnMissingUser {
+				// No bound identity (the connect hook should have prevented
+				// this) — refuse rather than limit an empty key.
+				logger.Warn("ratelimit: missing identity at connect; disconnecting", "socket_id", socketID)
+				s.Disconnect(true)
+			}
+		}
 
 		// Permanent: clean up the per-socket session entry when the
 		// connection drops. The SocketSessionStore is an in-memory
