@@ -22,6 +22,7 @@ import (
 	"socket-gateway-service/internal/application/messaging/userprofilepictureevents"
 	"socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
+	ratelimitapp "socket-gateway-service/internal/application/ratelimit"
 	"socket-gateway-service/internal/application/service/account"
 	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	"socket-gateway-service/internal/application/service/archivechatsync"
@@ -116,6 +117,7 @@ import (
 	jwtinfra "socket-gateway-service/internal/infrastructure/jwt"
 	"socket-gateway-service/internal/infrastructure/messaging/kafka"
 	"socket-gateway-service/internal/infrastructure/notification/push"
+	ratelimitinfra "socket-gateway-service/internal/infrastructure/ratelimit"
 	"socket-gateway-service/internal/infrastructure/socketio"
 	"socket-gateway-service/internal/infrastructure/socketio/adapter"
 	"socket-gateway-service/internal/infrastructure/socketio/room"
@@ -466,41 +468,63 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	}
 	devicecheckpointService := devicecheckpoint2.NewService(service, devicecheckpointRepository)
 	disconnectService := disconnect.NewService(socketSessionStore, joiner, runner, userpresenceClient, devicecheckpointService, useronlinedevicesService, adminonlinedeviceService)
+	rateLimitConfig := config.RateLimitCfg(configConfig)
+	rateLimitStore, cleanup9, err := ratelimitinfra.NewRedisTokenBucketStore(ctx, redisConfig, rateLimitConfig.KeyTTL, rateLimitConfig.L2Timeout)
+	if err != nil {
+		cleanup8()
+		cleanup7()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	rateLimitLeaseCache := ratelimitinfra.NewInMemoryLeaseCache(rateLimitConfig.LeaseTTL, rateLimitConfig.L1MaxKeys, rateLimitConfig.L1SweepInterval)
+	rateLimitMetrics := ratelimitinfra.NewAtomicMetrics()
+	rateLimitRegistry := provideRateLimitRegistry(rateLimitConfig)
+	rateLimitTiered := ratelimitinfra.NewTieredRateLimiter(rateLimitRegistry, rateLimitLeaseCache, rateLimitStore, rateLimitMetrics, rateLimitConfig.LeaseBatch)
+	rateLimitService := ratelimitapp.NewService(rateLimitTiered, rateLimitMetrics, rateLimitConfig.Enabled, rateLimitConfig.DenyLogSampleN, rateLimitConfig.FailOpenLogSampleN)
 	mainApp := &app{
-		Cfg:                  configConfig,
-		Cache:                client,
-		Publisher:            producer,
-		Consumer:             consumer,
-		SyncPublisher:        syncProducer,
-		SocketIO:             server,
-		SocketIOAdapter:      redisAdapter,
-		Emitter:              emitter,
-		GRPCManager:          connectionManager,
-		UserPresence:         userpresenceClient,
-		UserAccount:          useraccountClient,
-		UserGroups:           groupchatClient,
-		Media:                mediaClient,
-		Cassandra:            cassandraClient,
-		DeviceSequence:       service,
-		EventDispatcher:      eventdispatcherService,
-		DeviceMessage:        devicemessageService,
-		DeviceChat:           devicechatService,
-		AsyncRunner:          runner,
-		KafkaConsumerRunner:  consumerRunner,
-		AccountService:       accountService,
-		UserBlockService:     userblockService,
-		UserPresenceService:  userpresenceService,
-		UserContactService:   usercontactService,
-		UserGroupsService:    usergroupsService,
-		PrivacyPolicyService: privacypolicyService,
-		Registrars:           v2,
-		SocketErrors:         socketerrorService,
-		SessionStore:         socketSessionStore,
-		AuthValidator:        socketAuthValidator,
-		DisconnectHandler:    disconnectService,
-		RoomJoiner:           joiner,
+		Cfg:                   configConfig,
+		Cache:                 client,
+		Publisher:             producer,
+		Consumer:              consumer,
+		SyncPublisher:         syncProducer,
+		SocketIO:              server,
+		SocketIOAdapter:       redisAdapter,
+		Emitter:               emitter,
+		GRPCManager:           connectionManager,
+		UserPresence:          userpresenceClient,
+		UserAccount:           useraccountClient,
+		UserGroups:            groupchatClient,
+		Media:                 mediaClient,
+		Cassandra:             cassandraClient,
+		DeviceSequence:        service,
+		EventDispatcher:       eventdispatcherService,
+		DeviceMessage:         devicemessageService,
+		DeviceChat:            devicechatService,
+		AsyncRunner:           runner,
+		KafkaConsumerRunner:   consumerRunner,
+		AccountService:        accountService,
+		UserBlockService:      userblockService,
+		UserPresenceService:   userpresenceService,
+		UserContactService:    usercontactService,
+		UserGroupsService:     usergroupsService,
+		PrivacyPolicyService:  privacypolicyService,
+		Registrars:            v2,
+		SocketErrors:          socketerrorService,
+		SessionStore:          socketSessionStore,
+		AuthValidator:         socketAuthValidator,
+		DisconnectHandler:     disconnectService,
+		RoomJoiner:            joiner,
+		RateLimit:             rateLimitService,
+		RLRejectOnMissingUser: rateLimitConfig.RejectOnMissingUser,
 	}
 	return mainApp, func() {
+		rateLimitLeaseCache.Stop()
+		cleanup9()
 		cleanup8()
 		cleanup7()
 		cleanup6()

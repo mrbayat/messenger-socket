@@ -30,6 +30,8 @@ import (
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
+	"socket-gateway-service/internal/domain/event"
+	ratelimitdomain "socket-gateway-service/internal/domain/ratelimit"
 	"socket-gateway-service/internal/infrastructure/config"
 	socketioinfra "socket-gateway-service/internal/infrastructure/socketio"
 	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
@@ -191,6 +193,102 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 		JitterPercentage:    cfg.JitterPercentage,
 		MaxAttempts:         cfg.MaxAttempts,
 	}
+}
+
+// rateLimitExemptInboundEvents is the EXPLICIT exemption allow-list:
+// inbound events that are intentionally NOT rate-limited. Empty today —
+// every inbound event is ruled (signals/heartbeat get generous rules, so
+// even pathological spam stays bounded). The coverage test
+// (ratelimit_coverage_test.go) asserts every On-registered event is either
+// ruled here or listed in this set, so a new event can never silently
+// escape limiting. To exempt an event, add its event.* constant here with
+// a reason.
+var rateLimitExemptInboundEvents = map[string]struct{}{}
+
+// provideRateLimitRegistry maps EVERY inbound (client→server) event onto a
+// category rule, with per-event cost overrides for disproportionately
+// expensive operations. Category capacities/refills come from config
+// (env); the event→category mapping and cost overrides live here so
+// registry keys reference the shared event.* constants and can never drift
+// from the .On(...) registrations. Unlisted (non-inbound / unknown) events
+// fall to the default rule (pass-through when DefaultCapacity is 0).
+func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Registry {
+	ipm := cfg.IPMultiplier
+	rule := func(capacity, refill float64, cost int) ratelimitdomain.Rule {
+		return ratelimitdomain.Rule{Capacity: capacity, RefillPerSec: refill, Cost: cost, IPMultiplier: ipm}
+	}
+	withCost := func(r ratelimitdomain.Rule, cost int) ratelimitdomain.Rule {
+		r.Cost = cost
+		return r
+	}
+
+	send := rule(cfg.SendCapacity, cfg.SendRefillPerSec, 1)
+	mutate := rule(cfg.MutateCapacity, cfg.MutateRefillPerSec, 1)
+	signal := rule(cfg.SignalCapacity, cfg.SignalRefillPerSec, 1)
+	read := rule(cfg.ReadCapacity, cfg.ReadRefillPerSec, 2)
+	room := rule(cfg.RoomCapacity, cfg.RoomRefillPerSec, 1)
+	auth := rule(cfg.AuthCapacity, cfg.AuthRefillPerSec, 1)
+	bootstrap := rule(cfg.BootstrapCapacity, cfg.BootstrapRefillPerSec, 1)
+	bootstrapXfer := rule(cfg.BootstrapTransferCapacity, cfg.BootstrapTransferRefillPerSec, 1)
+	callInit := rule(cfg.CallInitCapacity, cfg.CallInitRefillPerSec, 2)
+	callSignal := rule(cfg.CallSignalCapacity, cfg.CallSignalRefillPerSec, 1)
+
+	rules := map[string]ratelimitdomain.Rule{
+		// Message write / mutate.
+		event.DirectMessageSend:                  send,
+		event.EditDirectMessage:                  mutate,
+		event.DirectMessageDeleteForMeSync:       mutate,
+		event.DirectMessageDeleteForEveryoneSync: mutate,
+		event.DirectMessageClearSync:             withCost(mutate, 2), // bulk delete
+		event.DirectMessageDeleteChatSync:        withCost(mutate, 2), // bulk delete
+		event.PinChatSync:                        mutate,
+		event.ArchiveChatSync:                    mutate,
+
+		// High-frequency signals (receipts / typing / presence / heartbeat).
+		event.DirectMessageDeliveredAck: signal,
+		event.DirectMessageSeenAck:      signal,
+		event.ChatTypingStart:           signal,
+		event.ChatTypingEnd:             signal,
+		event.UserPresenceUpdate:        signal,
+		event.Heartbeat:                 signal,
+
+		// Expensive reads (cache + gRPC / Cassandra).
+		event.GetMyDevices:     read,
+		event.GetUserDevices:   read,
+		event.GetMyFullDevices: read,
+		event.DeviceSyncNext:   withCost(room, 2), // paging read; room cadence + cost 2
+
+		// Room / lifecycle.
+		event.ChatJoin:                room,
+		event.ChatLeave:               room,
+		identifyhandler.EventIdentify: withCost(room, 2), // connect handshake; gRPC + sync
+
+		// Auth-sensitive (in-band refresh — headroom so no refresh loop).
+		event.AccessTokenResume: auth,
+
+		// Device bootstrap / sync.
+		event.SyncDeviceRequestBootstrap:     withCost(bootstrap, 2),
+		event.SyncDeviceBootstrapAccepted:    bootstrap,
+		event.SyncDeviceBootstrapSessionInfo: room,
+		event.SyncDeviceBootstrapBatch:       bootstrapXfer,
+		event.SyncDeviceBootstrapDataAck:     signal, // per-batch ack — chatty
+
+		// Call / WebRTC signaling.
+		event.CallStart:         callInit,
+		event.CallRejected:      room,
+		event.CallAccept:        room,
+		event.CallJoin:          room,
+		event.CallLeaved:        room,
+		event.CallCreateWebRtc:  room,
+		event.CallConnectWebRtc: room,
+		event.CallMute:          callSignal,
+		event.CallProduce:       callSignal,
+		event.CallConsume:       callSignal,
+		event.CallGetProducers:  callSignal,
+	}
+
+	defaultRule := rule(cfg.DefaultCapacity, cfg.DefaultRefillPerSec, 1)
+	return ratelimitdomain.NewMapRegistry(rules, defaultRule)
 }
 
 // provideWireTransformerRegistry constructs the Phase 3 replay

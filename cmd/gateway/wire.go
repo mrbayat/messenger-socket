@@ -176,7 +176,18 @@ var configSet = wire.NewSet(
 	config.IdentifyCfg,
 	config.AuthCfg,
 	config.JWTCfg,
+	config.RateLimitCfg,
 )
+
+// NOTE: the per-event rate limiter's component graph (Redis L2 store,
+// L1 lease cache, tiered limiter, application service, metrics) is
+// HAND-WIRED in wire_gen.go rather than expressed as a wire provider set.
+// Its constructors take bare primitives (durations, bool, sample counts)
+// pulled from RateLimitConfig, which wire cannot supply without a swarm of
+// trivial per-field providers; hand-wiring it beside the other config-
+// driven components (identify ack, auth) is the established pattern here.
+// See initializeApp in wire_gen.go and provideRateLimitRegistry in
+// providers.go.
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
 var infraSet = wire.NewSet(

@@ -8,6 +8,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"socket-gateway-service/internal/application/port"
+	ratelimitapp "socket-gateway-service/internal/application/ratelimit"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
 	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
@@ -29,6 +30,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/socketio"
 	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+	ratelimitmw "socket-gateway-service/internal/interfaces/socketio/ratelimit"
 )
 
 // app holds the long-lived dependencies of the gateway. Populated by Wire.
@@ -94,6 +96,13 @@ type app struct {
 	// hook (hello.OnConnect) can join the user's rooms after building
 	// the session from the gateway-injected JWT headers.
 	RoomJoiner port.RoomJoiner
+
+	// RateLimit is the per-event rate limiter (application service). It
+	// is attached as a socket middleware in Install; nil / disabled means
+	// no middleware is installed. RLRejectOnMissingUser disconnects a
+	// socket whose identity is absent instead of limiting an empty key.
+	RateLimit             *ratelimitapp.Service
+	RLRejectOnMissingUser bool
 }
 
 // healthCheckAll runs every dependency's health check serially. The
@@ -181,6 +190,12 @@ func (a *app) shutdown() error {
 }
 
 func (a *app) registerHandlers() {
+	// Only attach the rate-limit middleware when the feature is enabled —
+	// a disabled limiter installs nothing (zero per-event overhead).
+	var rateLimiter ratelimitmw.Decider
+	if a.RateLimit != nil && a.RateLimit.Enabled() {
+		rateLimiter = a.RateLimit
+	}
 	socketiohandler.Install(
 		a.SocketIO.IO(),
 		a.Registrars,
@@ -189,5 +204,7 @@ func (a *app) registerHandlers() {
 		a.AuthValidator,
 		a.DisconnectHandler,
 		a.RoomJoiner,
+		rateLimiter,
+		a.RLRejectOnMissingUser,
 	)
 }
