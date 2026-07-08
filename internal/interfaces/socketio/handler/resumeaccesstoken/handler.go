@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/zishang520/socket.io/v2/socket"
 
@@ -76,6 +77,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	err := h.uc.Resume(ctx, socketID, payload.AccessToken)
+	fmt.Println("resumeaccesstoken err", err)
 	switch {
 	case err == nil:
 		// Session expiry synced to the fresh token. No wire ack is part
