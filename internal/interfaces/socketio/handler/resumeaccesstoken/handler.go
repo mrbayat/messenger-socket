@@ -69,6 +69,7 @@ func (h *Handler) Bind(s *socket.Socket) {
 // emits INTERNAL_SERVER_ERROR.
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, ok := decodeResumePayload(args)
+	fmt.Println("resumeaccesstoken payload", payload)
 	if !ok || payload.AccessToken == "" {
 		// Malformed request (no/invalid body, or empty token) — the
 		// client sent something structurally wrong.
