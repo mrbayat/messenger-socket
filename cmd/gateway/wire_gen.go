@@ -114,6 +114,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/grpc/client/user_device_cache"
 	"socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
 	"socket-gateway-service/internal/infrastructure/grpc/manager"
+	"socket-gateway-service/internal/infrastructure/grpc/resilience"
 	jwtinfra "socket-gateway-service/internal/infrastructure/jwt"
 	"socket-gateway-service/internal/infrastructure/messaging/kafka"
 	"socket-gateway-service/internal/infrastructure/notification/push"
@@ -208,7 +209,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	socketServer := provideSocketIOServer(server)
 	emitter := socketio.NewEmitter(socketServer)
 	grpcConfig := config.GRPCCfg(configConfig)
-	connectionManager, cleanup6, err := manager.New(grpcConfig)
+	atomicMetrics := resilience.NewAtomicMetrics()
+	connectionManager, cleanup6, err := manager.New(grpcConfig, atomicMetrics)
 	if err != nil {
 		cleanup5()
 		cleanup4()

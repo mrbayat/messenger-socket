@@ -25,7 +25,10 @@ import (
 	"google.golang.org/grpc/keepalive"
 
 	"socket-gateway-service/internal/infrastructure/config"
+	"socket-gateway-service/internal/infrastructure/grpc/breaker"
 	"socket-gateway-service/internal/infrastructure/grpc/interceptor"
+	"socket-gateway-service/internal/infrastructure/grpc/method"
+	"socket-gateway-service/internal/infrastructure/grpc/resilience"
 	"socket-gateway-service/internal/infrastructure/grpc/retry"
 )
 
@@ -44,6 +47,7 @@ type entry struct {
 type ConnectionManager struct {
 	mu       sync.Mutex
 	services map[string]*entry
+	metrics  resilience.Metrics
 	closed   bool
 }
 
@@ -51,8 +55,15 @@ type ConnectionManager struct {
 // cfg. Each ClientConn is created on first Get; Close shuts them all
 // down. Adding a new service: extend GRPCConfig, register it here, and
 // add a service-name constant.
-func New(cfg config.GRPCConfig) (*ConnectionManager, func(), error) {
-	m := &ConnectionManager{services: make(map[string]*entry)}
+//
+// metrics is the sink for the retry + circuit-breaker interceptors
+// applied to every connection; pass resilience.NoopMetrics{} to disable
+// (nil is tolerated and treated as Noop).
+func New(cfg config.GRPCConfig, metrics resilience.Metrics) (*ConnectionManager, func(), error) {
+	if metrics == nil {
+		metrics = resilience.NoopMetrics{}
+	}
+	m := &ConnectionManager{services: make(map[string]*entry), metrics: metrics}
 	m.services[UserPresence] = &entry{cfg: cfg.UserPresence}
 	m.services[UserAccount] = &entry{cfg: cfg.UserAccount}
 	m.services[GroupChat] = &entry{cfg: cfg.GroupChat}
@@ -98,7 +109,7 @@ func (m *ConnectionManager) Get(name string) (*grpc.ClientConn, error) {
 		m.mu.Unlock()
 		return conn, nil
 	}
-	conn, err := dial(name, e.cfg)
+	conn, err := m.dial(name, e.cfg)
 	if err != nil {
 		m.mu.Unlock()
 		return nil, err
@@ -155,39 +166,30 @@ func (m *ConnectionManager) Close() error {
 	return nil
 }
 
-// defaultRetryServiceConfig is the JSON-serialised gRPC service-config
-// produced from retry.Default. Computed once at process start so a
-// programmer-error in the Default policy (e.g., zero MaxAttempts)
-// surfaces immediately rather than at the first dial.
-//
-// Applied to every per-service connection via
-// grpc.WithDefaultServiceConfig — every outbound RPC inherits the
-// retry behaviour transparently; client packages don't see or
-// re-implement it. See internal/infrastructure/grpc/retry for the
-// policy + the rationale for the chosen retryable codes.
-var defaultRetryServiceConfig = mustRetryServiceConfig()
-
-func mustRetryServiceConfig() string {
-	json, err := retry.Default.ServiceConfigJSON()
-	if err != nil {
-		// Default is a constant; this is a programmer error in
-		// the retry package. Fail at init so the panic surfaces
-		// before any traffic flows.
-		panic(fmt.Sprintf("grpc manager: build default retry service config: %v", err))
-	}
-	return json
-}
-
 // dial assembles dial options from the per-service config and creates
-// the ClientConn. Keepalive settings, retry service-config, and the
-// x-api-key interceptor are applied unconditionally; transport
-// credentials are config-driven.
+// the ClientConn. Keepalive settings and the resilience + x-api-key
+// interceptor chain are applied unconditionally; transport credentials
+// are config-driven.
 //
-// RETRY: every dialled connection inherits retry.Default via
-// grpc.WithDefaultServiceConfig. Retries operate WITHIN the caller's
-// per-call deadline budget (each client's withTimeout helper applies
-// the per-service Timeout when no caller deadline is set), so retry
-// amplification is naturally capped.
+// RESILIENCE CHAIN (production-critical ordering):
+//
+//	grpc.WithChainUnaryInterceptor(breaker, retry, apiKey)
+//
+// The first listed interceptor is the OUTERMOST wrapper, so execution
+// nests breaker( retry( apiKey( invoker ) ) ):
+//   - breaker outermost: an open breaker short-circuits BEFORE retry
+//     burns attempts, and it observes exactly one outcome per logical
+//     call (the final result of the retried operation) — a transient
+//     blip absorbed by retry never counts against the breaker;
+//   - retry middle: backoff + jitter wrap only the real RPC path;
+//   - apiKey innermost: the x-api-key header is injected on every
+//     attempt.
+//
+// Both interceptors are per-connection instances (one breaker per
+// service == per-dependency isolation) built from the resolved
+// per-service Retry/Breaker config. Retries operate WITHIN the caller's
+// per-call deadline budget (each client's withTimeout helper applies the
+// per-service Timeout when no caller deadline is set).
 //
 // KEEPALIVE (production-critical): PermitWithoutStream is taken from
 // per-service config — DO NOT hardcode it back to true. The default
@@ -197,16 +199,19 @@ func mustRetryServiceConfig() string {
 // such a server causes every connection to be torn down repeatedly.
 // The production-safe default in env (false) only pings while there
 // are active streams, which servers permit.
-func dial(name string, cfg config.GRPCServiceConfig) (*grpc.ClientConn, error) {
+func (m *ConnectionManager) dial(name string, cfg config.GRPCServiceConfig) (*grpc.ClientConn, error) {
+	breakerIC := breaker.New(name, toBreakerConfig(cfg.Breaker), m.metrics)
+	retryIC := retry.New(toRetryPolicy(cfg.Retry), method.IsIdempotent, name, m.metrics)
+	apiKeyIC := interceptor.APIKey(cfg.APIKey)
+
 	opts := []grpc.DialOption{
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
 			Time:                cfg.KeepaliveTime,
 			Timeout:             cfg.KeepaliveTimeout,
 			PermitWithoutStream: cfg.KeepalivePermitWithoutStream,
 		}),
-		grpc.WithUnaryInterceptor(interceptor.APIKey(cfg.APIKey)),
+		grpc.WithChainUnaryInterceptor(breakerIC, retryIC, apiKeyIC),
 		grpc.WithUserAgent("matfa-gateway/" + name),
-		grpc.WithDefaultServiceConfig(defaultRetryServiceConfig),
 	}
 
 	if cfg.Insecure {

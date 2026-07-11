@@ -1,0 +1,84 @@
+// Package method is the single source of truth for which outbound gRPC
+// methods are IDEMPOTENT (safe to retry freely) versus NON-IDEMPOTENT
+// (retry only when the failure proves the request never reached the
+// server). The retry interceptor consults IsIdempotent to decide, per
+// call, whether a retriable status code may actually be retried.
+//
+// WHY A CENTRAL CLASSIFIER: idempotency is a property of the RPC's
+// server-side semantics, not a runtime tunable — so it is declared in
+// code, not env. Keeping it in one place (rather than a flag threaded
+// through each client adapter) means the retry interceptor stays generic
+// and the full picture is auditable in a single file. It is keyed on the
+// generated *_FullMethodName string constants so a rename in the proto
+// surfaces as a compile error here.
+//
+// IMPORT DIRECTION: this package imports only the generated gen/*
+// packages (which import nothing from the gateway), so nothing that
+// imports it — retry, manager — can create a cycle.
+package method
+
+import (
+	groupchatv1 "socket-gateway-service/internal/infrastructure/grpc/gen/group_chat/v1"
+	mediav1 "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
+	useraccountv1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_account/v1"
+	userdevicecachev1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_device_cache/v1"
+	userpresencev1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_presence/v1"
+)
+
+// idempotent lists every full-method name that is safe to retry on any
+// retriable status code. Reads and naturally-idempotent mutations
+// (heartbeat refresh, mark-offline, populate-cache, mute/unmute keyed by
+// id) belong here.
+var idempotent = map[string]struct{}{
+	// user_presence — all four are idempotent by (user, device).
+	userpresencev1.UserPresenceService_DeviceOnline_FullMethodName:    {},
+	userpresencev1.UserPresenceService_DeviceHeartbeat_FullMethodName: {},
+	userpresencev1.UserPresenceService_DeviceOffline_FullMethodName:   {},
+	userpresencev1.UserPresenceService_IsUserOnline_FullMethodName:    {},
+
+	// user_account — read-only lookups.
+	useraccountv1.UserAccountService_GetUserPrivacySettings_FullMethodName:      {},
+	useraccountv1.UserAccountService_GetUserNotificationSettings_FullMethodName: {},
+
+	// group_chat — read-only lookups.
+	groupchatv1.UserGroupsService_GetUserGroups_FullMethodName: {},
+	groupchatv1.UserGroupsService_GetGroupUsers_FullMethodName: {},
+
+	// user_device_cache — populate-cache is idempotent by userID.
+	userdevicecachev1.UserDeviceCacheService_CacheUserDevices_FullMethodName: {},
+
+	// media — reads and idempotent mutations.
+	mediav1.MediaService_GetProducers_FullMethodName:   {},
+	mediav1.MediaService_CoturnConfig_FullMethodName:   {},
+	mediav1.MediaService_LeaveRoom_FullMethodName:      {},
+	mediav1.MediaService_EndRoom_FullMethodName:        {},
+	mediav1.MediaService_MuteProducer_FullMethodName:   {},
+	mediav1.MediaService_UnmuteProducer_FullMethodName: {},
+}
+
+// nonIdempotent lists methods that create or mutate server-side resources
+// in a way where a duplicate delivery is harmful. These are retried ONLY
+// on codes.Unavailable (connection-level: the request almost certainly
+// never reached the server), never on DeadlineExceeded or other codes
+// where the server may already have applied the effect.
+//
+// Listed explicitly (not "everything not in idempotent") so a newly
+// generated RPC is caught by the coverage test until a human classifies
+// it, rather than silently defaulting to a retry policy nobody chose.
+var nonIdempotent = map[string]struct{}{
+	mediav1.MediaService_CreateRoom_FullMethodName:             {},
+	mediav1.MediaService_CreateWebRtcTransport_FullMethodName:  {},
+	mediav1.MediaService_ConnectWebRtcTransport_FullMethodName: {},
+	mediav1.MediaService_Produce_FullMethodName:                {},
+	mediav1.MediaService_Consume_FullMethodName:                {},
+}
+
+// IsIdempotent reports whether fullMethod (e.g.
+// "/media.MediaService/Produce") is safe to retry on any retriable status
+// code. Unknown methods return false — the conservative default that
+// limits an unclassified new RPC to connection-level (Unavailable-only)
+// retries.
+func IsIdempotent(fullMethod string) bool {
+	_, ok := idempotent[fullMethod]
+	return ok
+}

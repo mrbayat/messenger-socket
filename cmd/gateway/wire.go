@@ -113,10 +113,11 @@ import (
 	userdevicecacheclient "socket-gateway-service/internal/infrastructure/grpc/client/user_device_cache"
 	userpresenceclient "socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
 	"socket-gateway-service/internal/infrastructure/grpc/manager"
+	"socket-gateway-service/internal/infrastructure/grpc/resilience"
+	jwtinfra "socket-gateway-service/internal/infrastructure/jwt"
 	"socket-gateway-service/internal/infrastructure/messaging/kafka"
 	"socket-gateway-service/internal/infrastructure/socketio"
 	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
-	jwtinfra "socket-gateway-service/internal/infrastructure/jwt"
 	socketioroom "socket-gateway-service/internal/infrastructure/socketio/room"
 	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -147,9 +148,9 @@ import (
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/editdirectmessage"
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getmyfulldevices"
-	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/resumeaccesstoken"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/getuserdevices"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/pinchatsync"
+	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/resumeaccesstoken"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapbatch"
 	syncdevicebootstrapdataackhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapdataack"
@@ -516,6 +517,12 @@ var handlersSet = wire.NewSet(
 // constructor and the matching wire.Bind for its port. Nothing else
 // in this file needs to change.
 var grpcSet = wire.NewSet(
+	// Resilience metrics sink shared by every connection's retry +
+	// circuit-breaker interceptors. AtomicMetrics is dependency-free; a
+	// Prometheus adapter can drop in behind resilience.Metrics later.
+	resilience.NewAtomicMetrics,
+	wire.Bind(new(resilience.Metrics), new(*resilience.AtomicMetrics)),
+
 	manager.New,
 
 	userpresenceclient.New,

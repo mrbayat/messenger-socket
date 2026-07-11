@@ -32,14 +32,21 @@ import (
 //	to keep idle connections warm through NAT/load-balancer
 //	timeouts. Coordinate with the server's operator before flipping.
 type GRPCServiceConfig struct {
-	Host                          string
-	Port                          int
-	APIKey                        string
-	Timeout                       time.Duration
-	KeepaliveTime                 time.Duration
-	KeepaliveTimeout              time.Duration
-	KeepalivePermitWithoutStream  bool
-	Insecure                      bool
+	Host                         string
+	Port                         int
+	APIKey                       string
+	Timeout                      time.Duration
+	KeepaliveTime                time.Duration
+	KeepaliveTimeout             time.Duration
+	KeepalivePermitWithoutStream bool
+	Insecure                     bool
+
+	// Retry and Breaker are the resolved per-service resilience policies
+	// (global GRPC_RESILIENCE_* defaults overlaid with any
+	// <PREFIX>_RESILIENCE_* overrides). The connection manager turns them
+	// into the retry + circuit-breaker interceptors at dial time.
+	Retry   RetryPolicyConfig
+	Breaker BreakerPolicyConfig
 }
 
 // Address renders host:port — the format grpc.NewClient accepts.
@@ -68,6 +75,12 @@ func (c GRPCServiceConfig) Validate(prefix string) error {
 	}
 	if c.KeepaliveTimeout >= c.KeepaliveTime {
 		return invalidValue(prefix+"_KEEPALIVE_TIMEOUT", "must be < "+prefix+"_KEEPALIVE_TIME")
+	}
+	if err := c.Retry.Validate(prefix + "_RESILIENCE_RETRY"); err != nil {
+		return err
+	}
+	if err := c.Breaker.Validate(prefix + "_RESILIENCE_BREAKER"); err != nil {
+		return err
 	}
 	return nil
 }

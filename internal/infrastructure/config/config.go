@@ -143,7 +143,8 @@ var envKeys = []string{
 // loadGRPCService reads one gRPC service block from v using the given
 // env prefix (e.g. "USER_PRESENCE_GRPC"). Adding a new service is a
 // single call in Load() — no schema change in this file.
-func loadGRPCService(v *viper.Viper, prefix string) GRPCServiceConfig {
+func loadGRPCService(v *viper.Viper, prefix string, gr RetryPolicyConfig, gb BreakerPolicyConfig) GRPCServiceConfig {
+	retry, breaker := loadResilience(v, prefix, gr, gb)
 	return GRPCServiceConfig{
 		Host:                         v.GetString(prefix + "_HOST"),
 		Port:                         v.GetInt(prefix + "_PORT"),
@@ -153,6 +154,8 @@ func loadGRPCService(v *viper.Viper, prefix string) GRPCServiceConfig {
 		KeepaliveTimeout:             v.GetDuration(prefix + "_KEEPALIVE_TIMEOUT"),
 		KeepalivePermitWithoutStream: v.GetBool(prefix + "_KEEPALIVE_PERMIT_WITHOUT_STREAM"),
 		Insecure:                     v.GetBool(prefix + "_INSECURE"),
+		Retry:                        retry,
+		Breaker:                      breaker,
 	}
 }
 
@@ -170,6 +173,15 @@ func Load() (*Config, error) {
 			return nil, fmt.Errorf("config: bind env %q: %w", k, err)
 		}
 	}
+	// gRPC resilience keys (global GRPC_RESILIENCE_* + per-service
+	// overrides) are generated rather than listed in envKeys — see
+	// resilienceEnvKeys. Binding them lets AutomaticEnv + IsSet see the
+	// per-service override keys for the inherit-from-global fallback.
+	for _, k := range resilienceEnvKeys() {
+		if err := v.BindEnv(k); err != nil {
+			return nil, fmt.Errorf("config: bind env %q: %w", k, err)
+		}
+	}
 
 	if err := v.ReadInConfig(); err != nil {
 		var notFound viper.ConfigFileNotFoundError
@@ -183,6 +195,10 @@ func Load() (*Config, error) {
 	// DeviceReplay.BatchSize default = 100 matches the value the
 	// Phase 3 substrate was built against (production-neutral
 	// when the env var is unset).
+	// gRPC resilience (retry + circuit breaker) process-wide defaults.
+	// Per-service <PREFIX>_RESILIENCE_* overrides intentionally have no
+	// default so an unset override inherits the value set here.
+	setResilienceDefaults(v)
 	v.SetDefault("DEVICE_REPLAY_BATCH_SIZE", 100)
 	// Bootstrap sync-scope window default — 24h when the env var is
 	// unset (see BootstrapConfig.ScopeWindowHours).
@@ -289,11 +305,12 @@ func Load() (*Config, error) {
 	// gRPC services use per-service env prefixes that don't fit cleanly into
 	// mapstructure tags, so we read each block via the helper. Adding a
 	// service = one extra line here.
-	cfg.GRPC.UserPresence = loadGRPCService(v, "USER_PRESENCE_GRPC")
-	cfg.GRPC.UserAccount = loadGRPCService(v, "USER_ACCOUNT_GRPC")
-	cfg.GRPC.GroupChat = loadGRPCService(v, "GROUP_CHAT_GRPC")
-	cfg.GRPC.Media = loadGRPCService(v, "MEDIA_GRPC")
-	cfg.GRPC.UserDeviceCache = loadGRPCService(v, "USER_DEVICE_CACHE_GRPC")
+	globalRetry, globalBreaker := loadGlobalResilience(v)
+	cfg.GRPC.UserPresence = loadGRPCService(v, "USER_PRESENCE_GRPC", globalRetry, globalBreaker)
+	cfg.GRPC.UserAccount = loadGRPCService(v, "USER_ACCOUNT_GRPC", globalRetry, globalBreaker)
+	cfg.GRPC.GroupChat = loadGRPCService(v, "GROUP_CHAT_GRPC", globalRetry, globalBreaker)
+	cfg.GRPC.Media = loadGRPCService(v, "MEDIA_GRPC", globalRetry, globalBreaker)
+	cfg.GRPC.UserDeviceCache = loadGRPCService(v, "USER_DEVICE_CACHE_GRPC", globalRetry, globalBreaker)
 
 	cfg.Kafka.Brokers = trimAll(cfg.Kafka.Brokers)
 	cfg.SocketIO.CORSAllowedOrigins = trimAll(cfg.SocketIO.CORSAllowedOrigins)
