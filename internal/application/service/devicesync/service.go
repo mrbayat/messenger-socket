@@ -18,8 +18,8 @@ package devicesync
 import (
 	"context"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/devicereplay"
 	"socket-gateway-service/internal/application/service/devicesequence"
 	"socket-gateway-service/internal/domain/event"
@@ -42,21 +42,21 @@ type DeviceEventBatchData struct {
 // Service orchestrates the sync lifecycle. Stateless beyond its
 // injected dependencies; safe for concurrent use across sockets.
 type Service struct {
-	replay *devicereplay.Service
-	seq    *devicesequence.Service
-	emit   port.Emitter
+	replay   *devicereplay.Service
+	seq      *devicesequence.Service
+	dispatch dispatcher.Dispatcher
 }
 
 // NewService wires the sync service.
 func NewService(
 	replay *devicereplay.Service,
 	seq *devicesequence.Service,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 ) *Service {
 	return &Service{
-		replay: replay,
-		seq:    seq,
-		emit:   emit,
+		replay:   replay,
+		seq:      seq,
+		dispatch: dispatch,
 	}
 }
 
@@ -133,7 +133,7 @@ func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, 
 		)
 		// The client surfaces the INTERNAL_SERVER_ERROR and the SDK
 		// reconnects to re-drive replay.
-		_ = s.emit.EmitToSocket(ctx, socketID, response.SuccessEmpty(event.InternalServerError))
+		_ = s.dispatch.EmitLocal(ctx, socketID, response.SuccessEmpty(event.InternalServerError))
 		return
 	}
 
@@ -143,7 +143,7 @@ func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, 
 		HasMore: batch.HasMore,
 	})
 
-	if err := s.emit.EmitToSocket(ctx, socketID, wirePayload); err != nil {
+	if err := s.dispatch.EmitLocal(ctx, socketID, wirePayload); err != nil {
 		logger.Error("devicesync: emit batch failed",
 			"category", "DEVICE_SYNC",
 			"deviceId", deviceID,

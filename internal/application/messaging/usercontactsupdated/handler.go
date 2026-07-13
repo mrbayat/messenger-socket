@@ -13,9 +13,8 @@ import (
 	"errors"
 	"fmt"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
-	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
 )
@@ -24,12 +23,12 @@ import (
 // topic. Stateless beyond its injected dependencies — the runner
 // constructs one and reuses it across the consumer-group session.
 type Handler struct {
-	emit port.Emitter
+	dispatch dispatcher.Dispatcher
 }
 
 // NewHandler wires the handler from its single dependency.
-func NewHandler(emit port.Emitter) *Handler {
-	return &Handler{emit: emit}
+func NewHandler(dispatch dispatcher.Dispatcher) *Handler {
+	return &Handler{dispatch: dispatch}
 }
 
 // Topic returns the Kafka topic this handler consumes.
@@ -55,14 +54,8 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	if env.Data.UserID == "" {
 		return errors.New("user-contacts-updated: missing userId in payload")
 	}
-	target := room.UserPersonal(env.Data.UserID)
 	payload := response.Success(event.UserSyncContacts, messaging.UserSyncContactsOutbound{
 		Contacts: env.Data.NewContacts,
 	})
-
-	// Single-room target still goes through EmitToRooms (the multi-
-	// room batch primitive) for consistency with every other
-	// realtime fan-out site — the underlying Strategy A broadcast
-	// handles a single-element rooms slice identically.
-	return h.emit.EmitToRooms(ctx, []string{target}, payload)
+	return h.dispatch.RouteToUser(ctx, env.Data.UserID, payload)
 }

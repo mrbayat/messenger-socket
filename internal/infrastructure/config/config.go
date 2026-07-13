@@ -25,6 +25,7 @@ type Config struct {
 	Auth         AuthConfig
 	JWT          JWTConfig
 	RateLimit    RateLimitConfig
+	Routing      RoutingConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -52,6 +53,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.Cassandra.Validate(); err != nil {
+		return err
+	}
+	if err := c.Routing.Validate(); err != nil {
 		return err
 	}
 	return nil
@@ -138,6 +142,14 @@ var envKeys = []string{
 	"CASSANDRA_REPLICATION_FACTOR",
 	"CASSANDRA_RETRY_NUM_RETRIES",
 	"CASSANDRA_RETRY_MIN_INTERVAL", "CASSANDRA_RETRY_MAX_INTERVAL",
+	"ROUTING_NODE_ID",
+	"ROUTING_INBOX_SHARDS", "ROUTING_INBOX_QUEUE_SIZE",
+	"ROUTING_LEASE_TTL", "ROUTING_LEASE_RENEW",
+	"ROUTING_REAP_GRACE", "ROUTING_REAP_SCAN", "ROUTING_REAP_LOCK_TTL",
+	"ROUTING_CONN_TTL", "ROUTING_CONN_REFRESH_WINDOW",
+	"ROUTING_EXPECTED_CLIENT_HEARTBEAT", "ROUTING_MIN_TTL_FACTOR",
+	"ROUTING_RESOLVE_CACHE_TTL", "ROUTING_RESOLVE_CACHE_MAX",
+	"ROUTING_DEDUP_TTL", "ROUTING_DEDUP_MAX",
 }
 
 // loadGRPCService reads one gRPC service block from v using the given
@@ -257,6 +269,10 @@ func Load() (*Config, error) {
 	v.SetDefault("RATELIMIT_DEFAULT_CAPACITY", 0)
 	v.SetDefault("RATELIMIT_DEFAULT_REFILL_PER_SEC", 0)
 
+	// Directed-routing defaults — see DefaultRoutingConfig() for sources
+	// (design / review-round-2 / Phase 5 fixture). Env overrides win.
+	setRoutingDefaults(v)
+
 	cfg := &Config{}
 	decode := func(c *mapstructure.DecoderConfig) {
 		c.DecodeHook = mapstructure.ComposeDecodeHookFunc(
@@ -300,6 +316,9 @@ func Load() (*Config, error) {
 	}
 	if err := v.Unmarshal(&cfg.RateLimit, decode); err != nil {
 		return nil, fmt.Errorf("config: decode ratelimit: %w", err)
+	}
+	if err := v.Unmarshal(&cfg.Routing, decode); err != nil {
+		return nil, fmt.Errorf("config: decode routing: %w", err)
 	}
 
 	// gRPC services use per-service env prefixes that don't fit cleanly into
@@ -349,3 +368,4 @@ func IdentifyCfg(c *Config) IdentifyConfig         { return c.Identify }
 func AuthCfg(c *Config) AuthConfig                 { return c.Auth }
 func JWTCfg(c *Config) JWTConfig                   { return c.JWT }
 func RateLimitCfg(c *Config) RateLimitConfig       { return c.RateLimit }
+func RoutingCfg(c *Config) RoutingConfig           { return c.Routing }

@@ -50,7 +50,7 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
@@ -93,7 +93,7 @@ import (
 type Handler struct {
 	validator    directmessage.DirectMessageSendValidator
 	builder      directmessage.DirectMessageSendResponseBuilder
-	emit         port.Emitter
+	dispatch     dispatcher.Dispatcher
 	userBlocks   userblocksvc.UserBlockService
 	dispatcher   directmessage.DirectMessageDeliveryDispatcher
 	notification directmessage.MessageNotificationProcessor
@@ -112,7 +112,7 @@ type Handler struct {
 func NewHandler(
 	validator directmessage.DirectMessageSendValidator,
 	builder directmessage.DirectMessageSendResponseBuilder,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	userBlocks userblocksvc.UserBlockService,
 	dispatcher directmessage.DirectMessageDeliveryDispatcher,
 	notification directmessage.MessageNotificationProcessor,
@@ -123,7 +123,7 @@ func NewHandler(
 	return &Handler{
 		validator:    validator,
 		builder:      builder,
-		emit:         emit,
+		dispatch:     dispatch,
 		userBlocks:   userBlocks,
 		dispatcher:   dispatcher,
 		notification: notification,
@@ -256,7 +256,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// counter so chronic abusive-sender patterns are visible
 		// to operations (NEVER to the sender).
 		_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID, serverTimestamp))
-		_ = h.emit.EmitToSocket(ctx, socketID, envelope)
+		_ = h.dispatch.EmitLocal(ctx, socketID, envelope)
 		return nil
 	}
 
@@ -266,7 +266,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// fan-out. There is no server-side persistence step on this
 	// path — direct-message send is realtime-fanout-only at the
 	// gateway.
-	if err := h.emit.EmitToSocket(ctx, socketID, envelope); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, envelope); err != nil {
 		return fmt.Errorf("direct-message-send: emit ack: %w", err)
 	}
 

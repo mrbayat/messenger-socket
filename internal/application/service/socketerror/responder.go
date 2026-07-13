@@ -1,6 +1,6 @@
 // Package socketerror is the application-layer implementation of
 // socketio.SocketErrorResponder. Composes the existing single-socket
-// emit primitive (port.Emitter.EmitToSocket) so the responder is the
+// emit primitive (dispatcher.Dispatcher.EmitLocal) so the responder is the
 // SOLE construction site for every error envelope sent to a socket.
 //
 // Four public methods (EmitBadRequest / EmitInternalError /
@@ -37,22 +37,22 @@ package socketerror
 import (
 	"context"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
-	domainresponse "socket-gateway-service/internal/domain/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
+	domainresponse "socket-gateway-service/internal/domain/response"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 )
 
 // Service implements socketio.SocketErrorResponder. Stateless once
 // constructed; safe for concurrent use across goroutines.
 type Service struct {
-	emitter port.Emitter
+	dispatch dispatcher.Dispatcher
 }
 
 // NewService wires the responder from its single dependency.
-func NewService(emitter port.Emitter) *Service {
-	return &Service{emitter: emitter}
+func NewService(dispatch dispatcher.Dispatcher) *Service {
+	return &Service{dispatch: dispatch}
 }
 
 // EmitBadRequest emits the BAD_REQUEST event with the typed
@@ -124,7 +124,7 @@ func (s *Service) emit(
 	payload domainresponse.ErrorPayload,
 ) error {
 	envelope := response.Error(eventName, payload)
-	return s.emitter.EmitToSocket(ctx, socketID, envelope)
+	return s.dispatch.EmitLocal(ctx, socketID, envelope)
 }
 
 // Compile-time assertion: Service satisfies the domain interface.

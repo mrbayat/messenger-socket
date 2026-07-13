@@ -1,11 +1,13 @@
 // Package chatjoin is the application-layer orchestration for the
 // CHAT_JOIN socket event. It composes:
 //
-//   - RoomJoiner               — Socket.IO room membership (Phase 16)
 //   - PresenceSubscriber       — receiver presence subscription (async)
-//   - Emitter                  — outbound socket emit (Phase 4)
-//   - AsyncRunner              — fire-and-forget background scheduling (Phase 6)
+//   - Dispatcher               — local ACK emit (directed-routing facade)
+//   - AsyncRunner              — fire-and-forget background scheduling
 //   - UserDeviceQueryService   — receiver's device list for the ack
+//
+// REMOVED: RoomJoiner / DirectChat room join — DirectChat rooms were
+// never emitted to (typing uses UserPersonal / Route(user)).
 //
 // REMOVED: PresenceResolver. The presence snapshot that was its
 // only consumer was stripped from ChatJoinAckData; clients now
@@ -22,12 +24,12 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat"
 	"socket-gateway-service/internal/domain/chat/chatevent"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/pkg/logger"
@@ -45,24 +47,16 @@ type UseCase interface {
 }
 
 // Service is the canonical implementation.
-//
-// REMOVED dependency: presenceresolversvc.PresenceResolver. The
-// presence field that was its only consumer was stripped from
-// ChatJoinAckData; the resolver call is dead code now and so is
-// the dep. Clients fetch presence via its dedicated channel
-// (user:presence:update) — see ChatJoinAckData's docstring for
-// the rationale.
 type Service struct {
-	rooms       port.RoomJoiner
 	presence    presencesubscribersvc.PresenceSubscriber
-	emit        port.Emitter
+	dispatch    dispatcher.Dispatcher
 	async       port.AsyncRunner
 	errors      domainsocketio.SocketErrorResponder
 	sessions    socketsession.SocketSessionStore
 	userDevices userdevicequery.UserDeviceQueryService
 }
 
-// NewService wires the use case from its seven ports.
+// NewService wires the use case from its ports.
 //
 // userDevices fetches the receiver's registered device list which
 // goes into ChatJoinAckData.Devices. Best-effort: device-lookup
@@ -70,18 +64,16 @@ type Service struct {
 // CHAT_JOIN_ACK (the device list is informational; the chat-join
 // itself is the primary success signal).
 func NewService(
-	rooms port.RoomJoiner,
 	presence presencesubscribersvc.PresenceSubscriber,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	async port.AsyncRunner,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 	userDevices userdevicequery.UserDeviceQueryService,
 ) *Service {
 	return &Service{
-		rooms:       rooms,
 		presence:    presence,
-		emit:        emit,
+		dispatch:    dispatch,
 		async:       async,
 		errors:      errors,
 		sessions:    sessions,
@@ -93,23 +85,21 @@ func NewService(
 //
 //  1. Validate → return Error ACK on failure (no I/O).
 //  2. Reject GROUP/CHANNEL → Error ACK.
-//  3. Join the requester's per-chat room via RoomJoiner.
-//  4. Fetch the receiver's device list via UserDeviceQueryService
+//  3. Fetch the receiver's device list via UserDeviceQueryService
 //     (best-effort — Redis-transport failure degrades to []).
-//  5. Emit ACK with the device list.
-//  6. Schedule the presence Subscribe via AsyncRunner (fire-and-forget).
+//  4. Emit ACK with the device list (Dispatcher.EmitLocal).
+//  5. Schedule the presence Subscribe via AsyncRunner (fire-and-forget).
 func (s *Service) Handle(ctx context.Context, socketID string, req Request) error {
 	// Identity comes from the per-socket session store, populated
-	// by IDENTIFY and validated by the auth middleware on every
+	// by connect-time auth and validated by the auth middleware on every
 	// event. If we're here, auth passed → the store HAS an entry
 	// — the defensive `!ok` branch covers the disconnect-cleanup
 	// race (extremely rare; treat as silent no-op to avoid a
 	// double-ACCESS_DENIED with the middleware).
-	session, ok := s.sessions.Get(socketID)
+	_, ok := s.sessions.Get(socketID)
 	if !ok {
 		return nil
 	}
-	requesterID := session.UserID
 
 	// Validation failures are CLIENT-side bugs → BAD_REQUEST. The
 	// validator's err carries the per-field reason for server-side
@@ -128,21 +118,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		return s.errors.EmitBadRequest(ctx, socketID)
 	}
 
-	// Room-join failures are INFRASTRUCTURE-side (Socket.IO adapter
-	// or its Redis backend) → INTERNAL_SERVER_ERROR. The client
-	// retries; no detail leaks.
-	roomName := room.DirectChat(req.ChatID, requesterID)
-	if err := s.rooms.Join(ctx, socketID, roomName); err != nil {
-		// TODO(observability): log err here.
-		_ = err
-		return s.errors.EmitInternalError(ctx, socketID)
-	}
-
-	// (Presence resolution removed — presence travels on its
-	// dedicated user:presence:update channel; embedding a request-
-	// time snapshot in the CHAT_JOIN_ACK payload was stale by the
-	// time the partner's status next flipped. The resolver dep is
-	// gone too; see ChatJoinAckData's docstring for the rationale.)
+	// (DirectChat room join removed — rooms were never emitted to.)
 
 	// Receiver's device list — informational augmentation of the
 	// ack. Fetched synchronously because it ships INSIDE the ack
@@ -178,7 +154,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		Devices:  devices,
 	}
 
-	if err := s.emit.EmitToSocket(ctx, socketID, response.Success(event.ChatJoinAck, ackData)); err != nil {
+	if err := s.dispatch.EmitLocal(ctx, socketID, response.Success(event.ChatJoinAck, ackData)); err != nil {
 		return err
 	}
 

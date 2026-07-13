@@ -10,8 +10,8 @@ package userpresenceupdate
 import (
 	"context"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
@@ -30,7 +30,7 @@ type UseCase interface {
 // Service is the canonical implementation.
 type Service struct {
 	resolver presenceresolversvc.PresenceResolver
-	emit     port.Emitter
+	dispatch dispatcher.Dispatcher
 	errors   domainsocketio.SocketErrorResponder
 	sessions socketsession.SocketSessionStore
 }
@@ -38,11 +38,11 @@ type Service struct {
 // NewService wires the use case from its four ports.
 func NewService(
 	resolver presenceresolversvc.PresenceResolver,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Service {
-	return &Service{resolver: resolver, emit: emit, errors: errors, sessions: sessions}
+	return &Service{resolver: resolver, dispatch: dispatch, errors: errors, sessions: sessions}
 }
 
 // Handle runs the 3-step flow.
@@ -79,5 +79,5 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		UserID:   req.UserID,
 		Presence: resolved,
 	}
-	return s.emit.EmitToSocket(ctx, socketID, response.Success(event.UserPresenceUpdate, data))
+	return s.dispatch.EmitLocal(ctx, socketID, response.Success(event.UserPresenceUpdate, data))
 }

@@ -41,7 +41,7 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
-	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
 	"socket-gateway-service/pkg/logger"
@@ -51,12 +51,12 @@ import (
 // user.sessions.logout_requested. Stateless beyond its injected
 // Emitter; shared across the consumer-group session.
 type Handler struct {
-	emit port.Emitter
+	dispatch dispatcher.Dispatcher
 }
 
 // NewHandler wires the handler from its single dependency.
-func NewHandler(emit port.Emitter) *Handler {
-	return &Handler{emit: emit}
+func NewHandler(dispatch dispatcher.Dispatcher) *Handler {
+	return &Handler{dispatch: dispatch}
 }
 
 // Topic returns the Kafka topic this handler consumes.
@@ -123,17 +123,11 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	// next producer-emitted nudge retries naturally (advisory +
 	// idempotent — duplicate logout signals are harmless).
 	for _, deviceID := range devices {
-		target := room.UserDevice(userID, deviceID)
-		if err := h.emit.EmitToRoom(ctx, target, payload); err != nil {
-			// Emit-layer failure for THIS device (Socket.IO adapter
-			// broken on this room, Redis adapter unavailable, etc.).
-			// device_id IS logged here — ops needs to know WHICH
-			// device emit failed for triage.
-			logger.Error("user.sessions.logout_requested: socket emit failed for device; continuing fanout",
+		if err := h.dispatch.RouteToDevice(ctx, userID, deviceID, payload); err != nil {
+			logger.Error("user.sessions.logout_requested: route failed for device; continuing fanout",
 				"category", "KAFKA_CONSUMER", "sub_category", "SESSION_LOGOUT",
 				"user_id", userID,
 				"device_id", deviceID,
-				"room", target,
 				"err", err,
 			)
 			continue

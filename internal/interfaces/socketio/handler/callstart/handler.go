@@ -48,12 +48,11 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -76,7 +75,7 @@ type Handler struct {
 	userBlocks userblocksvc.UserBlockService
 	idgen      call.CallRoomIDGenerator
 	callState  call.CallStateStore
-	emit       port.Emitter
+	dispatch   dispatcher.Dispatcher
 	errors     domainsocketio.SocketErrorResponder
 }
 
@@ -87,7 +86,7 @@ func NewHandler(
 	userBlocks userblocksvc.UserBlockService,
 	idgen call.CallRoomIDGenerator,
 	callState call.CallStateStore,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
@@ -96,7 +95,7 @@ func NewHandler(
 		userBlocks: userBlocks,
 		idgen:      idgen,
 		callState:  callState,
-		emit:       emit,
+		dispatch:   dispatch,
 		errors:     errors,
 	}
 }
@@ -173,7 +172,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// Generic CALL_REJECTED with empty data — NO reason field,
 		// NO callerId echo. Preserves block invisibility.
 		logger.Info("call:start blocked; emitting call:rejected", "socket_id", socketID, "caller_id", callerUserID)
-		_ = h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallRejected, struct{}{}))
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallRejected, struct{}{}))
 		return nil
 	}
 
@@ -197,7 +196,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// CALL_RINGING → caller socket only. The caller already knows
 	// every other detail of their own call; only callRoomId is new.
-	if err := h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallRinging, call.StartCallRingingData{
+	if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallRinging, call.StartCallRingingData{
 		CallRoomID: callRoomID,
 	})); err != nil {
 		return err
@@ -206,7 +205,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// CALL_INCOMING → callee's personal room (all of the callee's
 	// connected sessions). If the callee is offline the room is empty
 	// and the emit is a harmless no-op.
-	if err := h.emit.EmitToRoom(ctx, room.UserPersonal(payload.CalleeID), response.Success(event.CallIncoming, call.StartCallIncomingData{
+	if err := h.dispatch.RouteToUser(ctx, payload.CalleeID, response.Success(event.CallIncoming, call.StartCallIncomingData{
 		CallRoomID: callRoomID,
 		CallerID:   callerUserID,
 		CallType:   payload.CallType,

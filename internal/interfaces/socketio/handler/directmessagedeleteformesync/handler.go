@@ -38,8 +38,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/event"
@@ -69,7 +69,7 @@ import (
 type Handler struct {
 	validator  directmessage.DirectMessageDeleteForMeSyncValidator
 	dispatcher directmessage.DirectMessageDeleteForMeSyncDispatcher
-	emit       port.Emitter
+	dispatch   dispatcher.Dispatcher
 	errors     domainsocketio.SocketErrorResponder
 	sessions   socketsession.SocketSessionStore
 }
@@ -78,14 +78,14 @@ type Handler struct {
 func NewHandler(
 	validator directmessage.DirectMessageDeleteForMeSyncValidator,
 	dispatcher directmessage.DirectMessageDeleteForMeSyncDispatcher,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
 		validator:  validator,
 		dispatcher: dispatcher,
-		emit:       emit,
+		dispatch:   dispatch,
 		errors:     errors,
 		sessions:   sessions,
 	}
@@ -161,7 +161,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// ACK the originating socket. Single-field payload by spec —
 	// just chatId. Emit failures here are best-effort (the client's
 	// own retry flow covers it); log + continue.
-	if err := h.emit.EmitToSocket(
+	if err := h.dispatch.EmitLocal(
 		ctx,
 		socketID,
 		response.Success(event.DirectMessageDeleteForMeSyncAck, directmessage.DirectMessageDeleteForMeSyncAckPayload{

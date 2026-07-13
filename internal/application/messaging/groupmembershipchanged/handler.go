@@ -24,9 +24,8 @@ import (
 	"errors"
 	"fmt"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
-	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
 )
@@ -34,12 +33,12 @@ import (
 // Handler implements port.TopicHandler for the
 // group-membership-changed topic.
 type Handler struct {
-	emit port.Emitter
+	dispatch dispatcher.Dispatcher
 }
 
-// NewHandler wires the handler from its single dependency.
-func NewHandler(emit port.Emitter) *Handler {
-	return &Handler{emit: emit}
+// NewHandler wires the handler from its directed-routing Dispatcher.
+func NewHandler(dispatch dispatcher.Dispatcher) *Handler {
+	return &Handler{dispatch: dispatch}
 }
 
 // Topic returns the Kafka topic this handler consumes.
@@ -90,13 +89,7 @@ func (h *Handler) handleMembershipRemoved(ctx context.Context, d messaging.Group
 	); err != nil {
 		return fmt.Errorf("group-membership-changed: emit self-remove: %w", err)
 	}
-
-	groupRoom := room.GroupChat(d.GroupID)
-	return h.emit.EmitToRooms(
-		ctx,
-		[]string{groupRoom},
-		response.Success(event.GroupUserRemove, messaging.GroupUserMembershipChangeEvent{UserIDs: d.UserIDs}),
-	)
+	return nil
 }
 
 // handleMembershipLeaved is the symmetric counterpart of
@@ -110,13 +103,7 @@ func (h *Handler) handleMembershipLeaved(ctx context.Context, d messaging.GroupM
 	); err != nil {
 		return fmt.Errorf("group-membership-changed: emit self-leave: %w", err)
 	}
-
-	groupRoom := room.GroupChat(d.GroupID)
-	return h.emit.EmitToRooms(
-		ctx,
-		[]string{groupRoom},
-		response.Success(event.GroupUserLeave, messaging.GroupUserMembershipChangeEvent{UserIDs: d.UserIDs}),
-	)
+	return nil
 }
 
 // handleMembershipAdded is per-user only: each newly-added user
@@ -162,17 +149,15 @@ func (h *Handler) emitToUserPersonalRooms(
 	if len(userIDs) == 0 {
 		return nil
 	}
-
-	rooms := make([]string, 0, len(userIDs))
+	ids := make([]string, 0, len(userIDs))
 	for _, uid := range userIDs {
 		if uid == "" {
 			continue
 		}
-		rooms = append(rooms, room.UserPersonal(uid))
+		ids = append(ids, uid)
 	}
-	if len(rooms) == 0 {
+	if len(ids) == 0 {
 		return nil
 	}
-
-	return h.emit.EmitToRooms(ctx, rooms, response.Success(eventName, data))
+	return h.dispatch.RouteToUsers(ctx, ids, response.Success(eventName, data))
 }

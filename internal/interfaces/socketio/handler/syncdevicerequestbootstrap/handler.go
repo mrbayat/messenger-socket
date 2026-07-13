@@ -32,11 +32,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -110,7 +109,7 @@ type bootstrapScope struct {
 // Handler implements handler.Registrar for sync:device:request_bootstrap.
 type Handler struct {
 	bootstrap   devicebootstrapsvc.BootstrapService
-	emit        port.Emitter
+	dispatch    dispatcher.Dispatcher
 	errors      domainsocketio.SocketErrorResponder
 	sessions    socketsession.SocketSessionStore
 	windowHours ScopeWindowHours
@@ -119,12 +118,12 @@ type Handler struct {
 // NewHandler wires the handler.
 func NewHandler(
 	bootstrap devicebootstrapsvc.BootstrapService,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 	windowHours ScopeWindowHours,
 ) *Handler {
-	return &Handler{bootstrap: bootstrap, emit: emit, errors: errors, sessions: sessions, windowHours: windowHours}
+	return &Handler{bootstrap: bootstrap, dispatch: dispatch, errors: errors, sessions: sessions, windowHours: windowHours}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -209,7 +208,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		PrimaryStatus:  sess.PrimaryStatus,
 		NextBatchIndex: sess.NextBatchIndex,
 	})
-	if err := h.emit.EmitToSocket(ctx, socketID, started); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, started); err != nil {
 		// Socket dropped mid-flow — the session is already persisted;
 		// a reconnect re-issues request_bootstrap and reuses it.
 		logger.Warn("sync request_bootstrap: started emit failed",
@@ -235,7 +234,6 @@ func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstraps
 		return
 	}
 
-	target := room.UserDevice(sess.UserID, sess.PrimaryDeviceID)
 	frame := response.Success(event.SyncDeviceBootstrapRequested, bootstrapRequestedData{
 		SessionID:      sess.SessionID,
 		TargetDeviceID: sess.DeviceID, // the requesting web device
@@ -247,7 +245,7 @@ func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstraps
 			WindowHours: int(h.windowHours),
 		},
 	})
-	if err := h.emit.EmitToRooms(ctx, []string{target}, frame); err != nil {
+	if err := h.dispatch.RouteToDevice(ctx, sess.UserID, sess.PrimaryDeviceID, frame); err != nil {
 		logger.Warn("sync request_bootstrap: notify primary device failed (best-effort)",
 			"session_id", sess.SessionID,
 			"primary_device_id", sess.PrimaryDeviceID,
@@ -259,7 +257,7 @@ func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstraps
 // data:{code}}) and logs + swallows any emit failure.
 func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 	frame := response.Error(event.SyncError, syncErrorData{Code: code})
-	if err := h.emit.EmitToSocket(ctx, socketID, frame); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
 		logger.Warn("sync request_bootstrap: error emit failed",
 			"socket_id", socketID, "code", code, "err", err)
 	}

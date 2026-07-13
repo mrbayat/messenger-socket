@@ -24,8 +24,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
@@ -64,7 +64,7 @@ type syncErrorData struct {
 // Handler implements handler.Registrar for sync:device:bootstrap:session:info.
 type Handler struct {
 	bootstrap devicebootstrapsvc.BootstrapService
-	emit      port.Emitter
+	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
 }
@@ -72,11 +72,11 @@ type Handler struct {
 // NewHandler wires the handler.
 func NewHandler(
 	bootstrap devicebootstrapsvc.BootstrapService,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
-	return &Handler{bootstrap: bootstrap, emit: emit, errors: errors, sessions: sessions}
+	return &Handler{bootstrap: bootstrap, dispatch: dispatch, errors: errors, sessions: sessions}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -139,7 +139,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	frame := response.Success(event.SyncDeviceBootstrapSessionInfo, data)
-	if err := h.emit.EmitToSocket(ctx, socketID, frame); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
 		logger.Warn("sync bootstrap:session:info: emit failed (best-effort)",
 			"socket_id", socketID, "target_device_id", payload.DeviceID, "err", err)
 	}
@@ -150,7 +150,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 // and logs + swallows any emit failure.
 func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 	frame := response.Error(event.SyncError, syncErrorData{Code: code})
-	if err := h.emit.EmitToSocket(ctx, socketID, frame); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
 		logger.Warn("sync bootstrap:session:info: error emit failed",
 			"socket_id", socketID, "code", code, "err", err)
 	}

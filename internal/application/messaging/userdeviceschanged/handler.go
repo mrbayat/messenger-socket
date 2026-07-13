@@ -32,7 +32,7 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
-	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
 	"socket-gateway-service/pkg/logger"
@@ -42,12 +42,12 @@ import (
 // Stateless beyond its injected Emitter; shared across the
 // consumer-group session.
 type Handler struct {
-	emit port.Emitter
+	dispatch dispatcher.Dispatcher
 }
 
 // NewHandler wires the handler from its single dependency.
-func NewHandler(emit port.Emitter) *Handler {
-	return &Handler{emit: emit}
+func NewHandler(dispatch dispatcher.Dispatcher) *Handler {
+	return &Handler{dispatch: dispatch}
 }
 
 // Topic returns the Kafka topic this handler consumes.
@@ -93,32 +93,17 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	}
 
 	userID := envelope.Data.UserID
-	// Target the user's all-sessions UserPersonal room — every
-	// connected device of the user receives the nudge. NOT
-	// room.UserDevice (specific device) and NOT
-	// deviceevent.DeviceRoom (substrate's slimmer per-device room).
-	target := room.UserPersonal(userID)
-
-	// Minimal payload — empty data block under the standard
-	// {event, status, data} envelope. response.SuccessEmpty is the
-	// canonical builder for this shape (also used by HEARTBEAT_ACK).
-	// Receivers refresh by calling GET_MY_DEVICES; this is a
-	// trigger, not a data transfer.
+	// Fan out to every live session of the user (directed RouteToUser —
+	// replaces the former UserPersonal room broadcast).
 	payload := response.SuccessEmpty(event.UserDevicesChanged)
-
-	if err := h.emit.EmitToRoom(ctx, target, payload); err != nil {
-		// Emit-layer failure (Socket.IO adapter broken, Redis
-		// adapter unavailable, etc.). NOT a same-class failure as
-		// "no sessions in room" — that path returns nil. Surface to
-		// the runner (log + skip); the next producer-emitted nudge
-		// retries naturally.
-		logger.Error("user.devices.changed: socket emit failed",
+	if err := h.dispatch.RouteToUser(ctx, userID, payload); err != nil {
+		logger.Error("user.devices.changed: route failed",
 			"category", "KAFKA_CONSUMER", "sub_category", "USER_DEVICES_CHANGED",
-			"user_id", userID, "room", target, "err", err)
-		return fmt.Errorf("user.devices.changed: emit to %s: %w", target, err)
+			"user_id", userID, "err", err)
+		return fmt.Errorf("user.devices.changed: route to %s: %w", userID, err)
 	}
 
-	logger.Info("user.devices.changed: socket event emitted",
+	logger.Info("user.devices.changed: socket event routed",
 		"category", "KAFKA_CONSUMER", "sub_category", "USER_DEVICES_CHANGED",
 		"user_id", userID, "event", event.UserDevicesChanged)
 	return nil

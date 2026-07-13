@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	deviceeventstorehandler "socket-gateway-service/internal/application/messaging/deviceeventstore"
 	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
@@ -16,6 +18,8 @@ import (
 	userprofilepictureeventshandler "socket-gateway-service/internal/application/messaging/userprofilepictureevents"
 	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/routing/dispatcher"
+	routingport "socket-gateway-service/internal/application/routing/port"
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
@@ -30,11 +34,16 @@ import (
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
+	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	"socket-gateway-service/internal/domain/event"
 	ratelimitdomain "socket-gateway-service/internal/domain/ratelimit"
 	"socket-gateway-service/internal/infrastructure/config"
+	"socket-gateway-service/internal/infrastructure/routing/localdispatch"
+	"socket-gateway-service/internal/infrastructure/routing/missreporter"
+	routingmodule "socket-gateway-service/internal/infrastructure/routing/module"
+	"socket-gateway-service/internal/infrastructure/routing/pubsub"
 	socketioinfra "socket-gateway-service/internal/infrastructure/socketio"
-	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
+	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
 	callaccepthandler "socket-gateway-service/internal/interfaces/socketio/handler/callaccept"
@@ -79,18 +88,18 @@ import (
 	identifyhandler "socket-gateway-service/internal/interfaces/socketio/identify"
 )
 
-// provideAdapterConstructor extracts the AdapterConstructor from the
-// RedisAdapter wrapper. Wire needs it as the canonical type the Socket.IO
-// server options accept.
-func provideAdapterConstructor(a *socketioadapter.RedisAdapter) socket.AdapterConstructor {
-	return a.Builder()
-}
-
 // provideSocketIOServer extracts the underlying *socket.Server from our
-// wrapper so the Emitter constructor — which depends only on the library
-// type — does not need to know about our wrapper.
+// wrapper so routing (localdispatch / module) and other consumers that
+// depend only on the library type do not need to know about our wrapper.
 func provideSocketIOServer(s *socketioinfra.Server) *socket.Server {
 	return s.IO()
+}
+
+// provideNilSocketIOAdapter returns nil so NewServer keeps the in-memory
+// adapter. Cross-node fan-out is directed routing (handoff §1 / step 5
+// deleted the Redis Socket.IO adapter).
+func provideNilSocketIOAdapter() socket.AdapterConstructor {
+	return nil
 }
 
 // provideRegistrars collects every event handler so the installer can
@@ -347,4 +356,64 @@ func provideTopicHandlers(
 	uppe *userprofilepictureeventshandler.Handler,
 ) []port.TopicHandler {
 	return []port.TopicHandler{uc, ub, uas, gmc, gce, up, des, kbol, udc, uslr, sn, uppe}
+}
+
+// routingLifecycle is the wire-facing bundle for directed routing
+// (Module + Dispatcher facade). Wire allows at most one non-error /
+// non-cleanup return value per provider, so the pair is wrapped here.
+type routingLifecycle struct {
+	Module     *routingmodule.Module
+	Dispatcher dispatcher.Dispatcher
+}
+
+// provideRoutingLifecycle composes the directed-routing Module (Phase 6
+// §5 items 2–3) and the cutover Dispatcher facade. MissReporter publishes
+// DeliveryMiss to message.delivery.miss via the sync Kafka publisher
+// (LogReporter remains the nil-publisher / publish-failure fallback).
+// Transport uses a dedicated pub/sub client with explicit timeouts
+// (review-round-2 §5). Cleanup closes the transport (+ lease deregister).
+func provideRoutingLifecycle(
+	ctx context.Context,
+	cache port.Cache,
+	io *socket.Server,
+	cfg *config.Config,
+	ids *uuidinfra.UUIDv7Generator,
+	missPublisher port.KafkaPublisher,
+) (*routingLifecycle, func(), error) {
+	misses := missreporter.New(missPublisher)
+	pool := cfg.Redis.PoolSize / 4
+	if pool < 4 {
+		pool = 4
+	}
+	opts := pubsub.Options{
+		Addr:         cfg.Redis.Addr,
+		Password:     cfg.Redis.Password,
+		DB:           cfg.Redis.DB,
+		PoolSize:     pool,
+		MinIdleConns: 1,
+		DialTimeout:  5 * time.Second,
+		WriteTimeout: 3 * time.Second,
+		ReadTimeout:  3 * time.Second,
+	}
+	mod, cleanup, err := routingmodule.New(ctx, cache, io, cfg.Routing, opts, misses)
+	if err != nil {
+		return nil, nil, err
+	}
+	local := localdispatch.New(io)
+	disp := dispatcher.NewWithSystemClock(mod.Router, local, ids)
+	return &routingLifecycle{Module: mod, Dispatcher: disp}, cleanup, nil
+}
+
+func provideRoutingModule(r *routingLifecycle) *routingmodule.Module { return r.Module }
+
+func provideRoutingDispatcher(r *routingLifecycle) dispatcher.Dispatcher { return r.Dispatcher }
+
+// provideRoutingHeartbeat / provideRoutingDeregister expose Module fields
+// so wire can inject lifecycle handlers without depending on *Module.
+func provideRoutingHeartbeat(m *routingmodule.Module) routingport.HeartbeatManager {
+	return m.Heartbeat
+}
+
+func provideRoutingDeregister(m *routingmodule.Module) disconnectuc.SessionDeregistrar {
+	return m.Deregister
 }

@@ -117,8 +117,7 @@ import (
 	jwtinfra "socket-gateway-service/internal/infrastructure/jwt"
 	"socket-gateway-service/internal/infrastructure/messaging/kafka"
 	"socket-gateway-service/internal/infrastructure/socketio"
-	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
-	socketioroom "socket-gateway-service/internal/infrastructure/socketio/room"
+	"socket-gateway-service/internal/infrastructure/socketio/deferrednoop"
 	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/archivechatsync"
@@ -178,6 +177,7 @@ var configSet = wire.NewSet(
 	config.AuthCfg,
 	config.JWTCfg,
 	config.RateLimitCfg,
+	config.RoutingCfg,
 )
 
 // NOTE: the per-event rate limiter's component graph (Redis L2 store,
@@ -213,23 +213,28 @@ var infraSet = wire.NewSet(
 	wire.Bind(new(devicecheckpointdomain.Repository), new(*devicecheckpointrepo.Repository)),
 )
 
-// gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
-// the Emitter port, and the RoomJoiner port that use cases depend on.
+// gatewaySet wires the Phase 4 Socket.IO server (in-memory adapter —
+// cross-node fan-out is directed routing, not the Redis Socket.IO adapter).
 var gatewaySet = wire.NewSet(
-	socketioadapter.New,
-	provideAdapterConstructor,
-
+	provideNilSocketIOAdapter,
 	socketio.NewServer,
 	provideSocketIOServer,
+)
 
-	socketio.NewEmitter,
-	wire.Bind(new(port.Emitter), new(*socketio.Emitter)),
-
-	socketio.NewDeviceEventEmitter,
-	wire.Bind(new(port.DeviceEventEmitter), new(*socketio.DeviceEventEmitter)),
-
-	socketioroom.New,
-	wire.Bind(new(port.RoomJoiner), new(*socketioroom.Joiner)),
+// routingSet composes the directed-routing Module + Dispatcher facade
+// (handoff §2 option 2). Field extractors feed Heartbeat / Deregister
+// into lifecycle handlers. deferrednoop stubs bind port.Emitter /
+// RoomJoiner only for the four step-4 TODO(routing) consumers.
+var routingSet = wire.NewSet(
+	provideRoutingLifecycle,
+	provideRoutingModule,
+	provideRoutingDispatcher,
+	provideRoutingHeartbeat,
+	provideRoutingDeregister,
+	deferrednoop.NewDeferredNoopEmitter,
+	wire.Bind(new(port.Emitter), new(*deferrednoop.DeferredNoopEmitter)),
+	deferrednoop.NewDeferredNoopRoomJoiner,
+	wire.Bind(new(port.RoomJoiner), new(*deferrednoop.DeferredNoopRoomJoiner)),
 )
 
 // handlersSet wires every per-event handler and aggregates them into a
@@ -794,6 +799,6 @@ var applicationServicesSet = wire.NewSet(
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
 
 func initializeApp(ctx context.Context) (*app, func(), error) {
-	wire.Build(configSet, infraSet, gatewaySet, handlersSet, grpcSet, asyncSet, applicationServicesSet, kafkaConsumerSet, appSet)
+	wire.Build(configSet, infraSet, gatewaySet, routingSet, handlersSet, grpcSet, asyncSet, applicationServicesSet, kafkaConsumerSet, appSet)
 	return nil, nil, nil
 }

@@ -48,6 +48,7 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
 	"socket-gateway-service/internal/domain/event"
@@ -71,7 +72,7 @@ type Handler struct {
 	sessions  socketsession.SocketSessionStore
 	callState call.CallStateStore
 	media     port.MediaClient
-	emit      port.Emitter
+	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 }
 
@@ -81,7 +82,7 @@ func NewHandler(
 	sessions socketsession.SocketSessionStore,
 	callState call.CallStateStore,
 	media port.MediaClient,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
@@ -89,7 +90,7 @@ func NewHandler(
 		sessions:  sessions,
 		callState: callState,
 		media:     media,
-		emit:      emit,
+		dispatch:  dispatch,
 		errors:    errors,
 	}
 }
@@ -142,12 +143,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// calleeId.
 	if !found {
 		logger.Info("call:mute not found (missing)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID)
-		_ = h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 	if callData.CallerID != userID && callData.CalleeID != userID {
 		logger.Warn("call:mute not found (user is not a participant)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID)
-		_ = h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 

@@ -8,9 +8,12 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
+	routingport "socket-gateway-service/internal/application/routing/port"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/presence"
+	"socket-gateway-service/internal/domain/routing"
 	"socket-gateway-service/pkg/logger"
 )
 
@@ -18,41 +21,46 @@ import (
 //  1. Build the standard HEARTBEAT_ACK response (response builder).
 //  2. Emit it on the originating socket — synchronous, in-memory; this
 //     is the fast path the client perceives.
-//  3. Hand off the user-presence DeviceHeartbeat gRPC call to the
+//  3. Touch the directed-routing session TTL (batched flush).
+//  4. Hand off the user-presence DeviceHeartbeat gRPC call to the
 //     AsyncRunner — non-blocking; the WebSocket goroutine returns
 //     immediately and the gRPC peer's latency never touches the WS path.
 //
 // Dependencies are all narrow application-layer ports — no gRPC,
 // Socket.IO, or goroutine plumbing leaks in.
 type UseCase struct {
-	emit        port.Emitter
+	dispatch    dispatcher.Dispatcher
 	presenceCli port.UserPresenceClient
 	async       port.AsyncRunner
 	sessions    socketsession.SocketSessionStore
+	routingHB   routingport.HeartbeatManager
 }
 
 // NewUseCase wires the use case from its dependencies. The session
 // store supplies the authenticated UserID / DeviceID that identify
 // which device is heartbeating — those values flow into the gRPC
 // DeviceHeartbeatRequest so the presence service can refresh the right
-// key, not a placeholder.
+// key, not a placeholder. routingHB refreshes the Connection Registry
+// session TTL (TouchSession).
 func NewUseCase(
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	presenceCli port.UserPresenceClient,
 	async port.AsyncRunner,
 	sessions socketsession.SocketSessionStore,
+	routingHB routingport.HeartbeatManager,
 ) *UseCase {
 	return &UseCase{
-		emit:        emit,
+		dispatch:    dispatch,
 		presenceCli: presenceCli,
 		async:       async,
 		sessions:    sessions,
+		routingHB:   routingHB,
 	}
 }
 
 // Handle runs synchronously on the WebSocket goroutine. Sequence:
 //
-//	[WS goroutine]  emit ACK → resolve session → schedule(async) → return
+//	[WS goroutine]  emit ACK → resolve session → TouchSession → schedule(async) → return
 //	[pool worker]   gRPC DeviceHeartbeat call (fire-and-forget)
 //
 // Fire-and-forget semantics: the gRPC result is intentionally
@@ -81,7 +89,7 @@ func NewUseCase(
 // the closure: it dies the moment Handle returns, which would cancel
 // the gRPC call before it leaves the worker.
 func (u *UseCase) Handle(ctx context.Context, socketID string) error {
-	if err := u.emit.EmitToSocket(ctx, socketID,
+	if err := u.dispatch.EmitLocal(ctx, socketID,
 		response.SuccessEmpty(event.HeartbeatAck)); err != nil {
 		return err
 	}
@@ -102,6 +110,11 @@ func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 	// values stay valid (Go string immutability).
 	userID := session.UserID
 	deviceID := session.DeviceID
+
+	// TouchSession only reads SocketID from the routing.Session (buffers
+	// it for the batched TTL flush). Passing a SocketID-only value avoids
+	// exposing SessionTable outside the routing module.
+	u.routingHB.TouchSession(routing.Session{SocketID: routing.SocketID(socketID)})
 
 	cli := u.presenceCli
 	u.async.Run(func(taskCtx context.Context) {

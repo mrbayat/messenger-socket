@@ -31,11 +31,10 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -109,7 +108,7 @@ type syncErrorData struct {
 // Handler implements handler.Registrar for sync:device:bootstrap:batch.
 type Handler struct {
 	bootstrap devicebootstrapsvc.BootstrapService
-	emit      port.Emitter
+	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
 }
@@ -117,11 +116,11 @@ type Handler struct {
 // NewHandler wires the handler.
 func NewHandler(
 	bootstrap devicebootstrapsvc.BootstrapService,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
-	return &Handler{bootstrap: bootstrap, emit: emit, errors: errors, sessions: sessions}
+	return &Handler{bootstrap: bootstrap, dispatch: dispatch, errors: errors, sessions: sessions}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -205,14 +204,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 // failure is logged, not surfaced — the batch is already persisted and a
 // re-send re-relays.
 func (h *Handler) relayToWeb(ctx context.Context, sess devicebootstrapsvc.Session, batchIndex int, isLast bool, conversations []conversation) {
-	target := room.UserDevice(sess.UserID, sess.DeviceID) // the web (target) device
 	frame := response.Success(event.SyncDeviceBootstrapData, dataFrame{
 		SessionID:     sess.SessionID,
 		BatchIndex:    batchIndex,
 		IsLastBatch:   isLast,
 		Conversations: conversations,
 	})
-	if err := h.emit.EmitToRooms(ctx, []string{target}, frame); err != nil {
+	if err := h.dispatch.RouteToDevice(ctx, sess.UserID, sess.DeviceID, frame); err != nil {
 		logger.Warn("sync bootstrap:batch: relay to web failed (best-effort)",
 			"session_id", sess.SessionID, "batch_index", batchIndex,
 			"target_device_id", sess.DeviceID, "err", err)
@@ -231,7 +229,7 @@ func (h *Handler) emitAck(ctx context.Context, socketID, sessionID, targetDevice
 		BatchIndex:     batchIndex,
 		IsLastBatch:    isLast,
 	})
-	if err := h.emit.EmitToSocket(ctx, socketID, frame); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
 		logger.Warn("sync bootstrap:batch: ack emit failed (best-effort)",
 			"socket_id", socketID, "session_id", sessionID, "batch_index", batchIndex, "err", err)
 	}
@@ -241,7 +239,7 @@ func (h *Handler) emitAck(ctx context.Context, socketID, sessionID, targetDevice
 // and logs + swallows any emit failure.
 func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 	frame := response.Error(event.SyncError, syncErrorData{Code: code})
-	if err := h.emit.EmitToSocket(ctx, socketID, frame); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
 		logger.Warn("sync bootstrap:batch: error emit failed",
 			"socket_id", socketID, "code", code, "err", err)
 	}

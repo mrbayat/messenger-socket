@@ -23,10 +23,10 @@ package handler
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/socketsession"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	"socket-gateway-service/internal/domain/event"
@@ -100,7 +100,8 @@ func Install(
 	sessionStore socketsession.SocketSessionStore,
 	authValidator socketsession.SocketAuthValidator,
 	disconnectHandler disconnectuc.Handler,
-	rooms port.RoomJoiner,
+	register hello.ConnectionRegistrar,
+	registerRetryBudget time.Duration,
 	rateLimiter ratelimitmw.Decider,
 	rlRejectOnMissingUser bool,
 ) {
@@ -128,11 +129,12 @@ func Install(
 
 		// Connect-time authentication (server-initiated hook). Builds
 		// the session from the gateway-injected JWT headers, stores it,
-		// and joins the user's rooms — or disconnects the socket on any
-		// invalid/missing header. Runs before any inbound event can be
+		// and registers with the directed-routing Connection Registry —
+		// or disconnects the socket on any invalid/missing header or
+		// stale registration. Runs before any inbound event can be
 		// processed, so the per-event middleware below always finds a
 		// stored session for a valid connection.
-		hello.OnConnect(context.Background(), s, sessionStore, rooms)
+		hello.OnConnect(context.Background(), s, sessionStore, register, registerRetryBudget)
 
 		// Permanent per-event authentication guard.
 		//
@@ -245,7 +247,7 @@ func Install(
 			// gRPC closure's locals. If sessionStore.Delete were
 			// to run first, Handle's Get would return
 			// (zero, false) and the cleanup would silently
-			// no-op — no room leave, no DeviceOffline call.
+			// no-op — no deregister, no DeviceOffline call.
 			// Keep Handle ABOVE Delete.
 			disconnectHandler.Handle(socketID)
 			sessionStore.Delete(socketID)

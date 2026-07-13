@@ -56,7 +56,7 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
@@ -78,7 +78,7 @@ import (
 // is structurally identical to the send handler.
 type Handler struct {
 	validator  directmessage.EditDirectMessageValidator
-	emit       port.Emitter
+	dispatch   dispatcher.Dispatcher
 	userBlocks userblocksvc.UserBlockService
 	dispatcher directmessage.EditDirectMessageDeliveryDispatcher
 	senderSync directmessage.EditDirectMessageSenderSyncDispatcher
@@ -89,7 +89,7 @@ type Handler struct {
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
 	validator directmessage.EditDirectMessageValidator,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	userBlocks userblocksvc.UserBlockService,
 	dispatcher directmessage.EditDirectMessageDeliveryDispatcher,
 	senderSync directmessage.EditDirectMessageSenderSyncDispatcher,
@@ -98,7 +98,7 @@ func NewHandler(
 ) *Handler {
 	return &Handler{
 		validator:  validator,
-		emit:       emit,
+		dispatch:   dispatch,
 		userBlocks: userBlocks,
 		dispatcher: dispatcher,
 		senderSync: senderSync,
@@ -199,7 +199,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// counter so chronic abusive-sender patterns are visible
 		// to operations (NEVER to the sender).
 		_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(payload, senderUserID, senderDeviceID))
-		_ = h.emit.EmitToSocket(ctx, socketID, ackEnvelope)
+		_ = h.dispatch.EmitLocal(ctx, socketID, ackEnvelope)
 		return nil
 	}
 
@@ -209,7 +209,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// fanout. Order mirrors the send handler — the originating
 	// socket gets immediate confirmation; the fanout latency is
 	// invisible to the sender.
-	if err := h.emit.EmitToSocket(ctx, socketID, ackEnvelope); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, ackEnvelope); err != nil {
 		return fmt.Errorf("edit-direct-message: emit ack: %w", err)
 	}
 

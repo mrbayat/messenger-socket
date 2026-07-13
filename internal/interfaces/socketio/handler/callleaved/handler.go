@@ -56,9 +56,9 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	mediapb "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
@@ -83,6 +83,7 @@ type Handler struct {
 	media     port.MediaClient
 	rooms     port.RoomJoiner
 	emit      port.Emitter
+	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 }
 
@@ -94,6 +95,7 @@ func NewHandler(
 	media port.MediaClient,
 	rooms port.RoomJoiner,
 	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
@@ -103,6 +105,7 @@ func NewHandler(
 		media:     media,
 		rooms:     rooms,
 		emit:      emit,
+		dispatch:  dispatch,
 		errors:    errors,
 	}
 }
@@ -155,12 +158,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// calleeId.
 	if !found {
 		logger.Info("call:leaved not found (missing)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-		_ = h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 	if callData.CallerID != userID && callData.CalleeID != userID {
 		logger.Warn("call:leaved not found (user is not a participant)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-		_ = h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 
@@ -202,25 +205,27 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// Broadcast to the WHOLE room INCLUDING the leaver, BEFORE eviction
 	// (so the sockets about to be evicted still receive it).
-	if err := h.emit.EmitToRoom(ctx, room.Call(callRoomID), response.Success(event.CallEnded, call.CallEndedData{
-		CallRoomID: callRoomID,
-		UserID:     userID,
-	})); err != nil {
-		return err
-	}
+	// TODO(routing): call media-room signaling not migrated — call:members resolve → Route(user,device), deliver-to-all-incl-producer (see directed-routing-cutover-migration-map.md §STOP-1)
+	// if err := h.emit.EmitToRoom(ctx, room.Call(callRoomID), response.Success(event.CallEnded, call.CallEndedData{
+	// 	CallRoomID: callRoomID,
+	// 	UserID:     userID,
+	// })); err != nil {
+	// 	return err
+	// }
 
 	// chatType-conditional eviction.
-	if isDirect {
-		if err := h.rooms.EvictAll(ctx, room.Call(callRoomID)); err != nil {
-			return err
-		}
-		logger.Info("call:leaved DIRECT — room evicted", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-	} else {
-		if err := h.rooms.Leave(ctx, socketID, room.Call(callRoomID)); err != nil {
-			return err
-		}
-		logger.Info("call:leaved GROUP — leaver evicted", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-	}
+	// TODO(routing): call media-room signaling not migrated — call:members resolve → Route(user,device), deliver-to-all-incl-producer (see directed-routing-cutover-migration-map.md §STOP-1)
+	// if isDirect {
+	// 	if err := h.rooms.EvictAll(ctx, room.Call(callRoomID)); err != nil {
+	// 		return err
+	// 	}
+	// 	logger.Info("call:leaved DIRECT — room evicted", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
+	// } else {
+	// 	if err := h.rooms.Leave(ctx, socketID, room.Call(callRoomID)); err != nil {
+	// 		return err
+	// 	}
+	// 	logger.Info("call:leaved GROUP — leaver evicted", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
+	// }
 
 	return nil
 }

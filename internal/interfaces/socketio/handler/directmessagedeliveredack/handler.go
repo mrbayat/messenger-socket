@@ -48,8 +48,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/event"
@@ -75,7 +75,7 @@ import (
 //     on panics / unexpected non-nil returns).
 type Handler struct {
 	validator     directmessage.DirectMessageDeliveredAckValidator
-	emit          port.Emitter
+	dispatch      dispatcher.Dispatcher
 	tracker       directmessage.MessageAckTracker
 	confirmFanout directmessage.DirectMessageDeliveredConfirmDispatcher
 	errors        domainsocketio.SocketErrorResponder
@@ -92,7 +92,7 @@ type Handler struct {
 // deviceEventSeq field.
 func NewHandler(
 	validator directmessage.DirectMessageDeliveredAckValidator,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	tracker directmessage.MessageAckTracker,
 	confirmFanout directmessage.DirectMessageDeliveredConfirmDispatcher,
 	errors domainsocketio.SocketErrorResponder,
@@ -100,7 +100,7 @@ func NewHandler(
 ) *Handler {
 	return &Handler{
 		validator:     validator,
-		emit:          emit,
+		dispatch:      dispatch,
 		tracker:       tracker,
 		confirmFanout: confirmFanout,
 		errors:        errors,
@@ -174,7 +174,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		ChatID:     payload.ChatID,
 		MessageIDs: payload.MessageIDs,
 	}
-	if err := h.emit.EmitToSocket(ctx, socketID, response.Success(event.DirectMessageDeliveredAck, echo)); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(event.DirectMessageDeliveredAck, echo)); err != nil {
 		// Continue — the idempotency check still needs to run so
 		// duplicate-ack accounting stays correct.
 		logger.Warn("direct-message-delivered-ack: echo emit failed",

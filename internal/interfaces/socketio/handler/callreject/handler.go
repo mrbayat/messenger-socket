@@ -43,11 +43,10 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -67,7 +66,7 @@ type Handler struct {
 	validator call.RejectCallValidator
 	sessions  socketsession.SocketSessionStore
 	callState call.CallStateStore
-	emit      port.Emitter
+	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 }
 
@@ -76,14 +75,14 @@ func NewHandler(
 	validator call.RejectCallValidator,
 	sessions socketsession.SocketSessionStore,
 	callState call.CallStateStore,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
 		validator: validator,
 		sessions:  sessions,
 		callState: callState,
-		emit:      emit,
+		dispatch:  dispatch,
 		errors:    errors,
 	}
 }
@@ -139,12 +138,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// calleeId, which is the very leakage this collapse prevents.
 	if !found {
 		logger.Info("call:rejected not found (missing)", "socket_id", socketID, "sender_user_id", senderUserID, "call_room_id", callRoomID)
-		_ = h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 	if callData.CalleeID != senderUserID {
 		logger.Warn("call:rejected not found (sender is not the callee)", "socket_id", socketID, "sender_user_id", senderUserID, "call_room_id", callRoomID)
-		_ = h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 
@@ -156,7 +155,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// Notify the original CALLER's personal room (all their devices).
 	// NOT the callee (who just declined), NOT the sender socket.
-	if err := h.emit.EmitToRoom(ctx, room.UserPersonal(callData.CallerID), response.Success(event.CallRejected, call.CallRoomRef{
+	if err := h.dispatch.RouteToUser(ctx, callData.CallerID, response.Success(event.CallRejected, call.CallRoomRef{
 		CallRoomID: callRoomID,
 	})); err != nil {
 		return err

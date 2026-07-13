@@ -29,9 +29,8 @@ import (
 	"errors"
 	"fmt"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
-	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
 	"socket-gateway-service/pkg/logger"
@@ -41,12 +40,12 @@ import (
 // Stateless beyond its injected Emitter; shared across the
 // consumer-group session.
 type Handler struct {
-	emit port.Emitter
+	dispatch dispatcher.Dispatcher
 }
 
 // NewHandler wires the handler from its single dependency.
-func NewHandler(emit port.Emitter) *Handler {
-	return &Handler{emit: emit}
+func NewHandler(dispatch dispatcher.Dispatcher) *Handler {
+	return &Handler{dispatch: dispatch}
 }
 
 // Topic returns the Kafka topic this handler consumes.
@@ -108,23 +107,17 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	// room.UserPersonal (which fans to every device of the user)
 	// and NOT deviceevent.DeviceRoom (which would alias the
 	// device-event substrate's persistent channel).
-	target := room.UserDevice(userID, deviceID)
 	payload := response.Success(event.DeviceOPKLow, nudgeData{Remaining: "LOW"})
 
-	if err := h.emit.EmitToRoom(ctx, target, payload); err != nil {
-		// Emit-layer failure (Socket.IO adapter broken, Redis
-		// adapter unavailable, etc.). NOT a same-class failure
-		// as "device offline" — that path returns nil from
-		// EmitToRoom. Surface to the runner (log + skip); the
-		// next producer-emitted nudge retries naturally.
-		logger.Error("key_bundle.opk.low: socket emit failed",
+	if err := h.dispatch.RouteToDevice(ctx, userID, deviceID, payload); err != nil {
+		logger.Error("key_bundle.opk.low: route failed",
 			"category", "KAFKA_CONSUMER", "sub_category", "OPK_LOW",
 			"user_id", userID, "device_id", deviceID,
-			"room", target, "err", err)
-		return fmt.Errorf("key_bundle.opk.low: emit to %s: %w", target, err)
+			"err", err)
+		return fmt.Errorf("key_bundle.opk.low: route to %s/%s: %w", userID, deviceID, err)
 	}
 
-	logger.Info("key_bundle.opk.low: socket event emitted",
+	logger.Info("key_bundle.opk.low: socket event routed",
 		"category", "KAFKA_CONSUMER", "sub_category", "OPK_LOW",
 		"user_id", userID, "device_id", deviceID,
 		"event", event.DeviceOPKLow)

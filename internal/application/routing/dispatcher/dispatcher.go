@@ -1,0 +1,167 @@
+// Package dispatcher provides the cutover-facing facade that wraps
+// MessageRouter + LocalSocketDispatcher into a single handler dependency.
+//
+// Call sites currently inject Emitter / DeviceEventEmitter / RoomJoiner.
+// After cutover they inject one Dispatcher instead:
+//   - ACK / response to the originating socket → EmitLocal
+//   - user-addressed fan-out → RouteToUser / RouteToUsers
+//   - device-addressed fan-out → RouteToDevice
+//
+// RoomJoiner is not part of this facade — room membership is dropped at
+// the lifecycle hooks (Register/Deregister), not re-expressed here.
+//
+// Additive cutover package: does not modify Phase 5 domain/usecase/infra
+// implementations. Payload is opaque JSON bytes on the wire; the router
+// never inspects it. MessageID is allocated here so producers need not.
+package dispatcher
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"socket-gateway-service/internal/application/routing/port"
+	"socket-gateway-service/internal/domain/routing"
+)
+
+// Dispatcher is the single handler-facing port that replaces Emitter and
+// DeviceEventEmitter for directed delivery. Methods take `any` payloads
+// (same as the old emitters) and marshal them to JSON before routing /
+// local emit.
+type Dispatcher interface {
+	// EmitLocal delivers payload to a socket on THIS node only (ACKs /
+	// request-response). If the socket is not local, the call is a
+	// best-effort no-op (nil) — the client already disconnected.
+	EmitLocal(ctx context.Context, socketID string, payload any) error
+
+	// RouteToUser delivers payload to every live session of one user.
+	RouteToUser(ctx context.Context, userID string, payload any) error
+
+	// RouteToUsers delivers payload to every live session of each listed
+	// user. Empty userIDs is a no-op.
+	RouteToUsers(ctx context.Context, userIDs []string, payload any) error
+
+	// RouteToDevice delivers payload to live sessions of one (user, device).
+	RouteToDevice(ctx context.Context, userID, deviceID string, payload any) error
+
+	// Route is the escape hatch for callers that already built an
+	// OutboundMessage (MessageID / Recipients / Payload set).
+	Route(ctx context.Context, msg routing.OutboundMessage) (routing.DeliveryOutcome, error)
+}
+
+// Facade implements Dispatcher over the frozen routing ports.
+type Facade struct {
+	router port.MessageRouter
+	local  port.LocalSocketDispatcher
+	ids    port.IDGenerator
+	clock  port.Clock
+}
+
+// New constructs the facade. ids allocates MessageID / TraceID; clock
+// stamps CreatedAt (inject fixedClock in tests).
+func New(router port.MessageRouter, local port.LocalSocketDispatcher, ids port.IDGenerator, clock port.Clock) *Facade {
+	return &Facade{router: router, local: local, ids: ids, clock: clock}
+}
+
+var _ Dispatcher = (*Facade)(nil)
+
+// EmitLocal marshals payload and emits on this node only.
+func (f *Facade) EmitLocal(ctx context.Context, socketID string, payload any) error {
+	if socketID == "" {
+		return fmt.Errorf("dispatcher: empty socket id")
+	}
+	raw, err := marshalPayload(payload)
+	if err != nil {
+		return fmt.Errorf("dispatcher: marshal local payload: %w", err)
+	}
+	_, err = f.local.EmitLocal(ctx, routing.SocketID(socketID), raw)
+	if err != nil {
+		return fmt.Errorf("dispatcher: emit local %s: %w", socketID, err)
+	}
+	// !found → best-effort drop (ACK to a gone socket).
+	return nil
+}
+
+// RouteToUser routes to Recipient{UserID}.
+func (f *Facade) RouteToUser(ctx context.Context, userID string, payload any) error {
+	if userID == "" {
+		return fmt.Errorf("dispatcher: empty user id")
+	}
+	return f.routeRecipients(ctx, payload, []routing.Recipient{{UserID: routing.UserID(userID)}})
+}
+
+// RouteToUsers routes to one Recipient per userID.
+func (f *Facade) RouteToUsers(ctx context.Context, userIDs []string, payload any) error {
+	if len(userIDs) == 0 {
+		return nil
+	}
+	recipients := make([]routing.Recipient, 0, len(userIDs))
+	for _, u := range userIDs {
+		if u == "" {
+			return fmt.Errorf("dispatcher: empty user id in userIDs")
+		}
+		recipients = append(recipients, routing.Recipient{UserID: routing.UserID(u)})
+	}
+	return f.routeRecipients(ctx, payload, recipients)
+}
+
+// RouteToDevice routes to Recipient{UserID, DeviceID}.
+func (f *Facade) RouteToDevice(ctx context.Context, userID, deviceID string, payload any) error {
+	if userID == "" {
+		return fmt.Errorf("dispatcher: empty user id")
+	}
+	if deviceID == "" {
+		return fmt.Errorf("dispatcher: empty device id")
+	}
+	return f.routeRecipients(ctx, payload, []routing.Recipient{{
+		UserID:   routing.UserID(userID),
+		DeviceID: routing.DeviceID(deviceID),
+	}})
+}
+
+// Route delegates to the underlying MessageRouter unchanged.
+func (f *Facade) Route(ctx context.Context, msg routing.OutboundMessage) (routing.DeliveryOutcome, error) {
+	return f.router.Route(ctx, msg)
+}
+
+func (f *Facade) routeRecipients(ctx context.Context, payload any, recipients []routing.Recipient) error {
+	raw, err := marshalPayload(payload)
+	if err != nil {
+		return fmt.Errorf("dispatcher: marshal route payload: %w", err)
+	}
+	_, err = f.router.Route(ctx, routing.OutboundMessage{
+		MessageID:  f.ids.NewMessageID(),
+		Payload:    raw,
+		Recipients: recipients,
+		CreatedAt:  f.clock.Now(),
+		TraceID:    f.ids.NewTraceID(),
+	})
+	return err
+}
+
+// marshalPayload encodes any → []byte. []byte and json.RawMessage pass
+// through unchanged so callers that already serialized stay zero-copy.
+func marshalPayload(payload any) ([]byte, error) {
+	switch v := payload.(type) {
+	case nil:
+		return nil, fmt.Errorf("nil payload")
+	case []byte:
+		return v, nil
+	case json.RawMessage:
+		return []byte(v), nil
+	default:
+		return json.Marshal(v)
+	}
+}
+
+// systemClock is the production Clock when callers do not inject one.
+type systemClock struct{}
+
+func (systemClock) Now() time.Time { return time.Now() }
+
+// NewWithSystemClock is a convenience constructor for composition roots
+// that do not already hold a Clock.
+func NewWithSystemClock(router port.MessageRouter, local port.LocalSocketDispatcher, ids port.IDGenerator) *Facade {
+	return New(router, local, ids, systemClock{})
+}

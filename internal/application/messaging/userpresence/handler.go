@@ -42,11 +42,8 @@ import (
 	"fmt"
 
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/internal/application/response"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
-	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements port.TopicHandler for the user-presence
@@ -131,63 +128,64 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return fmt.Errorf("user-presence: invalid payload: %w", err)
 	}
 
-	presenceUserID := env.Data.UserID
-
-	// Step 1 — resolve the subscribed socket IDs from the Phase 1
-	// presence:subs:{presenceUserID} SET. Empty (key absent OR no
-	// subscribers) means nobody is listening; skip the emit entirely.
-	// Subscribers normalises missing-key to a non-nil empty slice, so
-	// a simple len check suffices.
-	socketIDs, err := h.presence.Subscribers(ctx, presenceUserID)
-	if err != nil {
-		// Transport failure on the subscriber lookup. Log + return
-		// nil — best-effort; the next presence event will retry
-		// naturally. Returning the error would just add a redundant
-		// runner-side log; the WARN here carries the full context.
-		logger.Warn("user-presence: Subscribers lookup failed; skipping broadcast",
-			"kind", "kafka", "scope", "user_presence",
-			"user_id", presenceUserID,
-			"err", err)
-		return nil
-	}
-	if len(socketIDs) == 0 {
-		logger.Debug("user-presence: user has no subscribers; nothing to emit",
-			"kind", "kafka", "scope", "user_presence",
-			"user_id", presenceUserID,
-			"status", string(env.Data.Status))
-		return nil
-	}
-
-	// Step 2 — build the payload ONCE and reuse it for every socket.
-	payload := response.Success(event.PresenceUpdate, presenceUpdateData{
-		UserID:     presenceUserID,
-		Status:     env.Data.Status,
-		LastSeenAt: env.Data.LastSeenAt,
-	})
-
-	// Step 3 — emit to each subscribed socket. A per-socket failure is
-	// logged and the loop CONTINUES so one dead socket doesn't abort
-	// delivery to the rest. EmitToSocket addresses the socket directly
-	// (routed across the cluster by the Socket.IO Redis Adapter).
-	var failed int
-	for _, socketID := range socketIDs {
-		if err := h.emit.EmitToSocket(ctx, socketID, payload); err != nil {
-			failed++
-			logger.Warn("user-presence: PRESENCE_UPDATE emit failed for socket; continuing",
-				"kind", "kafka", "scope", "user_presence",
-				"user_id", presenceUserID,
-				"socket_id", socketID,
-				"err", err)
-		}
-	}
-
-	logger.Info("user-presence: PRESENCE_UPDATE emit completed",
-		"kind", "kafka", "scope", "user_presence",
-		"user_id", presenceUserID,
-		"status", string(env.Data.Status),
-		"last_seen_at", env.Data.LastSeenAt,
-		"subscriber_count", len(socketIDs),
-		"failed_count", failed)
+	// TODO(routing): presence subscriber fan-out not migrated — Subscribers(userID) → []socketID → EmitToSocket; needs directed Route replacement (see directed-routing-cutover-migration-map.md §STOP-2)
+	// presenceUserID := env.Data.UserID
+	//
+	// // Step 1 — resolve the subscribed socket IDs from the Phase 1
+	// // presence:subs:{presenceUserID} SET. Empty (key absent OR no
+	// // subscribers) means nobody is listening; skip the emit entirely.
+	// // Subscribers normalises missing-key to a non-nil empty slice, so
+	// // a simple len check suffices.
+	// socketIDs, err := h.presence.Subscribers(ctx, presenceUserID)
+	// if err != nil {
+	// 	// Transport failure on the subscriber lookup. Log + return
+	// 	// nil — best-effort; the next presence event will retry
+	// 	// naturally. Returning the error would just add a redundant
+	// 	// runner-side log; the WARN here carries the full context.
+	// 	logger.Warn("user-presence: Subscribers lookup failed; skipping broadcast",
+	// 		"kind", "kafka", "scope", "user_presence",
+	// 		"user_id", presenceUserID,
+	// 		"err", err)
+	// 	return nil
+	// }
+	// if len(socketIDs) == 0 {
+	// 	logger.Debug("user-presence: user has no subscribers; nothing to emit",
+	// 		"kind", "kafka", "scope", "user_presence",
+	// 		"user_id", presenceUserID,
+	// 		"status", string(env.Data.Status))
+	// 	return nil
+	// }
+	//
+	// // Step 2 — build the payload ONCE and reuse it for every socket.
+	// payload := response.Success(event.PresenceUpdate, presenceUpdateData{
+	// 	UserID:     presenceUserID,
+	// 	Status:     env.Data.Status,
+	// 	LastSeenAt: env.Data.LastSeenAt,
+	// })
+	//
+	// // Step 3 — emit to each subscribed socket. A per-socket failure is
+	// // logged and the loop CONTINUES so one dead socket doesn't abort
+	// // delivery to the rest. EmitToSocket addresses the socket directly
+	// // (routed across the cluster by the Socket.IO Redis Adapter).
+	// var failed int
+	// for _, socketID := range socketIDs {
+	// 	if err := h.emit.EmitToSocket(ctx, socketID, payload); err != nil {
+	// 		failed++
+	// 		logger.Warn("user-presence: PRESENCE_UPDATE emit failed for socket; continuing",
+	// 			"kind", "kafka", "scope", "user_presence",
+	// 			"user_id", presenceUserID,
+	// 			"socket_id", socketID,
+	// 			"err", err)
+	// 	}
+	// }
+	//
+	// logger.Info("user-presence: PRESENCE_UPDATE emit completed",
+	// 	"kind", "kafka", "scope", "user_presence",
+	// 	"user_id", presenceUserID,
+	// 	"status", string(env.Data.Status),
+	// 	"last_seen_at", env.Data.LastSeenAt,
+	// 	"subscriber_count", len(socketIDs),
+	// 	"failed_count", failed)
 	return nil
 }
 

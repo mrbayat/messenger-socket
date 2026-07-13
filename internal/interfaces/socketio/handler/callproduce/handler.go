@@ -51,9 +51,9 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	mediapb "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
@@ -76,6 +76,7 @@ type Handler struct {
 	callState call.CallStateStore
 	media     port.MediaClient
 	emit      port.Emitter
+	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 }
 
@@ -86,6 +87,7 @@ func NewHandler(
 	callState call.CallStateStore,
 	media port.MediaClient,
 	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
@@ -94,6 +96,7 @@ func NewHandler(
 		callState: callState,
 		media:     media,
 		emit:      emit,
+		dispatch:  dispatch,
 		errors:    errors,
 	}
 }
@@ -146,12 +149,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// calleeId.
 	if !found {
 		logger.Info("call:produce not found (missing)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID)
-		_ = h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 	if callData.CallerID != userID && callData.CalleeID != userID {
 		logger.Warn("call:produce not found (user is not a participant)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID)
-		_ = h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 
@@ -187,7 +190,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// DUAL EMIT — ack to the producer FIRST (so it has confirmation
 	// before anyone consumes), then broadcast to the rest of the room.
-	if err := h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallProduceAck, call.CallProduceAckData{
+	if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallProduceAck, call.CallProduceAckData{
 		ProducerID: producerID,
 	})); err != nil {
 		return err
@@ -196,12 +199,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// Broadcast to the call room EXCLUDING the producer's own socket
 	// (it already got the ack). Other participants CALL_CONSUME using
 	// { producerId, kind }.
-	if err := h.emit.EmitToRoomExcept(ctx, room.Call(callRoomID), socketID, response.Success(event.CallNewProducer, call.CallNewProducerData{
-		ProducerID: producerID,
-		Kind:       payload.Kind,
-	})); err != nil {
-		return err
-	}
+	// TODO(routing): call media-room signaling not migrated — call:members resolve → Route(user,device), deliver-to-all-incl-producer (see directed-routing-cutover-migration-map.md §STOP-1)
+	// if err := h.emit.EmitToRoomExcept(ctx, room.Call(callRoomID), socketID, response.Success(event.CallNewProducer, call.CallNewProducerData{
+	// 	ProducerID: producerID,
+	// 	Kind:       payload.Kind,
+	// })); err != nil {
+	// 	return err
+	// }
 
 	logger.Info("call:produce success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "kind", string(payload.Kind), "producer_id", producerID)
 	return nil

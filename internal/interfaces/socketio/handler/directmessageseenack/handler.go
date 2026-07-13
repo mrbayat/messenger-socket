@@ -49,7 +49,7 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/event"
@@ -65,7 +65,7 @@ import (
 // handlers.
 type Handler struct {
 	validator  directmessage.DirectMessageSeenAckValidator
-	emit       port.Emitter
+	dispatch   dispatcher.Dispatcher
 	tracker    directmessage.MessageAckTracker
 	seenFanout directmessage.DirectMessageSeenDispatcher
 	errors     domainsocketio.SocketErrorResponder
@@ -82,7 +82,7 @@ type Handler struct {
 // deviceEventSeq field.
 func NewHandler(
 	validator directmessage.DirectMessageSeenAckValidator,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	tracker directmessage.MessageAckTracker,
 	seenFanout directmessage.DirectMessageSeenDispatcher,
 	errors domainsocketio.SocketErrorResponder,
@@ -90,7 +90,7 @@ func NewHandler(
 ) *Handler {
 	return &Handler{
 		validator:  validator,
-		emit:       emit,
+		dispatch:   dispatch,
 		tracker:    tracker,
 		seenFanout: seenFanout,
 		errors:     errors,
@@ -156,7 +156,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		ChatID:     payload.ChatID,
 		MessageIDs: payload.MessageIDs,
 	}
-	if err := h.emit.EmitToSocket(ctx, socketID, ackEnvelope{
+	if err := h.dispatch.EmitLocal(ctx, socketID, ackEnvelope{
 		Event: event.DirectMessageSeenAck,
 		Data:  echo,
 	}); err != nil {

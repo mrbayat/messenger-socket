@@ -43,8 +43,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/pinchat"
 	"socket-gateway-service/internal/domain/event"
@@ -58,7 +58,7 @@ import (
 type Handler struct {
 	validator  pinchat.PinChatSyncValidator
 	dispatcher pinchat.PinChatSyncDispatcher
-	emit       port.Emitter
+	dispatch   dispatcher.Dispatcher
 	errors     domainsocketio.SocketErrorResponder
 	sessions   socketsession.SocketSessionStore
 }
@@ -67,14 +67,14 @@ type Handler struct {
 func NewHandler(
 	validator pinchat.PinChatSyncValidator,
 	dispatcher pinchat.PinChatSyncDispatcher,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
 		validator:  validator,
 		dispatcher: dispatcher,
-		emit:       emit,
+		dispatch:   dispatch,
 		errors:     errors,
 		sessions:   sessions,
 	}
@@ -137,7 +137,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// ACK the originating socket with EMPTY payload by spec. The
 	// named PinChatSyncAckPayload type is the zero-field struct;
 	// marshals to {}.
-	if err := h.emit.EmitToSocket(
+	if err := h.dispatch.EmitLocal(
 		ctx,
 		socketID,
 		response.Success(event.PinChatSyncAck, pinchat.PinChatSyncAckPayload{}),

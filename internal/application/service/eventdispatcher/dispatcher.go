@@ -59,8 +59,8 @@ import (
 	stdsync "sync"
 	"time"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/devicesequence"
 	"socket-gateway-service/internal/domain/deviceevent"
 	"socket-gateway-service/internal/domain/deviceeventstore"
@@ -161,7 +161,7 @@ func UniformDeviceUserIDs(deviceIDs []string, userID string) map[string]string {
 // recovery is handled entirely by the Cassandra-backed replay, which
 // reads persisted events on reconnect.)
 type Service struct {
-	emit      port.DeviceEventEmitter
+	dispatch  dispatcher.Dispatcher
 	seq       *devicesequence.Service
 	publisher Publisher
 }
@@ -172,13 +172,16 @@ type Service struct {
 // alternative publishers (a different durability profile, an
 // in-memory test double) can substitute without touching this
 // constructor.
+//
+// Delivery uses directed-routing Dispatcher.RouteToDevice (replacing
+// DeviceEventEmitter + DeviceRoom).
 func NewService(
-	emit port.DeviceEventEmitter,
+	dispatch dispatcher.Dispatcher,
 	seq *devicesequence.Service,
 	publisher Publisher,
 ) *Service {
 	return &Service{
-		emit:      emit,
+		dispatch:  dispatch,
 		seq:       seq,
 		publisher: publisher,
 	}
@@ -240,7 +243,7 @@ func (s *Service) DispatchToDevice(
 		return nil
 	}
 
-	s.deliver(ctx, deviceID, envelope, wire)
+	s.deliver(ctx, userIDFor(options, deviceID), deviceID, envelope, wire)
 	return nil
 }
 
@@ -360,37 +363,48 @@ func (s *Service) DispatchToDevices(
 				return
 			}
 
-			s.deliver(ctx, deviceID, envelope, wire)
+			s.deliver(ctx, userID, deviceID, envelope, wire)
 		}(deviceID, userID, seq, builder)
 	}
 	wg.Wait()
 	return nil
 }
 
-// deliver emits the wire payload to the device's room. It runs AFTER
-// Phase 2 publishToStore (Kafka → Cassandra) succeeded, so emit failure
-// is best-effort: Cassandra already has the row, and the next reconnect's
-// replay fills any gap.
+// deliver routes the wire payload to the device's live sessions via
+// directed routing (RouteToDevice). It runs AFTER Phase 2
+// publishToStoreAsync was spawned, so route failure is best-effort:
+// Cassandra still receives the row asynchronously, and the next
+// reconnect's replay fills any gap.
 //
 // Realtime events are ALWAYS delivered immediately — there is no
 // emit-vs-buffer decision anymore. A device that is mid-replay receives
 // realtime events directly (interleaved with its replay batches); the
 // client de-dupes/orders by the per-event deviceSeq.
 //
-// MULTI-NODE NOTE: the emit targets the device room; the Socket.IO Redis
-// Adapter routes it to whichever node holds the socket. No per-node
-// runtime state is consulted.
+// MULTI-NODE NOTE: RouteToDevice resolves (user,device) via the
+// Connection Registry and publishes to the owning node's inbox —
+// no Socket.IO room / Redis adapter.
 func (s *Service) deliver(
 	ctx context.Context,
+	userID string,
 	deviceID string,
 	envelope deviceevent.DeviceEvent,
 	wire any,
 ) {
-	if err := s.emit.EmitToRoom(ctx, deviceevent.DeviceRoom(deviceID), wire); err != nil {
-		// Persistence already succeeded; emit failure is best-effort
-		// (replay on next client connect will pick up the gap).
-		logger.Error("event-dispatcher: emit failed (but persisted)",
+	if userID == "" {
+		logger.Warn("event-dispatcher: skip route; empty userID",
 			"category", "DISPATCH",
+			"deviceId", deviceID,
+			"eventType", string(envelope.EventType),
+		)
+		return
+	}
+	if err := s.dispatch.RouteToDevice(ctx, userID, deviceID, wire); err != nil {
+		// Persistence already spawned; route failure is best-effort
+		// (replay on next client connect will pick up the gap).
+		logger.Error("event-dispatcher: route failed (but persist spawned)",
+			"category", "DISPATCH",
+			"userId", userID,
 			"deviceId", deviceID,
 			"eventType", string(envelope.EventType),
 			"deviceSeq", envelope.DeviceSeq,

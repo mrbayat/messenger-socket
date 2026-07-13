@@ -24,8 +24,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
@@ -47,7 +47,7 @@ type AckData struct {
 // Handler implements socketiohandler.Registrar for GET_MY_DEVICES.
 type Handler struct {
 	query    userdevicequery.UserDeviceQueryService
-	emit     port.Emitter
+	dispatch dispatcher.Dispatcher
 	errors   domainsocketio.SocketErrorResponder
 	sessions socketsession.SocketSessionStore
 }
@@ -55,11 +55,11 @@ type Handler struct {
 // NewHandler wires the handler.
 func NewHandler(
 	query userdevicequery.UserDeviceQueryService,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
-	return &Handler{query: query, emit: emit, errors: errors, sessions: sessions}
+	return &Handler{query: query, dispatch: dispatch, errors: errors, sessions: sessions}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -123,7 +123,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		others = []string{}
 	}
 	ack := response.Success(event.GetMyDevicesAck, AckData{Devices: others})
-	if err := h.emit.EmitToSocket(ctx, socketID, ack); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, ack); err != nil {
 		// Socket dropped mid-flow. Log + swallow: nothing actionable
 		// here. WithErrorRecovery does not need to re-emit on a
 		// vanished socket.

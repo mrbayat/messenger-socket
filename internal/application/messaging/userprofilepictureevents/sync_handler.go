@@ -4,13 +4,12 @@ import (
 	"context"
 	"sync"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
 	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
 	"socket-gateway-service/internal/domain/account"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/contact"
 	"socket-gateway-service/internal/domain/event"
 	responsedomain "socket-gateway-service/internal/domain/response"
@@ -59,7 +58,7 @@ type SyncHandler struct {
 	account  accountsvc.UserAccountService
 	contacts usercontactsvc.UserContactService
 	devices  useronlinedevicessvc.UserOnlineDevicesService
-	emit     port.Emitter
+	dispatch dispatcher.Dispatcher
 }
 
 // NewSyncHandler wires the use-case from its collaborators. Returns
@@ -69,9 +68,9 @@ func NewSyncHandler(
 	account accountsvc.UserAccountService,
 	contacts usercontactsvc.UserContactService,
 	devices useronlinedevicessvc.UserOnlineDevicesService,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 ) *SyncHandler {
-	return &SyncHandler{account: account, contacts: contacts, devices: devices, emit: emit}
+	return &SyncHandler{account: account, contacts: contacts, devices: devices, dispatch: dispatch}
 }
 
 // Compile-time assertion that SyncHandler satisfies the inner
@@ -168,14 +167,14 @@ func (h *SyncHandler) notifyContacts(ctx context.Context, userID string, status 
 	// GetContacts returns the contact set as map[string]struct{} where
 	// the KEY is the contact's user id. Pre-size to avoid allocator
 	// churn on long contact lists.
-	rooms := make([]string, 0, len(contacts))
+	contactIDs := make([]string, 0, len(contacts))
 	for contactUserID := range contacts {
-		rooms = append(rooms, room.UserPersonal(contactUserID))
+		if contactUserID == "" {
+			continue
+		}
+		contactIDs = append(contactIDs, contactUserID)
 	}
-
-	// Single batch broadcast — EmitToRooms marshals once and the
-	// Socket.IO adapter unions the rooms into one publish.
-	return h.emit.EmitToRooms(ctx, rooms, payloadFor(userID, status))
+	return h.dispatch.RouteToUsers(ctx, contactIDs, payloadFor(userID, status))
 }
 
 // notifyOwnDevices implements Part B. It counts the user's online
@@ -195,7 +194,7 @@ func (h *SyncHandler) notifyOwnDevices(ctx context.Context, userID string, statu
 		// 0 or 1 device → no OTHER device to sync.
 		return nil
 	}
-	return h.emit.EmitToRooms(ctx, []string{room.UserPersonal(userID)}, payloadFor(userID, status))
+	return h.dispatch.RouteToUser(ctx, userID, payloadFor(userID, status))
 }
 
 // payloadFor builds the shared user:update:profile:picture response

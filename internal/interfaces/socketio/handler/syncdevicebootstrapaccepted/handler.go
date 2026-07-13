@@ -30,8 +30,8 @@ import (
 
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
@@ -88,7 +88,7 @@ type bootstrapScope struct {
 // Handler implements handler.Registrar for sync:device:bootstrap:accepted.
 type Handler struct {
 	bootstrap   devicebootstrapsvc.BootstrapService
-	emit        port.Emitter
+	dispatch    dispatcher.Dispatcher
 	errors      domainsocketio.SocketErrorResponder
 	sessions    socketsession.SocketSessionStore
 	windowHours syncdevicerequestbootstrap.ScopeWindowHours
@@ -102,12 +102,12 @@ type Handler struct {
 // client is told exactly what was stored.
 func NewHandler(
 	bootstrap devicebootstrapsvc.BootstrapService,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 	windowHours syncdevicerequestbootstrap.ScopeWindowHours,
 ) *Handler {
-	return &Handler{bootstrap: bootstrap, emit: emit, errors: errors, sessions: sessions, windowHours: windowHours}
+	return &Handler{bootstrap: bootstrap, dispatch: dispatch, errors: errors, sessions: sessions, windowHours: windowHours}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -181,7 +181,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 			WindowHours: int(h.windowHours),
 		},
 	})
-	if err := h.emit.EmitToSocket(ctx, socketID, frame); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
 		logger.Warn("sync bootstrap:accepted: start_transfer emit failed",
 			"socket_id", socketID, "session_id", sess.SessionID, "err", err)
 	}

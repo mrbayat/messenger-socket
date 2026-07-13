@@ -16,9 +16,8 @@ import (
 	"errors"
 	"fmt"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
-	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
 )
@@ -27,12 +26,12 @@ import (
 // topic. Stateless beyond its injected Emitter; constructed once and
 // reused across the consumer-group session.
 type Handler struct {
-	emit port.Emitter
+	dispatch dispatcher.Dispatcher
 }
 
 // NewHandler wires the handler from its single dependency.
-func NewHandler(emit port.Emitter) *Handler {
-	return &Handler{emit: emit}
+func NewHandler(dispatch dispatcher.Dispatcher) *Handler {
+	return &Handler{dispatch: dispatch}
 }
 
 // Topic returns the Kafka topic this handler consumes.
@@ -95,8 +94,7 @@ func (h *Handler) handleBlocked(ctx context.Context, data json.RawMessage) error
 	if payload.BlockedID == "" {
 		return errors.New("user-blocking-events: missing blockedId in UserBlocked payload")
 	}
-	target := room.UserPersonal(payload.BlockedID)
-	return h.emit.EmitToRooms(ctx, []string{target}, response.Success(event.UserBlocked, payload))
+	return h.dispatch.RouteToUser(ctx, payload.BlockedID, response.Success(event.UserBlocked, payload))
 }
 
 // handleUnblocked is the mirror of handleBlocked for the
@@ -110,6 +108,5 @@ func (h *Handler) handleUnblocked(ctx context.Context, data json.RawMessage) err
 	if payload.BlockedID == "" {
 		return errors.New("user-blocking-events: missing blockedId in UserUnblocked payload")
 	}
-	target := room.UserPersonal(payload.BlockedID)
-	return h.emit.EmitToRooms(ctx, []string{target}, response.Success(event.UserUnblocked, payload))
+	return h.dispatch.RouteToUser(ctx, payload.BlockedID, response.Success(event.UserUnblocked, payload))
 }

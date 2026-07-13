@@ -2,12 +2,12 @@
 // handler. On socket disconnect the gateway:
 //
 //  1. Reads the authenticated session for the socket (from the
-//     per-socket SocketSessionStore populated at IDENTIFY).
-//  2. If absent — unauthenticated socket, never IDENTIFY'd or
+//     per-socket SocketSessionStore populated at connect).
+//  2. If absent — unauthenticated socket, never authenticated or
 //     already cleaned up — returns immediately.
-//  3. If present — leaves the user's personal + per-device rooms
-//     and fires a fire-and-forget gRPC DeviceOffline so the
-//     presence service flips the device offline.
+//  3. If present — deregisters the directed-routing session and fires
+//     a fire-and-forget gRPC DeviceOffline so the presence service
+//     flips the device offline.
 //
 // Lifecycle ordering (enforced at the call site in
 // internal/interfaces/socketio/handler/registrar.go):
@@ -24,7 +24,7 @@
 // goroutine works with already-resolved strings, immune to the
 // store.Delete that fires right after Handle returns.
 //
-// Failure policy: best-effort. Room-Leave errors and gRPC errors are
+// Failure policy: best-effort. Deregister and gRPC errors are
 // logged + swallowed. Nothing in this flow propagates an error — the
 // disconnect callback has no useful place to surface one.
 package disconnect
@@ -37,8 +37,8 @@ import (
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	"socket-gateway-service/internal/application/service/useronlinedevices"
 	"socket-gateway-service/internal/application/socketsession"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/presence"
+	"socket-gateway-service/internal/domain/routing"
 	"socket-gateway-service/pkg/logger"
 )
 
@@ -55,12 +55,13 @@ type Handler interface {
 }
 
 // Service is the concrete Handler backed by the existing project
-// primitives (SocketSessionStore, RoomJoiner port, AsyncRunner port,
-// UserPresenceClient port). Stateless beyond its injected
-// dependencies; safe for concurrent use across disconnect events.
+// primitives (SocketSessionStore, directed-routing Deregister,
+// AsyncRunner port, UserPresenceClient port). Stateless beyond its
+// injected dependencies; safe for concurrent use across disconnect
+// events.
 type Service struct {
 	sessions      socketsession.SocketSessionStore
-	rooms         port.RoomJoiner
+	deregister    SessionDeregistrar
 	async         port.AsyncRunner
 	presenceCli   port.UserPresenceClient
 	checkpoint    *devicecheckpointsvc.Service
@@ -68,7 +69,14 @@ type Service struct {
 	adminDevices  adminonlinedevice.AdminOnlineDeviceService
 }
 
-// NewService wires the handler from its seven ports. No timeout
+// SessionDeregistrar is the narrow directed-routing port used on
+// disconnect. *routinguc.DeregisterConnection satisfies it; tests inject
+// a recording fake. There is no RoomJoiner on this path anymore.
+type SessionDeregistrar interface {
+	Handle(ctx context.Context, socketID routing.SocketID)
+}
+
+// NewService wires the handler from its ports. No timeout
 // parameter: the AsyncRunner provides the per-task budget centrally
 // via the taskCtx it hands to the submitted closure.
 //
@@ -87,7 +95,7 @@ type Service struct {
 // admin sessions; same best-effort discipline as onlineDevices.
 func NewService(
 	sessions socketsession.SocketSessionStore,
-	rooms port.RoomJoiner,
+	deregister SessionDeregistrar,
 	async port.AsyncRunner,
 	presenceCli port.UserPresenceClient,
 	checkpoint *devicecheckpointsvc.Service,
@@ -96,7 +104,7 @@ func NewService(
 ) *Service {
 	return &Service{
 		sessions:      sessions,
-		rooms:         rooms,
+		deregister:    deregister,
 		async:         async,
 		presenceCli:   presenceCli,
 		checkpoint:    checkpoint,
@@ -107,11 +115,10 @@ func NewService(
 
 // Handle implements Handler.Handle.
 //
-// Synchronous work (microseconds): one session lookup, three local
-// captures, two RoomJoiner.Leave calls. After Handle returns the
-// installer immediately runs sessionStore.Delete — by which time
-// every value the gRPC closure needs is already captured in its
-// closure-locals.
+// Synchronous work (microseconds): one session lookup, local captures,
+// DeregisterConnection. After Handle returns the installer immediately
+// runs sessionStore.Delete — by which time every value the gRPC
+// closure needs is already captured in its closure-locals.
 //
 // Empty socketID is a defensive no-op; the installer always passes
 // the real socket id, but if a future caller forgets, the result
@@ -123,8 +130,8 @@ func (s *Service) Handle(socketID string) {
 
 	session, ok := s.sessions.Get(socketID)
 	if !ok {
-		// Unauthenticated disconnect (the socket never IDENTIFY'd,
-		// or it disconnected before reaching IDENTIFY). Normal
+		// Unauthenticated disconnect (the socket never authenticated,
+		// or it disconnected before reaching auth). Normal
 		// traffic — emit NO log to keep the disconnect path quiet.
 		return
 	}
@@ -144,8 +151,7 @@ func (s *Service) Handle(socketID string) {
 	// Prune this device from the gateway's currently-connected
 	// devices SET — mirror of the IDENTIFY-side AddDevice. Sync
 	// (Redis is sub-ms; submitting to AsyncRunner would be
-	// overkill alongside the existing in-process Dispose +
-	// leaveRoom calls below).
+	// overkill).
 	//
 	// BEST-EFFORT: failure logged + swallowed; the rest of
 	// disconnect cleanup MUST proceed regardless. Redis auto-
@@ -174,13 +180,10 @@ func (s *Service) Handle(socketID string) {
 		}
 	}
 
-	// Room cleanup is synchronous because RoomJoiner is in-process
-	// (Socket.IO adapter wraps a map lookup + Leave). Errors are
-	// logged + swallowed; one failing Leave must NOT short-circuit
-	// the other or the gRPC submission below.
-	ctx := context.Background()
-	s.leaveRoom(ctx, socketID, room.UserPersonal(userID), userID, deviceID)
-	s.leaveRoom(ctx, socketID, room.UserDevice(userID, deviceID), userID, deviceID)
+	// Directed-routing deregister (fenced compare-and-delete). Best-
+	// effort: errors are logged inside the use case; TTL/reaper are
+	// the safety net. Replaces the old RoomJoiner.Leave calls.
+	s.deregister.Handle(context.Background(), routing.SocketID(socketID))
 
 	// Submit the device_seq checkpoint upsert to the bounded async
 	// pool. Best-effort: failures are logged inside the service +
@@ -196,7 +199,7 @@ func (s *Service) Handle(socketID string) {
 	// Submit the gRPC DeviceOffline call to the bounded async pool.
 	// The closure parameter taskCtx is the runner's per-task
 	// context (background-derived, bounded by the runner's
-	// configured timeout). The handler's ctx (above) MUST NOT be
+	// configured timeout). The handler's ctx MUST NOT be
 	// captured into the closure — the disconnect callback's
 	// lifetime is short; the gRPC call outlives it.
 	cli := s.presenceCli
@@ -220,21 +223,6 @@ func (s *Service) Handle(socketID string) {
 			"kind", "disconnect", "scope", "websocket",
 			"user_id", userID, "device_id", deviceID)
 	})
-}
-
-// leaveRoom is the per-room wrapper: log + swallow on error so a
-// transient adapter failure on one room does not short-circuit the
-// other Leave call (or the gRPC submission). Leaving a room the
-// socket is not in is a no-op at the Socket.IO adapter layer; an
-// error here is rare in practice.
-func (s *Service) leaveRoom(ctx context.Context, socketID, roomName, userID, deviceID string) {
-	if err := s.rooms.Leave(ctx, socketID, roomName); err != nil {
-		logger.Warn("disconnect: room leave failed",
-			"kind", "disconnect", "scope", "websocket",
-			"socket_id", socketID, "room", roomName,
-			"user_id", userID, "device_id", deviceID,
-			"err", err)
-	}
 }
 
 // Compile-time assertion: Service satisfies the Handler interface.

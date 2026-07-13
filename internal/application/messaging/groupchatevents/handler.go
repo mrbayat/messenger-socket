@@ -4,7 +4,7 @@
 //   - messages_deleted    → parse-only stub; realtime sync deferred
 //   - group_cleared       → single-user emit (group:message:clear)
 //   - message_fully_read  → sender emit  (group:message:fully:seen),
-//                           with a groupId → chatId vocabulary rename
+//     with a groupId → chatId vocabulary rename
 //
 // The recipient for message_fully_read is the SENDER of the
 // original message, not the readers — read-receipt model: when
@@ -20,10 +20,9 @@ import (
 	"errors"
 	"fmt"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
 )
@@ -33,14 +32,14 @@ import (
 // handleGroupMessagesDeleted — the other variants don't need
 // membership resolution.
 type Handler struct {
-	emit       port.Emitter
+	dispatch   dispatcher.Dispatcher
 	userGroups usergroupssvc.UserGroupsService
 }
 
 // NewHandler wires the handler from its dependencies.
-func NewHandler(emit port.Emitter, userGroups usergroupssvc.UserGroupsService) *Handler {
+func NewHandler(dispatch dispatcher.Dispatcher, userGroups usergroupssvc.UserGroupsService) *Handler {
 	return &Handler{
-		emit:       emit,
+		dispatch:   dispatch,
 		userGroups: userGroups,
 	}
 }
@@ -133,8 +132,7 @@ func (h *Handler) broadcastDeletedForMe(
 	if len(p.UserIDs) == 0 || p.UserIDs[0] == "" {
 		return errors.New("group-chat-events: for_me scope requires non-empty userIds[0]")
 	}
-	target := room.UserPersonal(p.UserIDs[0])
-	return h.emit.EmitToRooms(ctx, []string{target}, response.Success(event.GroupMessageDeleted, out))
+	return h.dispatch.RouteToUser(ctx, p.UserIDs[0], response.Success(event.GroupMessageDeleted, out))
 }
 
 // broadcastDeletedForEveryone resolves the full group membership via
@@ -159,23 +157,17 @@ func (h *Handler) broadcastDeletedForEveryone(
 		return nil
 	}
 
-	rooms := make([]string, 0, len(members))
+	userIDs := make([]string, 0, len(members))
 	for uid := range members {
 		if uid == "" {
-			// Defensive: an empty userId would build "user:room:"
-			// — an invalid target. Skip.
 			continue
 		}
-		rooms = append(rooms, room.UserPersonal(uid))
+		userIDs = append(userIDs, uid)
 	}
-	if len(rooms) == 0 {
+	if len(userIDs) == 0 {
 		return nil
 	}
-
-	// Single batch broadcast — EmitToRooms marshals once and the
-	// adapter unions all rooms into one Redis PUBLISH. Per-user
-	// emit loop is forbidden by the codebase's broadcast rules.
-	return h.emit.EmitToRooms(ctx, rooms, response.Success(event.GroupMessageDeleted, out))
+	return h.dispatch.RouteToUsers(ctx, userIDs, response.Success(event.GroupMessageDeleted, out))
 }
 
 // handleGroupCleared emits EventGroupMessageClear to the user who
@@ -191,12 +183,11 @@ func (h *Handler) handleGroupCleared(ctx context.Context, data json.RawMessage) 
 	if p.UserID == "" || p.GroupID == "" {
 		return errors.New("group-chat-events: missing userId or groupId in group_cleared")
 	}
-	target := room.UserPersonal(p.UserID)
 	out := messaging.GroupMessageClearEvent{
 		GroupID:             p.GroupID,
 		ConversationDeleted: p.ConversationDeleted,
 	}
-	return h.emit.EmitToRooms(ctx, []string{target}, response.Success(event.GroupMessageClear, out))
+	return h.dispatch.RouteToUser(ctx, p.UserID, response.Success(event.GroupMessageClear, out))
 }
 
 // handleMessageFullyRead emits EventGroupMessageFullySeen to the
@@ -216,10 +207,9 @@ func (h *Handler) handleMessageFullyRead(ctx context.Context, data json.RawMessa
 	if p.SenderID == "" || p.MessageID == "" || p.GroupID == "" {
 		return errors.New("group-chat-events: missing senderId, messageId, or groupId in message_fully_read")
 	}
-	target := room.UserPersonal(p.SenderID)
 	out := messaging.GroupMessageFullySeenEvent{
 		MessageID: p.MessageID,
 		ChatID:    p.GroupID, // vocabulary rename: groupId on the wire becomes chatId on the client
 	}
-	return h.emit.EmitToRooms(ctx, []string{target}, response.Success(event.GroupMessageFullySeen, out))
+	return h.dispatch.RouteToUser(ctx, p.SenderID, response.Success(event.GroupMessageFullySeen, out))
 }

@@ -153,6 +153,12 @@ const (
 	// deserialises the envelope and logs the event; downstream
 	// fan-out / side effects are deferred to a later phase.
 	TopicUserProfilePictureEvents = "user.profile-picture.events"
+
+	// TopicMessageDeliveryMiss is the directed-routing miss hand-off
+	// to the durable/offline path. The gateway publishes one JSON
+	// DeliveryMiss record per unroutable/undeliverable real-time
+	// attempt (store-and-forward + push live elsewhere).
+	TopicMessageDeliveryMiss = "message.delivery.miss"
 )
 
 // Consumer-group identifiers are NOT defined here. The gateway uses

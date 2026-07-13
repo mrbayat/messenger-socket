@@ -9,6 +9,7 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	ratelimitapp "socket-gateway-service/internal/application/ratelimit"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
 	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
@@ -27,8 +28,8 @@ import (
 	"socket-gateway-service/internal/infrastructure/config"
 	grpcmanager "socket-gateway-service/internal/infrastructure/grpc/manager"
 	kafkainfra "socket-gateway-service/internal/infrastructure/messaging/kafka"
+	routingmodule "socket-gateway-service/internal/infrastructure/routing/module"
 	"socket-gateway-service/internal/infrastructure/socketio"
-	socketioadapter "socket-gateway-service/internal/infrastructure/socketio/adapter"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 	ratelimitmw "socket-gateway-service/internal/interfaces/socketio/ratelimit"
 )
@@ -45,9 +46,7 @@ type app struct {
 	// from healthCheckAll / shutdown.
 	SyncPublisher *kafkainfra.SyncProducer
 
-	SocketIO        *socketio.Server
-	SocketIOAdapter *socketioadapter.RedisAdapter
-	Emitter         port.Emitter
+	SocketIO *socketio.Server
 
 	GRPCManager  *grpcmanager.ConnectionManager
 	UserPresence port.UserPresenceClient
@@ -86,16 +85,18 @@ type app struct {
 	SessionStore  socketsession.SocketSessionStore
 	AuthValidator socketsession.SocketAuthValidator
 
-	// Disconnect cleanup. Reads the session, leaves rooms, fires
-	// gRPC DeviceOffline. Wired into Install so the per-socket
+	// Disconnect cleanup. Reads the session, deregisters routing,
+	// fires gRPC DeviceOffline. Wired into Install so the per-socket
 	// disconnect callback can invoke it before the session is
 	// deleted from the store.
 	DisconnectHandler disconnectuc.Handler
 
-	// RoomJoiner is threaded into Install so the connect-time auth
-	// hook (hello.OnConnect) can join the user's rooms after building
-	// the session from the gateway-injected JWT headers.
-	RoomJoiner port.RoomJoiner
+	// RoutingModule is the directed-routing subsystem (Phase 5). Started
+	// in runUntilDone; Register/Deregister/Heartbeat drive lifecycle.
+	RoutingModule *routingmodule.Module
+	// Dispatcher is the cutover facade (Router + LocalSocketDispatcher)
+	// for local ACK / Route(user|device) call sites.
+	Dispatcher dispatcher.Dispatcher
 
 	// RateLimit is the per-event rate limiter (application service). It
 	// is attached as a socket middleware in Install; nil / disabled means
@@ -115,7 +116,6 @@ func (a *app) healthCheckAll(ctx context.Context) error {
 		fn   func(context.Context) error
 	}{
 		{"redis", a.Cache.HealthCheck},
-		{"socketio-redis-adapter", a.SocketIOAdapter.HealthCheck},
 		{"kafka-producer", a.Publisher.HealthCheck},
 		{"kafka-consumer", a.Consumer.HealthCheck},
 		{"kafka-sync-producer", a.SyncPublisher.HealthCheck},
@@ -145,6 +145,18 @@ func (a *app) runUntilDone(ctx context.Context) error {
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return a.SocketIO.Start(gctx) })
 	g.Go(func() error { return a.KafkaConsumerRunner.Run(gctx) })
+	if a.RoutingModule != nil {
+		// Module.Start returns after the inbox subscription is up (or
+		// fails); heartbeat/dispatcher loops keep running on gctx.
+		// Block until cancellation so errgroup owns the lifecycle.
+		g.Go(func() error {
+			if err := a.RoutingModule.Start(gctx); err != nil {
+				return err
+			}
+			<-gctx.Done()
+			return gctx.Err()
+		})
+	}
 	return g.Wait()
 }
 
@@ -161,9 +173,6 @@ func (a *app) shutdown() error {
 	var errs []error
 	if err := a.SocketIO.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("socketio-server: %w", err))
-	}
-	if err := a.SocketIOAdapter.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("socketio-adapter: %w", err))
 	}
 	if err := a.AsyncRunner.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("async-runner: %w", err))
@@ -203,7 +212,8 @@ func (a *app) registerHandlers() {
 		a.SessionStore,
 		a.AuthValidator,
 		a.DisconnectHandler,
-		a.RoomJoiner,
+		a.RoutingModule.Register,
+		a.Cfg.Routing.ConnTTL,
 		rateLimiter,
 		a.RLRejectOnMissingUser,
 	)

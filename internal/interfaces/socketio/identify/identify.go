@@ -34,6 +34,7 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
@@ -176,7 +177,7 @@ type IdentifyAckData struct {
 //     INTERNAL_SERVER_ERROR paths).
 type Handler struct {
 	store           socketsession.SocketSessionStore
-	emit            port.Emitter
+	dispatch        dispatcher.Dispatcher
 	errors          domainsocketio.SocketErrorResponder
 	presenceCli     port.UserPresenceClient
 	async           port.AsyncRunner
@@ -199,7 +200,7 @@ type Handler struct {
 // useronlinedevices package).
 func NewHandler(
 	store socketsession.SocketSessionStore,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	presenceCli port.UserPresenceClient,
 	async port.AsyncRunner,
@@ -212,7 +213,7 @@ func NewHandler(
 ) *Handler {
 	return &Handler{
 		store:           store,
-		emit:            emit,
+		dispatch:        dispatch,
 		errors:          errors,
 		presenceCli:     presenceCli,
 		async:           async,
@@ -402,7 +403,7 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			Devices: otherDevices,
 		}
 
-		if err := h.emit.EmitToSocket(ctx, socketID, response.Success(EventIdentifyAck, ack)); err != nil {
+		if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(EventIdentifyAck, ack)); err != nil {
 			// ACK emit failed (socket gone mid-flow). Store.Set
 			// + room.Join already happened; the disconnect hook
 			// in registrar.go will fire store.Delete when the

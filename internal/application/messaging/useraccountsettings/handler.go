@@ -20,9 +20,8 @@ import (
 	"errors"
 	"fmt"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
-	"socket-gateway-service/internal/domain/chat/room"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
 )
@@ -32,12 +31,12 @@ import (
 // injected port; constructed once and reused across the
 // consumer-group session.
 type Handler struct {
-	emit port.Emitter
+	dispatch dispatcher.Dispatcher
 }
 
 // NewHandler wires the handler from its dependencies.
-func NewHandler(emit port.Emitter) *Handler {
-	return &Handler{emit: emit}
+func NewHandler(dispatch dispatcher.Dispatcher) *Handler {
+	return &Handler{dispatch: dispatch}
 }
 
 // Topic returns the Kafka topic this handler consumes.
@@ -81,7 +80,5 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 // realtime fan-out site; the underlying Strategy A batch broadcast
 // handles a single-element rooms slice identically.
 func (h *Handler) handleProfileUpdated(ctx context.Context, data messaging.UserAccountSettingsData) error {
-	target := room.UserPersonal(data.UserID)
-
-	return h.emit.EmitToRooms(ctx, []string{target}, response.Success(event.UserUpdateProfile, data))
+	return h.dispatch.RouteToUser(ctx, data.UserID, response.Success(event.UserUpdateProfile, data))
 }

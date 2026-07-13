@@ -19,6 +19,7 @@ import (
 
 	"github.com/google/uuid"
 
+	routingport "socket-gateway-service/internal/application/routing/port"
 	"socket-gateway-service/internal/domain/call"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 )
@@ -75,10 +76,19 @@ func (g *UUIDv7Generator) NewBootstrapSessionID() string {
 	return g.NewMessageID()
 }
 
+// NewTraceID produces a correlation id for directed-routing envelopes.
+// Same generator as NewMessageID (UUIDv7); distinct method so
+// application/routing/port.IDGenerator can bind without coupling to
+// the message-id vocabulary.
+func (g *UUIDv7Generator) NewTraceID() string {
+	return g.NewMessageID()
+}
+
 // Compile-time assertions that UUIDv7Generator satisfies the domain
 // interfaces. Catches accidental breaking changes to either side at
 // build time, not at DI resolution time.
 var (
 	_ directmessage.MessageIDGenerator = (*UUIDv7Generator)(nil)
 	_ call.CallRoomIDGenerator         = (*UUIDv7Generator)(nil)
+	_ routingport.IDGenerator          = (*UUIDv7Generator)(nil)
 )

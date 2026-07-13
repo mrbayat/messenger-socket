@@ -23,10 +23,9 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
-	"socket-gateway-service/internal/domain/chat/room"
 )
 
 // TypingBroadcaster is the application-layer abstraction every
@@ -71,17 +70,17 @@ type TypingBroadcaster interface {
 // Service is the canonical implementation.
 type Service struct {
 	onlineDevices useronlinedevicessvc.UserOnlineDevicesService
-	emit          port.Emitter
+	dispatch      dispatcher.Dispatcher
 }
 
 // NewService wires the broadcaster from its two dependencies.
 func NewService(
 	onlineDevices useronlinedevicessvc.UserOnlineDevicesService,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 ) *Service {
 	return &Service{
 		onlineDevices: onlineDevices,
-		emit:          emit,
+		dispatch:      dispatch,
 	}
 }
 
@@ -125,10 +124,5 @@ func (s *Service) BroadcastToOtherActiveUsers(
 		return nil
 	}
 
-	rooms := make([]string, len(userIds))
-	for i, u := range userIds {
-		rooms[i] = room.UserPersonal(u)
-	}
-
-	return s.emit.EmitToRooms(ctx, rooms, response.Success(eventName, payload))
+	return s.dispatch.RouteToUsers(ctx, userIds, response.Success(eventName, payload))
 }

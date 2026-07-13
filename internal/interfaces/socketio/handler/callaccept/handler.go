@@ -49,9 +49,9 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
-	"socket-gateway-service/internal/domain/chat/room"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	mediapb "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
@@ -74,7 +74,7 @@ type Handler struct {
 	sessions  socketsession.SocketSessionStore
 	callState call.CallStateStore
 	media     port.MediaClient
-	emit      port.Emitter
+	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 }
 
@@ -84,7 +84,7 @@ func NewHandler(
 	sessions socketsession.SocketSessionStore,
 	callState call.CallStateStore,
 	media port.MediaClient,
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
@@ -92,7 +92,7 @@ func NewHandler(
 		sessions:  sessions,
 		callState: callState,
 		media:     media,
-		emit:      emit,
+		dispatch:  dispatch,
 		errors:    errors,
 	}
 }
@@ -147,12 +147,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// calleeId.
 	if !found {
 		logger.Info("call:accept not found (missing)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-		_ = h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 	if callData.CalleeID != userID {
 		logger.Warn("call:accept not found (sender is not the callee)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-		_ = h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 
@@ -178,12 +178,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	// Caller side: personal room (all the caller's devices stop ringing).
-	if err := h.emit.EmitToRoom(ctx, room.UserPersonal(callData.CallerID), response.Success(event.CallAccepted, data)); err != nil {
+	if err := h.dispatch.RouteToUser(ctx, callData.CallerID, response.Success(event.CallAccepted, data)); err != nil {
 		return err
 	}
 	// Callee side: ONLY the accepting socket (not the callee's personal
 	// room — the TURN credentials must not reach non-accepting devices).
-	if err := h.emit.EmitToSocket(ctx, socketID, response.Success(event.CallAccepted, data)); err != nil {
+	if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallAccepted, data)); err != nil {
 		return err
 	}
 
