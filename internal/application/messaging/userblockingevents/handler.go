@@ -94,7 +94,7 @@ func (h *Handler) handleBlocked(ctx context.Context, data json.RawMessage) error
 	if payload.BlockedID == "" {
 		return errors.New("user-blocking-events: missing blockedId in UserBlocked payload")
 	}
-	return h.dispatch.RouteToUser(ctx, payload.BlockedID, response.Success(event.UserBlocked, payload))
+	return h.dispatch.RouteToUser(ctx, payload.BlockerID, response.Success(event.UserBlocked, payload))
 }
 
 // handleUnblocked is the mirror of handleBlocked for the
