@@ -8,8 +8,6 @@ import (
 	"github.com/google/wire"
 
 	deviceeventstorehandler "socket-gateway-service/internal/application/messaging/deviceeventstore"
-	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
-	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
@@ -80,7 +78,6 @@ import (
 	usercachebootstrapsvc "socket-gateway-service/internal/application/service/usercachebootstrap"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
 	userdevicequerysvc "socket-gateway-service/internal/application/service/userdevicequery"
-	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
 	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
 	"socket-gateway-service/internal/application/socketsession"
@@ -107,7 +104,6 @@ import (
 	devicecheckpointrepo "socket-gateway-service/internal/infrastructure/cassandra/devicecheckpoint"
 	deviceeventsrepo "socket-gateway-service/internal/infrastructure/cassandra/deviceevents"
 	"socket-gateway-service/internal/infrastructure/config"
-	groupchatclient "socket-gateway-service/internal/infrastructure/grpc/client/group_chat"
 	mediaclient "socket-gateway-service/internal/infrastructure/grpc/client/media"
 	useraccountclient "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
 	userdevicecacheclient "socket-gateway-service/internal/infrastructure/grpc/client/user_device_cache"
@@ -536,9 +532,6 @@ var grpcSet = wire.NewSet(
 	useraccountclient.New,
 	wire.Bind(new(port.UserAccountClient), new(*useraccountclient.Client)),
 
-	groupchatclient.New,
-	wire.Bind(new(port.UserGroupsClient), new(*groupchatclient.Client)),
-
 	mediaclient.New,
 	wire.Bind(new(port.MediaClient), new(*mediaclient.Client)),
 
@@ -566,8 +559,6 @@ var kafkaConsumerSet = wire.NewSet(
 	usercontactsupdatedhandler.NewHandler,
 	userblockingeventshandler.NewHandler,
 	useraccountsettingshandler.NewHandler,
-	groupmembershipchangedhandler.NewHandler,
-	groupchateventshandler.NewHandler,
 	userpresencehandler.NewHandler,
 	deviceeventstorehandler.NewHandler,
 	// EPHEMERAL low-OPK nudge consumer — emits via port.Emitter
@@ -642,9 +633,6 @@ var applicationServicesSet = wire.NewSet(
 
 	typingbroadcastersvc.NewService,
 	wire.Bind(new(typingbroadcastersvc.TypingBroadcaster), new(*typingbroadcastersvc.Service)),
-
-	usergroupssvc.NewService,
-	wire.Bind(new(usergroupssvc.UserGroupsService), new(*usergroupssvc.Service)),
 
 	// Phase 1 device-event substrate. See docs/device-events.md for
 	// the architecture. Business services depend on the dispatcher;

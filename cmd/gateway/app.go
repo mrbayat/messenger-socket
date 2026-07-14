@@ -18,7 +18,6 @@ import (
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
-	usergroupssvc "socket-gateway-service/internal/application/service/usergroups"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
 	"socket-gateway-service/internal/application/socketsession"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
@@ -51,7 +50,6 @@ type app struct {
 	GRPCManager  *grpcmanager.ConnectionManager
 	UserPresence port.UserPresenceClient
 	UserAccount  port.UserAccountClient
-	UserGroups   port.UserGroupsClient
 	Media        port.MediaClient
 
 	Cassandra *cassandrainfra.Client
@@ -73,7 +71,6 @@ type app struct {
 	UserBlockService     userblocksvc.UserBlockService
 	UserPresenceService  userpresencesvc.UserPresenceService
 	UserContactService   usercontactsvc.UserContactService
-	UserGroupsService    usergroupssvc.UserGroupsService
 	PrivacyPolicyService privacypolicysvc.PrivacyPolicyService
 
 	Registrars []socketiohandler.Registrar

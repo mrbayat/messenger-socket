@@ -23,14 +23,6 @@ const (
 	// out to every contact so their UI refreshes the avatar.
 	TopicUserAccountSettingsUpdated = "user-account-settings-updated"
 
-	// TopicGroupMembershipChanged carries group-membership lifecycle
-	// events. Four action variants share one inbound shape
-	// ({userIds, groupId}); two of them are dual-target — they
-	// broadcast separately to the affected users' personal rooms
-	// AND to the group room itself, each with a distinct event name
-	// and payload shape.
-	TopicGroupMembershipChanged = "group-membership-changed"
-
 	// TopicUserPresence carries per-user presence transitions
 	// (ONLINE / OFFLINE) emitted by the presence service. The
 	// gateway consumes this topic to drive future presence-broadcast
@@ -46,14 +38,6 @@ const (
 	// Redis cache from the source of truth. One action variant —
 	// see ActionPopulateContactsCache.
 	TopicUserContactsPopulate = "user-contacts-populate"
-
-	// TopicGroupChatEvents carries group-chat lifecycle events.
-	// Three action variants today — one parse-only stub
-	// (messages_deleted; realtime sync deferred) and two emit
-	// variants (group_cleared, message_fully_read). The
-	// message_fully_read variant applies a groupId → chatId
-	// vocabulary rename on outbound.
-	TopicGroupChatEvents = "group-chat-events"
 
 	// TopicDeviceEventStore is the Phase 2 device-event substrate
 	// persistence pipeline. The EventDispatcher publishes one
@@ -191,26 +175,6 @@ const (
 	// consumer, not here.)
 	ActionUserProfileUpdated = "UserProfileUpdated"
 
-	// ActionMembershipRemoved / Leaved / Added / Created
-	// discriminate the four variants of
-	// TopicGroupMembershipChanged. Removed and Leaved are
-	// dual-target (per-user + group-room emit); Added and Created
-	// are per-user only. All four share the same inbound shape
-	// (GroupMembershipChangedData).
-	ActionMembershipRemoved = "membership_removed"
-	ActionMembershipLeaved  = "membership_leaved"
-	ActionMembershipAdded   = "membership_added"
-	ActionMembershipCreated = "membership_created"
-
-	// ActionGroupMessagesDeleted / ActionGroupCleared /
-	// ActionMessageFullyRead discriminate the three variants of
-	// TopicGroupChatEvents. The first is a parse-only stub in this
-	// phase (realtime sync deferred); the latter two emit socket
-	// events.
-	ActionGroupMessagesDeleted = "messages_deleted"
-	ActionGroupCleared         = "group_cleared"
-	ActionMessageFullyRead     = "message_fully_read"
-
 	// ActionUserBlockedPopulate is the cache-warmup-request action on
 	// TopicUserBlockingEvents. Distinct from ActionUserBlocked
 	// (which announces an actual block-graph change): "populate"
@@ -254,16 +218,3 @@ const (
 	ActionProfilePictureDeleted  = "profile_picture.deleted"
 )
 
-// Scope discriminators carried in inbound payloads (currently the
-// group-chat messages_deleted action). The handler branches on
-// these to pick its fan-out path.
-const (
-	// ScopeForMe means "delete only for this user" — single-user
-	// emit to userIds[0]'s personal room.
-	ScopeForMe = "for_me"
-
-	// ScopeForEveryone means "delete for every group member" —
-	// recipient list resolved server-side via UserGroupsService,
-	// then batch-broadcast to each member's personal room.
-	ScopeForEveryone = "for_everyone"
-)

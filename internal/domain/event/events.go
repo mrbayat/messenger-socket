@@ -799,65 +799,6 @@ const (
 	UserUpdateProfilePicture = "user:update:profile:picture"
 )
 
-// Group-membership events (server-pushed from Kafka).
-//
-// Per-user events go to each affected user's personal room and
-// carry only {groupId} — the affected user is identified by the
-// target room. Group-room events go to the group room itself and
-// carry {userIds} — the group is identified by the target room.
-// Routing metadata is stripped on the wire in both directions.
-const (
-	// GroupUserSelfRemove tells a removed user "you were removed
-	// from this group." Per-user emit only.
-	GroupUserSelfRemove = "group:user:self:remove"
-
-	// GroupUserSelfLeave tells a user who left "you have left this
-	// group." Per-user emit only.
-	GroupUserSelfLeave = "group:user:self:leave"
-
-	// GroupUserAddMember tells a newly-added user "you were added
-	// to this group." Per-user emit only.
-	GroupUserAddMember = "group:user:add-member"
-
-	// GroupMembershipCreated tells initial members of a brand-new
-	// group "you are a member of this newly-created group."
-	// Per-user emit only.
-	GroupMembershipCreated = "group:membership:created"
-
-	// GroupUserRemove tells remaining group members "these users
-	// were removed." Group-room emit only.
-	GroupUserRemove = "group:user:remove"
-
-	// GroupUserLeave tells remaining group members "these users
-	// left." Group-room emit only.
-	GroupUserLeave = "group:user:leave"
-)
-
-// Group-chat events (server-pushed from Kafka).
-const (
-	// GroupMessageClear fires on a group_cleared action of the
-	// group-chat-events topic. Self-targeted to the user who
-	// cleared the chat. Outbound payload carries groupId +
-	// conversationDeleted; userId is stripped (routing metadata).
-	GroupMessageClear = "group:message:clear"
-
-	// GroupMessageFullySeen fires on a message_fully_read action
-	// of the same topic. Targeted to the SENDER of the original
-	// message (not the readers) — the sender's client uses the
-	// receipt to update its UI from "delivered" to "seen by all."
-	// Outbound payload renames the inbound groupId to chatId.
-	GroupMessageFullySeen = "group:message:fully:seen"
-
-	// GroupMessageDeleted fires on a messages_deleted action of
-	// the same topic. Same event name regardless of scope — the
-	// scope field in the outbound payload discriminates between
-	// "delete just for me" and "delete for everyone in the group"
-	// on the client. Fan-out target differs per scope (single user
-	// for for_me; every group member for for_everyone) and is
-	// resolved server-side via UserGroupsService for the latter.
-	GroupMessageDeleted = "group:message:deleted"
-)
-
 // Call-signaling events. CallStart is client-initiated (the entry
 // point of the voice/video signaling flow); the other three are
 // server-pushed responses. CALL_ANSWER / CALL_REJECT / CALL_END land

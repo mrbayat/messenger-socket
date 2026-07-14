@@ -65,7 +65,6 @@ var resiliencePrefixes = []string{
 	"GRPC",
 	"USER_PRESENCE_GRPC",
 	"USER_ACCOUNT_GRPC",
-	"GROUP_CHAT_GRPC",
 	"MEDIA_GRPC",
 	"USER_DEVICE_CACHE_GRPC",
 }

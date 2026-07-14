@@ -66,7 +66,6 @@ func New(cfg config.GRPCConfig, metrics resilience.Metrics) (*ConnectionManager,
 	m := &ConnectionManager{services: make(map[string]*entry), metrics: metrics}
 	m.services[UserPresence] = &entry{cfg: cfg.UserPresence}
 	m.services[UserAccount] = &entry{cfg: cfg.UserAccount}
-	m.services[GroupChat] = &entry{cfg: cfg.GroupChat}
 	m.services[Media] = &entry{cfg: cfg.Media}
 	m.services[UserDeviceCache] = &entry{cfg: cfg.UserDeviceCache}
 	return m, func() { _ = m.Close() }, nil

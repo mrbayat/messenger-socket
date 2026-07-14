@@ -183,9 +183,7 @@ A single Sarama consumer group (`KAFKA_CONSUMER_GROUP`) subscribes to the union 
 | `user-contacts-updated` | Contact list sync | — | `user:sync:contacts` → user's personal room |
 | `user-blocking-events` | Block/unblock notifications | `UserBlocked`, `UserUnblocked` (`user-blocked-populate` = cache warmup) | `USER_BLOCKED` / `USER_UNBLOCKED` |
 | `user-account-settings-updated` | Profile / avatar changes | `UserProfileUpdated`, `UserProfilePictureUpdated` | `user:update:profile`, `user:update:profile:picture` (fan-out to contacts) |
-| `group-membership-changed` | Group membership changes | `membership_removed/leaved/added/created` | `group:user:self:*`, `group:user:*`, `group:membership:created` |
 | `user-presence` | Presence transitions | `user-presence-update` | (handler present; processing per code) |
-| `group-chat-events` | Group chat events | `messages_deleted`, `group_cleared`, `message_fully_read` | `group:message:clear`, `group:message:fully:seen` (deletion parsing) |
 | `device-event-store` | **In-process** durable per-device event stream | — | persisted to Cassandra (offline replay source) |
 | `send-notification` | Push-notification requests | — | invokes push provider (placeholder) |
 | `user.sessions.logout_requested` | Revoke specific device sessions | `logout-requested` | `SESSION_LOGOUT` per device (isolated failures) |
@@ -211,7 +209,6 @@ Connection management: `internal/infrastructure/grpc/manager/` with an `x-api-ke
 |---|---|---|
 | **user_presence** (`USER_PRESENCE_GRPC_*`) | gRPC | `DeviceOnline`, `DeviceHeartbeat`, `DeviceOffline`, `IsUserOnline` — device presence lifecycle |
 | **user_account** (`USER_ACCOUNT_GRPC_*`) | gRPC | `GetUserPrivacySettings`, `GetUserNotificationSettings` — privacy/notification gating |
-| **group_chat** (`GROUP_CHAT_GRPC_*`) | gRPC | `GetUserGroups`, `GetGroupUsers` — group membership lookups |
 | **media** (SFU) (`MEDIA_GRPC_*`) | gRPC | `CreateRoom`, `LeaveRoom`, `EndRoom`, `CreateWebRtcTransport`, `ConnectWebRtcTransport`, `Produce`, `Consume`, `GetProducers`, `MuteProducer`, `UnmuteProducer`, `CoturnConfig` — WebRTC call signaling & TURN config |
 | **user_device_cache** (signal-keys-service) (`USER_DEVICE_CACHE_GRPC_*`) | gRPC | `CacheUserDevices` — request a refresh of the server-side device cache |
 
@@ -327,7 +324,7 @@ Loaded by Viper from `.env` + OS env at startup; missing required values fail fa
 | `SOCKETIO_TRANSPORT_WEBSOCKET_ONLY` | Force WebSocket | `true` | Optional |
 | `SOCKETIO_CORS_ALLOWED_ORIGINS` / `SOCKETIO_CORS_ALLOW_CREDENTIALS` | CORS allow-list / credentials | `*` / `true` | Optional |
 | `SOCKETIO_ADAPTER_CHANNEL_PREFIX` | Redis adapter Pub/Sub prefix | `socket.io` | Optional |
-| `<SVC>_GRPC_HOST/PORT` | gRPC peer host/port (SVC ∈ USER_PRESENCE, USER_ACCOUNT, GROUP_CHAT, MEDIA, USER_DEVICE_CACHE) | `localhost` / `50051…50054` | Required |
+| `<SVC>_GRPC_HOST/PORT` | gRPC peer host/port (SVC ∈ USER_PRESENCE, USER_ACCOUNT, MEDIA, USER_DEVICE_CACHE) | `localhost` / `50051…50054` | Required |
 | `<SVC>_GRPC_API_KEY` | gRPC `x-api-key` | `****` | Required |
 | `<SVC>_GRPC_TIMEOUT` / `_KEEPALIVE_*` / `_INSECURE` | Per-peer timeout / keepalive / TLS toggle | `5s` / `30s,10s` / `true` | Optional |
 | `ASYNC_RUNNER_TASK_TIMEOUT/SHUTDOWN_GRACE/WORKERS/QUEUE_SIZE` | Background worker pool | `5s` / `10s` / `64` / `10000` | Optional |
@@ -374,10 +371,9 @@ flowchart TD
 
     HANDLERS --> UC[Application use cases & services<br/>internal/application]
 
-    UC -->|presence / privacy / groups / media| GRPC[gRPC clients]
+    UC -->|presence / privacy / media| GRPC[gRPC clients]
     GRPC --> UPS[(user_presence)]
     GRPC --> UAC[(user_account)]
-    GRPC --> GRC[(group_chat)]
     GRPC --> MED[(media / SFU)]
     GRPC --> UDC[(user_device_cache)]
 

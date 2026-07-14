@@ -85,11 +85,6 @@ var envKeys = []string{
 	"USER_ACCOUNT_GRPC_KEEPALIVE_TIME", "USER_ACCOUNT_GRPC_KEEPALIVE_TIMEOUT",
 	"USER_ACCOUNT_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM",
 	"USER_ACCOUNT_GRPC_INSECURE",
-	"GROUP_CHAT_GRPC_HOST", "GROUP_CHAT_GRPC_PORT",
-	"GROUP_CHAT_GRPC_API_KEY", "GROUP_CHAT_GRPC_TIMEOUT",
-	"GROUP_CHAT_GRPC_KEEPALIVE_TIME", "GROUP_CHAT_GRPC_KEEPALIVE_TIMEOUT",
-	"GROUP_CHAT_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM",
-	"GROUP_CHAT_GRPC_INSECURE",
 	"MEDIA_GRPC_HOST", "MEDIA_GRPC_PORT",
 	"MEDIA_GRPC_API_KEY", "MEDIA_GRPC_TIMEOUT",
 	"MEDIA_GRPC_KEEPALIVE_TIME", "MEDIA_GRPC_KEEPALIVE_TIMEOUT",
@@ -327,7 +322,6 @@ func Load() (*Config, error) {
 	globalRetry, globalBreaker := loadGlobalResilience(v)
 	cfg.GRPC.UserPresence = loadGRPCService(v, "USER_PRESENCE_GRPC", globalRetry, globalBreaker)
 	cfg.GRPC.UserAccount = loadGRPCService(v, "USER_ACCOUNT_GRPC", globalRetry, globalBreaker)
-	cfg.GRPC.GroupChat = loadGRPCService(v, "GROUP_CHAT_GRPC", globalRetry, globalBreaker)
 	cfg.GRPC.Media = loadGRPCService(v, "MEDIA_GRPC", globalRetry, globalBreaker)
 	cfg.GRPC.UserDeviceCache = loadGRPCService(v, "USER_DEVICE_CACHE_GRPC", globalRetry, globalBreaker)
 

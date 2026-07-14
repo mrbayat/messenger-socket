@@ -27,8 +27,8 @@
 //
 // HKEYS-vs-HGETALL note (Go-project specific): port.Cache does not
 // expose HKeys; the documented idiom across the project is "HGetAll
-// + discard values cheaply" (see cache_port.go HGetAll doc, and
-// usergroups.hashKeysToSet). Both GetUserDeviceIDs and GetUserDevices
+// + discard values cheaply" (see cache_port.go HGetAll doc). Both
+// GetUserDeviceIDs and GetUserDevices
 // therefore call HGetAll under the hood — the IDs path iterates the
 // map's keys (no JSON-parse cost), the full-objects path parses each
 // value. No regression for the existing IDs-only consumers.
@@ -177,8 +177,7 @@ func (s *Service) ensureCachePopulated(ctx context.Context, userID, key string) 
 // GetUserDeviceIDs returns the user's device IDs. Cheap path: after
 // the shared bootstrap, HGetAll's keys are taken without parsing
 // values. The Go-project port.Cache does not expose HKEYS; HGetAll
-// with map-key iteration is the established equivalent (see
-// usergroups.hashKeysToSet for the same idiom).
+// with map-key iteration is the established equivalent.
 //
 // Contract preservation note: this method is the read used by
 // GET_MY_DEVICES (via GetOtherUserDeviceIDs) and the IDENTIFY

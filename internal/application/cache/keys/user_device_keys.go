@@ -42,7 +42,7 @@ package keys
 //   - userdevicequery.Service — EXISTS / HGETALL (field names only;
 //     values intentionally discarded — the project's standard idiom
 //     for membership-style HASH reads, see cache_port.go HGetAll
-//     doc + usergroups.hashKeysToSet).
+//     doc).
 //
 // HASH-vs-SET COORDINATION (cross-service):
 //

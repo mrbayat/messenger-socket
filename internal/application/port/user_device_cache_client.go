@@ -9,8 +9,8 @@ import "context"
 //
 // CONTRACT CHOICE: this port deliberately uses CLEAN GO TYPES rather
 // than exposing the generated protobuf request/response structs.
-// Same convention as UserPresenceClient / UserAccountClient /
-// UserGroupsClient — the trivial scalar request/response (one
+// Same convention as UserPresenceClient / UserAccountClient —
+// the trivial scalar request/response (one
 // userId in, one bool out) fits the lightweight-domain-typed
 // wrapping that the rest of the project favours. Media is the
 // exception (it exposes mediapb.* directly because of opaque-JSON

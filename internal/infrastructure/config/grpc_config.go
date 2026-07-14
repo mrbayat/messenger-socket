@@ -91,7 +91,6 @@ func (c GRPCServiceConfig) Validate(prefix string) error {
 type GRPCConfig struct {
 	UserPresence    GRPCServiceConfig
 	UserAccount     GRPCServiceConfig
-	GroupChat       GRPCServiceConfig
 	Media           GRPCServiceConfig
 	UserDeviceCache GRPCServiceConfig
 }
@@ -102,9 +101,6 @@ func (c GRPCConfig) Validate() error {
 		return err
 	}
 	if err := c.UserAccount.Validate("USER_ACCOUNT_GRPC"); err != nil {
-		return err
-	}
-	if err := c.GroupChat.Validate("GROUP_CHAT_GRPC"); err != nil {
 		return err
 	}
 	if err := c.Media.Validate("MEDIA_GRPC"); err != nil {

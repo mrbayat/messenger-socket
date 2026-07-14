@@ -11,8 +11,8 @@ import (
 // transport setup, producer/consumer management, and COTURN ICE
 // configuration.
 //
-// NAMESPACING NOTE: unlike UserPresenceClient / UserAccountClient /
-// UserGroupsClient — which use lightweight domain-typed
+// NAMESPACING NOTE: unlike UserPresenceClient / UserAccountClient —
+// which use lightweight domain-typed
 // request/response structs and translate at the adapter — this
 // port deliberately exposes the generated protobuf types
 // (mediapb.*) directly. Reasons:

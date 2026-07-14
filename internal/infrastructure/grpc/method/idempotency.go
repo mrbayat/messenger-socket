@@ -18,7 +18,6 @@
 package method
 
 import (
-	groupchatv1 "socket-gateway-service/internal/infrastructure/grpc/gen/group_chat/v1"
 	mediav1 "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	useraccountv1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_account/v1"
 	userdevicecachev1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_device_cache/v1"
@@ -39,10 +38,6 @@ var idempotent = map[string]struct{}{
 	// user_account — read-only lookups.
 	useraccountv1.UserAccountService_GetUserPrivacySettings_FullMethodName:      {},
 	useraccountv1.UserAccountService_GetUserNotificationSettings_FullMethodName: {},
-
-	// group_chat — read-only lookups.
-	groupchatv1.UserGroupsService_GetUserGroups_FullMethodName: {},
-	groupchatv1.UserGroupsService_GetGroupUsers_FullMethodName: {},
 
 	// user_device_cache — populate-cache is idempotent by userID.
 	userdevicecachev1.UserDeviceCacheService_CacheUserDevices_FullMethodName: {},

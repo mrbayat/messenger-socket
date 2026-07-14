@@ -6,8 +6,6 @@ import (
 	"time"
 
 	deviceeventstorehandler "socket-gateway-service/internal/application/messaging/deviceeventstore"
-	groupchateventshandler "socket-gateway-service/internal/application/messaging/groupchatevents"
-	groupmembershipchangedhandler "socket-gateway-service/internal/application/messaging/groupmembershipchanged"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
@@ -345,8 +343,6 @@ func provideTopicHandlers(
 	uc *usercontactsupdatedhandler.Handler,
 	ub *userblockingeventshandler.Handler,
 	uas *useraccountsettingshandler.Handler,
-	gmc *groupmembershipchangedhandler.Handler,
-	gce *groupchateventshandler.Handler,
 	up *userpresencehandler.Handler,
 	des *deviceeventstorehandler.Handler,
 	kbol *keybundleopklowhandler.Handler,
@@ -355,7 +351,7 @@ func provideTopicHandlers(
 	sn *sendnotificationconsumer.Consumer,
 	uppe *userprofilepictureeventshandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, gmc, gce, up, des, kbol, udc, uslr, sn, uppe}
+	return []port.TopicHandler{uc, ub, uas, up, des, kbol, udc, uslr, sn, uppe}
 }
 
 // routingLifecycle is the wire-facing bundle for directed routing

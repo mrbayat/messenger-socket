@@ -15,7 +15,7 @@
 // Eleven RPC methods, each a thin wrapper around the generated
 // stub method: withTimeout → stub call → MapError. Per-method
 // boilerplate is intentionally uniform — mirrors the existing
-// gRPC clients (user_presence, user_account, group_chat).
+// gRPC clients (user_presence, user_account).
 //
 // Sibling of internal/infrastructure/grpc/client/user_presence —
 // same shape, different proto. Per-method bodies differ ONLY in

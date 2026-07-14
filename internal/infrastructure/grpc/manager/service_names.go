@@ -7,7 +7,6 @@ package manager
 const (
 	UserPresence    = "user_presence"
 	UserAccount     = "user_account"
-	GroupChat       = "group_chat"
 	Media           = "media"
 	UserDeviceCache = "user_device_cache"
 )
