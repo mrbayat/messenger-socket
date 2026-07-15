@@ -7,7 +7,7 @@
 // CHAT_LEAVE is the symmetric counterpart of CHAT_JOIN. There is no
 // ACK and no client-bound emit: the client treats the event as
 // fire-and-forget on the wire. Server-side, the use case tears down
-// the receiver's presence subscription for the sender socket.
+// the receiver's presence subscription for the subscriber device.
 //
 // REMOVED: RoomJoiner / DirectChat room leave — DirectChat rooms were
 // never emitted to.
@@ -80,27 +80,29 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// !ok branch is defensive against the disconnect-cleanup
 	// race; treat as fire-and-forget no-op (CHAT_LEAVE has no
 	// ACK to emit anyway).
-	if _, ok := s.sessions.Get(socketID); !ok {
+	session, ok := s.sessions.Get(socketID)
+	if !ok {
 		return nil
 	}
 
 	// (DirectChat room leave removed — rooms were never emitted to.)
 
-	// Presence subscription teardown. SREM the sender
-	// socket from presence:subs:{receiverID} on the bounded pool — never
+	// Presence subscription teardown. HDEL the subscriber device
+	// from presence:subs:{watchedUserID} on the bounded pool — never
 	// blocks CHAT_LEAVE, and the runner's detached context + panic
 	// recovery keep a failure isolated from the main flow (logged
 	// best-effort). Skipped when receiverId is absent (older clients) so
-	// we never issue a SREM against a malformed key.
-	receiverID := req.ReceiverID
-	if receiverID != "" {
-		s.async.Run(func(asyncCtx context.Context) {
-			if err := s.presence.Unsubscribe(asyncCtx, receiverID, socketID); err != nil {
-				logger.Warn("chat-leave: presence unsubscribe failed (best-effort)",
-					"receiver_id", receiverID, "socket_id", socketID, "err", err)
-			}
-		})
-	}
+	// we never issue a HDEL against a malformed key.
+	watchedUserID := req.ReceiverID
+	subscriberDeviceID := session.DeviceID
+	s.async.Run(func(asyncCtx context.Context) {
+		if err := s.presence.Unsubscribe(asyncCtx, watchedUserID, subscriberDeviceID); err != nil {
+			logger.Warn("chat-leave: presence unsubscribe failed (best-effort)",
+				"watched_user_id", watchedUserID,
+				"subscriber_device_id", subscriberDeviceID,
+				"err", err)
+		}
+	})
 
 	return nil
 }

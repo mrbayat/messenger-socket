@@ -26,14 +26,15 @@ func PresenceLastSeen(userID string) string {
 	return presencePrefix + "last_seen:" + userID
 }
 
-// PresenceSubscribers is the SET of socket ids currently subscribed
-// (present) for a given receiver. Format:
+// PresenceSubscribers is the Hash of devices currently subscribed
+// (watching) a given user's presence. Format:
 //
-//	presence:subs:{receiverID}
+//	presence:subs:{watchedUserID}
 //
-// Members are the sender socket's socketID strings. The TTL (2h) is
-// refreshed on every Subscribe by presencesubscriber.Service — the
-// presence-subscription mechanism for PRESENCE_UPDATE fan-out.
-func PresenceSubscribers(receiverID string) string {
-	return presencePrefix + "subs:" + receiverID
+// Hash field = subscriberDeviceID, value = subscriberUserID.
+// The TTL (1h) is refreshed on every Subscribe by
+// presencesubscriber.Service — the presence-subscription mechanism
+// for PRESENCE_UPDATE fan-out.
+func PresenceSubscribers(watchedUserID string) string {
+	return presencePrefix + "subs:" + watchedUserID
 }

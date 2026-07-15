@@ -1,20 +1,28 @@
 // Package presencesubscriber is the application-layer service that
-// tracks which socket connections are currently subscribed/present for
-// a given receiver. Storage is a single Redis SET per receiver:
+// tracks which devices are currently subscribed/present for a given
+// watched user's presence stream. Storage is a Redis Hash per watched
+// user:
 //
-//	presence:subs:{receiverID}   — socket ids present for receiverID
+//	presence:subs:{watchedUserID}
+//	  field  = subscriberDeviceID   (device watching the presence)
+//	  value  = subscriberUserID     (user that owns that device)
 //
-// Members are the SENDER socket's socketID (the socket that emitted the
-// CHAT_JOIN / CHAT_LEAVE event). The key carries a 2-hour TTL, refreshed
-// on every Subscribe.
+// The Hash carries a 1-hour TTL, refreshed on every Subscribe.
 //
-// This is the gateway's presence-subscription mechanism: CHAT_JOIN adds
-// the socket, CHAT_LEAVE removes it, and the user-presence Kafka handler
-// reads Subscribers to fan PRESENCE_UPDATE out to exactly these sockets.
+// This is the gateway's presence-subscription mechanism: CHAT_JOIN
+// adds the subscriber's (device, user) pair, CHAT_LEAVE removes the
+// device field, and the user-presence Kafka handler will later read
+// Subscribers to fan PRESENCE_UPDATE out (fan-out emit still deferred).
 //
-// Onion: this package depends only on the application Cache port,
-// centralized key builders, and domain types. The Redis driver lives
-// behind the cache adapter and never crosses this boundary.
+// Naming (business vocabulary):
+//   - watchedUserID       — the user whose presence is being observed
+//                           (chat DIRECT "receiver" / partner)
+//   - subscriberDeviceID  — the observing device that joined the chat
+//   - subscriberUserID    — the user who owns that observing device
+//
+// Onion: depends only on the application Cache port, centralized key
+// builders, and domain types. The Redis driver lives behind the cache
+// adapter and never crosses this boundary.
 package presencesubscriber
 
 import (
@@ -27,36 +35,42 @@ import (
 	"socket-gateway-service/internal/domain/chat"
 )
 
-// subscriptionTTL is the lifetime applied to the
-// presence:subs:{receiverID} SET, refreshed on every Subscribe.
-// Hardcoded as a package constant (2h) for simplicity. Promote to a
-// Wire-injected config field if a deployment ever needs to tune it.
-const subscriptionTTL = 2 * time.Hour
+// subscriptionTTL is the lifetime applied to
+// presence:subs:{watchedUserID}, refreshed on every Subscribe.
+const subscriptionTTL = 1 * time.Hour
 
-// errEmptySocketID guards the SET-member argument. socketID is not a
-// chat-domain concept, so a package-local sentinel is the natural fit
-// (receiverID reuses the chat domain's ErrEmptyReceiverID).
-var errEmptySocketID = errors.New("presencesubscriber: empty socket id")
+var (
+	errEmptySubscriberDeviceID = errors.New("presencesubscriber: empty subscriber device id")
+	errEmptySubscriberUserID   = errors.New("presencesubscriber: empty subscriber user id")
+)
+
+// Subscriber is one observing (user, device) pair returned by
+// Subscribers. DeviceID is the Hash field; UserID is the Hash value.
+type Subscriber struct {
+	UserID   string
+	DeviceID string
+}
 
 // PresenceSubscriber is the reusable surface callers consume. The
 // interface exists so callers depend on the abstraction (and a stub can
 // be injected in tests once those land).
 type PresenceSubscriber interface {
-	// Subscribe adds the sender socketID to presence:subs:{receiverID}
-	// and (re)applies the 2-hour TTL.
-	Subscribe(ctx context.Context, receiverID, socketID string) error
-	// Unsubscribe removes the sender socketID from
-	// presence:subs:{receiverID}.
-	Unsubscribe(ctx context.Context, receiverID, socketID string) error
-	// Subscribers returns every socketID currently subscribed to
-	// receiverID. A missing/empty set yields a non-nil empty slice (no
-	// error) — callers branch on len.
-	Subscribers(ctx context.Context, receiverID string) ([]string, error)
+	// Subscribe records that subscriberDeviceID (owned by
+	// subscriberUserID) is watching watchedUserID's presence, and
+	// (re)applies the 1-hour TTL on the Hash.
+	Subscribe(ctx context.Context, watchedUserID, subscriberDeviceID, subscriberUserID string) error
+	// Unsubscribe removes subscriberDeviceID from watchedUserID's
+	// presence Hash (HDel by device field only).
+	Unsubscribe(ctx context.Context, watchedUserID, subscriberDeviceID string) error
+	// Subscribers returns every (userId, deviceId) currently watching
+	// watchedUserID. A missing/empty Hash yields a non-nil empty
+	// slice (no error) — callers branch on len.
+	Subscribers(ctx context.Context, watchedUserID string) ([]Subscriber, error)
 }
 
 // Service is the canonical implementation. Stateless — every method
 // hits the cache port directly; concurrency safety is delegated to the
-// underlying Redis client (SADD / SREM are atomic).
+// underlying Redis client (HSET / HDEL are atomic per field).
 type Service struct {
 	cache port.Cache
 }
@@ -67,57 +81,76 @@ func NewService(cache port.Cache) *Service {
 	return &Service{cache: cache}
 }
 
-// Subscribe marks the sender socket as present for receiverID:
+// Subscribe marks the subscriber device as watching watchedUserID:
 //
-//	SADD   presence:subs:{receiverID}   socketID
-//	EXPIRE presence:subs:{receiverID}   2h
+//	HSET   presence:subs:{watchedUserID}  {subscriberDeviceID} {subscriberUserID}
+//	EXPIRE presence:subs:{watchedUserID}  1h
 //
-// One round-trip via SAddWithExpireBatch. Idempotent: a repeat Subscribe
-// refreshes the TTL without changing membership.
-func (s *Service) Subscribe(ctx context.Context, receiverID, socketID string) error {
-	if err := validate(receiverID, socketID); err != nil {
+// One round-trip via HSetWithExpire. Idempotent: a repeat Subscribe
+// overwrites the same field and refreshes the TTL.
+func (s *Service) Subscribe(ctx context.Context, watchedUserID, subscriberDeviceID, subscriberUserID string) error {
+	if err := validate(watchedUserID, subscriberDeviceID, subscriberUserID); err != nil {
 		return err
 	}
-	return s.cache.SAddWithExpireBatch(ctx, []port.SAddItem{
-		{Key: keys.PresenceSubscribers(receiverID), Members: []string{socketID}},
-	}, subscriptionTTL)
+	return s.cache.HSetWithExpire(
+		ctx,
+		keys.PresenceSubscribers(watchedUserID),
+		subscriberDeviceID,
+		subscriberUserID,
+		subscriptionTTL,
+	)
 }
 
-// Unsubscribe removes the sender socket from receiverID's presence SET:
+// Unsubscribe removes the subscriber device from watchedUserID's Hash:
 //
-//	SREM presence:subs:{receiverID}   socketID
+//	HDEL presence:subs:{watchedUserID}  {subscriberDeviceID}
 //
-// Single atomic SREM round-trip. Redis auto-deletes the SET when its
-// last member is removed, so no orphan key remains. A SREM of a member
-// that isn't present is a harmless no-op.
-func (s *Service) Unsubscribe(ctx context.Context, receiverID, socketID string) error {
-	if err := validate(receiverID, socketID); err != nil {
-		return err
-	}
-	return s.cache.SRem(ctx, keys.PresenceSubscribers(receiverID), socketID)
-}
-
-// Subscribers reads receiverID's presence SET:
-//
-//	SMEMBERS presence:subs:{receiverID}
-//
-// Single round-trip. port.Cache.SMembers normalises a missing key to a
-// non-nil empty slice, so callers get []string{} (never nil, never an
-// error) when no socket is subscribed.
-func (s *Service) Subscribers(ctx context.Context, receiverID string) ([]string, error) {
-	if receiverID == "" {
-		return nil, chat.ErrEmptyReceiverID
-	}
-	return s.cache.SMembers(ctx, keys.PresenceSubscribers(receiverID))
-}
-
-// validate runs the boundary checks shared by both methods.
-func validate(receiverID, socketID string) error {
-	if receiverID == "" {
+// Single atomic HDEL. Redis auto-deletes the Hash when its last field
+// is removed. A HDEL of a missing field is a harmless no-op.
+func (s *Service) Unsubscribe(ctx context.Context, watchedUserID, subscriberDeviceID string) error {
+	if watchedUserID == "" {
 		return chat.ErrEmptyReceiverID
 	}
-	if socketID == "" {
-		return errEmptySocketID
+	if subscriberDeviceID == "" {
+		return errEmptySubscriberDeviceID
+	}
+	return s.cache.HDel(ctx, keys.PresenceSubscribers(watchedUserID), subscriberDeviceID)
+}
+
+// Subscribers reads watchedUserID's Hash:
+//
+//	HGETALL presence:subs:{watchedUserID}
+//
+// Each Hash field/value becomes Subscriber{DeviceID: field, UserID: value}.
+// Corrupt empty field/value pairs are skipped defensively. Missing key
+// yields a non-nil empty slice (HGetAll semantics).
+func (s *Service) Subscribers(ctx context.Context, watchedUserID string) ([]Subscriber, error) {
+	if watchedUserID == "" {
+		return nil, chat.ErrEmptyReceiverID
+	}
+	raw, err := s.cache.HGetAll(ctx, keys.PresenceSubscribers(watchedUserID))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Subscriber, 0, len(raw))
+	for deviceID, userID := range raw {
+		if deviceID == "" || userID == "" {
+			continue
+		}
+		out = append(out, Subscriber{UserID: userID, DeviceID: deviceID})
+	}
+	return out, nil
+}
+
+func validate(watchedUserID, subscriberDeviceID, subscriberUserID string) error {
+	if watchedUserID == "" {
+		return chat.ErrEmptyReceiverID
+	}
+	if subscriberDeviceID == "" {
+		return errEmptySubscriberDeviceID
+	}
+	if subscriberUserID == "" {
+		return errEmptySubscriberUserID
 	}
 	return nil
 }

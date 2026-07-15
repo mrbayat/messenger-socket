@@ -203,10 +203,11 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	server := socketio.NewServer(appConfig, socketIOConfig, nil)
 	socketServer := provideSocketIOServer(server)
 	// HAND-EDIT (cutover step 5 / §1.2 option a): real Emitter + RoomJoiner
-	// adapters deleted. deferrednoop stubs exist ONLY for the four step-4
-	// deferred TODO(routing) consumers (userpresence, callproduce, callleaved,
+	// adapters deleted. deferrednoop stubs exist ONLY for the three
+	// deferred TODO(routing) call-media consumers (callproduce, callleaved,
 	// calljoin) whose Emit/Join/Leave/EvictAll sites remain commented out.
 	// Invoking a stub method logs a warning — never silent.
+	// userpresence fan-out now uses routingDispatcher.RouteToDevice.
 	deferredNoopEmitter := deferrednoop.NewDeferredNoopEmitter()
 	deferredNoopRoomJoiner := deferrednoop.NewDeferredNoopRoomJoiner()
 	grpcConfig := config.GRPCCfg(configConfig)
@@ -293,7 +294,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	userblockingeventsHandler := userblockingevents.NewHandler(routingDispatcher)
 	useraccountsettingsHandler := useraccountsettings.NewHandler(routingDispatcher)
 	presencesubscriberService := presencesubscriber.NewService(client)
-	userpresenceHandler := userpresence2.NewHandler(deferredNoopEmitter, presencesubscriberService)
+	userpresenceHandler := userpresence2.NewHandler(routingDispatcher, presencesubscriberService)
 	repository, err := deviceevents.NewRepository(ctx, cassandraClient)
 	if err != nil {
 		cleanup8()

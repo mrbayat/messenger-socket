@@ -1,39 +1,32 @@
 // Package userpresence is the application-layer handler for the
 // user-presence Kafka topic. On every inbound presence event
-// (ONLINE / OFFLINE for some userID), the handler emits a
-// PRESENCE_UPDATE socket frame to every socket currently SUBSCRIBED
+// (ONLINE / OFFLINE for some userID), the handler routes a
+// PRESENCE_UPDATE socket frame to every device currently SUBSCRIBED
 // to that userID's presence.
 //
-// FAN-OUT FLOW (Phase 2 — subscriber-set based):
+// FAN-OUT FLOW:
 //
 //  1. Decode + validate the envelope.
-//  2. Subscribers(presenceUserID) → []socketID
-//     (the Phase 1 presence:subs:{presenceUserID} Redis SET, members
-//     are socket IDs). Empty (key absent OR no subscribers) → return;
-//     nothing to emit.
+//  2. Subscribers(presenceUserID) → []{userId, deviceId}
+//     (presence:subs:{presenceUserID} Redis Hash via HGetAll).
+//     Empty → return; nothing to emit.
 //  3. Build the PRESENCE_UPDATE payload ONCE.
-//  4. EmitToSocket the payload to each subscribed socket ID. A
-//     per-socket emit failure is logged and the loop CONTINUES — one
-//     dead socket never blocks delivery to the rest.
-//
-// This replaces the prior active-chat-room fan-out: presence is now
-// delivered to exactly the sockets that subscribed via CHAT_JOIN
-// (Phase 1 presencesubscriber.Service), addressed by socket id rather
-// than by per-user room membership.
+//  4. RouteToDevice to each subscriber. A per-target failure is logged
+//     and the loop CONTINUES — one dead destination never blocks the rest.
 //
 // FAILURE POLICY: best-effort throughout (per the topic's existing
 // stub contract). All paths return nil at the end so the runner's
 // commit-and-skip policy commits the offset — no redelivery on either
 // malformed messages OR transport blips. Surface-level errors (decode
 // + validation) return non-nil so the runner logs them; the
-// subscriber-lookup and per-socket emit failures are logged inside the
+// subscriber-lookup and per-device route failures are logged inside the
 // handler and the method returns nil (the broadcast is advisory; the
 // next presence event will retry naturally).
 //
 // Onion: depends only on application-layer ports/services
-// (port.Emitter, presencesubscriber.PresenceSubscriber) and domain
-// types (messaging envelope + payload, event constants). Sarama types
-// never reach this package.
+// (routing Dispatcher, presencesubscriber.PresenceSubscriber) and
+// domain types (messaging envelope + payload, event constants).
+// Sarama types never reach this package.
 package userpresence
 
 import (
@@ -42,31 +35,31 @@ import (
 	"fmt"
 
 	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
+	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
+	"socket-gateway-service/pkg/logger"
 )
 
-// Handler implements port.TopicHandler for the user-presence
-// topic. Two injected dependencies:
+// Handler implements port.TopicHandler for the user-presence topic.
 //
-//   - emit     — the shared port.Emitter for the per-socket
-//     PRESENCE_UPDATE delivery.
-//   - presence — the Phase 1 presence-subscriber registry, used to
-//     resolve the socket IDs subscribed to a user's
-//     presence (presence:subs:{userID}).
+//   - dispatch — directed-routing facade for RouteToDevice fan-out
+//   - presence — registry of (userId, deviceId) pairs watching a user
 type Handler struct {
-	emit     port.Emitter
+	dispatch dispatcher.Dispatcher
 	presence presencesubscribersvc.PresenceSubscriber
 }
 
-// NewHandler wires the handler from its two dependencies. Returns
+// NewHandler wires the handler from its dependencies. Returns
 // *Handler (not the interface) per the project's Wire convention.
 func NewHandler(
-	emit port.Emitter,
+	dispatch dispatcher.Dispatcher,
 	presence presencesubscribersvc.PresenceSubscriber,
 ) *Handler {
 	return &Handler{
-		emit:     emit,
+		dispatch: dispatch,
 		presence: presence,
 	}
 }
@@ -95,12 +88,11 @@ type presenceUpdateData struct {
 	LastSeenAt int64                    `json:"lastSeenAt"`
 }
 
-// Handle decodes + validates the envelope, then emits the
-// PRESENCE_UPDATE frame to every socket subscribed to the presence-
-// changed user.
+// Handle decodes + validates the envelope, then routes PRESENCE_UPDATE
+// to every device subscribed to the presence-changed user.
 //
 // Returns nil for every handled outcome (success, no subscribers,
-// subscriber-lookup failure, per-socket emit failures) so the runner
+// subscriber-lookup failure, per-device route failures) so the runner
 // commits the offset without redelivery. Returns non-nil ONLY for
 // genuinely malformed inputs (decode + validation errors) so the
 // runner's structured log captures them.
@@ -113,7 +105,6 @@ type presenceUpdateData struct {
 // user:presence:update flows; integrate when the privacy-gated
 // broadcast becomes a product requirement.
 //
-// TODO(dead-letter): when persistent malformed payloads become a
 // concern, replace the commit-and-skip with DLQ routing at the
 // runner layer.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
@@ -122,70 +113,53 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return fmt.Errorf("user-presence: decode envelope: %w", err)
 	}
 	if err := validateUserPresenceEvent(env.Data); err != nil {
-		// Malformed payload — log + surface; the runner commits
-		// and skips per its documented policy, so this never
-		// redelivers.
 		return fmt.Errorf("user-presence: invalid payload: %w", err)
 	}
 
-	// TODO(routing): presence subscriber fan-out not migrated — Subscribers(userID) → []socketID → EmitToSocket; needs directed Route replacement (see directed-routing-cutover-migration-map.md §STOP-2)
-	// presenceUserID := env.Data.UserID
-	//
-	// // Step 1 — resolve the subscribed socket IDs from the Phase 1
-	// // presence:subs:{presenceUserID} SET. Empty (key absent OR no
-	// // subscribers) means nobody is listening; skip the emit entirely.
-	// // Subscribers normalises missing-key to a non-nil empty slice, so
-	// // a simple len check suffices.
-	// socketIDs, err := h.presence.Subscribers(ctx, presenceUserID)
-	// if err != nil {
-	// 	// Transport failure on the subscriber lookup. Log + return
-	// 	// nil — best-effort; the next presence event will retry
-	// 	// naturally. Returning the error would just add a redundant
-	// 	// runner-side log; the WARN here carries the full context.
-	// 	logger.Warn("user-presence: Subscribers lookup failed; skipping broadcast",
-	// 		"kind", "kafka", "scope", "user_presence",
-	// 		"user_id", presenceUserID,
-	// 		"err", err)
-	// 	return nil
-	// }
-	// if len(socketIDs) == 0 {
-	// 	logger.Debug("user-presence: user has no subscribers; nothing to emit",
-	// 		"kind", "kafka", "scope", "user_presence",
-	// 		"user_id", presenceUserID,
-	// 		"status", string(env.Data.Status))
-	// 	return nil
-	// }
-	//
-	// // Step 2 — build the payload ONCE and reuse it for every socket.
-	// payload := response.Success(event.PresenceUpdate, presenceUpdateData{
-	// 	UserID:     presenceUserID,
-	// 	Status:     env.Data.Status,
-	// 	LastSeenAt: env.Data.LastSeenAt,
-	// })
-	//
-	// // Step 3 — emit to each subscribed socket. A per-socket failure is
-	// // logged and the loop CONTINUES so one dead socket doesn't abort
-	// // delivery to the rest. EmitToSocket addresses the socket directly
-	// // (routed across the cluster by the Socket.IO Redis Adapter).
-	// var failed int
-	// for _, socketID := range socketIDs {
-	// 	if err := h.emit.EmitToSocket(ctx, socketID, payload); err != nil {
-	// 		failed++
-	// 		logger.Warn("user-presence: PRESENCE_UPDATE emit failed for socket; continuing",
-	// 			"kind", "kafka", "scope", "user_presence",
-	// 			"user_id", presenceUserID,
-	// 			"socket_id", socketID,
-	// 			"err", err)
-	// 	}
-	// }
-	//
-	// logger.Info("user-presence: PRESENCE_UPDATE emit completed",
-	// 	"kind", "kafka", "scope", "user_presence",
-	// 	"user_id", presenceUserID,
-	// 	"status", string(env.Data.Status),
-	// 	"last_seen_at", env.Data.LastSeenAt,
-	// 	"subscriber_count", len(socketIDs),
-	// 	"failed_count", failed)
+	watchedUserID := env.Data.UserID
+
+	subs, err := h.presence.Subscribers(ctx, watchedUserID)
+	if err != nil {
+		logger.Warn("user-presence: Subscribers lookup failed; skipping broadcast",
+			"kind", "kafka", "scope", "user_presence",
+			"user_id", watchedUserID,
+			"err", err)
+		return nil
+	}
+	if len(subs) == 0 {
+		logger.Debug("user-presence: user has no subscribers; nothing to emit",
+			"kind", "kafka", "scope", "user_presence",
+			"user_id", watchedUserID,
+			"status", string(env.Data.Status))
+		return nil
+	}
+
+	payload := response.Success(event.PresenceUpdate, presenceUpdateData{
+		UserID:     watchedUserID,
+		Status:     env.Data.Status,
+		LastSeenAt: env.Data.LastSeenAt,
+	})
+
+	var failed int
+	for _, sub := range subs {
+		if err := h.dispatch.RouteToDevice(ctx, sub.UserID, sub.DeviceID, payload); err != nil {
+			failed++
+			logger.Warn("user-presence: PRESENCE_UPDATE route failed for device; continuing",
+				"kind", "kafka", "scope", "user_presence",
+				"user_id", watchedUserID,
+				"subscriber_user_id", sub.UserID,
+				"subscriber_device_id", sub.DeviceID,
+				"err", err)
+		}
+	}
+
+	logger.Info("user-presence: PRESENCE_UPDATE fan-out completed",
+		"kind", "kafka", "scope", "user_presence",
+		"user_id", watchedUserID,
+		"status", string(env.Data.Status),
+		"last_seen_at", env.Data.LastSeenAt,
+		"subscriber_count", len(subs),
+		"failed_count", failed)
 	return nil
 }
 

@@ -96,7 +96,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// — the defensive `!ok` branch covers the disconnect-cleanup
 	// race (extremely rare; treat as silent no-op to avoid a
 	// double-ACCESS_DENIED with the middleware).
-	_, ok := s.sessions.Get(socketID)
+	session, ok := s.sessions.Get(socketID)
 	if !ok {
 		return nil
 	}
@@ -158,18 +158,23 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		return err
 	}
 
-	// Presence subscription. SADD the sender socket into
-	// presence:subs:{receiverID} with a 2h TTL, on the
-	// bounded async pool so it never blocks CHAT_JOIN_ACK. The runner's
+	// Presence subscription. HSET the subscriber device→user into
+	// presence:subs:{watchedUserID} with a 1h TTL, on the bounded
+	// async pool so it never blocks CHAT_JOIN_ACK. The runner's
 	// detached, time-boxed context and panic recovery mean a presence
 	// failure can neither cancel prematurely nor crash the flow; we log it
 	// best-effort. ReceiverID is non-empty here (the DIRECT-only gate +
 	// Validate above guarantee it).
-	receiverID := req.ReceiverID
+	watchedUserID := req.ReceiverID
+	subscriberDeviceID := session.DeviceID
+	subscriberUserID := session.UserID
 	s.async.Run(func(asyncCtx context.Context) {
-		if err := s.presence.Subscribe(asyncCtx, receiverID, socketID); err != nil {
+		if err := s.presence.Subscribe(asyncCtx, watchedUserID, subscriberDeviceID, subscriberUserID); err != nil {
 			logger.Warn("chat-join: presence subscribe failed (best-effort)",
-				"receiver_id", receiverID, "socket_id", socketID, "err", err)
+				"watched_user_id", watchedUserID,
+				"subscriber_device_id", subscriberDeviceID,
+				"subscriber_user_id", subscriberUserID,
+				"err", err)
 		}
 	})
 

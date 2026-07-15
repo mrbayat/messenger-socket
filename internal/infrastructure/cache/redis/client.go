@@ -236,6 +236,33 @@ func (c *Client) HGetAll(ctx context.Context, key string) (map[string]string, er
 	return res, nil
 }
 
+// HSetWithExpire pipelines HSET + EXPIRE for one Hash field in a
+// single round-trip. Refreshes key TTL on every write (same shape as
+// SAddWithExpireBatch, but Hash-field scoped).
+func (c *Client) HSetWithExpire(ctx context.Context, key, field, value string, ttl time.Duration) error {
+	if c.inner == nil {
+		return ErrClientClosed
+	}
+	pipe := c.inner.WithContext(ctx).Pipeline()
+	pipe.HSet(key, field, value)
+	if ttl > 0 {
+		pipe.Expire(key, ttl)
+	}
+	_, err := pipe.Exec()
+	return err
+}
+
+// HDel removes fields from the Hash at key. Empty fields is a no-op.
+func (c *Client) HDel(ctx context.Context, key string, fields ...string) error {
+	if c.inner == nil {
+		return ErrClientClosed
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	return c.inner.WithContext(ctx).HDel(key, fields...).Err()
+}
+
 // IncrBatch increments every key in a single Redis pipeline — one
 // network round-trip regardless of len(keys). The per-key INCR results
 // are discarded; callers that need values back use IncrBatchValues

@@ -109,6 +109,24 @@ type Cache interface {
 	// keys discard the values cheaply.
 	HGetAll(ctx context.Context, key string) (map[string]string, error)
 
+	// HSetWithExpire writes field→value into the Hash at key and
+	// (re)applies ttl on that same key, in one pipelined round-trip
+	// (HSET + EXPIRE). Idempotent: repeating the same field overwrites
+	// the value and refreshes the TTL. Empty field is a caller bug —
+	// implementations may still forward it; callers validate first.
+	//
+	// ttl must be > 0 for the intended presence-subscription use;
+	// ttl == 0 means "no expiry" and is allowed for rare callers that
+	// manage lifetime separately.
+	HSetWithExpire(ctx context.Context, key, field, value string, ttl time.Duration) error
+
+	// HDel removes one or more fields from the Hash at key. Single
+	// round-trip. Idempotent: deleting a missing field is a no-op.
+	// Redis auto-deletes the Hash key when the last field is removed.
+	// Empty fields is a no-op (returns nil without contacting the
+	// backend).
+	HDel(ctx context.Context, key string, fields ...string) error
+
 	// SIsMember reports whether member is in the SET at key. Missing
 	// key returns (false, nil) — same tri-state semantics as Get's
 	// found bool. Single round-trip (SISMEMBER).

@@ -220,7 +220,8 @@ var gatewaySet = wire.NewSet(
 // routingSet composes the directed-routing Module + Dispatcher facade
 // (handoff §2 option 2). Field extractors feed Heartbeat / Deregister
 // into lifecycle handlers. deferrednoop stubs bind port.Emitter /
-// RoomJoiner only for the four step-4 TODO(routing) consumers.
+// RoomJoiner only for the three TODO(routing) call-media consumers
+// (callproduce / callleaved / calljoin). userpresence uses Dispatcher.
 var routingSet = wire.NewSet(
 	provideRoutingLifecycle,
 	provideRoutingModule,
