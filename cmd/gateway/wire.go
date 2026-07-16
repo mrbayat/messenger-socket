@@ -430,15 +430,14 @@ var handlersSet = wire.NewSet(
 	callstarthandler.NewHandler,
 
 	// CALL_REJECTED (inbound) — the callee declines an incoming call.
-	// Reuses the callstate store (now extended with GetCall +
-	// UpdateCallStatus) and the standardized emitter.
+	// Reuses the callstate store (GetCall) and the standardized emitter.
 	callrejectvalidatorsvc.NewService,
 	wire.Bind(new(call.RejectCallValidator), new(*callrejectvalidatorsvc.Service)),
 
 	callrejecthandler.NewHandler,
 
 	// CALL_ACCEPT (inbound) — the callee accepts an incoming call.
-	// Reuses callstate (GetCall/UpdateCallStatus/AddCallMember) and the
+	// Reuses callstate (GetCall/AddCallMember) and the
 	// media gRPC client (CoturnConfig for TURN credentials).
 	callacceptvalidatorsvc.NewService,
 	wire.Bind(new(call.AcceptCallValidator), new(*callacceptvalidatorsvc.Service)),
@@ -446,9 +445,9 @@ var handlersSet = wire.NewSet(
 	callaccepthandler.NewHandler,
 
 	// CALL_JOIN (inbound) — a participant (caller OR callee) joins the
-	// media room. Ensures the media room (CreateRoom gRPC), records the
-	// member (callstate.AddCallMember), joins the call's Socket.IO room
-	// (RoomJoiner), and acks with the router RTP capabilities.
+	// media room. Ensures the media room (CreateRoom gRPC), joins the
+	// call's Socket.IO room (RoomJoiner), and acks with the router RTP
+	// capabilities.
 	calljoinvalidatorsvc.NewService,
 	wire.Bind(new(call.JoinCallValidator), new(*calljoinvalidatorsvc.Service)),
 

@@ -22,13 +22,11 @@ import (
 
 // DefaultCallTTL is the lifetime of a call-room state entry. It is the
 // safety net for abandoned calls (caller crashed, callee never
-// answered, neither side ever sent call:end). Future explicit
-// answer/reject/end flows update or delete the state earlier; the TTL
-// is the ultimate cleanup so abandoned rooms cannot accumulate and
-// leak Redis memory.
+// answered, neither side ever sent call:end). The TTL is the ultimate
+// cleanup so abandoned rooms cannot accumulate and leak Redis memory.
 const DefaultCallTTL = 1 * time.Hour
 
-// CallMembersTTL is the lifetime of the call:members:{id} SET. Applied
+// CallMembersTTL is the lifetime of the call:members:{id} Hash. Applied
 // on every AddCallMember as a sliding window (last writer wins on TTL),
 // matching the call-room TTL so both keys age out together.
 const CallMembersTTL = 1 * time.Hour
@@ -80,55 +78,91 @@ func (s *Service) GetCall(ctx context.Context, callRoomID string) (call.CallSign
 	return data, true, nil
 }
 
-// UpdateCallStatus transitions an existing call's status. Reads the
-// current state, mutates the status, and re-writes with DefaultCallTTL.
-// A miss (expired between read and write) or a corrupt entry is a
-// no-op — there is no call left to transition.
-func (s *Service) UpdateCallStatus(ctx context.Context, callRoomID string, status call.CallStatus) error {
+// RequireCall reads the call state at call:room:{callRoomID}, asserting
+// the room exists. Delegates to GetCall for the read + corrupt-entry
+// handling; a miss is surfaced as call.ErrCallNotFound (wrapped with
+// the room id) instead of a found flag, so callers needing an existing
+// room get a single error to branch on with errors.Is.
+func (s *Service) RequireCall(ctx context.Context, callRoomID string) (call.CallSignalingData, error) {
 	data, found, err := s.GetCall(ctx, callRoomID)
 	if err != nil {
-		return err
+		return call.CallSignalingData{}, err
 	}
 	if !found {
-		return nil
+		return call.CallSignalingData{}, fmt.Errorf("callstate: call %s: %w", callRoomID, call.ErrCallNotFound)
 	}
-
-	data.CallStatus = status
-
-	value, err := json.Marshal(data)
-	if err != nil {
-		return fmt.Errorf("callstate: marshal call %s: %w", callRoomID, err)
-	}
-	if err := s.cache.Set(ctx, keys.CallRoom(callRoomID), value, DefaultCallTTL); err != nil {
-		return fmt.Errorf("callstate: update status for call %s: %w", callRoomID, err)
-	}
-	return nil
+	return data, nil
 }
 
-// AddCallMember adds userID to the call:members:{callRoomID} SET and
-// (re)applies CallMembersTTL. SADD is idempotent (re-adding a member is
-// a no-op server-side). SADD + EXPIRE are two round-trips; the brief
-// gap is acceptable — the EXPIRE lands microseconds after the SADD, and
-// a missing TTL would at worst be re-applied on the next AddCallMember.
-func (s *Service) AddCallMember(ctx context.Context, callRoomID, userID string) error {
-	key := keys.CallMembers(callRoomID)
-	if err := s.cache.SAdd(ctx, key, userID); err != nil {
+// RequireCallMember asserts the call room exists (via RequireCall) AND
+// that deviceID is recorded as a member in the call:members:{callRoomID}
+// Hash. Membership is checked with a single HEXISTS round-trip. A
+// present room with an absent device field returns call.ErrNotCallMember
+// (wrapped with the ids). Every failure branch is logged server-side.
+func (s *Service) RequireCallMember(ctx context.Context, callRoomID, deviceID string) (call.CallSignalingData, error) {
+	data, err := s.RequireCall(ctx, callRoomID)
+	if err != nil {
+		logger.Warn("callstate: require call member: call room not found", "call_room_id", callRoomID, "device_id", deviceID, "error", err.Error())
+		return call.CallSignalingData{}, err
+	}
+	isMember, err := s.cache.HExists(ctx, keys.CallMembers(callRoomID), deviceID)
+	if err != nil {
+		logger.Warn("callstate: require call member: membership check failed", "call_room_id", callRoomID, "device_id", deviceID, "error", err.Error())
+		return call.CallSignalingData{}, fmt.Errorf("callstate: check member of call %s: %w", callRoomID, err)
+	}
+	if !isMember {
+		logger.Warn("callstate: require call member: device is not a member", "call_room_id", callRoomID, "device_id", deviceID)
+		return call.CallSignalingData{}, fmt.Errorf("callstate: call %s device %s: %w", callRoomID, deviceID, call.ErrNotCallMember)
+	}
+	return data, nil
+}
+
+// AddCallMember records a participant device in the call:members:{callRoomID}
+// Hash — field deviceID → value userID — and (re)applies CallMembersTTL.
+// One pipelined round-trip via HSetWithExpire. Idempotent: re-adding the
+// same device overwrites the field and refreshes the TTL.
+func (s *Service) AddCallMember(ctx context.Context, callRoomID, deviceID, userID string) error {
+	if err := s.cache.HSetWithExpire(ctx, keys.CallMembers(callRoomID), deviceID, userID, CallMembersTTL); err != nil {
 		return fmt.Errorf("callstate: add member to call %s: %w", callRoomID, err)
 	}
-	if _, err := s.cache.Expire(ctx, key, CallMembersTTL); err != nil {
-		return fmt.Errorf("callstate: set members TTL for call %s: %w", callRoomID, err)
-	}
 	return nil
 }
 
-// RemoveCallMember removes userID from the call:members:{callRoomID}
-// SET. SREM is idempotent (removing an absent member is a no-op) and
-// does NOT alter the key's TTL — the existing expiry is preserved.
-func (s *Service) RemoveCallMember(ctx context.Context, callRoomID, userID string) error {
-	if err := s.cache.SRem(ctx, keys.CallMembers(callRoomID), userID); err != nil {
+// RemoveCallMember removes the deviceID field from the
+// call:members:{callRoomID} Hash. HDEL is idempotent (removing an absent
+// field is a no-op) and does NOT alter the key's TTL — the existing
+// expiry is preserved (Redis auto-deletes the key when its last field
+// is removed).
+func (s *Service) RemoveCallMember(ctx context.Context, callRoomID, deviceID string) error {
+	if err := s.cache.HDel(ctx, keys.CallMembers(callRoomID), deviceID); err != nil {
 		return fmt.Errorf("callstate: remove member from call %s: %w", callRoomID, err)
 	}
 	return nil
+}
+
+// ListCallMembers reads the call:members:{callRoomID} Hash (HGETALL) and
+// maps each field/value pair to CallMember{DeviceID: field, UserID: value}.
+// Corrupt empty pairs are skipped defensively. A missing key yields a
+// non-nil empty slice (HGetAll semantics).
+//
+// excludeDeviceID, when non-empty, drops the member with that device
+// field from the result (e.g. the caller's own device on a broadcast).
+func (s *Service) ListCallMembers(ctx context.Context, callRoomID, excludeDeviceID string) ([]call.CallMember, error) {
+	raw, err := s.cache.HGetAll(ctx, keys.CallMembers(callRoomID))
+	if err != nil {
+		return nil, fmt.Errorf("callstate: list members of call %s: %w", callRoomID, err)
+	}
+	out := make([]call.CallMember, 0, len(raw))
+	for deviceID, userID := range raw {
+		if deviceID == "" || userID == "" {
+			continue
+		}
+		if excludeDeviceID != "" && deviceID == excludeDeviceID {
+			continue
+		}
+		out = append(out, call.CallMember{UserID: userID, DeviceID: deviceID})
+	}
+	return out, nil
 }
 
 // Compile-time assertion that Service satisfies the domain interface.

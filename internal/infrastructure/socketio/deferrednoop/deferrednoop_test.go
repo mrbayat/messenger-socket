@@ -116,11 +116,6 @@ func TestDeferredNoopRoomJoiner_WarnsOnEveryMethod(t *testing.T) {
 			call:   func() error { return j.Leave(ctx, "sock-1", "call:room-1") },
 			substr: "deferrednoop.RoomJoiner.Leave invoked",
 		},
-		{
-			name:   "EvictAll",
-			call:   func() error { return j.EvictAll(ctx, "call:room-1") },
-			substr: "deferrednoop.RoomJoiner.EvictAll invoked",
-		},
 	}
 
 	for _, tc := range cases {

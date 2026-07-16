@@ -131,23 +131,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	callRoomID := payload.CallRoomID
 
-	callData, found, err := h.callState.GetCall(ctx, callRoomID)
-	if err != nil {
-		return err
-	}
-
-	// Branch A: call missing. Branch B: user is neither caller nor
-	// callee. BOTH collapse to the identical CALL_NOTFOUND response so
-	// neither call existence nor participant identity can be probed.
-	// The foreign-user log records the FACT only — never callerId/
-	// calleeId.
-	if !found {
-		logger.Info("call:mute not found (missing)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID)
-		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
-		return nil
-	}
-	if callData.CallerID != userID && callData.CalleeID != userID {
-		logger.Warn("call:mute not found (user is not a participant)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID)
+	// The call room must exist AND this device must be a recorded call
+	// member; any RequireCallMember failure emits the categorical
+	// CALL_NOTFOUND.
+	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
+		logger.Warn("call:mute not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}

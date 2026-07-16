@@ -127,6 +127,12 @@ type Cache interface {
 	// backend).
 	HDel(ctx context.Context, key string, fields ...string) error
 
+	// HExists reports whether field is present in the Hash at key.
+	// Missing key returns (false, nil) — same tri-state semantics as
+	// SIsMember. Single round-trip (HEXISTS). Use this over HGetAll
+	// when only one field's existence matters.
+	HExists(ctx context.Context, key, field string) (bool, error)
+
 	// SIsMember reports whether member is in the SET at key. Missing
 	// key returns (false, nil) — same tri-state semantics as Get's
 	// found bool. Single round-trip (SISMEMBER).

@@ -88,8 +88,8 @@ type CallRoomIDGenerator interface {
 // CallStateStore persists ephemeral call-room state. CreateCall
 // writes the room with the store's own TTL policy (the safety net for
 // abandoned calls — caller crashed, callee never answered, no
-// explicit call:end). GetCall + UpdateCallStatus serve the answer/
-// reject/end transitions; Delete lands in a future phase.
+// explicit call:end). GetCall serves follow-up signaling events;
+// Delete lands in a future phase.
 type CallStateStore interface {
 	CreateCall(ctx context.Context, callRoomID string, data CallSignalingData) error
 
@@ -101,24 +101,41 @@ type CallStateStore interface {
 	// transport failures.
 	GetCall(ctx context.Context, callRoomID string) (data CallSignalingData, found bool, err error)
 
-	// UpdateCallStatus transitions an existing call's status (e.g.
-	// ringing → rejected). No-op if the call expired in the window
-	// between read and write. The re-write carries a fresh TTL (the
-	// cache port exposes no remaining-TTL read; a terminal record
-	// living up to one more TTL window is harmless and the TTL still
-	// guarantees eventual cleanup).
-	UpdateCallStatus(ctx context.Context, callRoomID string, status CallStatus) error
+	// RequireCall returns the persisted call state at
+	// call:room:{callRoomID}, asserting the room EXISTS. A clean miss
+	// (never created, expired, deleted, or a corrupt entry) returns
+	// ErrCallNotFound — callers branch on it with errors.Is. Any other
+	// non-nil error is a cache transport failure.
+	RequireCall(ctx context.Context, callRoomID string) (CallSignalingData, error)
 
-	// AddCallMember records userID as a participant of the call in the
-	// call:members:{callRoomID} SET and (re)applies the members TTL.
-	// Idempotent: re-adding the same user is a Redis no-op. Called when
-	// a participant joins the media room (CALL_JOIN).
-	AddCallMember(ctx context.Context, callRoomID, userID string) error
+	// RequireCallMember is RequireCall PLUS a membership assertion: the
+	// call room must exist (ErrCallNotFound otherwise) AND deviceID must
+	// be recorded in the call:members:{callRoomID} Hash
+	// (ErrNotCallMember otherwise). Same output shape as RequireCall —
+	// callers branch on the sentinel errors with errors.Is; any other
+	// non-nil error is a cache transport failure.
+	RequireCallMember(ctx context.Context, callRoomID, deviceID string) (CallSignalingData, error)
 
-	// RemoveCallMember removes userID from the call:members:{callRoomID}
-	// SET (SREM). Idempotent: removing an absent member is a no-op. Does
-	// NOT touch the key's TTL — the existing expiry is preserved (full
-	// cleanup happens via TTL expiry). Called when a participant leaves
-	// (CALL_LEAVED).
-	RemoveCallMember(ctx context.Context, callRoomID, userID string) error
+	// AddCallMember records a participant device as a member of the call
+	// in the call:members:{callRoomID} Hash (field deviceID → value
+	// userID) and (re)applies the members TTL. Idempotent: re-adding the
+	// same device overwrites the field. Called when a participant accepts
+	// the call (CALL_ACCEPT).
+	AddCallMember(ctx context.Context, callRoomID, deviceID, userID string) error
+
+	// RemoveCallMember removes the deviceID field from the
+	// call:members:{callRoomID} Hash (HDEL). Idempotent: removing an
+	// absent field is a no-op. Does NOT touch the key's TTL — the
+	// existing expiry is preserved (full cleanup happens via TTL expiry).
+	// Called when a participant leaves (CALL_LEAVED).
+	RemoveCallMember(ctx context.Context, callRoomID, deviceID string) error
+
+	// ListCallMembers returns every participant device recorded in the
+	// call:members:{callRoomID} Hash (HGETALL). A missing/empty Hash
+	// yields a non-nil empty slice (no error) — callers branch on len.
+	//
+	// excludeDeviceID is optional: when non-empty, the member with that
+	// device field is dropped from the result (typically the caller's
+	// own device so a broadcast does not echo back to the sender).
+	ListCallMembers(ctx context.Context, callRoomID, excludeDeviceID string) ([]CallMember, error)
 }

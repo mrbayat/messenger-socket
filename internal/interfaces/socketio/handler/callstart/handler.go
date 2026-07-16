@@ -47,6 +47,7 @@ import (
 	"encoding/json"
 
 	"github.com/zishang520/socket.io/v2/socket"
+	"golang.org/x/sync/errgroup"
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
@@ -179,18 +180,26 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// Server-assigned room id (UUIDv7).
 	callRoomID := h.idgen.NewCallRoomID()
 
-	// Persist call state FIRST — before notifying anyone — so a
-	// follow-up event the caller fires on receiving CALL_RINGING can
-	// resolve the room. A cache failure here aborts the flow (no
-	// emits) via the recovery wrapper.
+	// Persist call state AND record the caller's device as the first
+	// member BEFORE notifying anyone — so a follow-up event the caller
+	// fires on receiving CALL_RINGING can resolve the room. The two
+	// writes are INDEPENDENT and run concurrently (errgroup); either
+	// transport error aborts the flow (no emits) via the recovery
+	// wrapper.
 	callData := call.CallSignalingData{
-		CallerID:   callerUserID,
-		CalleeID:   payload.CalleeID,
-		CallType:   payload.CallType,
-		ChatType:   payload.ChatType,
-		CallStatus: call.CallStatusRinging,
+		CallerID:       callerUserID,
+		CallerDeviceID: session.DeviceID,
+		CallType:       payload.CallType,
+		ChatType:       payload.ChatType,
 	}
-	if err := h.callState.CreateCall(ctx, callRoomID, callData); err != nil {
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		return h.callState.CreateCall(gctx, callRoomID, callData)
+	})
+	g.Go(func() error {
+		return h.callState.AddCallMember(gctx, callRoomID, session.DeviceID, callerUserID)
+	})
+	if err := g.Wait(); err != nil {
 		return err
 	}
 

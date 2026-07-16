@@ -21,8 +21,7 @@ func (c CallType) IsValid() bool {
 
 // ChatType is the conversation scope a call belongs to. Closed enum:
 // DIRECT | GROUP. Group-call fan-out (multiple callees) is a future
-// phase; this phase treats CalleeID as a single user regardless of
-// ChatType.
+// phase.
 type ChatType string
 
 const (
@@ -35,17 +34,41 @@ func (c ChatType) IsValid() bool {
 	return c == ChatTypeDirect || c == ChatTypeGroup
 }
 
-// CallStatus is the lifecycle state of a call room. Defaults to
-// "ringing" on creation; future phases transition it to "active"
-// (answered), "rejected" (declined/blocked), or "ended".
-type CallStatus string
+// CallSignalingData is the ephemeral call-room state persisted in
+// Redis at call:room:{callRoomId} with a TTL. Holds everything the
+// follow-up signaling events (answer/reject/end) need to validate and
+// route without re-deriving it from the socket.
+type CallSignalingData struct {
+	CallerID       string   `json:"callerId"`
+	CallerDeviceID string   `json:"callerDeviceId"`
+	CallType       CallType `json:"callType"`
+	ChatType       ChatType `json:"chatType"`
+}
 
-const (
-	CallStatusRinging  CallStatus = "ringing"
-	CallStatusActive   CallStatus = "active"
-	CallStatusRejected CallStatus = "rejected"
-	CallStatusEnded    CallStatus = "ended"
-)
+// IsCallee reports whether userID should be treated as the callee for
+// authorization. Callee identity is no longer persisted in
+// CallSignalingData after call-phase-1 (callstart); per-event handlers
+// will tighten this in later phases. Until then, any non-caller is
+// treated as the callee.
+func (d CallSignalingData) IsCallee(userID string) bool {
+	if userID == "" || d.CallerID == userID {
+		return false
+	}
+	return true
+}
+
+// IsParticipant reports whether userID is the caller or callee.
+func (d CallSignalingData) IsParticipant(userID string) bool {
+	return d.CallerID == userID || d.IsCallee(userID)
+}
+
+// CallMember is one participant device recorded in the
+// call:members:{callRoomId} Hash — DeviceID is the Hash field, UserID
+// is the Hash value.
+type CallMember struct {
+	UserID   string
+	DeviceID string
+}
 
 // StartCallPayload is the inbound wire shape for CALL_START. JSON
 // tags use lowerCamelCase to match the cross-platform producer
@@ -56,18 +79,6 @@ type StartCallPayload struct {
 	CalleeID string   `json:"calleeId"`
 	CallType CallType `json:"callType"`
 	ChatType ChatType `json:"chatType"`
-}
-
-// CallSignalingData is the ephemeral call-room state persisted in
-// Redis at call:room:{callRoomId} with a TTL. Holds everything the
-// follow-up signaling events (answer/reject/end) need to validate and
-// route without re-deriving it from the socket.
-type CallSignalingData struct {
-	CallerID   string     `json:"callerId"`
-	CalleeID   string     `json:"calleeId"`
-	CallType   CallType   `json:"callType"`
-	ChatType   ChatType   `json:"chatType"`
-	CallStatus CallStatus `json:"callStatus"`
 }
 
 // StartCallRingingData is the `data` payload of the CALL_RINGING

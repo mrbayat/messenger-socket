@@ -18,10 +18,9 @@
 //     B. the call exists but the sender is NOT its callee.
 //     Neither branch reveals which case occurred.
 //
-//  5. The sender IS the callee → transition the call status
-//     ringing → rejected, then emit the server→caller CALL_REJECTED
-//     to the original CALLER's personal room (all the caller's
-//     devices) so they learn the call was declined.
+//  5. The sender IS the callee → emit the server→caller CALL_REJECTED
+//     to the original caller's initiating device so they learn the
+//     call was declined.
 //
 // Naming note: CALL_REJECTED is the same wire event name in both
 // directions. This handler LISTENS for the client→server variant
@@ -59,8 +58,8 @@ import (
 //   - validator — structural payload validation (fail → BAD_REQUEST)
 //   - sessions  — per-socket authenticated identity (the declining
 //     user, who must be the call's callee)
-//   - callState — Redis-backed call-room read + status transition
-//   - emit      — single-socket (notfound) + room (caller notify) emit
+//   - callState — Redis-backed call-room read
+//   - dispatch  — directed routing (caller device + local notfound ACK)
 //   - errors    — centralised SocketErrorResponder
 type Handler struct {
 	validator call.RejectCallValidator
@@ -126,36 +125,18 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	callRoomID := payload.CallRoomID
 
-	callData, found, err := h.callState.GetCall(ctx, callRoomID)
+	// The call room must exist; a miss emits the categorical
+	// CALL_NOTFOUND. Any other error is a cache transport failure.
+	callData, err := h.callState.RequireCall(ctx, callRoomID)
 	if err != nil {
-		return err
-	}
-
-	// Branch A: call missing. Branch B: sender is not the callee.
-	// BOTH collapse to the identical CALL_NOTFOUND response so neither
-	// call existence nor participant identity can be probed. The
-	// foreign-sender log records the FACT only — never callerId/
-	// calleeId, which is the very leakage this collapse prevents.
-	if !found {
-		logger.Info("call:rejected not found (missing)", "socket_id", socketID, "sender_user_id", senderUserID, "call_room_id", callRoomID)
-		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
-		return nil
-	}
-	if callData.CalleeID != senderUserID {
-		logger.Warn("call:rejected not found (sender is not the callee)", "socket_id", socketID, "sender_user_id", senderUserID, "call_room_id", callRoomID)
+		logger.Warn("call:rejected not found", "socket_id", socketID, "user_id", senderUserID, "call_room_id", callRoomID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 
-	// Authorised: transition ringing → rejected BEFORE notifying the
-	// caller, so a late caller-side event reads the terminal state.
-	if err := h.callState.UpdateCallStatus(ctx, callRoomID, call.CallStatusRejected); err != nil {
-		return err
-	}
-
-	// Notify the original CALLER's personal room (all their devices).
-	// NOT the callee (who just declined), NOT the sender socket.
-	if err := h.dispatch.RouteToUser(ctx, callData.CallerID, response.Success(event.CallRejected, call.CallRoomRef{
+	// Notify the caller's initiating device only. NOT the callee (who
+	// just declined), NOT the sender socket.
+	if err := h.dispatch.RouteToDevice(ctx, callData.CallerID, callData.CallerDeviceID, response.Success(event.CallRejected, call.CallRoomRef{
 		CallRoomID: callRoomID,
 	})); err != nil {
 		return err

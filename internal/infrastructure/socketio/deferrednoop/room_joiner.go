@@ -30,9 +30,3 @@ func (DeferredNoopRoomJoiner) Leave(_ context.Context, socketID, roomName string
 		"socket_id", socketID, "room", roomName)
 	return nil
 }
-
-func (DeferredNoopRoomJoiner) EvictAll(_ context.Context, roomName string) error {
-	logger.Warn("deferrednoop.RoomJoiner.EvictAll invoked — deferred TODO(routing) site still wired to stub; not a real evict",
-		"room", roomName)
-	return nil
-}

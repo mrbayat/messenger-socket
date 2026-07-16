@@ -263,6 +263,16 @@ func (c *Client) HDel(ctx context.Context, key string, fields ...string) error {
 	return c.inner.WithContext(ctx).HDel(key, fields...).Err()
 }
 
+// HExists reports whether field is present in the Hash at key in a
+// single HEXISTS round-trip. A missing key returns (false, nil) —
+// Redis HEXISTS semantics.
+func (c *Client) HExists(ctx context.Context, key, field string) (bool, error) {
+	if c.inner == nil {
+		return false, ErrClientClosed
+	}
+	return c.inner.WithContext(ctx).HExists(key, field).Result()
+}
+
 // IncrBatch increments every key in a single Redis pipeline — one
 // network round-trip regardless of len(keys). The per-key INCR results
 // are discarded; callers that need values back use IncrBatchValues

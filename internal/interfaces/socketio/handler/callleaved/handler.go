@@ -18,31 +18,23 @@
 //
 //  5. Run two INDEPENDENT I/O operations concurrently (errgroup):
 //     - the media gRPC LeaveRoom RPC, and
-//     - removing the user from the call:members SET (SREM, no TTL
-//     change).
+//     - removing the leaver's device from the call:members Hash (HDEL,
+//     no TTL change).
 //     If EITHER errors at the transport level the whole flow aborts (→
-//     INTERNAL_SERVER_ERROR via the recovery wrapper); no broadcast or
-//     eviction happens. A non-empty partial state (e.g. SREM done but
-//     gRPC failed) is acceptable — the members TTL cleans it up.
+//     INTERNAL_SERVER_ERROR via the recovery wrapper); no fan-out
+//     happens. A non-empty partial state (e.g. HDEL done but gRPC
+//     failed) is acceptable — the members TTL cleans it up.
 //
 //  6. The gRPC bool-success result is the proto's anti-pattern. On
 //     success=false we LOG and PROCEED anyway (the user is leaving
 //     regardless; partial media-service state is acceptable) — this is
 //     the opposite of CALL_MUTE, which aborts.
 //
-//  7. For a DIRECT call only, transition the status ringing/active →
-//     ended (a 1:1 leave ends the call). A GROUP call keeps its status.
-//
-//  8. Broadcast CALL_ENDED { callRoomId, userId } to the WHOLE call
-//     room — INCLUDING the leaver (its client needs the event to tear
-//     down its UI). Done BEFORE eviction so the to-be-evicted sockets
-//     still receive it.
-//
-//  9. chatType-conditional eviction (AFTER the broadcast):
-//     - DIRECT → EvictAll: every socket leaves the room (call over
-//     for both parties; the other party is not stranded).
-//     - GROUP  → Leave: only the leaver's socket leaves; the call
-//     continues for the rest.
+//  7. Fan out CALL_ENDED { callRoomId, userId } to the remaining call
+//     members via directed routing (RouteToDevice per member). The
+//     leaver's own device is excluded (already removed from the Hash;
+//     its client tore down its UI on send). A per-target routing
+//     failure is logged and does not abort the fan-out to the others.
 //
 // No sensitive identity is logged in the foreign-user branch.
 package callleaved
@@ -71,7 +63,7 @@ import (
 //
 //   - validator — structural payload validation (fail → BAD_REQUEST)
 //   - sessions  — per-socket authenticated identity (caller OR callee)
-//   - callState — Redis call-room read + status transition + members SET
+//   - callState — Redis call-room read + members SET
 //   - media     — media gRPC client (LeaveRoom)
 //   - rooms     — Socket.IO room membership (per-socket Leave + EvictAll)
 //   - emit      — room broadcast (call:ended) + single-socket (notfound)
@@ -146,30 +138,18 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	callRoomID := payload.CallRoomID
 
-	callData, found, err := h.callState.GetCall(ctx, callRoomID)
-	if err != nil {
-		return err
-	}
-
-	// Branch A: call missing. Branch B: user is neither caller nor
-	// callee. BOTH collapse to the identical CALL_NOTFOUND response so
-	// neither call existence nor participant identity can be probed.
-	// The foreign-user log records the FACT only — never callerId/
-	// calleeId.
-	if !found {
-		logger.Info("call:leaved not found (missing)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
-		return nil
-	}
-	if callData.CallerID != userID && callData.CalleeID != userID {
-		logger.Warn("call:leaved not found (user is not a participant)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
+	// The call room must exist AND this device must be a recorded call
+	// member; any RequireCallMember failure emits the categorical
+	// CALL_NOTFOUND.
+	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
+		logger.Warn("call:leaved not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 
 	// Independent I/O in parallel: tell the media service the user left
-	// AND drop them from the members SET. A transport error in either
-	// aborts (→ INTERNAL_SERVER_ERROR via the wrapper) before any
+	// AND drop their device from the members Hash. A transport error in
+	// either aborts (→ INTERNAL_SERVER_ERROR via the wrapper) before any
 	// broadcast/eviction.
 	var leaveResp *mediapb.LeaveRoomResponse
 	g, gctx := errgroup.WithContext(ctx)
@@ -182,7 +162,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	})
 	g.Go(func() error {
-		return h.callState.RemoveCallMember(gctx, callRoomID, userID)
+		return h.callState.RemoveCallMember(gctx, callRoomID, session.DeviceID)
 	})
 	if err := g.Wait(); err != nil {
 		return err
@@ -194,38 +174,25 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		logger.Warn("call:leaved: media LeaveRoom returned success=false; proceeding", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
 	}
 
-	isDirect := callData.ChatType == call.ChatTypeDirect
-
-	// DIRECT leave ends the call → terminal status. GROUP keeps 'active'.
-	if isDirect {
-		if err := h.callState.UpdateCallStatus(ctx, callRoomID, call.CallStatusEnded); err != nil {
-			return err
+	// Fan out CALL_ENDED to the remaining participants via directed
+	// routing. The leaver's own device is excluded (its client already
+	// tore down its UI on send, and RemoveCallMember just dropped it
+	// from the Hash). A per-target routing failure is logged and does
+	// NOT abort the fan-out to the others.
+	members, err := h.callState.ListCallMembers(ctx, callRoomID, "")
+	if err != nil {
+		return err
+	}
+	endedMsg := response.Success(event.CallEnded, call.CallEndedData{
+		CallRoomID: callRoomID,
+		UserID:     userID,
+	})
+	for _, m := range members {
+		if err := h.dispatch.RouteToDevice(ctx, m.UserID, m.DeviceID, endedMsg); err != nil {
+			logger.Warn("call:leaved: route CALL_ENDED to member failed; continuing",
+				"socket_id", socketID, "call_room_id", callRoomID, "member_user_id", m.UserID, "member_device_id", m.DeviceID, "error", err.Error())
 		}
 	}
-
-	// Broadcast to the WHOLE room INCLUDING the leaver, BEFORE eviction
-	// (so the sockets about to be evicted still receive it).
-	// TODO(routing): call media-room signaling not migrated — call:members resolve → Route(user,device), deliver-to-all-incl-producer (see directed-routing-cutover-migration-map.md §STOP-1)
-	// if err := h.emit.EmitToRoom(ctx, room.Call(callRoomID), response.Success(event.CallEnded, call.CallEndedData{
-	// 	CallRoomID: callRoomID,
-	// 	UserID:     userID,
-	// })); err != nil {
-	// 	return err
-	// }
-
-	// chatType-conditional eviction.
-	// TODO(routing): call media-room signaling not migrated — call:members resolve → Route(user,device), deliver-to-all-incl-producer (see directed-routing-cutover-migration-map.md §STOP-1)
-	// if isDirect {
-	// 	if err := h.rooms.EvictAll(ctx, room.Call(callRoomID)); err != nil {
-	// 		return err
-	// 	}
-	// 	logger.Info("call:leaved DIRECT — room evicted", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-	// } else {
-	// 	if err := h.rooms.Leave(ctx, socketID, room.Call(callRoomID)); err != nil {
-	// 		return err
-	// 	}
-	// 	logger.Info("call:leaved GROUP — leaver evicted", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-	// }
 
 	return nil
 }

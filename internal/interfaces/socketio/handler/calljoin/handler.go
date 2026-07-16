@@ -19,27 +19,22 @@
 //     Note the BROADER ownership than CALL_REJECTED/CALL_ACCEPT
 //     (callee-only): a join is valid for both call participants.
 //
-//  5. Run two INDEPENDENT I/O operations concurrently (errgroup):
-//     - ensure the media room exists via the media gRPC CreateRoom
-//     RPC (idempotent on the call room id; returns the router's RTP
-//     capabilities), and
-//     - record the joining user in the call:members SET (1h TTL).
-//     Neither depends on the other; both must succeed.
+//  5. Ensure the media room exists via the media gRPC CreateRoom RPC
+//     (idempotent on the call room id; returns the router's RTP
+//     capabilities).
 //
-//  6. Join the socket to the call's Socket.IO room AFTER the parallel
-//     I/O succeeds — so a failed CreateRoom never leaves a socket in
-//     the room without RTP capabilities. This is the FIRST call event
+//  6. Join the socket to the call's Socket.IO room AFTER CreateRoom
+//     succeeds — so a failed CreateRoom never leaves a socket in the
+//     room without RTP capabilities. This is the FIRST call event
 //     that puts the socket into the call room; future in-call SFU
 //     signaling broadcasts there.
 //
 //  7. Emit CALL_JOIN_ACK to the joining socket ONLY (per-device): the
 //     RTP capabilities are this device's to load into mediasoup.
 //
-// No status transition here — the call became 'active' on CALL_ACCEPT;
-// joining the media layer does not change call status. Re-joins are
-// idempotent: SADD is a no-op for an existing member, RoomJoiner.Join
-// is a no-op for an already-joined socket, and CreateRoom is idempotent
-// on the room id.
+// Re-joins are idempotent: RoomJoiner.Join is a no-op for an
+// already-joined socket, and CreateRoom is idempotent on the room id.
+// call:members is populated on CALL_ACCEPT, not here.
 //
 // Handler-recovery contract: handle() returns nil for ALL handled
 // outcomes (success, decode/validation rejection, not-found). Non-nil
@@ -53,7 +48,6 @@ import (
 	"encoding/json"
 
 	"github.com/zishang520/socket.io/v2/socket"
-	"golang.org/x/sync/errgroup"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
@@ -73,7 +67,7 @@ import (
 //   - validator — structural payload validation (fail → BAD_REQUEST)
 //   - sessions  — per-socket authenticated identity (the joining user,
 //     who must be the call's caller OR callee)
-//   - callState — Redis call-room read + members SET
+//   - callState — Redis call-room read
 //   - media     — media gRPC client (CreateRoom → router RTP caps)
 //   - rooms     — Socket.IO room-membership port (joins the call room)
 //   - emit      — single-socket (ack / notfound) emit
@@ -150,55 +144,21 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	callRoomID := payload.CallRoomID
 
-	callData, found, err := h.callState.GetCall(ctx, callRoomID)
+	// The call room must exist; a miss emits the categorical
+	// CALL_NOTFOUND. Any other error is a cache transport failure.
+	if _, err := h.callState.RequireCall(ctx, callRoomID); err != nil {
+		logger.Warn("call:join not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		return nil
+	}
+
+	// Ensure the media room exists (and get its RTP capabilities).
+	// Failure aborts (→ INTERNAL_SERVER_ERROR via the recovery wrapper)
+	// BEFORE the room join or the ack.
+	createResp, err := h.media.CreateRoom(ctx, &mediapb.CreateRoomRequest{RoomId: callRoomID, UserId: userID})
 	if err != nil {
 		return err
 	}
-
-	// Branch A: call missing. Branch B: user is neither caller nor
-	// callee. BOTH collapse to the identical CALL_NOTFOUND response so
-	// neither call existence nor participant identity can be probed.
-	// The foreign-user log records the FACT only — never callerId/
-	// calleeId.
-	if !found {
-		logger.Info("call:join not found (missing)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
-		return nil
-	}
-	if callData.CallerID != userID && callData.CalleeID != userID {
-		logger.Warn("call:join not found (user is not a participant)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
-		return nil
-	}
-
-	// Independent I/O in parallel: ensure the media room exists (and get
-	// its RTP capabilities) AND record the joining user in the members
-	// SET. Both must succeed; either error aborts (→ INTERNAL_SERVER_
-	// ERROR via the recovery wrapper) BEFORE the room join or the ack.
-	var createResp *mediapb.CreateRoomResponse
-	g, gctx := errgroup.WithContext(ctx)
-	g.Go(func() error {
-		resp, cErr := h.media.CreateRoom(gctx, &mediapb.CreateRoomRequest{RoomId: callRoomID, UserId: userID})
-		if cErr != nil {
-			return cErr
-		}
-		createResp = resp
-		return nil
-	})
-	g.Go(func() error {
-		return h.callState.AddCallMember(gctx, callRoomID, userID)
-	})
-	if err := g.Wait(); err != nil {
-		return err
-	}
-
-	// Join the call's Socket.IO room AFTER the parallel I/O succeeds, so
-	// a failed CreateRoom never leaves the socket in the room without
-	// capabilities. Idempotent for an already-joined socket.
-	// TODO(routing): call media-room signaling not migrated — call:members resolve → Route(user,device), deliver-to-all-incl-producer (see directed-routing-cutover-migration-map.md §STOP-1)
-	// if err := h.rooms.Join(ctx, socketID, room.Call(callRoomID)); err != nil {
-	// 	return err
-	// }
 
 	// Per-device ack: only the joining socket receives these RTP
 	// capabilities (forwarded verbatim — the client parses the JSON).

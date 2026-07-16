@@ -21,15 +21,15 @@
 //     CoturnConfig RPC.
 //
 //  6. Build the call config (parse the opaque urls string; base64 the
-//     "username|password" credential), transition the call status
-//     ringing → active, then emit CALL_ACCEPTED with IDENTICAL data to
-//     BOTH the original caller's personal room (all the caller's
-//     devices stop ringing) AND the accepting callee socket (only the
-//     device that accepted receives the TURN credentials).
+//     "username|password" credential), record the accepting callee in
+//     call:members, then emit CALL_ACCEPTED with IDENTICAL data to BOTH
+//     IDENTICAL data to BOTH the original caller's initiating device
+//     (the device that placed the call) AND the accepting callee socket
+//     (only the device that accepted receives the TURN credentials).
 //
 // Security: the TURN config is a call-scoped secret. It is emitted ONLY
-// to the caller's personal room and the accepting socket — NEVER to the
-// callee's personal room (which would leak credentials to the callee's
+// to the caller's initiating device and the accepting socket — NEVER to
+// the callee's personal room (which would leak credentials to the callee's
 // other, non-accepting devices). Coturn username/password/credential
 // are never logged.
 //
@@ -65,9 +65,9 @@ import (
 //   - validator — structural payload validation (fail → BAD_REQUEST)
 //   - sessions  — per-socket authenticated identity (the accepting
 //     user, who must be the call's callee)
-//   - callState — Redis call-room read + status transition
+//   - callState — Redis call-room read + AddCallMember
 //   - media     — media gRPC client (CoturnConfig for TURN credentials)
-//   - emit      — room (caller) + single-socket (callee/notfound) emit
+//   - dispatch  — directed routing (caller device + local callee ACK)
 //   - errors    — centralised SocketErrorResponder
 type Handler struct {
 	validator call.AcceptCallValidator
@@ -135,30 +135,18 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	callRoomID := payload.CallRoomID
 
-	callData, found, err := h.callState.GetCall(ctx, callRoomID)
+	// The call room must exist; a miss emits the categorical
+	// CALL_NOTFOUND. Any other error is a cache transport failure.
+	callData, err := h.callState.RequireCall(ctx, callRoomID)
 	if err != nil {
-		return err
-	}
-
-	// Branch A: call missing. Branch B: sender is not the callee.
-	// BOTH collapse to the identical CALL_NOTFOUND response so neither
-	// call existence nor participant identity can be probed. The
-	// foreign-sender log records the FACT only — never callerId/
-	// calleeId.
-	if !found {
-		logger.Info("call:accept not found (missing)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
-		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
-		return nil
-	}
-	if callData.CalleeID != userID {
-		logger.Warn("call:accept not found (sender is not the callee)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
+		logger.Warn("call:accept not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 
 	// Fetch the accepting user's TURN credentials. Failure aborts
 	// (→ INTERNAL_SERVER_ERROR via the recovery wrapper) BEFORE any
-	// status change or emit.
+	// member record or emit.
 	coturn, err := h.media.CoturnConfig(ctx, &mediapb.CoturnConfigRequest{UserId: userID})
 	if err != nil {
 		return err
@@ -168,17 +156,15 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		URLs:       parseCoturnURLs(coturn.GetUrls()),
 		Credential: buildCredential(coturn.GetUsername(), coturn.GetPassword()),
 	}
-	data := call.CallAcceptedData{CallRoomID: callRoomID, Config: config}
 
-	// Transition ringing → active AFTER the parallel I/O succeeds and
-	// BEFORE notifying anyone (so a late caller-side event reads the
-	// correct terminal state).
-	if err := h.callState.UpdateCallStatus(ctx, callRoomID, call.CallStatusActive); err != nil {
+	if err := h.callState.AddCallMember(ctx, callRoomID, session.DeviceID, userID); err != nil {
 		return err
 	}
 
-	// Caller side: personal room (all the caller's devices stop ringing).
-	if err := h.dispatch.RouteToUser(ctx, callData.CallerID, response.Success(event.CallAccepted, data)); err != nil {
+	data := call.CallAcceptedData{CallRoomID: callRoomID, Config: config}
+
+	// Caller side: only the device that initiated the call.
+	if err := h.dispatch.RouteToDevice(ctx, callData.CallerID, callData.CallerDeviceID, response.Success(event.CallAccepted, data)); err != nil {
 		return err
 	}
 	// Callee side: ONLY the accepting socket (not the callee's personal

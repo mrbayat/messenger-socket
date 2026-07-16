@@ -33,14 +33,12 @@
 //     a. CALL_PRODUCE_ACK → the producing socket ONLY, with the
 //     producerId. Emitted FIRST so the publisher has confirmation
 //     before others can consume.
-//     b. CALL_NEW_PRODUCER → the call's Socket.IO room, EXCLUDING the
-//     producer's own socket (it already got the ack). This is the
-//     first broadcast use of the room joined on CALL_JOIN; other
+//     b. CALL_NEW_PRODUCER → fanned out to the other call members via
+//     directed routing (RouteToDevice per member), EXCLUDING the
+//     producer's own device (it already got the ack). Other
 //     participants use { producerId, kind } to CALL_CONSUME.
 //
-// This handler does NOT touch Redis members, the Socket.IO room
-// membership, or call status. rtpParameters carry SRTP/crypto material
-// and are NEVER logged.
+// rtpParameters carry SRTP/crypto material and are NEVER logged.
 package callproduce
 
 import (
@@ -137,23 +135,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	callRoomID := payload.CallRoomID
 
-	callData, found, err := h.callState.GetCall(ctx, callRoomID)
-	if err != nil {
-		return err
-	}
-
-	// Branch A: call missing. Branch B: user is neither caller nor
-	// callee. BOTH collapse to the identical CALL_NOTFOUND response so
-	// neither call existence nor participant identity can be probed.
-	// The foreign-user log records the FACT only — never callerId/
-	// calleeId.
-	if !found {
-		logger.Info("call:produce not found (missing)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID)
-		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
-		return nil
-	}
-	if callData.CallerID != userID && callData.CalleeID != userID {
-		logger.Warn("call:produce not found (user is not a participant)", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID)
+	// The call room must exist AND this device must be a recorded call
+	// member; any RequireCallMember failure emits the categorical
+	// CALL_NOTFOUND.
+	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
+		logger.Warn("call:produce not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
@@ -196,16 +182,25 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
-	// Broadcast to the call room EXCLUDING the producer's own socket
-	// (it already got the ack). Other participants CALL_CONSUME using
-	// { producerId, kind }.
-	// TODO(routing): call media-room signaling not migrated — call:members resolve → Route(user,device), deliver-to-all-incl-producer (see directed-routing-cutover-migration-map.md §STOP-1)
-	// if err := h.emit.EmitToRoomExcept(ctx, room.Call(callRoomID), socketID, response.Success(event.CallNewProducer, call.CallNewProducerData{
-	// 	ProducerID: producerID,
-	// 	Kind:       payload.Kind,
-	// })); err != nil {
-	// 	return err
-	// }
+	// Fan out CALL_NEW_PRODUCER to the other call members via directed
+	// routing (RouteToDevice per member). The producer's own device is
+	// excluded — it already got the ack. Other participants CALL_CONSUME
+	// using { producerId, kind }. A per-target routing failure is logged
+	// and does NOT abort the fan-out to the others.
+	members, err := h.callState.ListCallMembers(ctx, callRoomID, session.DeviceID)
+	if err != nil {
+		return err
+	}
+	newProducerMsg := response.Success(event.CallNewProducer, call.CallNewProducerData{
+		ProducerID: producerID,
+		Kind:       payload.Kind,
+	})
+	for _, m := range members {
+		if err := h.dispatch.RouteToDevice(ctx, m.UserID, m.DeviceID, newProducerMsg); err != nil {
+			logger.Warn("call:produce: route CALL_NEW_PRODUCER to member failed; continuing",
+				"socket_id", socketID, "call_room_id", callRoomID, "member_user_id", m.UserID, "member_device_id", m.DeviceID, "error", err.Error())
+		}
+	}
 
 	logger.Info("call:produce success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "kind", string(payload.Kind), "producer_id", producerID)
 	return nil
