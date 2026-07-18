@@ -38,10 +38,12 @@ type MessageNotificationProcessor interface {
 	//
 	//   - chatID, receiverUserID — used for the IsActive lookup AND
 	//     reach the notification payload (chatId on the wire).
+	//   - senderUserID — authenticated sender; reaches the
+	//     notification payload (senderUserId).
 	//   - messageID — server-generated UUIDv7 from the send envelope;
 	//     reaches the notification payload (messageId).
 	//   - messageType — the message-type enum; reaches the
 	//     notification payload (messageType) as its JSON form. The
 	//     type's String() / MarshalJSON handles the stringification.
-	Process(ctx context.Context, chatID, receiverUserID, messageID, messageType string)
+	Process(ctx context.Context, chatID, receiverUserID, senderUserID, messageID, messageType string)
 }

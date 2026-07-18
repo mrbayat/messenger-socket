@@ -76,10 +76,10 @@ func NewService(
 // request ctx would cancel the work the moment the send handler
 // returns.
 //
-// Closure capture: chatID, receiverUserID, messageID, messageType
-// are captured by value (Go string semantics). Each Process call
-// queues a fresh closure with its own captured values — no
-// cross-call aliasing.
+// Closure capture: chatID, receiverUserID, senderUserID, messageID,
+// messageType are captured by value (Go string semantics). Each
+// Process call queues a fresh closure with its own captured
+// values — no cross-call aliasing.
 //
 // HOT-PATH COST: zero new I/O on the caller's stack. The presence
 // lookup (Redis GET) + the Kafka publish both happen on the
@@ -91,14 +91,14 @@ func NewService(
 // publish, both on the worker goroutine.
 func (s *Service) Process(
 	_ context.Context,
-	chatID, receiverUserID, messageID, messageType string,
+	chatID, receiverUserID, senderUserID, messageID, messageType string,
 ) {
 	// Defensive guards on inputs. The send handler passes these
 	// from a validated payload + a server-generated envelope, so
 	// they SHOULDN'T be empty — but a missing field would either
 	// fan out to a malformed notification or trigger the
 	// publisher's Validate to reject. Drop the submission entirely.
-	if chatID == "" || receiverUserID == "" || messageID == "" {
+	if chatID == "" || receiverUserID == "" || senderUserID == "" || messageID == "" {
 		// TODO(observability): increment a
 		// "message_notification_skip" counter for empty-input.
 		return
@@ -143,17 +143,18 @@ func (s *Service) Process(
 		}
 
 		// OFFLINE receiver — publish the chat:direct:new
-		// notification. Payload is EXACTLY {messageId, chatId,
-		// messageType} — no extras (no senderId, no chatTitle, no
-		// preview; the push provider resolves displayable text at
-		// the delivery boundary).
+		// notification. Payload is {messageId, chatId, messageType,
+		// senderUserId} — no extras (no chatTitle, no preview; the
+		// push provider resolves displayable text at the delivery
+		// boundary).
 		event := &notification.NotificationEventData{
 			UserIDs:          []string{receiverUserID},
 			NotificationType: notification.TypeChatDirectNew,
 			Payload: map[string]interface{}{
-				"messageId":   messageID,
-				"chatId":      chatID,
-				"messageType": messageType,
+				"messageId":    messageID,
+				"chatId":       chatID,
+				"messageType":  messageType,
+				"senderUserId": senderUserID,
 			},
 		}
 
