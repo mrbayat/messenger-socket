@@ -326,7 +326,7 @@ func (h *Handler) dispatchAsyncFanout(
 	// in the chat. Zero hot-path cost (the IsActive lookup + Kafka
 	// publish happen on the AsyncRunner pool); failures are logged +
 	// swallowed inside the processor and never affect the send flow.
-	h.notification.Process(ctx, payload.ChatID, payload.ReceiverUserID, envelope.Data.MessageID, string(payload.MessageType))
+	h.notification.Process(ctx, payload.ChatID, payload.ReceiverUserID, senderUserID, envelope.Data.MessageID, string(payload.MessageType))
 	_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID, serverTimestamp))
 }
 
