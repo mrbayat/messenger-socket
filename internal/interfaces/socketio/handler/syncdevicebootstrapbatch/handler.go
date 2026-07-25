@@ -253,10 +253,13 @@ func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 // targetDeviceId == session.deviceId, ordered index, length bound) are
 // enforced by the service against Redis.
 func validPayload(p batchPayload) bool {
+	fmt.Println("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	if p.SessionID == "" || p.TargetDeviceID == "" || p.BatchIndex == nil || *p.BatchIndex < 0 {
+		fmt.Println("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB")
 		return false
 	}
 	for _, c := range p.Conversations {
+		fmt.Println("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC")
 		if c.ConversationID == "" || c.ReceiverUserID == "" {
 			return false
 		}
@@ -265,6 +268,8 @@ func validPayload(p batchPayload) bool {
 			// required (IsForward / Timestamp via non-nil pointer presence).
 			if m.MessageID == "" || m.MessageType == "" || m.IsForward == nil ||
 				m.Ciphertext == "" || m.Timestamp == nil {
+				fmt.Println("DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD")
+
 				return false
 			}
 		}
