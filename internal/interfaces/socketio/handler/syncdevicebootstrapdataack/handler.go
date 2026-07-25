@@ -37,7 +37,7 @@ import (
 
 // codeInvalidPayload is the sync:error code emitted on every client-fault
 // path (bad shape AND failed session/device validation).
-const codeInvalidPayload = "INVALID_PAYLOAD"
+const codeInvalidPayload = "INVALID_PAYLOAD ack2"
 
 // dataAckPayload is the inbound wire shape. BatchIndex is a *int so a MISSING
 // field (nil) is distinguishable from a legitimate 0 — the spec requires it

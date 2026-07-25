@@ -45,7 +45,7 @@ import (
 
 // sync:error codes emitted on the client-fault path.
 const (
-	codeInvalidPayload      = "INVALID_PAYLOAD"
+	codeInvalidPayload      = "INVALID_PAYLOAD bootstrap"
 	codeAdminNotAllowed     = "ADMIN_NOT_ALLOWED"
 	codeBootstrapNotAllowed = "BOOTSTRAP_NOT_ALLOWED"
 )
