@@ -98,7 +98,7 @@ var envKeys = []string{
 	"ASYNC_RUNNER_TASK_TIMEOUT", "ASYNC_RUNNER_SHUTDOWN_GRACE",
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
 	"DEVICE_REPLAY_BATCH_SIZE",
-	"BOOTSTRAP_SCOPE_WINDOW_HOURS",
+	"BOOTSTRAP_SCOPE_LAST_MESSAGE_COUNT",
 	"CHATS_BATCH_SIZE",
 	"IDENTIFY_HEARTBEAT_INTERVAL_MS",
 	"IDENTIFY_INITIAL_DELAY_MS",
@@ -207,9 +207,9 @@ func Load() (*Config, error) {
 	// default so an unset override inherits the value set here.
 	setResilienceDefaults(v)
 	v.SetDefault("DEVICE_REPLAY_BATCH_SIZE", 100)
-	// Bootstrap sync-scope window default — 24h when the env var is
-	// unset (see BootstrapConfig.ScopeWindowHours).
-	v.SetDefault("BOOTSTRAP_SCOPE_WINDOW_HOURS", 24)
+	// Bootstrap sync-scope last-message-count default — 50 when the
+	// env var is unset (see BootstrapConfig.LastMessageCount).
+	v.SetDefault("BOOTSTRAP_SCOPE_LAST_MESSAGE_COUNT", 50)
 	// Chats-per-batch default — 5 when the env var is unset (see
 	// BootstrapConfig.ChatsBatchSize). Drives totalBatches on accept.
 	v.SetDefault("CHATS_BATCH_SIZE", 5)

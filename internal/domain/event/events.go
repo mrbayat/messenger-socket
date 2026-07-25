@@ -415,7 +415,7 @@ const (
 	// (mobile) device that a web device requested a bootstrap. Emitted
 	// server→mobile to the primary device's UserDevice room. Data
 	// shape: {sessionId, targetDeviceId (the requesting web device),
-	// status, nextBatchIndex, timestamp, scope:{mode, windowHours}}.
+	// status, nextBatchIndex, timestamp, scope:{mode, lastMessageCount}}.
 	// Skipped silently when the primary device is offline (a later
 	// phase handles offline/push).
 	SyncDeviceBootstrapRequested = "sync:device:bootstrap:requested"
@@ -440,7 +440,7 @@ const (
 	// begin the batch transfer. Sent to the accepting socket on every
 	// AUTHORIZED accept (including idempotent re-accepts). Data:
 	// {sessionId, targetDeviceId, status, nextBatchIndex, totalBatches,
-	// chatsBatchSize, scope:{mode, windowHours}}. totalBatches is the
+	// chatsBatchSize, scope:{mode, lastMessageCount}}. totalBatches is the
 	// session's persisted ceil(chatsCount / chatsBatchSize); chatsBatchSize
 	// is the env-configured CHATS_BATCH_SIZE so the client batches chats
 	// the same way the server counted.

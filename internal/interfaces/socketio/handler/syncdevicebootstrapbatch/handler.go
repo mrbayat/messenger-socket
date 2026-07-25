@@ -263,6 +263,7 @@ func validPayload(p batchPayload) bool {
 			// required (IsForward / Timestamp via non-nil pointer presence).
 			if m.MessageID == "" || m.MessageType == "" || m.IsForward == nil ||
 				m.Ciphertext == "" || m.Timestamp == nil {
+
 				return false
 			}
 		}

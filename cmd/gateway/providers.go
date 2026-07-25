@@ -148,25 +148,25 @@ func provideRegistrars(
 	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, sdbsi, id, rat}
 }
 
-// provideBootstrapScopeWindowHours translates the infrastructure-side
-// bootstrap config into the handler's typed scope-window value. A
-// non-positive configured value is soft-corrected to the 24-hour
+// provideBootstrapScopeLastMessageCount translates the infrastructure-side
+// bootstrap config into the handler's typed scope last-message-count
+// value. A non-positive configured value is soft-corrected to the 50
 // default here (the composition root is the single place that knows
 // both shapes) so an invalid knob degrades gracefully rather than
 // failing startup.
-func provideBootstrapScopeWindowHours(cfg config.BootstrapConfig) syncdevicerequestbootstraphandler.ScopeWindowHours {
-	const defaultWindowHours = 24
-	if cfg.ScopeWindowHours <= 0 {
-		return syncdevicerequestbootstraphandler.ScopeWindowHours(defaultWindowHours)
+func provideBootstrapScopeLastMessageCount(cfg config.BootstrapConfig) syncdevicerequestbootstraphandler.ScopeLastMessageCount {
+	const defaultLastMessageCount = 50
+	if cfg.LastMessageCount <= 0 {
+		return syncdevicerequestbootstraphandler.ScopeLastMessageCount(defaultLastMessageCount)
 	}
-	return syncdevicerequestbootstraphandler.ScopeWindowHours(cfg.ScopeWindowHours)
+	return syncdevicerequestbootstraphandler.ScopeLastMessageCount(cfg.LastMessageCount)
 }
 
 // provideChatsBatchSize translates the infrastructure-side bootstrap
 // config into the devicebootstrap service's typed chats-per-batch value.
 // A non-positive configured value is soft-corrected to the 5 default
 // here (matching the Load-time CHATS_BATCH_SIZE default), mirroring
-// provideBootstrapScopeWindowHours — so an invalid knob degrades
+// provideBootstrapScopeLastMessageCount — so an invalid knob degrades
 // gracefully rather than failing startup or dividing by zero downstream.
 func provideChatsBatchSize(cfg config.BootstrapConfig) devicebootstrapsvc.ChatsBatchSize {
 	const defaultChatsBatchSize = 5

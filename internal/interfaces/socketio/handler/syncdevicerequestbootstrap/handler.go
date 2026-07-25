@@ -53,11 +53,11 @@ const (
 // Phase 3 primary-device notification. Frozen for this phase.
 const scopeModeRecentPerChat = "recent_per_chat"
 
-// ScopeWindowHours is the env-sourced sync-scope window (in hours)
-// advertised to the primary device. A distinct type so Wire injects the
-// configured value unambiguously; supplied by the composition root's
-// provideBootstrapScopeWindowHours.
-type ScopeWindowHours int
+// ScopeLastMessageCount is the env-sourced sync-scope last-message
+// count advertised to the primary device. A distinct type so Wire
+// injects the configured value unambiguously; supplied by the
+// composition root's provideBootstrapScopeLastMessageCount.
+type ScopeLastMessageCount int
 
 // requestBootstrapPayload is the inbound wire shape.
 //
@@ -99,20 +99,20 @@ type bootstrapRequestedData struct {
 }
 
 // bootstrapScope describes the sync scope advertised to the primary
-// device. Phase 3 fixes mode to "recent_per_chat"; windowHours is
+// device. Phase 3 fixes mode to "recent_per_chat"; lastMessageCount is
 // env-configured.
 type bootstrapScope struct {
-	Mode        string `json:"mode"`
-	WindowHours int    `json:"windowHours"`
+	Mode             string `json:"mode"`
+	LastMessageCount int    `json:"lastMessageCount"`
 }
 
 // Handler implements handler.Registrar for sync:device:request_bootstrap.
 type Handler struct {
-	bootstrap   devicebootstrapsvc.BootstrapService
-	dispatch    dispatcher.Dispatcher
-	errors      domainsocketio.SocketErrorResponder
-	sessions    socketsession.SocketSessionStore
-	windowHours ScopeWindowHours
+	dispatch         dispatcher.Dispatcher
+	errors           domainsocketio.SocketErrorResponder
+	sessions         socketsession.SocketSessionStore
+	bootstrap        devicebootstrapsvc.BootstrapService
+	lastMessageCount ScopeLastMessageCount
 }
 
 // NewHandler wires the handler.
@@ -121,9 +121,9 @@ func NewHandler(
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
-	windowHours ScopeWindowHours,
+	lastMessageCount ScopeLastMessageCount,
 ) *Handler {
-	return &Handler{bootstrap: bootstrap, dispatch: dispatch, errors: errors, sessions: sessions, windowHours: windowHours}
+	return &Handler{bootstrap: bootstrap, dispatch: dispatch, errors: errors, sessions: sessions, lastMessageCount: lastMessageCount}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -241,8 +241,8 @@ func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstraps
 		NextBatchIndex: sess.NextBatchIndex,
 		Timestamp:      time.Now().UnixMilli(),
 		Scope: bootstrapScope{
-			Mode:        scopeModeRecentPerChat,
-			WindowHours: int(h.windowHours),
+			Mode:             scopeModeRecentPerChat,
+			LastMessageCount: int(h.lastMessageCount),
 		},
 	})
 	if err := h.dispatch.RouteToDevice(ctx, sess.UserID, sess.PrimaryDeviceID, frame); err != nil {
