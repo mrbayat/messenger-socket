@@ -39,7 +39,7 @@ import (
 // to outlive normal session blips between reconnects, short enough
 // that an abandoned entry from an ungraceful disconnect is reaped in
 // a bounded window. A re-IDENTIFY within the window refreshes it.
-const adminOnlineDeviceTTL = 30 * time.Minute
+const adminOnlineDeviceTTL = 60 * time.Minute
 
 // AdminOnlineDeviceService is the application-side abstraction for the
 // admin-online-device key. Handlers inject the interface (testable,
