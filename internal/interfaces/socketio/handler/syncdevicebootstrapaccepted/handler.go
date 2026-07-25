@@ -79,19 +79,19 @@ type startTransferData struct {
 }
 
 // bootstrapScope describes the sync scope advertised to the primary
-// device: a fixed mode and an env-configured window.
+// device: a fixed mode and an env-configured last-message count.
 type bootstrapScope struct {
-	Mode        string `json:"mode"`
-	WindowHours int    `json:"windowHours"`
+	Mode             string `json:"mode"`
+	LastMessageCount int    `json:"lastMessageCount"`
 }
 
 // Handler implements handler.Registrar for sync:device:bootstrap:accepted.
 type Handler struct {
-	bootstrap   devicebootstrapsvc.BootstrapService
-	emit        port.Emitter
-	errors      domainsocketio.SocketErrorResponder
-	sessions    socketsession.SocketSessionStore
-	windowHours syncdevicerequestbootstrap.ScopeWindowHours
+	bootstrap        devicebootstrapsvc.BootstrapService
+	emit             port.Emitter
+	errors           domainsocketio.SocketErrorResponder
+	sessions         socketsession.SocketSessionStore
+	lastMessageCount syncdevicerequestbootstrap.ScopeLastMessageCount
 }
 
 // NewHandler wires the handler. errors is used by the WithErrorRecovery
@@ -105,9 +105,9 @@ func NewHandler(
 	emit port.Emitter,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
-	windowHours syncdevicerequestbootstrap.ScopeWindowHours,
+	lastMessageCount syncdevicerequestbootstrap.ScopeLastMessageCount,
 ) *Handler {
-	return &Handler{bootstrap: bootstrap, emit: emit, errors: errors, sessions: sessions, windowHours: windowHours}
+	return &Handler{bootstrap: bootstrap, emit: emit, errors: errors, sessions: sessions, lastMessageCount: lastMessageCount}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -177,8 +177,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		TotalBatches:   sess.TotalBatches,
 		ChatsBatchSize: sess.ChatsBatchSize,
 		Scope: bootstrapScope{
-			Mode:        scopeModeRecentPerChat,
-			WindowHours: int(h.windowHours),
+			Mode:             scopeModeRecentPerChat,
+			LastMessageCount: int(h.lastMessageCount),
 		},
 	})
 	if err := h.emit.EmitToSocket(ctx, socketID, frame); err != nil {

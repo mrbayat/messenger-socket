@@ -676,7 +676,7 @@ var applicationServicesSet = wire.NewSet(
 	// ids, exposed to this domain via its own SessionIDGenerator).
 	devicebootstrapsvc.NewService,
 	wire.Bind(new(devicebootstrapsvc.BootstrapService), new(*devicebootstrapsvc.Service)),
-	provideBootstrapScopeWindowHours,
+	provideBootstrapScopeLastMessageCount,
 	provideChatsBatchSize,
 	syncdevicerequestbootstraphandler.NewHandler,
 	// Phase 4 — the primary device's silent acceptance
