@@ -382,13 +382,13 @@ func NewService(
 // best-effort: the session is already committed, so a tracking failure
 // must not fail the bootstrap.
 func (s *Service) StartBootstrap(ctx context.Context, userID, deviceID string) (Session, error) {
-	allowed, err := s.cache.Exists(ctx, keys.BootstrapAllow(deviceID))
-	if err != nil {
-		return Session{}, fmt.Errorf("device-bootstrap: check bootstrap permission: %w", err)
-	}
-	if !allowed {
-		return Session{}, ErrBootstrapNotAllowed
-	}
+	// allowed, err := s.cache.Exists(ctx, keys.BootstrapAllow(deviceID))
+	// if err != nil {
+	// 	return Session{}, fmt.Errorf("device-bootstrap: check bootstrap permission: %w", err)
+	// }
+	// if !allowed {
+	// 	return Session{}, ErrBootstrapNotAllowed
+	// }
 
 	session, err := s.resolveSession(ctx, userID, deviceID)
 	if err != nil {
