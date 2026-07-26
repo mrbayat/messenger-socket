@@ -102,7 +102,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// Auth middleware should have gated this; defensive silent return.
 		return nil
 	}
-
 	payload, ok := decode(args)
 	if !ok || payload.DeviceID == "" {
 		h.emitError(ctx, socketID, codeInvalidPayload)
