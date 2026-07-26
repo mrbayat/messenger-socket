@@ -45,7 +45,7 @@ import (
 // codeInvalidPayload is the sync:error code emitted on every client-fault
 // path (bad shape AND failed session-state validation). The client's job is
 // to correct/abort the batch; the server never leaks WHY beyond the code.
-const codeInvalidPayload = "INVALID_PAYLOAD batch"
+const codeInvalidPayload = "INVALID_PAYLOAD"
 
 // batchPayload is the inbound wire shape.
 //

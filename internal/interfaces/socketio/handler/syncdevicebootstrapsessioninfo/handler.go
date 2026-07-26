@@ -35,7 +35,7 @@ import (
 )
 
 // codeInvalidPayload is the sync:error code emitted on every client-fault path.
-const codeInvalidPayload = "INVALID_PAYLOAD ssessioninfo"
+const codeInvalidPayload = "INVALID_PAYLOAD"
 
 // sessionInfoPayload is the inbound wire shape.
 type sessionInfoPayload struct {
@@ -98,22 +98,18 @@ func (h *Handler) Bind(s *socket.Socket) {
 // failures.
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	session, ok := h.sessions.Get(socketID)
-	fmt.Println("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	if !ok {
 		// Auth middleware should have gated this; defensive silent return.
 		return nil
 	}
-	fmt.Println("BBBBBBBBBBBBBBBBBBBB")
 	payload, ok := decode(args)
 	if !ok || payload.DeviceID == "" {
-		fmt.Println("CCCCCCCCCCCCCCCCCCCCCCCCCCCCCC")
 		h.emitError(ctx, socketID, codeInvalidPayload)
 		return nil
 	}
 
 	isAdmin := socketsession.IsMobile(session.Role)
 	sess, valid, err := h.bootstrap.SessionInfo(ctx, payload.DeviceID, session.UserID, session.DeviceID, isAdmin)
-	fmt.Println("DDDDDDDDDDDDDDDDDD", valid, payload.DeviceID)
 	if err != nil {
 		return fmt.Errorf("sync bootstrap:session:info: %w", err)
 	}

@@ -849,22 +849,18 @@ func (s *Service) SessionInfo(ctx context.Context, deviceID, callerUserID, calle
 		return Session{}, false, nil
 	}
 	session, found, err := s.readSession(ctx, keys.BootstrapSession(deviceID))
-	fmt.Println("EEEEEEEEEEEEEEEEEEEEEEEE")
 	if err != nil {
 		return Session{}, false, err
 	}
 	if !found {
-		fmt.Println("FFFFFFFFFFFFFFFFFFFFF")
 		return Session{}, false, nil
 	}
 	// User must own the session.
 	if session.UserID != callerUserID {
-		fmt.Println("GGGGGGGGGGGGGGGGGGGGG")
 		return Session{}, false, nil
 	}
 	// Non-admins may only read their OWN device's session; admins are exempt.
 	if !isAdmin && session.DeviceID != callerDeviceID {
-		fmt.Println("LLLLLLLLLLLLLLLLLLLLLLL")
 		return Session{}, false, nil
 	}
 	return session, true, nil
