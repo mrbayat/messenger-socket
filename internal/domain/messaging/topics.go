@@ -23,13 +23,11 @@ const (
 	// out to every contact so their UI refreshes the avatar.
 	TopicUserAccountSettingsUpdated = "user-account-settings-updated"
 
-	// TopicUserPresence carries per-user presence transitions
-	// (ONLINE / OFFLINE) emitted by the presence service. The
-	// gateway consumes this topic to drive future presence-broadcast
-	// fan-out to the user's subscribed contacts; today the consumer
-	// is a logging-only stub (see internal/application/messaging/
-	// userpresence) with the broadcast slot reserved by TODOs.
-	TopicUserPresence = "user-presence"
+	// SubjectUserPresence is the NATS subject carrying per-user
+	// presence transitions (ONLINE / OFFLINE). Default for
+	// NATS_SUBJECT_USER_PRESENCE; the application handler lives in
+	// internal/application/messaging/userpresence.
+	SubjectUserPresence = "presence.user"
 
 	// TopicUserContactsPopulate carries cache-warmup requests for the
 	// per-user contacts cache. Emitted by the gateway's IDENTIFY
@@ -189,10 +187,9 @@ const (
 	ActionPopulateContactsCache = "populate-contacts-cache"
 
 	// ActionUserPresenceUpdate is the only action discriminator on
-	// TopicUserPresence today. A single-action topic still gets a
-	// named constant so the handler's switch is symmetrical with
-	// the other consumers (and so a future second action lands as
-	// an additive change here, not a string-literal rewrite).
+	// the user-presence envelope today (NATS subject presence.user).
+	// A single-action stream still gets a named constant so the
+	// producer's wire shape stays discoverable from this package.
 	ActionUserPresenceUpdate = "user-presence-update"
 
 	// ActionUserDevicesChanged is the only action discriminator on

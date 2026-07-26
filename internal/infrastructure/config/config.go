@@ -80,7 +80,8 @@ var envKeys = []string{
 	"NATS_CONNECT_TIMEOUT_SEC", "NATS_RECONNECT_WAIT_SEC",
 	"NATS_MAX_RECONNECTS", "NATS_PING_INTERVAL_SEC",
 	"NATS_SUBJECT_DEVICE_HEARTBEAT", "NATS_SUBJECT_DEVICE_ONLINE",
-	"NATS_SUBJECT_DEVICE_OFFLINE",
+	"NATS_SUBJECT_DEVICE_OFFLINE", "NATS_SUBJECT_USER_PRESENCE",
+	"NATS_CONSUMER_QUEUE_GROUP",
 	"SOCKETIO_PATH", "SOCKETIO_PING_INTERVAL", "SOCKETIO_PING_TIMEOUT",
 	"SOCKETIO_MAX_HTTP_BUFFER_SIZE", "SOCKETIO_TRANSPORT_WEBSOCKET_ONLY",
 	"SOCKETIO_CORS_ALLOWED_ORIGINS", "SOCKETIO_CORS_ALLOW_CREDENTIALS",
@@ -284,6 +285,8 @@ func Load() (*Config, error) {
 	v.SetDefault("NATS_SUBJECT_DEVICE_HEARTBEAT", "presence.device.heartbeat")
 	v.SetDefault("NATS_SUBJECT_DEVICE_ONLINE", "presence.device.online")
 	v.SetDefault("NATS_SUBJECT_DEVICE_OFFLINE", "presence.device.offline")
+	v.SetDefault("NATS_SUBJECT_USER_PRESENCE", "presence.user")
+	v.SetDefault("NATS_CONSUMER_QUEUE_GROUP", "socket-gateway")
 
 	// Directed-routing defaults — see DefaultRoutingConfig() for sources
 	// (design / review-round-2 / Phase 5 fixture). Env overrides win.

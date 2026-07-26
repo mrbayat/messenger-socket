@@ -6,7 +6,8 @@ import (
 )
 
 // NATSConfig describes the NATS cluster endpoints, client identity,
-// optional credentials, reconnect/ping knobs, and presence subjects.
+// optional credentials, reconnect/ping knobs, presence subjects, and
+// the shared consumer queue group for inbound SubjectHandlers.
 // URLs are accepted as a comma-separated string in env and decoded by
 // Viper into a slice (same pattern as KAFKA_BROKERS).
 type NATSConfig struct {
@@ -22,6 +23,11 @@ type NATSConfig struct {
 	MaxReconnects     int `mapstructure:"NATS_MAX_RECONNECTS"`
 	PingIntervalSec   int `mapstructure:"NATS_PING_INTERVAL_SEC"`
 
+	// ConsumerQueueGroup is the shared NATS queue-group name used by
+	// the ConsumerRunner for every SubjectHandler (Kafka consumer-group
+	// analogue — multi-instance gateways load-balance each subject).
+	ConsumerQueueGroup string `mapstructure:"NATS_CONSUMER_QUEUE_GROUP"`
+
 	// DeviceHeartbeatSubject is the NATS subject for device presence
 	// heartbeats published by the HEARTBEAT use case.
 	DeviceHeartbeatSubject string `mapstructure:"NATS_SUBJECT_DEVICE_HEARTBEAT"`
@@ -33,6 +39,11 @@ type NATSConfig struct {
 	// DeviceOfflineSubject is the NATS subject for device-offline
 	// events published on socket disconnect.
 	DeviceOfflineSubject string `mapstructure:"NATS_SUBJECT_DEVICE_OFFLINE"`
+
+	// UserPresenceSubject is the NATS subject for per-user presence
+	// transitions (ONLINE / OFFLINE) consumed by the userpresence
+	// SubjectHandler. Default presence.user.
+	UserPresenceSubject string `mapstructure:"NATS_SUBJECT_USER_PRESENCE"`
 }
 
 // Validate enforces field presence and ranges. Server reachability is
@@ -62,6 +73,9 @@ func (c NATSConfig) Validate() error {
 	if c.PingIntervalSec <= 0 {
 		return invalidValue("NATS_PING_INTERVAL_SEC", "must be > 0")
 	}
+	if strings.TrimSpace(c.ConsumerQueueGroup) == "" {
+		return missingField("NATS_CONSUMER_QUEUE_GROUP")
+	}
 	if strings.TrimSpace(c.DeviceHeartbeatSubject) == "" {
 		return missingField("NATS_SUBJECT_DEVICE_HEARTBEAT")
 	}
@@ -70,6 +84,9 @@ func (c NATSConfig) Validate() error {
 	}
 	if strings.TrimSpace(c.DeviceOfflineSubject) == "" {
 		return missingField("NATS_SUBJECT_DEVICE_OFFLINE")
+	}
+	if strings.TrimSpace(c.UserPresenceSubject) == "" {
+		return missingField("NATS_SUBJECT_USER_PRESENCE")
 	}
 	// User/password are optional as a pair: both empty (no auth) or both set.
 	// Token is an alternative auth mode; mixing token with user/password is

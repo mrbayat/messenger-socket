@@ -312,7 +312,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	userblockingeventsHandler := userblockingevents.NewHandler(routingDispatcher)
 	useraccountsettingsHandler := useraccountsettings.NewHandler(routingDispatcher)
 	presencesubscriberService := presencesubscriber.NewService(client)
-	userpresenceHandler := userpresence2.NewHandler(routingDispatcher, presencesubscriberService)
+	userPresenceSubject := provideUserPresenceSubject(natsConfig)
+	userpresenceHandler := userpresence2.NewHandler(routingDispatcher, presencesubscriberService, userPresenceSubject)
 	repository, err := deviceevents.NewRepository(ctx, cassandraClient)
 	if err != nil {
 		cleanup8()
@@ -340,8 +341,10 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	useronlinedevicesService := useronlinedevices.NewService(client)
 	syncHandler := userprofilepictureevents.NewSyncHandler(accountService, usercontactService, useronlinedevicesService, routingDispatcher)
 	userprofilepictureeventsHandler := userprofilepictureevents.NewHandler(syncHandler)
-	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, userpresenceHandler, deviceeventstoreHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer, userprofilepictureeventsHandler)
+	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, deviceeventstoreHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer, userprofilepictureeventsHandler)
 	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
+	v3 := provideSubjectHandlers(userpresenceHandler)
+	natsConsumerRunner := natsinfra.NewConsumerRunner(natsClient, natsConfig, v3)
 	userpresenceService := userpresence3.NewService(client, userpresenceClient)
 	privacypolicyService := privacypolicy.NewService(accountService, userblockService, usercontactService)
 	socketSessionStore := socketsession.NewSocketSessionStore()
@@ -535,6 +538,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		DeviceChat:            devicechatService,
 		AsyncRunner:           runner,
 		KafkaConsumerRunner:   consumerRunner,
+		NATSConsumerRunner:    natsConsumerRunner,
 		AccountService:        accountService,
 		UserBlockService:      userblockService,
 		UserPresenceService:   userpresenceService,
@@ -600,11 +604,18 @@ var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*asyn
 // that gathers them into a slice, and the ConsumerRunner that owns
 // the Sarama lifecycle. Adding a new consumer = append a constructor
 // here AND a parameter to provideTopicHandlers; nothing else changes.
-var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, userpresence2.NewHandler, deviceeventstore.NewHandler, keybundleopklow.NewHandler, userdeviceschanged.NewHandler, usersessionslogoutrequested.NewHandler, sendnotification.NewConsumer, userprofilepictureevents.NewHandler, userprofilepictureevents.NewSyncHandler, wire.Bind(
+var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, deviceeventstore.NewHandler, keybundleopklow.NewHandler, userdeviceschanged.NewHandler, usersessionslogoutrequested.NewHandler, sendnotification.NewConsumer, userprofilepictureevents.NewHandler, userprofilepictureevents.NewSyncHandler, wire.Bind(
 	new(userprofilepictureevents.ProfilePictureEventHandler),
 	new(*userprofilepictureevents.SyncHandler),
 ), provideTopicHandlers, kafka.NewConsumerRunner,
 )
+
+// natsConsumerSet wires inbound NATS SubjectHandlers (QueueSubscribe
+// under NATS_CONSUMER_QUEUE_GROUP). Presence fan-out moved here from
+// Kafka; adding a new NATS consumer = append constructor here AND a
+// parameter to provideSubjectHandlers.
+var natsConsumerSet = wire.NewSet(provideUserPresenceSubject, userpresence2.NewHandler, provideSubjectHandlers, natsinfra.NewConsumerRunner)
+
 
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers

@@ -47,7 +47,8 @@ type app struct {
 	SyncPublisher *kafkainfra.SyncProducer
 
 	// NATSClient owns the NATS connection used by port.Publisher
-	// (device online / offline / heartbeat subjects).
+	// (device online / offline / heartbeat subjects) and by
+	// NATSConsumerRunner (inbound SubjectHandlers such as presence.user).
 	NATSClient *natsinfra.Client
 
 	SocketIO *socketio.Server
@@ -71,6 +72,7 @@ type app struct {
 	AsyncRunner *async.Runner
 
 	KafkaConsumerRunner *kafkainfra.ConsumerRunner
+	NATSConsumerRunner  *natsinfra.ConsumerRunner
 
 	AccountService       accountsvc.UserAccountService
 	UserBlockService     userblocksvc.UserBlockService
@@ -148,6 +150,7 @@ func (a *app) runUntilDone(ctx context.Context) error {
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error { return a.SocketIO.Start(gctx) })
 	g.Go(func() error { return a.KafkaConsumerRunner.Run(gctx) })
+	g.Go(func() error { return a.NATSConsumerRunner.Run(gctx) })
 	if a.RoutingModule != nil {
 		// Module.Start returns after the inbox subscription is up (or
 		// fails); heartbeat/dispatcher loops keep running on gctx.

@@ -565,7 +565,6 @@ var kafkaConsumerSet = wire.NewSet(
 	usercontactsupdatedhandler.NewHandler,
 	userblockingeventshandler.NewHandler,
 	useraccountsettingshandler.NewHandler,
-	userpresencehandler.NewHandler,
 	deviceeventstorehandler.NewHandler,
 	// EPHEMERAL low-OPK nudge consumer — emits via port.Emitter
 	// to the target device's UserDevice room. Does NOT route
@@ -609,6 +608,17 @@ var kafkaConsumerSet = wire.NewSet(
 	),
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
+)
+
+// natsConsumerSet wires inbound NATS SubjectHandlers (QueueSubscribe
+// under NATS_CONSUMER_QUEUE_GROUP). Presence fan-out moved here from
+// Kafka; adding a new NATS consumer = append constructor here AND a
+// parameter to provideSubjectHandlers.
+var natsConsumerSet = wire.NewSet(
+	provideUserPresenceSubject,
+	userpresencehandler.NewHandler,
+	provideSubjectHandlers,
+	natsinfra.NewConsumerRunner,
 )
 
 // applicationServicesSet wires the reusable application-layer services
@@ -795,6 +805,6 @@ var applicationServicesSet = wire.NewSet(
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
 
 func initializeApp(ctx context.Context) (*app, func(), error) {
-	wire.Build(configSet, infraSet, gatewaySet, routingSet, handlersSet, grpcSet, asyncSet, applicationServicesSet, kafkaConsumerSet, appSet)
+	wire.Build(configSet, infraSet, gatewaySet, routingSet, handlersSet, grpcSet, asyncSet, applicationServicesSet, kafkaConsumerSet, natsConsumerSet, appSet)
 	return nil, nil, nil
 }

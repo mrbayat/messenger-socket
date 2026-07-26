@@ -1,12 +1,14 @@
 // Package userpresence is the application-layer handler for the
-// user-presence Kafka topic. On every inbound presence event
+// presence.user NATS subject. On every inbound presence event
 // (ONLINE / OFFLINE for some userID), the handler routes a
 // PRESENCE_UPDATE socket frame to every device currently SUBSCRIBED
 // to that userID's presence.
 //
 // FAN-OUT FLOW:
 //
-//  1. Decode + validate the envelope.
+//  1. Decode + validate the envelope (same KafkaEnvelope shape the
+//     presence producer still emits; transport is NATS, schema is
+//     unchanged).
 //  2. Subscribers(presenceUserID) → []{userId, deviceId}
 //     (presence:subs:{presenceUserID} Redis Hash via HGetAll).
 //     Empty → return; nothing to emit.
@@ -14,19 +16,16 @@
 //  4. RouteToDevice to each subscriber. A per-target failure is logged
 //     and the loop CONTINUES — one dead destination never blocks the rest.
 //
-// FAILURE POLICY: best-effort throughout (per the topic's existing
-// stub contract). All paths return nil at the end so the runner's
-// commit-and-skip policy commits the offset — no redelivery on either
-// malformed messages OR transport blips. Surface-level errors (decode
-// + validation) return non-nil so the runner logs them; the
-// subscriber-lookup and per-device route failures are logged inside the
-// handler and the method returns nil (the broadcast is advisory; the
-// next presence event will retry naturally).
+// FAILURE POLICY: best-effort throughout. Surface-level errors
+// (decode + validation) return non-nil so the runner logs them;
+// subscriber-lookup and per-device route failures are logged inside
+// the handler and the method returns nil (the broadcast is advisory;
+// the next presence event will retry naturally).
 //
 // Onion: depends only on application-layer ports/services
 // (routing Dispatcher, presencesubscriber.PresenceSubscriber) and
 // domain types (messaging envelope + payload, event constants).
-// Sarama types never reach this package.
+// nats.go types never reach this package.
 package userpresence
 
 import (
@@ -43,13 +42,20 @@ import (
 	"socket-gateway-service/pkg/logger"
 )
 
-// Handler implements port.TopicHandler for the user-presence topic.
+// UserPresenceSubject is the NATS subject this handler consumes.
+// Injected from NATS_SUBJECT_USER_PRESENCE so the package never
+// imports config.
+type UserPresenceSubject string
+
+// Handler implements port.SubjectHandler for the user-presence subject.
 //
 //   - dispatch — directed-routing facade for RouteToDevice fan-out
 //   - presence — registry of (userId, deviceId) pairs watching a user
+//   - subject  — env-sourced NATS subject (default presence.user)
 type Handler struct {
 	dispatch dispatcher.Dispatcher
 	presence presencesubscribersvc.PresenceSubscriber
+	subject  UserPresenceSubject
 }
 
 // NewHandler wires the handler from its dependencies. Returns
@@ -57,15 +63,17 @@ type Handler struct {
 func NewHandler(
 	dispatch dispatcher.Dispatcher,
 	presence presencesubscribersvc.PresenceSubscriber,
+	subject UserPresenceSubject,
 ) *Handler {
 	return &Handler{
 		dispatch: dispatch,
 		presence: presence,
+		subject:  subject,
 	}
 }
 
-// Topic returns the Kafka topic this handler consumes.
-func (*Handler) Topic() string { return messaging.TopicUserPresence }
+// Subject returns the NATS subject this handler consumes.
+func (h *Handler) Subject() string { return string(h.subject) }
 
 // presenceUpdateData is the wire-side `data` block carried inside
 // the canonical {event, status, data} envelope (built via
@@ -77,11 +85,11 @@ func (*Handler) Topic() string { return messaging.TopicUserPresence }
 //
 // Deliberately a SEPARATE type from messaging.UserPresenceEventData
 // even though the fields happen to be identical today: the inbound
-// Kafka payload contract (from the presence producer) and the
-// outbound socket payload contract (to client subscribers) are
-// independent contracts that may diverge (e.g., a future
-// "lastSeenAt redaction by privacy" feature would change only the
-// outbound shape). Keep them decoupled at the type level.
+// producer payload contract and the outbound socket payload contract
+// (to client subscribers) are independent contracts that may diverge
+// (e.g., a future "lastSeenAt redaction by privacy" feature would
+// change only the outbound shape). Keep them decoupled at the type
+// level.
 type presenceUpdateData struct {
 	UserID     string                   `json:"userId"`
 	Status     messaging.PresenceStatus `json:"status"`
@@ -92,10 +100,9 @@ type presenceUpdateData struct {
 // to every device subscribed to the presence-changed user.
 //
 // Returns nil for every handled outcome (success, no subscribers,
-// subscriber-lookup failure, per-device route failures) so the runner
-// commits the offset without redelivery. Returns non-nil ONLY for
-// genuinely malformed inputs (decode + validation errors) so the
-// runner's structured log captures them.
+// subscriber-lookup failure, per-device route failures). Returns
+// non-nil ONLY for genuinely malformed inputs (decode + validation
+// errors) so the runner's structured log captures them.
 //
 // TODO(last-seen-privacy): apply privacy gating — users with
 // CONTACTS_ONLY / NOBODY last-seen visibility should not have their
@@ -104,9 +111,6 @@ type presenceUpdateData struct {
 // service already encodes this rule for the CHAT_JOIN_ACK and
 // user:presence:update flows; integrate when the privacy-gated
 // broadcast becomes a product requirement.
-//
-// concern, replace the commit-and-skip with DLQ routing at the
-// runner layer.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	env, err := messaging.DecodeEnvelope[messaging.UserPresenceEventData](value)
 	if err != nil {
@@ -121,14 +125,14 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	subs, err := h.presence.Subscribers(ctx, watchedUserID)
 	if err != nil {
 		logger.Warn("user-presence: Subscribers lookup failed; skipping broadcast",
-			"kind", "kafka", "scope", "user_presence",
+			"kind", "nats", "scope", "user_presence",
 			"user_id", watchedUserID,
 			"err", err)
 		return nil
 	}
 	if len(subs) == 0 {
 		logger.Debug("user-presence: user has no subscribers; nothing to emit",
-			"kind", "kafka", "scope", "user_presence",
+			"kind", "nats", "scope", "user_presence",
 			"user_id", watchedUserID,
 			"status", string(env.Data.Status))
 		return nil
@@ -145,7 +149,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		if err := h.dispatch.RouteToDevice(ctx, sub.UserID, sub.DeviceID, payload); err != nil {
 			failed++
 			logger.Warn("user-presence: PRESENCE_UPDATE route failed for device; continuing",
-				"kind", "kafka", "scope", "user_presence",
+				"kind", "nats", "scope", "user_presence",
 				"user_id", watchedUserID,
 				"subscriber_user_id", sub.UserID,
 				"subscriber_device_id", sub.DeviceID,
@@ -154,7 +158,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	}
 
 	logger.Info("user-presence: PRESENCE_UPDATE fan-out completed",
-		"kind", "kafka", "scope", "user_presence",
+		"kind", "nats", "scope", "user_presence",
 		"user_id", watchedUserID,
 		"status", string(env.Data.Status),
 		"last_seen_at", env.Data.LastSeenAt,
@@ -183,4 +187,4 @@ func validateUserPresenceEvent(e messaging.UserPresenceEventData) error {
 }
 
 // Compile-time assertion: Handler satisfies the framework's contract.
-var _ port.TopicHandler = (*Handler)(nil)
+var _ port.SubjectHandler = (*Handler)(nil)

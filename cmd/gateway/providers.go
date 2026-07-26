@@ -363,7 +363,6 @@ func provideTopicHandlers(
 	uc *usercontactsupdatedhandler.Handler,
 	ub *userblockingeventshandler.Handler,
 	uas *useraccountsettingshandler.Handler,
-	up *userpresencehandler.Handler,
 	des *deviceeventstorehandler.Handler,
 	kbol *keybundleopklowhandler.Handler,
 	udc *userdeviceschangedhandler.Handler,
@@ -371,7 +370,22 @@ func provideTopicHandlers(
 	sn *sendnotificationconsumer.Consumer,
 	uppe *userprofilepictureeventshandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, up, des, kbol, udc, uslr, sn, uppe}
+	return []port.TopicHandler{uc, ub, uas, des, kbol, udc, uslr, sn, uppe}
+}
+
+// provideSubjectHandlers collects every NATS subject handler so the
+// NATS ConsumerRunner can wire them in one pass. Adding a new NATS
+// consumer = add a parameter and append it to the slice.
+func provideSubjectHandlers(
+	up *userpresencehandler.Handler,
+) []port.SubjectHandler {
+	return []port.SubjectHandler{up}
+}
+
+// provideUserPresenceSubject maps NATS config onto the user-presence
+// handler's typed subject so the package never imports config.
+func provideUserPresenceSubject(cfg config.NATSConfig) userpresencehandler.UserPresenceSubject {
+	return userpresencehandler.UserPresenceSubject(cfg.UserPresenceSubject)
 }
 
 // routingLifecycle is the wire-facing bundle for directed routing

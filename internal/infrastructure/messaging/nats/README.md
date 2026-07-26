@@ -1,7 +1,8 @@
 # NATS infrastructure adapter
 
-Core NATS publisher for the gateway. Lives in the infrastructure layer;
-application code depends only on `port.Publisher` and subject strings from
+Core NATS publisher + SubjectHandler consumer runner for the gateway.
+Lives in the infrastructure layer; application code depends only on
+`port.Publisher` / `port.SubjectHandler` and subject strings from
 config (`NATS_SUBJECT_*`).
 
 ## Required environment variables
@@ -16,9 +17,11 @@ config (`NATS_SUBJECT_*`).
 | `NATS_RECONNECT_WAIT_SEC` | no | `2` | Delay between reconnect attempts |
 | `NATS_MAX_RECONNECTS` | no | `-1` | `-1` = infinite |
 | `NATS_PING_INTERVAL_SEC` | no | `20` | Client ping interval |
+| `NATS_CONSUMER_QUEUE_GROUP` | yes | `socket-gateway` | Shared queue group for SubjectHandlers |
 | `NATS_SUBJECT_DEVICE_HEARTBEAT` | yes | `presence.device.heartbeat` | HEARTBEAT → presence |
 | `NATS_SUBJECT_DEVICE_ONLINE` | yes | `presence.device.online` | IDENTIFY → presence |
 | `NATS_SUBJECT_DEVICE_OFFLINE` | yes | `presence.device.offline` | disconnect → presence |
+| `NATS_SUBJECT_USER_PRESENCE` | yes | `presence.user` | presence service → PRESENCE_UPDATE fan-out |
 
 Copy the NATS block from `.env.example` into your local `.env`.
 
@@ -37,3 +40,5 @@ err := publisher.Publish(ctx, subject, payload)
 ```
 
 Current publishers: HEARTBEAT, IDENTIFY (device-online), disconnect (device-offline).
+
+Current consumers (SubjectHandler via ConsumerRunner): user-presence (`presence.user`).

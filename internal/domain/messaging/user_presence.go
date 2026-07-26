@@ -1,10 +1,10 @@
 package messaging
 
 // PresenceStatus is the user's connection-state enum carried on the
-// user-presence Kafka topic. Typed string (not a bare `string`) so the
-// switch in validateUserPresenceEvent — and any future business
-// branching — can rely on the compiler to flag unhandled variants
-// when a new state is added.
+// presence.user NATS subject (legacy Kafka topic user-presence). Typed
+// string (not a bare `string`) so the switch in validateUserPresenceEvent
+// — and any future business branching — can rely on the compiler to
+// flag unhandled variants when a new state is added.
 type PresenceStatus string
 
 const (
@@ -16,14 +16,16 @@ const (
 	PresenceStatusOffline PresenceStatus = "OFFLINE"
 )
 
-// UserPresenceEventData is the inner Data payload of a Kafka envelope
-// on the user-presence topic. JSON tags use lowerCamelCase to match
-// the cross-platform producer contract bit-for-bit.
+// UserPresenceEventData is the inner Data payload of the presence
+// envelope on the presence.user NATS subject. JSON tags use
+// lowerCamelCase to match the cross-platform producer contract
+// bit-for-bit. Transport moved from Kafka to NATS; the envelope +
+// data schema is unchanged.
 //
 // LastSeenAt is a Unix timestamp; the gateway treats it as opaque
-// metadata (passed through to subscribers in the future broadcast
-// phase). Producer convention (seconds vs. milliseconds) is not
-// enforced here — alignment is the producer's responsibility.
+// metadata (passed through to subscribers). Producer convention
+// (seconds vs. milliseconds) is not enforced here — alignment is the
+// producer's responsibility.
 type UserPresenceEventData struct {
 	Status     PresenceStatus `json:"status"`
 	UserID     string         `json:"userId"`
