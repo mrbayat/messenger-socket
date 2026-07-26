@@ -10,40 +10,10 @@ package user_presence;
 option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1";
 
 // User Presence Service
+// DeviceOnline / DeviceHeartbeat / DeviceOffline were removed from the
+// gateway contract — those events are published on NATS instead of gRPC.
 service UserPresenceService {
-  rpc DeviceOnline(DeviceOnlineRequest) returns (DeviceOnlineResponse);
-  rpc DeviceHeartbeat(DeviceHeartbeatRequest) returns (DeviceHeartbeatResponse);
-  rpc DeviceOffline(DeviceOfflineRequest) returns (DeviceOfflineResponse);
   rpc IsUserOnline(IsUserOnlineRequest) returns (IsUserOnlineResponse);
-}
-
-// Device Online
-message DeviceOnlineRequest {
-  string userId = 1;
-  string deviceId = 2;
-  string userAgent = 3;
-  string ip = 4;
-}
-message DeviceOnlineResponse {
-  bool success = 1;
-}
-
-// Device Heartbeat
-message DeviceHeartbeatRequest {
-  string userId = 1;
-  string deviceId = 2;
-}
-message DeviceHeartbeatResponse {
-  bool success = 1;
-}
-
-// Device Offline
-message DeviceOfflineRequest {
-  string userId = 1;
-  string deviceId = 2;
-}
-message DeviceOfflineResponse {
-  bool success = 1;
 }
 
 // Is User Online

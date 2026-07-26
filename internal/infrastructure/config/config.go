@@ -15,6 +15,7 @@ type Config struct {
 	App          AppConfig
 	Redis        RedisConfig
 	Kafka        KafkaConfig
+	NATS         NATSConfig
 	SocketIO     SocketIOConfig
 	GRPC         GRPCConfig
 	AsyncRunner  AsyncRunnerConfig
@@ -38,6 +39,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.Kafka.Validate(); err != nil {
+		return err
+	}
+	if err := c.NATS.Validate(); err != nil {
 		return err
 	}
 	if err := c.SocketIO.Validate(); err != nil {
@@ -71,6 +75,12 @@ var envKeys = []string{
 	"KAFKA_SASL_ENABLED", "KAFKA_SASL_MECHANISM",
 	"KAFKA_SASL_USERNAME", "KAFKA_SASL_PASSWORD",
 	"KAFKA_TLS_ENABLED", "KAFKA_TLS_INSECURE_SKIP_VERIFY",
+	"NATS_URL", "NATS_CLIENT_NAME",
+	"NATS_USER", "NATS_PASSWORD", "NATS_TOKEN",
+	"NATS_CONNECT_TIMEOUT_SEC", "NATS_RECONNECT_WAIT_SEC",
+	"NATS_MAX_RECONNECTS", "NATS_PING_INTERVAL_SEC",
+	"NATS_SUBJECT_DEVICE_HEARTBEAT", "NATS_SUBJECT_DEVICE_ONLINE",
+	"NATS_SUBJECT_DEVICE_OFFLINE",
 	"SOCKETIO_PATH", "SOCKETIO_PING_INTERVAL", "SOCKETIO_PING_TIMEOUT",
 	"SOCKETIO_MAX_HTTP_BUFFER_SIZE", "SOCKETIO_TRANSPORT_WEBSOCKET_ONLY",
 	"SOCKETIO_CORS_ALLOWED_ORIGINS", "SOCKETIO_CORS_ALLOW_CREDENTIALS",
@@ -264,6 +274,17 @@ func Load() (*Config, error) {
 	v.SetDefault("RATELIMIT_DEFAULT_CAPACITY", 0)
 	v.SetDefault("RATELIMIT_DEFAULT_REFILL_PER_SEC", 0)
 
+	// NATS defaults — URL and ClientName remain required (no default).
+	// MaxReconnects -1 = infinite reconnects (nats.go convention).
+	v.SetDefault("NATS_CLIENT_NAME", "socket-gateway")
+	v.SetDefault("NATS_CONNECT_TIMEOUT_SEC", 10)
+	v.SetDefault("NATS_RECONNECT_WAIT_SEC", 2)
+	v.SetDefault("NATS_MAX_RECONNECTS", -1)
+	v.SetDefault("NATS_PING_INTERVAL_SEC", 20)
+	v.SetDefault("NATS_SUBJECT_DEVICE_HEARTBEAT", "presence.device.heartbeat")
+	v.SetDefault("NATS_SUBJECT_DEVICE_ONLINE", "presence.device.online")
+	v.SetDefault("NATS_SUBJECT_DEVICE_OFFLINE", "presence.device.offline")
+
 	// Directed-routing defaults — see DefaultRoutingConfig() for sources
 	// (design / review-round-2 / Phase 5 fixture). Env overrides win.
 	setRoutingDefaults(v)
@@ -284,6 +305,9 @@ func Load() (*Config, error) {
 	}
 	if err := v.Unmarshal(&cfg.Kafka, decode); err != nil {
 		return nil, fmt.Errorf("config: decode kafka: %w", err)
+	}
+	if err := v.Unmarshal(&cfg.NATS, decode); err != nil {
+		return nil, fmt.Errorf("config: decode nats: %w", err)
 	}
 	if err := v.Unmarshal(&cfg.SocketIO, decode); err != nil {
 		return nil, fmt.Errorf("config: decode socketio: %w", err)
@@ -326,6 +350,7 @@ func Load() (*Config, error) {
 	cfg.GRPC.UserDeviceCache = loadGRPCService(v, "USER_DEVICE_CACHE_GRPC", globalRetry, globalBreaker)
 
 	cfg.Kafka.Brokers = trimAll(cfg.Kafka.Brokers)
+	cfg.NATS.URL = trimAll(cfg.NATS.URL)
 	cfg.SocketIO.CORSAllowedOrigins = trimAll(cfg.SocketIO.CORSAllowedOrigins)
 	cfg.Cassandra.Hosts = trimAll(cfg.Cassandra.Hosts)
 
@@ -352,6 +377,7 @@ func trimAll(in []string) []string {
 func AppCfg(c *Config) AppConfig                   { return c.App }
 func RedisCfg(c *Config) RedisConfig               { return c.Redis }
 func KafkaCfg(c *Config) KafkaConfig               { return c.Kafka }
+func NatsCfg(c *Config) NATSConfig                 { return c.NATS }
 func SocketIOCfg(c *Config) SocketIOConfig         { return c.SocketIO }
 func GRPCCfg(c *Config) GRPCConfig                 { return c.GRPC }
 func AsyncRunnerCfg(c *Config) AsyncRunnerConfig   { return c.AsyncRunner }

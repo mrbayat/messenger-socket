@@ -105,7 +105,7 @@ This service does **not** expose a REST/HTTP business API or GraphQL. Its inboun
 | Connect | `HELLO` (server → client, connect hook) | — | Extracts session id from handshake; if missing, **disconnects** silently. |
 | Handshake | `IDENTIFY` (client → server) | **Bypasses** auth middleware (it *populates* the session) | Extracts `x-session-id` (handshake auth) or `sessionId` cookie; reads `auth:session:{sessionId}` from Redis; on success stores the session, joins personal/device rooms, replies `IDENTIFY_ACK`, and triggers offline replay if behind. Invalid/expired → **disconnect**. |
 | Every other event | — | **Auth-gated** | The `socket.Use` middleware re-reads the session from Redis on every event (instant revocation); on failure emits `ACCESS_DENIED` / `INTERNAL_SERVER_ERROR` and blocks the handler. |
-| Disconnect | `disconnect` | — | Cleans up rooms, online-device sets, presence (gRPC `DeviceOffline`), checkpoint write, and deletes the session entry. |
+| Disconnect | `disconnect` | — | Cleans up rooms, online-device sets, presence (NATS `DeviceOffline`), checkpoint write, and deletes the session entry. |
 
 ### 4.3 Inbound Socket.IO events (client → server)
 
@@ -207,7 +207,7 @@ Connection management: `internal/infrastructure/grpc/manager/` with an `x-api-ke
 
 | Destination service | Protocol | Purpose / RPC methods (as called by this gateway) |
 |---|---|---|
-| **user_presence** (`USER_PRESENCE_GRPC_*`) | gRPC | `DeviceOnline`, `DeviceHeartbeat`, `DeviceOffline`, `IsUserOnline` — device presence lifecycle |
+| **user_presence** (`USER_PRESENCE_GRPC_*`) | gRPC | `IsUserOnline` — remaining presence RPC (`DeviceOnline` / `DeviceHeartbeat` / `DeviceOffline` moved to NATS) |
 | **user_account** (`USER_ACCOUNT_GRPC_*`) | gRPC | `GetUserPrivacySettings`, `GetUserNotificationSettings` — privacy/notification gating |
 | **media** (SFU) (`MEDIA_GRPC_*`) | gRPC | `CreateRoom`, `LeaveRoom`, `EndRoom`, `CreateWebRtcTransport`, `ConnectWebRtcTransport`, `Produce`, `Consume`, `GetProducers`, `MuteProducer`, `UnmuteProducer`, `CoturnConfig` — WebRTC call signaling & TURN config |
 | **user_device_cache** (signal-keys-service) (`USER_DEVICE_CACHE_GRPC_*`) | gRPC | `CacheUserDevices` — request a refresh of the server-side device cache |
@@ -391,7 +391,7 @@ flowchart TD
 
     SIO <-->|Pub/Sub fan-out across instances| REDIS
 
-    DISCO[Disconnect handler] -->|DeviceOffline, checkpoint| GRPC
+    DISCO[Disconnect handler] -->|NATS device-offline + async checkpoint| PRES[Presence / Cassandra]
     DISCO -->|checkpoint write| CASS
 ```
 

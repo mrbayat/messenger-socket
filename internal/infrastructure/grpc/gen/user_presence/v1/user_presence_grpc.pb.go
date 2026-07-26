@@ -19,10 +19,7 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	UserPresenceService_DeviceOnline_FullMethodName    = "/user_presence.UserPresenceService/DeviceOnline"
-	UserPresenceService_DeviceHeartbeat_FullMethodName = "/user_presence.UserPresenceService/DeviceHeartbeat"
-	UserPresenceService_DeviceOffline_FullMethodName   = "/user_presence.UserPresenceService/DeviceOffline"
-	UserPresenceService_IsUserOnline_FullMethodName    = "/user_presence.UserPresenceService/IsUserOnline"
+	UserPresenceService_IsUserOnline_FullMethodName = "/user_presence.UserPresenceService/IsUserOnline"
 )
 
 // UserPresenceServiceClient is the client API for UserPresenceService service.
@@ -30,10 +27,9 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
 // User Presence Service
+// DeviceOnline / DeviceHeartbeat / DeviceOffline were removed from the
+// gateway contract — those events are published on NATS instead of gRPC.
 type UserPresenceServiceClient interface {
-	DeviceOnline(ctx context.Context, in *DeviceOnlineRequest, opts ...grpc.CallOption) (*DeviceOnlineResponse, error)
-	DeviceHeartbeat(ctx context.Context, in *DeviceHeartbeatRequest, opts ...grpc.CallOption) (*DeviceHeartbeatResponse, error)
-	DeviceOffline(ctx context.Context, in *DeviceOfflineRequest, opts ...grpc.CallOption) (*DeviceOfflineResponse, error)
 	IsUserOnline(ctx context.Context, in *IsUserOnlineRequest, opts ...grpc.CallOption) (*IsUserOnlineResponse, error)
 }
 
@@ -43,36 +39,6 @@ type userPresenceServiceClient struct {
 
 func NewUserPresenceServiceClient(cc grpc.ClientConnInterface) UserPresenceServiceClient {
 	return &userPresenceServiceClient{cc}
-}
-
-func (c *userPresenceServiceClient) DeviceOnline(ctx context.Context, in *DeviceOnlineRequest, opts ...grpc.CallOption) (*DeviceOnlineResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeviceOnlineResponse)
-	err := c.cc.Invoke(ctx, UserPresenceService_DeviceOnline_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *userPresenceServiceClient) DeviceHeartbeat(ctx context.Context, in *DeviceHeartbeatRequest, opts ...grpc.CallOption) (*DeviceHeartbeatResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeviceHeartbeatResponse)
-	err := c.cc.Invoke(ctx, UserPresenceService_DeviceHeartbeat_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *userPresenceServiceClient) DeviceOffline(ctx context.Context, in *DeviceOfflineRequest, opts ...grpc.CallOption) (*DeviceOfflineResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeviceOfflineResponse)
-	err := c.cc.Invoke(ctx, UserPresenceService_DeviceOffline_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 func (c *userPresenceServiceClient) IsUserOnline(ctx context.Context, in *IsUserOnlineRequest, opts ...grpc.CallOption) (*IsUserOnlineResponse, error) {
@@ -90,10 +56,9 @@ func (c *userPresenceServiceClient) IsUserOnline(ctx context.Context, in *IsUser
 // for forward compatibility.
 //
 // User Presence Service
+// DeviceOnline / DeviceHeartbeat / DeviceOffline were removed from the
+// gateway contract — those events are published on NATS instead of gRPC.
 type UserPresenceServiceServer interface {
-	DeviceOnline(context.Context, *DeviceOnlineRequest) (*DeviceOnlineResponse, error)
-	DeviceHeartbeat(context.Context, *DeviceHeartbeatRequest) (*DeviceHeartbeatResponse, error)
-	DeviceOffline(context.Context, *DeviceOfflineRequest) (*DeviceOfflineResponse, error)
 	IsUserOnline(context.Context, *IsUserOnlineRequest) (*IsUserOnlineResponse, error)
 	mustEmbedUnimplementedUserPresenceServiceServer()
 }
@@ -105,15 +70,6 @@ type UserPresenceServiceServer interface {
 // pointer dereference when methods are called.
 type UnimplementedUserPresenceServiceServer struct{}
 
-func (UnimplementedUserPresenceServiceServer) DeviceOnline(context.Context, *DeviceOnlineRequest) (*DeviceOnlineResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DeviceOnline not implemented")
-}
-func (UnimplementedUserPresenceServiceServer) DeviceHeartbeat(context.Context, *DeviceHeartbeatRequest) (*DeviceHeartbeatResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DeviceHeartbeat not implemented")
-}
-func (UnimplementedUserPresenceServiceServer) DeviceOffline(context.Context, *DeviceOfflineRequest) (*DeviceOfflineResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method DeviceOffline not implemented")
-}
 func (UnimplementedUserPresenceServiceServer) IsUserOnline(context.Context, *IsUserOnlineRequest) (*IsUserOnlineResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method IsUserOnline not implemented")
 }
@@ -136,60 +92,6 @@ func RegisterUserPresenceServiceServer(s grpc.ServiceRegistrar, srv UserPresence
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&UserPresenceService_ServiceDesc, srv)
-}
-
-func _UserPresenceService_DeviceOnline_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeviceOnlineRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(UserPresenceServiceServer).DeviceOnline(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: UserPresenceService_DeviceOnline_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(UserPresenceServiceServer).DeviceOnline(ctx, req.(*DeviceOnlineRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _UserPresenceService_DeviceHeartbeat_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeviceHeartbeatRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(UserPresenceServiceServer).DeviceHeartbeat(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: UserPresenceService_DeviceHeartbeat_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(UserPresenceServiceServer).DeviceHeartbeat(ctx, req.(*DeviceHeartbeatRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _UserPresenceService_DeviceOffline_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeviceOfflineRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(UserPresenceServiceServer).DeviceOffline(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: UserPresenceService_DeviceOffline_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(UserPresenceServiceServer).DeviceOffline(ctx, req.(*DeviceOfflineRequest))
-	}
-	return interceptor(ctx, in, info, handler)
 }
 
 func _UserPresenceService_IsUserOnline_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -217,18 +119,6 @@ var UserPresenceService_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "user_presence.UserPresenceService",
 	HandlerType: (*UserPresenceServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
-		{
-			MethodName: "DeviceOnline",
-			Handler:    _UserPresenceService_DeviceOnline_Handler,
-		},
-		{
-			MethodName: "DeviceHeartbeat",
-			Handler:    _UserPresenceService_DeviceHeartbeat_Handler,
-		},
-		{
-			MethodName: "DeviceOffline",
-			Handler:    _UserPresenceService_DeviceOffline_Handler,
-		},
 		{
 			MethodName: "IsUserOnline",
 			Handler:    _UserPresenceService_IsUserOnline_Handler,

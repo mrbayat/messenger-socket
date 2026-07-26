@@ -49,52 +49,6 @@ func (c *Client) withTimeout(ctx context.Context) (context.Context, context.Canc
 	return context.WithTimeout(ctx, c.timeout.Timeout)
 }
 
-// DeviceOnline implements port.UserPresenceClient.
-func (c *Client) DeviceOnline(ctx context.Context, req presence.DeviceOnlineRequest) (presence.DeviceOnlineResponse, error) {
-	ctx, cancel := c.withTimeout(ctx)
-	defer cancel()
-	resp, err := c.stub.DeviceOnline(ctx, &pb.DeviceOnlineRequest{
-		UserId:    req.UserID,
-		DeviceId:  req.DeviceID,
-		UserAgent: req.UserAgent,
-		Ip:        req.IP,
-	})
-	if err != nil {
-		return presence.DeviceOnlineResponse{}, grpcinfra.MapError(err)
-	}
-	return presence.DeviceOnlineResponse{Success: resp.GetSuccess()}, nil
-}
-
-// DeviceHeartbeat implements port.UserPresenceClient.
-func (c *Client) DeviceHeartbeat(ctx context.Context, req presence.DeviceHeartbeatRequest) (presence.DeviceHeartbeatResponse, error) {
-	ctx, cancel := c.withTimeout(ctx)
-	defer cancel()
-	resp, err := c.stub.DeviceHeartbeat(ctx, &pb.DeviceHeartbeatRequest{
-		UserId:   req.UserID,
-		DeviceId: req.DeviceID,
-	})
-
-	if err != nil {
-		return presence.DeviceHeartbeatResponse{}, grpcinfra.MapError(err)
-	}
-
-	return presence.DeviceHeartbeatResponse{Success: resp.GetSuccess()}, nil
-}
-
-// DeviceOffline implements port.UserPresenceClient.
-func (c *Client) DeviceOffline(ctx context.Context, req presence.DeviceOfflineRequest) (presence.DeviceOfflineResponse, error) {
-	ctx, cancel := c.withTimeout(ctx)
-	defer cancel()
-	resp, err := c.stub.DeviceOffline(ctx, &pb.DeviceOfflineRequest{
-		UserId:   req.UserID,
-		DeviceId: req.DeviceID,
-	})
-	if err != nil {
-		return presence.DeviceOfflineResponse{}, grpcinfra.MapError(err)
-	}
-	return presence.DeviceOfflineResponse{Success: resp.GetSuccess()}, nil
-}
-
 // IsUserOnline implements port.UserPresenceClient.
 func (c *Client) IsUserOnline(ctx context.Context, req presence.IsUserOnlineRequest) (presence.IsUserOnlineResponse, error) {
 	ctx, cancel := c.withTimeout(ctx)

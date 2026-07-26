@@ -5,6 +5,7 @@ package heartbeat
 
 import (
 	"context"
+	"encoding/json"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
@@ -17,77 +18,60 @@ import (
 	"socket-gateway-service/pkg/logger"
 )
 
+// DeviceHeartbeatSubject is the NATS subject used to publish device
+// presence heartbeats. Typed at the composition root from
+// NATS_SUBJECT_DEVICE_HEARTBEAT so the use case never imports config.
+type DeviceHeartbeatSubject string
+
 // UseCase orchestrates the application-level HEARTBEAT flow:
 //  1. Build the standard HEARTBEAT_ACK response (response builder).
 //  2. Emit it on the originating socket — synchronous, in-memory; this
 //     is the fast path the client perceives.
 //  3. Touch the directed-routing session TTL (batched flush).
-//  4. Hand off the user-presence DeviceHeartbeat gRPC call to the
-//     AsyncRunner — non-blocking; the WebSocket goroutine returns
-//     immediately and the gRPC peer's latency never touches the WS path.
+//  4. Publish a device-heartbeat event on NATS so the presence service
+//     can refresh last-seen without a synchronous gRPC round-trip on
+//     the WebSocket path.
 //
-// Dependencies are all narrow application-layer ports — no gRPC,
+// Dependencies are all narrow application-layer ports — no NATS SDK,
 // Socket.IO, or goroutine plumbing leaks in.
 type UseCase struct {
-	dispatch    dispatcher.Dispatcher
-	presenceCli port.UserPresenceClient
-	async       port.AsyncRunner
-	sessions    socketsession.SocketSessionStore
-	routingHB   routingport.HeartbeatManager
+	dispatch  dispatcher.Dispatcher
+	publisher port.Publisher
+	subject   DeviceHeartbeatSubject
+	sessions  socketsession.SocketSessionStore
+	routingHB routingport.HeartbeatManager
 }
 
 // NewUseCase wires the use case from its dependencies. The session
 // store supplies the authenticated UserID / DeviceID that identify
-// which device is heartbeating — those values flow into the gRPC
-// DeviceHeartbeatRequest so the presence service can refresh the right
-// key, not a placeholder. routingHB refreshes the Connection Registry
-// session TTL (TouchSession).
+// which device is heartbeating — those values flow into the NATS
+// payload. routingHB refreshes the Connection Registry session TTL
+// (TouchSession).
 func NewUseCase(
 	dispatch dispatcher.Dispatcher,
-	presenceCli port.UserPresenceClient,
-	async port.AsyncRunner,
+	publisher port.Publisher,
+	subject DeviceHeartbeatSubject,
 	sessions socketsession.SocketSessionStore,
 	routingHB routingport.HeartbeatManager,
 ) *UseCase {
 	return &UseCase{
-		dispatch:    dispatch,
-		presenceCli: presenceCli,
-		async:       async,
-		sessions:    sessions,
-		routingHB:   routingHB,
+		dispatch:  dispatch,
+		publisher: publisher,
+		subject:   subject,
+		sessions:  sessions,
+		routingHB: routingHB,
 	}
 }
 
 // Handle runs synchronously on the WebSocket goroutine. Sequence:
 //
-//	[WS goroutine]  emit ACK → resolve session → TouchSession → schedule(async) → return
-//	[pool worker]   gRPC DeviceHeartbeat call (fire-and-forget)
+//	emit ACK → resolve session → TouchSession → NATS publish → return
 //
-// Fire-and-forget semantics: the gRPC result is intentionally
-// discarded. Retry / observability slot in by replacing the AsyncRunner
-// implementation, not the use case.
-//
-// Session capture is SYNCHRONOUS (before the runner submission) so the
-// closure works with already-resolved local values. Doing the lookup
-// inside the closure would race against the disconnect-handler's
-// SocketSessionStore.Delete: a heartbeat that arrives, queues, then
-// the socket disconnects, then the worker picks up the task — the
-// in-closure Get would return (zero, false) and a legitimate heartbeat
-// would silently lose its tracking. Capturing into locals up-front
-// eliminates that window.
-//
-// Defensive (!ok) branch: the auth middleware (s.Use in the socketio
-// installer) guarantees a session is present for every event except
-// the IDENTIFY bypass; HEARTBEAT is gated. A missing session here is a
-// shouldn't-happen state — we still emit the ACK so the client's
-// keep-alive isn't broken, but skip the gRPC call rather than send
-// empty IDs to the presence service.
-//
-// The closure receives taskCtx from the runner — a fresh,
-// background-derived context with the runner's configured per-task
-// timeout. The handler's ctx (parameter below) is NOT captured into
-// the closure: it dies the moment Handle returns, which would cancel
-// the gRPC call before it leaves the worker.
+// Publish failures are logged and swallowed: the client already has its
+// ACK, and the next HEARTBEAT is the natural retry. A missing session
+// (shouldn't happen under the auth middleware) still emits the ACK so
+// keep-alive isn't broken, but skips the NATS publish rather than
+// sending empty IDs.
 func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 	if err := u.dispatch.EmitLocal(ctx, socketID,
 		response.SuccessEmpty(event.HeartbeatAck)); err != nil {
@@ -103,32 +87,29 @@ func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 		return nil
 	}
 
-	// Capture session fields into locals BEFORE submitting to the
-	// runner. The closure references these locals, not u.sessions —
-	// even if the socket disconnects and the store entry is deleted
-	// between now and the worker picking up the task, the captured
-	// values stay valid (Go string immutability).
-	userID := session.UserID
-	deviceID := session.DeviceID
-
 	// TouchSession only reads SocketID from the routing.Session (buffers
 	// it for the batched TTL flush). Passing a SocketID-only value avoids
 	// exposing SessionTable outside the routing module.
 	u.routingHB.TouchSession(routing.Session{SocketID: routing.SocketID(socketID)})
 
-	cli := u.presenceCli
-	u.async.Run(func(taskCtx context.Context) {
-		req := presence.DeviceHeartbeatRequest{
-			UserID:   userID,
-			DeviceID: deviceID,
-		}
-		if _, err := cli.DeviceHeartbeat(taskCtx, req); err != nil {
-			// TODO(observability): structured log + metric (user,
-			// device, gRPC code). Best-effort: swallowed here, the
-			// next heartbeat IS the retry.
-			logger.Warn("heartbeat: gRPC failed",
-				"user_id", userID, "device_id", deviceID, "err", err)
-		}
+	payload, err := json.Marshal(presence.DeviceHeartbeat{
+		UserID:   session.UserID,
+		DeviceID: session.DeviceID,
 	})
+	if err != nil {
+		logger.Warn("heartbeat: marshal failed",
+			"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
+		return nil
+	}
+
+	if err := u.publisher.Publish(ctx, string(u.subject), payload); err != nil {
+		// TODO(observability): structured metric. Best-effort: swallowed
+		// here; the next client HEARTBEAT is the retry.
+		logger.Warn("heartbeat: nats publish failed",
+			"subject", u.subject,
+			"user_id", session.UserID,
+			"device_id", session.DeviceID,
+			"err", err)
+	}
 	return nil
 }

@@ -16,9 +16,8 @@
 //  2. Read the stored session (populated by hello.OnConnect). Missing
 //     is a shouldn't-happen state — the socket is disconnected.
 //  3. Mark the device online, track admin devices, fetch the user's
-//     other device ids, emit IDENTIFY_ACK, fire the background
-//     DeviceOnline registration, bootstrap the per-user cache, and run
-//     the device-sync hook.
+//     other device ids, emit IDENTIFY_ACK, publish device-online on
+//     NATS, bootstrap the per-user cache, and run the device-sync hook.
 package identify
 
 import (
@@ -179,7 +178,8 @@ type Handler struct {
 	store           socketsession.SocketSessionStore
 	dispatch        dispatcher.Dispatcher
 	errors          domainsocketio.SocketErrorResponder
-	presenceCli     port.UserPresenceClient
+	publisher       port.Publisher
+	onlineSubject   DeviceOnlineSubject
 	async           port.AsyncRunner
 	bootstrap       usercachebootstrap.UserCacheBootstrapService
 	userDeviceQuery userdevicequery.UserDeviceQueryService
@@ -189,20 +189,25 @@ type Handler struct {
 	ackCfg          AckConfig
 }
 
-// NewHandler wires the handler from its dependencies. presenceCli +
-// async drive the post-ACK DeviceOnline registration so the presence
-// service learns about the device at connect time. bootstrap drives
-// the per-user cache-warmup: it checks each registered warmup cache
-// and publishes a Kafka populate-request for any that's missing,
-// all detached from the IDENTIFY_ACK latency path. onlineDevices
-// is the gateway's Redis-backed currently-connected-devices SET
-// (added on IDENTIFY, removed on disconnect; see
-// useronlinedevices package).
+// DeviceOnlineSubject is the NATS subject used to publish device-online
+// events at IDENTIFY. Typed at the composition root from
+// NATS_SUBJECT_DEVICE_ONLINE so the handler never imports config.
+type DeviceOnlineSubject string
+
+// NewHandler wires the handler from its dependencies. publisher +
+// onlineSubject drive the post-ACK device-online NATS publish so the
+// presence service learns about the device at connect time. bootstrap
+// drives the per-user cache-warmup: it checks each registered warmup
+// cache and publishes a Kafka populate-request for any that's missing,
+// all detached from the IDENTIFY_ACK latency path. onlineDevices is the
+// gateway's Redis-backed currently-connected-devices SET (added on
+// IDENTIFY, removed on disconnect; see useronlinedevices package).
 func NewHandler(
 	store socketsession.SocketSessionStore,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
-	presenceCli port.UserPresenceClient,
+	publisher port.Publisher,
+	onlineSubject DeviceOnlineSubject,
 	async port.AsyncRunner,
 	bootstrap usercachebootstrap.UserCacheBootstrapService,
 	userDeviceQuery userdevicequery.UserDeviceQueryService,
@@ -215,7 +220,8 @@ func NewHandler(
 		store:           store,
 		dispatch:        dispatch,
 		errors:          errors,
-		presenceCli:     presenceCli,
+		publisher:       publisher,
+		onlineSubject:   onlineSubject,
 		async:           async,
 		bootstrap:       bootstrap,
 		userDeviceQuery: userDeviceQuery,
@@ -299,13 +305,10 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		// Redis-backed user-online-devices SET. FIRE-AND-FORGET via
 		// the AsyncRunner: the handler submits the SADD task and
 		// returns immediately, never waiting on the Redis round-trip.
-		// Same async-publish discipline as the DeviceOnline gRPC
-		// call further below (Step 6) — best-effort connect-time
-		// state propagation that must not block IDENTIFY_ACK
-		// latency or affect the handler's success path.
+		// Best-effort connect-time state that must not block
+		// IDENTIFY_ACK latency or affect the handler's success path.
 		//
-		// CAPTURE BY VALUE before the spawn (matches the
-		// DeviceOnline goroutine below). The closure receives
+		// CAPTURE BY VALUE before the spawn. The closure receives
 		// the runner's taskCtx — a fresh background-derived
 		// context with the runner's per-task timeout. The handler's
 		// ctx MUST NOT be captured: the disconnect from the
@@ -408,7 +411,7 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			// + room.Join already happened; the disconnect hook
 			// in registrar.go will fire store.Delete when the
 			// library closes the dead connection. Skip the
-			// background DeviceOnline: no point telling the
+			// device-online NATS publish: no point telling the
 			// presence service the device is online when we just
 			// failed to talk to it.
 			// TODO(observability): log + metric.
@@ -420,49 +423,37 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			return nil
 		}
 
-		// Step 6 — ACK delivered. Fire DeviceOnline in the background
-		// so the presence service registers this device immediately at
-		// connect time instead of waiting for the client's first
-		// HEARTBEAT event ~30s later. Same discipline as the heartbeat
-		// use case:
-		//   - capture identity into locals BEFORE submitting; the
-		//     closure must not read session state again (the socket
-		//     could disconnect + store.Delete could race the worker).
-		//   - the closure receives taskCtx from the runner — a fresh
-		//     background-derived context with the runner's per-task
-		//     timeout. ctx (this scope) dies the moment the handler
-		//     returns; capturing it would cancel the gRPC call.
-		//   - gRPC failure is swallowed (logged, not propagated);
-		//     the client's first HEARTBEAT will retry naturally.
+		// Step 6 — ACK delivered. Publish device-online on NATS so the
+		// presence service registers this device immediately at connect
+		// time instead of waiting for the client's first HEARTBEAT
+		// ~30s later. Publish is local/buffered; failures are logged
+		// and swallowed — the client's first HEARTBEAT retries naturally.
 		//
-		// userAgent / ip populate the two extra DeviceOnlineRequest
-		// fields. ip is the authenticated real IP the gateway injected
+		// userAgent / ip populate the optional DeviceOnline fields. ip
+		// is the authenticated real IP the gateway injected
 		// (session.RealIP, from X-Real-Ip). userAgent is read from the
-		// raw handshake User-Agent header — captured synchronously here
-		// (never inside the worker) so the closure works off resolved
-		// locals. Either may be empty if the upstream did not forward
-		// it; empty is a legitimate absent value, not a placeholder.
-		userID := session.UserID
-		deviceID := session.DeviceID
-		ip := session.RealIP
-		userAgent := handshakeUserAgent(s)
-
-		cli := h.presenceCli
-		h.async.Run(func(taskCtx context.Context) {
-			req := presence.DeviceOnlineRequest{
-				UserID:    userID,
-				DeviceID:  deviceID,
-				UserAgent: userAgent,
-				IP:        ip,
-			}
-			if _, err := cli.DeviceOnline(taskCtx, req); err != nil {
-				// TODO(observability): structured log + metric
-				// (gRPC code label). Best-effort: the next
-				// HEARTBEAT IS the retry.
-				logger.Warn("identify: gRPC DeviceOnline failed",
-					"user_id", userID, "device_id", deviceID, "err", err)
-			}
+		// raw handshake User-Agent header. Either may be empty if the
+		// upstream did not forward it; empty is a legitimate absent
+		// value, not a placeholder.
+		payloadOnline, err := json.Marshal(presence.DeviceOnline{
+			UserID:    session.UserID,
+			DeviceID:  session.DeviceID,
+			UserAgent: handshakeUserAgent(s),
+			IP:        session.RealIP,
 		})
+		if err != nil {
+			logger.Warn("identify: marshal device-online failed",
+				"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
+		} else if err := h.publisher.Publish(ctx, string(h.onlineSubject), payloadOnline); err != nil {
+			// TODO(observability): structured log + metric.
+			logger.Warn("identify: nats device-online publish failed",
+				"subject", h.onlineSubject,
+				"user_id", session.UserID,
+				"device_id", session.DeviceID,
+				"err", err)
+		}
+
+		userID := session.UserID
 
 		// Step 7 — kick off per-user cache warmup. Fire-and-forget:
 		// the service submits its own task to the bounded async
@@ -485,7 +476,7 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		// dispatches during replay are delivered directly — no
 		// buffering). Client drives subsequent pages via
 		// DEVICE_SYNC_NEXT.
-		_ = h.sync.OnIdentify(ctx, socketID, deviceID, payload.LastDeviceEventSeq)
+		_ = h.sync.OnIdentify(ctx, socketID, session.DeviceID, payload.LastDeviceEventSeq)
 		return nil
 	}
 }
@@ -555,7 +546,7 @@ func decodeIdentifyPayload(args []any) (IdentifyPayload, bool) {
 // absent (e.g. the upstream proxy did not forward it). The
 // gateway-injected X-* claims don't carry a user agent, so this reads
 // the standard HTTP User-Agent header from the upgrade request that the
-// DeviceOnline call needs.
+// device-online NATS payload needs.
 func handshakeUserAgent(s *socket.Socket) string {
 	hs := s.Handshake()
 	if hs == nil {

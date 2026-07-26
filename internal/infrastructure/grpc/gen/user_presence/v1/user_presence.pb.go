@@ -21,313 +21,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Device Online
-type DeviceOnlineRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=userId,proto3" json:"userId,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,2,opt,name=deviceId,proto3" json:"deviceId,omitempty"`
-	UserAgent     string                 `protobuf:"bytes,3,opt,name=userAgent,proto3" json:"userAgent,omitempty"`
-	Ip            string                 `protobuf:"bytes,4,opt,name=ip,proto3" json:"ip,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DeviceOnlineRequest) Reset() {
-	*x = DeviceOnlineRequest{}
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeviceOnlineRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeviceOnlineRequest) ProtoMessage() {}
-
-func (x *DeviceOnlineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeviceOnlineRequest.ProtoReflect.Descriptor instead.
-func (*DeviceOnlineRequest) Descriptor() ([]byte, []int) {
-	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *DeviceOnlineRequest) GetUserId() string {
-	if x != nil {
-		return x.UserId
-	}
-	return ""
-}
-
-func (x *DeviceOnlineRequest) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
-	}
-	return ""
-}
-
-func (x *DeviceOnlineRequest) GetUserAgent() string {
-	if x != nil {
-		return x.UserAgent
-	}
-	return ""
-}
-
-func (x *DeviceOnlineRequest) GetIp() string {
-	if x != nil {
-		return x.Ip
-	}
-	return ""
-}
-
-type DeviceOnlineResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DeviceOnlineResponse) Reset() {
-	*x = DeviceOnlineResponse{}
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeviceOnlineResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeviceOnlineResponse) ProtoMessage() {}
-
-func (x *DeviceOnlineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeviceOnlineResponse.ProtoReflect.Descriptor instead.
-func (*DeviceOnlineResponse) Descriptor() ([]byte, []int) {
-	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *DeviceOnlineResponse) GetSuccess() bool {
-	if x != nil {
-		return x.Success
-	}
-	return false
-}
-
-// Device Heartbeat
-type DeviceHeartbeatRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=userId,proto3" json:"userId,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,2,opt,name=deviceId,proto3" json:"deviceId,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DeviceHeartbeatRequest) Reset() {
-	*x = DeviceHeartbeatRequest{}
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeviceHeartbeatRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeviceHeartbeatRequest) ProtoMessage() {}
-
-func (x *DeviceHeartbeatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeviceHeartbeatRequest.ProtoReflect.Descriptor instead.
-func (*DeviceHeartbeatRequest) Descriptor() ([]byte, []int) {
-	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *DeviceHeartbeatRequest) GetUserId() string {
-	if x != nil {
-		return x.UserId
-	}
-	return ""
-}
-
-func (x *DeviceHeartbeatRequest) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
-	}
-	return ""
-}
-
-type DeviceHeartbeatResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DeviceHeartbeatResponse) Reset() {
-	*x = DeviceHeartbeatResponse{}
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeviceHeartbeatResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeviceHeartbeatResponse) ProtoMessage() {}
-
-func (x *DeviceHeartbeatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeviceHeartbeatResponse.ProtoReflect.Descriptor instead.
-func (*DeviceHeartbeatResponse) Descriptor() ([]byte, []int) {
-	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *DeviceHeartbeatResponse) GetSuccess() bool {
-	if x != nil {
-		return x.Success
-	}
-	return false
-}
-
-// Device Offline
-type DeviceOfflineRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=userId,proto3" json:"userId,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,2,opt,name=deviceId,proto3" json:"deviceId,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DeviceOfflineRequest) Reset() {
-	*x = DeviceOfflineRequest{}
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[4]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeviceOfflineRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeviceOfflineRequest) ProtoMessage() {}
-
-func (x *DeviceOfflineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[4]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeviceOfflineRequest.ProtoReflect.Descriptor instead.
-func (*DeviceOfflineRequest) Descriptor() ([]byte, []int) {
-	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{4}
-}
-
-func (x *DeviceOfflineRequest) GetUserId() string {
-	if x != nil {
-		return x.UserId
-	}
-	return ""
-}
-
-func (x *DeviceOfflineRequest) GetDeviceId() string {
-	if x != nil {
-		return x.DeviceId
-	}
-	return ""
-}
-
-type DeviceOfflineResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Success       bool                   `protobuf:"varint,1,opt,name=success,proto3" json:"success,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DeviceOfflineResponse) Reset() {
-	*x = DeviceOfflineResponse{}
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DeviceOfflineResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DeviceOfflineResponse) ProtoMessage() {}
-
-func (x *DeviceOfflineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DeviceOfflineResponse.ProtoReflect.Descriptor instead.
-func (*DeviceOfflineResponse) Descriptor() ([]byte, []int) {
-	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *DeviceOfflineResponse) GetSuccess() bool {
-	if x != nil {
-		return x.Success
-	}
-	return false
-}
-
 // Is User Online
 type IsUserOnlineRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -338,7 +31,7 @@ type IsUserOnlineRequest struct {
 
 func (x *IsUserOnlineRequest) Reset() {
 	*x = IsUserOnlineRequest{}
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[6]
+	mi := &file_user_presence_v1_user_presence_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -350,7 +43,7 @@ func (x *IsUserOnlineRequest) String() string {
 func (*IsUserOnlineRequest) ProtoMessage() {}
 
 func (x *IsUserOnlineRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[6]
+	mi := &file_user_presence_v1_user_presence_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -363,7 +56,7 @@ func (x *IsUserOnlineRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IsUserOnlineRequest.ProtoReflect.Descriptor instead.
 func (*IsUserOnlineRequest) Descriptor() ([]byte, []int) {
-	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{6}
+	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *IsUserOnlineRequest) GetUserId() string {
@@ -384,7 +77,7 @@ type IsUserOnlineResponse struct {
 
 func (x *IsUserOnlineResponse) Reset() {
 	*x = IsUserOnlineResponse{}
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[7]
+	mi := &file_user_presence_v1_user_presence_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -396,7 +89,7 @@ func (x *IsUserOnlineResponse) String() string {
 func (*IsUserOnlineResponse) ProtoMessage() {}
 
 func (x *IsUserOnlineResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_user_presence_v1_user_presence_proto_msgTypes[7]
+	mi := &file_user_presence_v1_user_presence_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -409,7 +102,7 @@ func (x *IsUserOnlineResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IsUserOnlineResponse.ProtoReflect.Descriptor instead.
 func (*IsUserOnlineResponse) Descriptor() ([]byte, []int) {
-	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{7}
+	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *IsUserOnlineResponse) GetIsOnline() bool {
@@ -437,24 +130,7 @@ var File_user_presence_v1_user_presence_proto protoreflect.FileDescriptor
 
 const file_user_presence_v1_user_presence_proto_rawDesc = "" +
 	"\n" +
-	"$user_presence/v1/user_presence.proto\x12\ruser_presence\"w\n" +
-	"\x13DeviceOnlineRequest\x12\x16\n" +
-	"\x06userId\x18\x01 \x01(\tR\x06userId\x12\x1a\n" +
-	"\bdeviceId\x18\x02 \x01(\tR\bdeviceId\x12\x1c\n" +
-	"\tuserAgent\x18\x03 \x01(\tR\tuserAgent\x12\x0e\n" +
-	"\x02ip\x18\x04 \x01(\tR\x02ip\"0\n" +
-	"\x14DeviceOnlineResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"L\n" +
-	"\x16DeviceHeartbeatRequest\x12\x16\n" +
-	"\x06userId\x18\x01 \x01(\tR\x06userId\x12\x1a\n" +
-	"\bdeviceId\x18\x02 \x01(\tR\bdeviceId\"3\n" +
-	"\x17DeviceHeartbeatResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"J\n" +
-	"\x14DeviceOfflineRequest\x12\x16\n" +
-	"\x06userId\x18\x01 \x01(\tR\x06userId\x12\x1a\n" +
-	"\bdeviceId\x18\x02 \x01(\tR\bdeviceId\"1\n" +
-	"\x15DeviceOfflineResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"-\n" +
+	"$user_presence/v1/user_presence.proto\x12\ruser_presence\"-\n" +
 	"\x13IsUserOnlineRequest\x12\x16\n" +
 	"\x06userId\x18\x01 \x01(\tR\x06userId\"x\n" +
 	"\x14IsUserOnlineResponse\x12\x1a\n" +
@@ -462,11 +138,8 @@ const file_user_presence_v1_user_presence_proto_rawDesc = "" +
 	"\ronlineDevices\x18\x02 \x01(\x05R\ronlineDevices\x12\x1e\n" +
 	"\n" +
 	"lastSeenAt\x18\x03 \x01(\x03R\n" +
-	"lastSeenAt2\x85\x03\n" +
+	"lastSeenAt2n\n" +
 	"\x13UserPresenceService\x12W\n" +
-	"\fDeviceOnline\x12\".user_presence.DeviceOnlineRequest\x1a#.user_presence.DeviceOnlineResponse\x12`\n" +
-	"\x0fDeviceHeartbeat\x12%.user_presence.DeviceHeartbeatRequest\x1a&.user_presence.DeviceHeartbeatResponse\x12Z\n" +
-	"\rDeviceOffline\x12#.user_presence.DeviceOfflineRequest\x1a$.user_presence.DeviceOfflineResponse\x12W\n" +
 	"\fIsUserOnline\x12\".user_presence.IsUserOnlineRequest\x1a#.user_presence.IsUserOnlineResponseBZZXsocket-gateway-service/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1b\x06proto3"
 
 var (
@@ -481,28 +154,16 @@ func file_user_presence_v1_user_presence_proto_rawDescGZIP() []byte {
 	return file_user_presence_v1_user_presence_proto_rawDescData
 }
 
-var file_user_presence_v1_user_presence_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_user_presence_v1_user_presence_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
 var file_user_presence_v1_user_presence_proto_goTypes = []any{
-	(*DeviceOnlineRequest)(nil),     // 0: user_presence.DeviceOnlineRequest
-	(*DeviceOnlineResponse)(nil),    // 1: user_presence.DeviceOnlineResponse
-	(*DeviceHeartbeatRequest)(nil),  // 2: user_presence.DeviceHeartbeatRequest
-	(*DeviceHeartbeatResponse)(nil), // 3: user_presence.DeviceHeartbeatResponse
-	(*DeviceOfflineRequest)(nil),    // 4: user_presence.DeviceOfflineRequest
-	(*DeviceOfflineResponse)(nil),   // 5: user_presence.DeviceOfflineResponse
-	(*IsUserOnlineRequest)(nil),     // 6: user_presence.IsUserOnlineRequest
-	(*IsUserOnlineResponse)(nil),    // 7: user_presence.IsUserOnlineResponse
+	(*IsUserOnlineRequest)(nil),  // 0: user_presence.IsUserOnlineRequest
+	(*IsUserOnlineResponse)(nil), // 1: user_presence.IsUserOnlineResponse
 }
 var file_user_presence_v1_user_presence_proto_depIdxs = []int32{
-	0, // 0: user_presence.UserPresenceService.DeviceOnline:input_type -> user_presence.DeviceOnlineRequest
-	2, // 1: user_presence.UserPresenceService.DeviceHeartbeat:input_type -> user_presence.DeviceHeartbeatRequest
-	4, // 2: user_presence.UserPresenceService.DeviceOffline:input_type -> user_presence.DeviceOfflineRequest
-	6, // 3: user_presence.UserPresenceService.IsUserOnline:input_type -> user_presence.IsUserOnlineRequest
-	1, // 4: user_presence.UserPresenceService.DeviceOnline:output_type -> user_presence.DeviceOnlineResponse
-	3, // 5: user_presence.UserPresenceService.DeviceHeartbeat:output_type -> user_presence.DeviceHeartbeatResponse
-	5, // 6: user_presence.UserPresenceService.DeviceOffline:output_type -> user_presence.DeviceOfflineResponse
-	7, // 7: user_presence.UserPresenceService.IsUserOnline:output_type -> user_presence.IsUserOnlineResponse
-	4, // [4:8] is the sub-list for method output_type
-	0, // [0:4] is the sub-list for method input_type
+	0, // 0: user_presence.UserPresenceService.IsUserOnline:input_type -> user_presence.IsUserOnlineRequest
+	1, // 1: user_presence.UserPresenceService.IsUserOnline:output_type -> user_presence.IsUserOnlineResponse
+	1, // [1:2] is the sub-list for method output_type
+	0, // [0:1] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -519,7 +180,7 @@ func file_user_presence_v1_user_presence_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_user_presence_v1_user_presence_proto_rawDesc), len(file_user_presence_v1_user_presence_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   2,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

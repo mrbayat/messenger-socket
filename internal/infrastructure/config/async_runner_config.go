@@ -3,11 +3,11 @@ package config
 import "time"
 
 // AsyncRunnerConfig describes the bounded worker pool that runs
-// fire-and-forget tasks (e.g. the post-ACK DeviceHeartbeat gRPC call).
+// fire-and-forget tasks (e.g. post-disconnect device_seq checkpoint).
 //
 // Sizing guidance: Workers ≈ peak concurrent slow tasks the gateway can
-// tolerate; QueueSize ≈ Workers × (peer latency / heartbeat interval).
-// At a 25s heartbeat interval and 64 workers the default 10k buffer
+// tolerate; QueueSize ≈ Workers × (peer latency / typical task interval).
+// At a 25s client cadence and 64 workers the default 10k buffer
 // absorbs ~10x normal load before drop-on-full kicks in.
 type AsyncRunnerConfig struct {
 	TaskTimeout    time.Duration `mapstructure:"ASYNC_RUNNER_TASK_TIMEOUT"`

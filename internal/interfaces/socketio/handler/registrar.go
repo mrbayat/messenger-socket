@@ -247,7 +247,7 @@ func Install(
 			// gRPC closure's locals. If sessionStore.Delete were
 			// to run first, Handle's Get would return
 			// (zero, false) and the cleanup would silently
-			// no-op — no deregister, no DeviceOffline call.
+			// no-op — no deregister, no device-offline publish.
 			// Keep Handle ABOVE Delete.
 			disconnectHandler.Handle(socketID)
 			sessionStore.Delete(socketID)

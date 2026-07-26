@@ -73,6 +73,9 @@ func TestLoad_RoutingEnvOverridesDefaults(t *testing.T) {
 	t.Setenv("ROUTING_LEASE_RENEW", "5s")
 	t.Setenv("ROUTING_CONN_TTL", "90s")
 	t.Setenv("ROUTING_NODE_ID", "test-node-a")
+	// NATS_URL is required by Config.Validate; ensure Load succeeds
+	// even when the local .env predates the NATS integration.
+	t.Setenv("NATS_URL", "nats://localhost:4222")
 
 	cfg, err := Load()
 	if err != nil {

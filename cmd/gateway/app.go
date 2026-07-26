@@ -27,6 +27,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/config"
 	grpcmanager "socket-gateway-service/internal/infrastructure/grpc/manager"
 	kafkainfra "socket-gateway-service/internal/infrastructure/messaging/kafka"
+	natsinfra "socket-gateway-service/internal/infrastructure/messaging/nats"
 	routingmodule "socket-gateway-service/internal/infrastructure/routing/module"
 	"socket-gateway-service/internal/infrastructure/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -44,6 +45,10 @@ type app struct {
 	// struct so its lifecycle (HealthCheck, Close) is reachable
 	// from healthCheckAll / shutdown.
 	SyncPublisher *kafkainfra.SyncProducer
+
+	// NATSClient owns the NATS connection used by port.Publisher
+	// (device online / offline / heartbeat subjects).
+	NATSClient *natsinfra.Client
 
 	SocketIO *socketio.Server
 
@@ -83,7 +88,7 @@ type app struct {
 	AuthValidator socketsession.SocketAuthValidator
 
 	// Disconnect cleanup. Reads the session, deregisters routing,
-	// fires gRPC DeviceOffline. Wired into Install so the per-socket
+	// fires NATS device-offline. Wired into Install so the per-socket
 	// disconnect callback can invoke it before the session is
 	// deleted from the store.
 	DisconnectHandler disconnectuc.Handler
@@ -116,6 +121,7 @@ func (a *app) healthCheckAll(ctx context.Context) error {
 		{"kafka-producer", a.Publisher.HealthCheck},
 		{"kafka-consumer", a.Consumer.HealthCheck},
 		{"kafka-sync-producer", a.SyncPublisher.HealthCheck},
+		{"nats", a.NATSClient.HealthCheck},
 		{"cassandra", a.Cassandra.HealthCheck},
 	}
 
@@ -185,6 +191,9 @@ func (a *app) shutdown() error {
 	}
 	if err := a.SyncPublisher.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("kafka-sync-producer: %w", err))
+	}
+	if err := a.NATSClient.Close(); err != nil {
+		errs = append(errs, fmt.Errorf("nats: %w", err))
 	}
 	if err := a.Cache.Close(); err != nil {
 		errs = append(errs, fmt.Errorf("redis: %w", err))

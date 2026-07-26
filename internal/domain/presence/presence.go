@@ -1,47 +1,38 @@
 // Package presence holds the gateway's domain types for the
 // user-presence service. These types are the contract that the
 // application layer consumes; the infrastructure adapter translates
-// between them and the protobuf-generated types.
+// between them and the protobuf-generated types (for remaining gRPC
+// methods) or JSON (for NATS presence subjects).
 //
-// The package must remain free of grpc / protobuf imports so the
-// domain stays pure Go and a future transport swap (HTTP, NATS) does
-// not ripple here.
+// The package must remain free of grpc / protobuf / nats imports so the
+// domain stays pure Go.
 package presence
 
-// DeviceOnlineRequest is the input for marking a device as online.
-type DeviceOnlineRequest struct {
-	UserID    string
-	DeviceID  string
-	UserAgent string
-	IP        string
+// DeviceOnline is the NATS payload published on
+// NATS_SUBJECT_DEVICE_ONLINE when a device completes IDENTIFY.
+// JSON tags use lowerCamelCase to match the cross-service contract.
+type DeviceOnline struct {
+	UserID    string `json:"userId"`
+	DeviceID  string `json:"deviceId"`
+	UserAgent string `json:"userAgent"`
+	IP        string `json:"ip"`
 }
 
-// DeviceOnlineResponse is the output of DeviceOnline.
-type DeviceOnlineResponse struct {
-	Success bool
+// DeviceHeartbeat is the NATS payload published on
+// NATS_SUBJECT_DEVICE_HEARTBEAT so the presence service can refresh a
+// device's last-seen timestamp. JSON tags use lowerCamelCase to match
+// the cross-service contract.
+type DeviceHeartbeat struct {
+	UserID   string `json:"userId"`
+	DeviceID string `json:"deviceId"`
 }
 
-// DeviceHeartbeatRequest is the input for refreshing a device's
-// last-seen timestamp.
-type DeviceHeartbeatRequest struct {
-	UserID   string
-	DeviceID string
-}
-
-// DeviceHeartbeatResponse is the output of DeviceHeartbeat.
-type DeviceHeartbeatResponse struct {
-	Success bool
-}
-
-// DeviceOfflineRequest is the input for marking a device as offline.
-type DeviceOfflineRequest struct {
-	UserID   string
-	DeviceID string
-}
-
-// DeviceOfflineResponse is the output of DeviceOffline.
-type DeviceOfflineResponse struct {
-	Success bool
+// DeviceOffline is the NATS payload published on
+// NATS_SUBJECT_DEVICE_OFFLINE when a socket disconnects.
+// JSON tags use lowerCamelCase to match the cross-service contract.
+type DeviceOffline struct {
+	UserID   string `json:"userId"`
+	DeviceID string `json:"deviceId"`
 }
 
 // IsUserOnlineRequest is the input for the online-state query.

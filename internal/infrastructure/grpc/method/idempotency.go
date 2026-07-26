@@ -29,11 +29,8 @@ import (
 // (heartbeat refresh, mark-offline, populate-cache, mute/unmute keyed by
 // id) belong here.
 var idempotent = map[string]struct{}{
-	// user_presence — all four are idempotent by (user, device).
-	userpresencev1.UserPresenceService_DeviceOnline_FullMethodName:    {},
-	userpresencev1.UserPresenceService_DeviceHeartbeat_FullMethodName: {},
-	userpresencev1.UserPresenceService_DeviceOffline_FullMethodName:   {},
-	userpresencev1.UserPresenceService_IsUserOnline_FullMethodName:    {},
+	// user_presence — remaining read RPC.
+	userpresencev1.UserPresenceService_IsUserOnline_FullMethodName: {},
 
 	// user_account — read-only lookups.
 	useraccountv1.UserAccountService_GetUserPrivacySettings_FullMethodName:      {},

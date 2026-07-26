@@ -112,6 +112,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/grpc/resilience"
 	jwtinfra "socket-gateway-service/internal/infrastructure/jwt"
 	"socket-gateway-service/internal/infrastructure/messaging/kafka"
+	natsinfra "socket-gateway-service/internal/infrastructure/messaging/nats"
 	"socket-gateway-service/internal/infrastructure/socketio"
 	"socket-gateway-service/internal/infrastructure/socketio/deferrednoop"
 	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
@@ -163,6 +164,7 @@ var configSet = wire.NewSet(
 	config.AppCfg,
 	config.RedisCfg,
 	config.KafkaCfg,
+	config.NatsCfg,
 	config.SocketIOCfg,
 	config.GRPCCfg,
 	config.AsyncRunnerCfg,
@@ -199,6 +201,9 @@ var infraSet = wire.NewSet(
 
 	kafka.NewSyncProducer,
 	wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)),
+
+	natsinfra.New,
+	wire.Bind(new(port.Publisher), new(*natsinfra.Client)),
 
 	cassandrainfra.New,
 
@@ -239,6 +244,7 @@ var routingSet = wire.NewSet(
 // new event = one use case constructor + one handler constructor +
 // extending provideRegistrars to include it.
 var handlersSet = wire.NewSet(
+	provideDeviceHeartbeatSubject,
 	heartbeat.NewUseCase,
 	socketiohandler.NewHeartbeatHandler,
 
@@ -763,16 +769,18 @@ var applicationServicesSet = wire.NewSet(
 	socketsession.NewSocketAuthValidator,
 
 	// Permanent disconnect-cleanup handler. Reads the session,
-	// leaves rooms, fires gRPC DeviceOffline. Bound to the
+	// leaves rooms, publishes device-offline on NATS. Bound to the
 	// package's interface so the installer depends on the
 	// abstraction (testable, swappable).
 	disconnectuc.NewService,
 	wire.Bind(new(disconnectuc.Handler), new(*disconnectuc.Service)),
+	provideDeviceOfflineSubject,
 
 	// TODO(cleanup): temporary IDENTIFY handler — remove with the
 	// identify package. Leaves the three socketsession.* providers
 	// above intact.
 	provideIdentifyAckConfig,
+	provideDeviceOnlineSubject,
 	identifyhandler.NewHandler,
 
 	// auth:access-token:resume — mobile client re-validates a freshly

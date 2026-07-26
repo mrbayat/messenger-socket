@@ -11,13 +11,13 @@ import (
 // use cases never import the generated protobuf package — that
 // translation is the infrastructure adapter's job.
 //
+// DeviceOnline / DeviceHeartbeat / DeviceOffline were moved to NATS;
+// this port retains read-side RPCs only.
+//
 // All methods are context-aware: the caller's deadline / cancellation
 // propagates to the gRPC call. The infrastructure layer also applies a
 // per-service default timeout from config so callers without their own
 // deadline still get one.
 type UserPresenceClient interface {
-	DeviceOnline(ctx context.Context, req presence.DeviceOnlineRequest) (presence.DeviceOnlineResponse, error)
-	DeviceHeartbeat(ctx context.Context, req presence.DeviceHeartbeatRequest) (presence.DeviceHeartbeatResponse, error)
-	DeviceOffline(ctx context.Context, req presence.DeviceOfflineRequest) (presence.DeviceOfflineResponse, error)
 	IsUserOnline(ctx context.Context, req presence.IsUserOnlineRequest) (presence.IsUserOnlineResponse, error)
 }

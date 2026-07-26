@@ -119,6 +119,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/grpc/resilience"
 	jwtinfra "socket-gateway-service/internal/infrastructure/jwt"
 	"socket-gateway-service/internal/infrastructure/messaging/kafka"
+	natsinfra "socket-gateway-service/internal/infrastructure/messaging/nats"
 	"socket-gateway-service/internal/infrastructure/notification/push"
 	ratelimitinfra "socket-gateway-service/internal/infrastructure/ratelimit"
 	"socket-gateway-service/internal/infrastructure/socketio"
@@ -197,6 +198,15 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
+	natsConfig := config.NatsCfg(configConfig)
+	natsClient, cleanup5, err := natsinfra.New(natsConfig)
+	if err != nil {
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
 	appConfig := config.AppCfg(configConfig)
 	socketIOConfig := config.SocketIOCfg(configConfig)
 	// HAND-EDIT (cutover step 5): Redis Socket.IO adapter deleted — directed
@@ -215,6 +225,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	atomicMetrics := resilience.NewAtomicMetrics()
 	connectionManager, cleanup6, err := manager.New(grpcConfig, atomicMetrics)
 	if err != nil {
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -224,6 +235,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	userpresenceClient, err := userpresence.New(connectionManager, grpcConfig)
 	if err != nil {
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -233,6 +245,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	useraccountClient, err := useraccount.New(connectionManager, grpcConfig)
 	if err != nil {
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -242,6 +255,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	mediaClient, err := media.New(connectionManager, grpcConfig)
 	if err != nil {
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -252,6 +266,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	cassandraClient, cleanup7, err := cassandra.New(ctx, cassandraConfig)
 	if err != nil {
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -267,6 +282,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	if err != nil {
 		cleanup7()
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -284,6 +300,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanupRouting()
 		cleanup7()
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -302,6 +319,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanupRouting()
 		cleanup7()
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -328,7 +346,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	privacypolicyService := privacypolicy.NewService(accountService, userblockService, usercontactService)
 	socketSessionStore := socketsession.NewSocketSessionStore()
 	// routingModule/routingDispatcher already composed above (step 3b reorder).
-	useCase := heartbeat.NewUseCase(routingDispatcher, userpresenceClient, runner, socketSessionStore, routingModule.Heartbeat)
+	deviceHeartbeatSubject := provideDeviceHeartbeatSubject(natsConfig)
+	useCase := heartbeat.NewUseCase(routingDispatcher, natsClient, deviceHeartbeatSubject, socketSessionStore, routingModule.Heartbeat)
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	// HAND-EDIT (cutover step 3a): ACK EmitToSocket → routingDispatcher.EmitLocal
 	socketerrorService := socketerror.NewService(routingDispatcher)
@@ -338,6 +357,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanupRouting()
 		cleanup7()
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -423,6 +443,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanupRouting()
 		cleanup7()
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -450,7 +471,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	usercachebootstrapService := usercachebootstrap.NewService(client, syncProducer, runner)
 	identifyConfig := config.IdentifyCfg(configConfig)
 	ackConfig := provideIdentifyAckConfig(identifyConfig)
-	identifyHandler := identify.NewHandler(socketSessionStore, routingDispatcher, socketerrorService, userpresenceClient, runner, usercachebootstrapService, userdevicequeryService, useronlinedevicesService, adminonlinedeviceService, devicesyncService, ackConfig)
+	deviceOnlineSubject := provideDeviceOnlineSubject(natsConfig)
+	identifyHandler := identify.NewHandler(socketSessionStore, routingDispatcher, socketerrorService, natsClient, deviceOnlineSubject, runner, usercachebootstrapService, userdevicequeryService, useronlinedevicesService, adminonlinedeviceService, devicesyncService, ackConfig)
 	jwtConfig := config.JWTCfg(configConfig)
 	mobileAccessVerifier := jwtinfra.NewMobileAccessVerifier(jwtConfig.MobileAccessSecret)
 	resumeAccessTokenUseCase := resumeaccesstokenuc.NewUseCase(mobileAccessVerifier, socketSessionStore)
@@ -464,6 +486,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanupRouting()
 		cleanup7()
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -472,7 +495,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	}
 	devicecheckpointService := devicecheckpoint2.NewService(service, devicecheckpointRepository)
 	// HAND-EDIT (cutover step 2): Deregister replaces RoomJoiner on disconnect.
-	disconnectService := disconnect.NewService(socketSessionStore, routingModule.Deregister, runner, userpresenceClient, devicecheckpointService, useronlinedevicesService, adminonlinedeviceService)
+	deviceOfflineSubject := provideDeviceOfflineSubject(natsConfig)
+	disconnectService := disconnect.NewService(socketSessionStore, routingModule.Deregister, runner, natsClient, deviceOfflineSubject, devicecheckpointService, useronlinedevicesService, adminonlinedeviceService)
 	rateLimitConfig := config.RateLimitCfg(configConfig)
 	rateLimitStore, cleanup9, err := ratelimitinfra.NewRedisTokenBucketStore(ctx, redisConfig, rateLimitConfig.KeyTTL, rateLimitConfig.L2Timeout)
 	if err != nil {
@@ -480,6 +504,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanupRouting()
 		cleanup7()
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -497,6 +522,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		Publisher:             producer,
 		Consumer:              consumer,
 		SyncPublisher:         syncProducer,
+		NATSClient:            natsClient,
 		SocketIO:              server,
 		GRPCManager:           connectionManager,
 		UserPresence:          userpresenceClient,
@@ -531,6 +557,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanupRouting()
 		cleanup7()
 		cleanup6()
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -542,10 +569,10 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 
 // configSet provides the root Config and pulls each sub-config out so
 // individual adapters depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.RedisCfg, config.KafkaCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.DeviceReplayCfg, config.CassandraCfg, config.BootstrapCfg, config.IdentifyCfg)
+var configSet = wire.NewSet(config.Load, config.AppCfg, config.RedisCfg, config.KafkaCfg, config.NatsCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.DeviceReplayCfg, config.CassandraCfg, config.BootstrapCfg, config.IdentifyCfg)
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
-var infraSet = wire.NewSet(redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)), kafka.NewSyncProducer, wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)), cassandra.New, deviceevents.NewRepository, wire.Bind(new(deviceeventstore2.Repository), new(*deviceevents.Repository)), devicecheckpoint.NewRepository, wire.Bind(new(devicecheckpoint3.Repository), new(*devicecheckpoint.Repository)))
+var infraSet = wire.NewSet(redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)), kafka.NewSyncProducer, wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)), natsinfra.New, wire.Bind(new(port.Publisher), new(*natsinfra.Client)), cassandra.New, deviceevents.NewRepository, wire.Bind(new(deviceeventstore2.Repository), new(*deviceevents.Repository)), devicecheckpoint.NewRepository, wire.Bind(new(devicecheckpoint3.Repository), new(*devicecheckpoint.Repository)))
 
 // gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
 // the Emitter port, and the RoomJoiner port that use cases depend on.

@@ -33,6 +33,7 @@ import (
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
+	"socket-gateway-service/internal/application/usecase/heartbeat"
 	"socket-gateway-service/internal/domain/event"
 	ratelimitdomain "socket-gateway-service/internal/domain/ratelimit"
 	"socket-gateway-service/internal/infrastructure/config"
@@ -174,6 +175,25 @@ func provideChatsBatchSize(cfg config.BootstrapConfig) devicebootstrapsvc.ChatsB
 		return devicebootstrapsvc.ChatsBatchSize(defaultChatsBatchSize)
 	}
 	return devicebootstrapsvc.ChatsBatchSize(cfg.ChatsBatchSize)
+}
+
+// provideDeviceHeartbeatSubject maps NATS config onto the heartbeat
+// use case's typed subject so the use case stays free of the config
+// package.
+func provideDeviceHeartbeatSubject(cfg config.NATSConfig) heartbeat.DeviceHeartbeatSubject {
+	return heartbeat.DeviceHeartbeatSubject(cfg.DeviceHeartbeatSubject)
+}
+
+// provideDeviceOnlineSubject maps NATS config onto the IDENTIFY
+// handler's typed device-online subject.
+func provideDeviceOnlineSubject(cfg config.NATSConfig) identifyhandler.DeviceOnlineSubject {
+	return identifyhandler.DeviceOnlineSubject(cfg.DeviceOnlineSubject)
+}
+
+// provideDeviceOfflineSubject maps NATS config onto the disconnect
+// use case's typed device-offline subject.
+func provideDeviceOfflineSubject(cfg config.NATSConfig) disconnectuc.DeviceOfflineSubject {
+	return disconnectuc.DeviceOfflineSubject(cfg.DeviceOfflineSubject)
 }
 
 // provideIdentifyAckConfig translates the infrastructure-side identify
