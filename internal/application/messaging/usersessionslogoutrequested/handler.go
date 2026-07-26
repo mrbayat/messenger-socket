@@ -80,8 +80,7 @@ func (*Handler) Topic() string { return messaging.TopicUserSessionsLogoutRequest
 //     redundant runner-side log.
 //
 // Single-action topic — no action-discriminator switch (follows
-// the project convention; the action constant exists in
-// messaging.ActionUserSessionsLogoutRequested for symmetry only).
+// the project convention).
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	envelope, err := messaging.DecodeEnvelope[messaging.UserSessionsLogoutRequestedEventData](value)
 	if err != nil {

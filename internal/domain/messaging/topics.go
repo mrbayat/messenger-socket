@@ -23,12 +23,6 @@ const (
 	// out to every contact so their UI refreshes the avatar.
 	TopicUserAccountSettingsUpdated = "user-account-settings-updated"
 
-	// SubjectUserPresence is the NATS subject carrying per-user
-	// presence transitions (ONLINE / OFFLINE). Default for
-	// NATS_SUBJECT_USER_PRESENCE; the application handler lives in
-	// internal/application/messaging/userpresence.
-	SubjectUserPresence = "presence.user"
-
 	// TopicUserContactsPopulate carries cache-warmup requests for the
 	// per-user contacts cache. Emitted by the gateway's IDENTIFY
 	// cache-warmup bootstrap when the contacts cache is missing for
@@ -185,25 +179,6 @@ const (
 	// per-user contacts Redis cache when the gateway reports it
 	// missing at IDENTIFY.
 	ActionPopulateContactsCache = "populate-contacts-cache"
-
-	// ActionUserPresenceUpdate is the only action discriminator on
-	// the user-presence envelope today (NATS subject presence.user).
-	// A single-action stream still gets a named constant so the
-	// producer's wire shape stays discoverable from this package.
-	ActionUserPresenceUpdate = "user-presence-update"
-
-	// ActionUserDevicesChanged is the only action discriminator on
-	// TopicUserDevicesChanged today. Same single-action symmetry
-	// as ActionUserPresenceUpdate — declared here so a future
-	// second action variant is an additive change rather than a
-	// string-literal rewrite.
-	ActionUserDevicesChanged = "user-devices-changed"
-
-	// ActionUserSessionsLogoutRequested is the only action
-	// discriminator on TopicUserSessionsLogoutRequested today.
-	// Declared for single-action symmetry with the other
-	// single-variant topics; the handler doesn't switch on it.
-	ActionUserSessionsLogoutRequested = "logout-requested"
 
 	// ActionProfilePictureUploaded / ActionProfilePictureDeleted
 	// discriminate the two variants of TopicUserProfilePictureEvents.

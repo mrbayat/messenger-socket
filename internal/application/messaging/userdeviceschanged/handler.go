@@ -69,8 +69,7 @@ func (*Handler) Topic() string { return messaging.TopicUserDevicesChanged }
 // Refresh happens naturally on the next reconnect.
 //
 // Single-action topic — no action-discriminator switch (follows
-// the userpresence handler convention; the action constant exists
-// in messaging.ActionUserDevicesChanged for symmetry only).
+// the userpresence handler convention).
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	envelope, err := messaging.DecodeEnvelope[messaging.UserDevicesChangedEventData](value)
 	if err != nil {
