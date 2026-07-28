@@ -815,9 +815,9 @@ const (
 	// and carries the server-assigned callRoomId.
 	CallRinging = "call:ringing"
 
-	// CallIncoming is emitted to the CALLEE's personal room (all of
-	// their devices) — announces an inbound call with callRoomId,
-	// callerId, and callType.
+	// CallIncoming is emitted to each callee device listed in
+	// CALL_START's envelopes — announces an inbound call with
+	// callRoomId, callerId, callType, and the per-device ciphertext.
 	CallIncoming = "call:incoming"
 
 	// CallRejected is dual-direction:

@@ -10,7 +10,9 @@
 package callstartvalidator
 
 import (
+	"encoding/base64"
 	"errors"
+	"fmt"
 
 	"socket-gateway-service/internal/domain/call"
 )
@@ -44,6 +46,40 @@ func (*Service) Validate(p call.StartCallPayload) error {
 		errs = append(errs, errors.New("chatType: required"))
 	} else if !p.ChatType.IsValid() {
 		errs = append(errs, errors.New("chatType: invalid-enum"))
+	}
+	if err := validateEnvelopes(p.Envelopes); err != nil {
+		errs = append(errs, err)
+	}
+
+	return errors.Join(errs...)
+}
+
+func validateEnvelopes(envelopes []call.CallStartEnvelope) error {
+	if len(envelopes) < call.MinEnvelopesPerCallStart {
+		return errors.New("envelopes: required and must be non-empty")
+	}
+
+	var errs []error
+	if len(envelopes) > call.MaxEnvelopesPerCallStart {
+		errs = append(errs, fmt.Errorf("envelopes: count exceeds maximum of %d", call.MaxEnvelopesPerCallStart))
+	}
+
+	for i, e := range envelopes {
+		if e.ReceiverDeviceID == "" {
+			errs = append(errs, fmt.Errorf("envelopes[%d].receiverDeviceID: required", i))
+		} else if len(e.ReceiverDeviceID) > call.MaxCallStartReceiverDeviceIDLen {
+			errs = append(errs, fmt.Errorf("envelopes[%d].receiverDeviceID: exceeds maximum length of %d", i, call.MaxCallStartReceiverDeviceIDLen))
+		}
+		if e.Ciphertext == "" {
+			errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: required", i))
+		} else {
+			if len(e.Ciphertext) > call.MaxCallStartCiphertextLen {
+				errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: exceeds maximum length of %d", i, call.MaxCallStartCiphertextLen))
+			}
+			if _, err := base64.StdEncoding.DecodeString(e.Ciphertext); err != nil {
+				errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: invalid-base64", i))
+			}
+		}
 	}
 
 	return errors.Join(errs...)

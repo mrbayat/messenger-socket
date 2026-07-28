@@ -31,8 +31,8 @@
 //
 //  8. Emit CALL_RINGING to the CALLER socket.
 //
-//  9. Emit CALL_INCOMING to the CALLEE's personal room (all callee
-//     sessions).
+//  9. Emit CALL_INCOMING to each callee device listed in envelopes
+//     via RouteToDevice (per-device ciphertext).
 //
 // Handler-recovery contract: handle() returns nil for ALL handled
 // outcomes (success, decode/validation/self-call rejection, block
@@ -191,6 +191,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		CallerDeviceID: session.DeviceID,
 		CallType:       payload.CallType,
 		ChatType:       payload.ChatType,
+		Envelopes:      payload.Envelopes,
 	}
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
@@ -211,15 +212,17 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
-	// CALL_INCOMING → callee's personal room (all of the callee's
-	// connected sessions). If the callee is offline the room is empty
-	// and the emit is a harmless no-op.
-	if err := h.dispatch.RouteToUser(ctx, payload.CalleeID, response.Success(event.CallIncoming, call.StartCallIncomingData{
-		CallRoomID: callRoomID,
-		CallerID:   callerUserID,
-		CallType:   payload.CallType,
-	})); err != nil {
-		return err
+	// CALL_INCOMING → one emit per callee device from envelopes. If a
+	// device is offline the route is a harmless no-op.
+	for _, env := range payload.Envelopes {
+		if err := h.dispatch.RouteToDevice(ctx, payload.CalleeID, env.ReceiverDeviceID, response.Success(event.CallIncoming, call.StartCallIncomingData{
+			CallRoomID: callRoomID,
+			CallerID:   callerUserID,
+			CallType:   payload.CallType,
+			Ciphertext: env.Ciphertext,
+		})); err != nil {
+			return err
+		}
 	}
 
 	logger.Info("call:start ringing", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callerUserID, "callee_id", payload.CalleeID)

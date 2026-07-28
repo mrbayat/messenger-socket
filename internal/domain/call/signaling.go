@@ -34,15 +34,32 @@ func (c ChatType) IsValid() bool {
 	return c == ChatTypeDirect || c == ChatTypeGroup
 }
 
+// Envelope-count bounds for CALL_START. One ciphertext per callee
+// device; at most three target devices per outgoing call.
+const (
+	MinEnvelopesPerCallStart          = 1
+	MaxEnvelopesPerCallStart          = 3
+	MaxCallStartReceiverDeviceIDLen   = 200
+	MaxCallStartCiphertextLen         = 600
+)
+
+// CallStartEnvelope is a per-callee-device E2EE blob carried in
+// CALL_START and persisted in CallSignalingData.
+type CallStartEnvelope struct {
+	ReceiverDeviceID string `json:"receiverDeviceID"`
+	Ciphertext       string `json:"ciphertext"`
+}
+
 // CallSignalingData is the ephemeral call-room state persisted in
 // Redis at call:room:{callRoomId} with a TTL. Holds everything the
 // follow-up signaling events (answer/reject/end) need to validate and
 // route without re-deriving it from the socket.
 type CallSignalingData struct {
-	CallerID       string   `json:"callerId"`
-	CallerDeviceID string   `json:"callerDeviceId"`
-	CallType       CallType `json:"callType"`
-	ChatType       ChatType `json:"chatType"`
+	CallerID       string              `json:"callerId"`
+	CallerDeviceID string              `json:"callerDeviceId"`
+	CallType       CallType            `json:"callType"`
+	ChatType       ChatType            `json:"chatType"`
+	Envelopes      []CallStartEnvelope `json:"envelopes"`
 }
 
 // IsCallee reports whether userID should be treated as the callee for
@@ -76,9 +93,10 @@ type CallMember struct {
 // identity — callerId is sourced from the authenticated session, not
 // this payload.
 type StartCallPayload struct {
-	CalleeID string   `json:"calleeId"`
-	CallType CallType `json:"callType"`
-	ChatType ChatType `json:"chatType"`
+	CalleeID  string              `json:"calleeId"`
+	CallType  CallType            `json:"callType"`
+	ChatType  ChatType            `json:"chatType"`
+	Envelopes []CallStartEnvelope `json:"envelopes"`
 }
 
 // StartCallRingingData is the `data` payload of the CALL_RINGING
@@ -90,13 +108,16 @@ type StartCallRingingData struct {
 }
 
 // StartCallIncomingData is the `data` payload of the CALL_INCOMING
-// event emitted to the CALLEE's personal room. Exactly three fields
-// by contract — no chatType, no caller display name (PII; resolved
+// event emitted to one callee device via directed routing. Carries
+// the server-assigned room id, caller identity, call medium, and the
+// per-device ciphertext from CALL_START's envelopes entry for that
+// device — no chatType, no caller display name (PII; resolved
 // client-side), no timestamp.
 type StartCallIncomingData struct {
 	CallRoomID string   `json:"callRoomId"`
 	CallerID   string   `json:"callerId"`
 	CallType   CallType `json:"callType"`
+	Ciphertext string   `json:"ciphertext"`
 }
 
 // RejectCallPayload is the inbound wire shape for CALL_REJECTED sent
