@@ -22,10 +22,11 @@
 //
 //  6. Build the call config (parse the opaque urls string; base64 the
 //     "username|password" credential), record the accepting callee in
-//     call:members, then emit CALL_ACCEPTED with IDENTICAL data to BOTH
-//     IDENTICAL data to BOTH the original caller's initiating device
-//     (the device that placed the call) AND the accepting callee socket
-//     (only the device that accepted receives the TURN credentials).
+//     call:members, then emit CALL_ACCEPTED to BOTH the original
+//     caller's initiating device AND the accepting callee socket.
+//     The callee-side EmitLocal also carries the per-device ciphertext
+//     from CallSignalingData.Envelopes whose receiverDeviceID matches
+//     the accepting session's deviceId.
 //
 // Security: the TURN config is a call-scoped secret. It is emitted ONLY
 // to the caller's initiating device and the accepting socket — NEVER to
@@ -172,18 +173,34 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	data := call.CallAcceptedData{CallRoomID: callRoomID, Config: config}
 
-	// Caller side: only the device that initiated the call.
+	// Caller side: only the device that initiated the call (no
+	// ciphertext — envelopes are callee-device keyed).
 	if err := h.dispatch.RouteToDevice(ctx, callData.CallerID, callData.CallerDeviceID, response.Success(event.CallAccepted, data)); err != nil {
 		return err
 	}
 	// Callee side: ONLY the accepting socket (not the callee's personal
 	// room — the TURN credentials must not reach non-accepting devices).
+	// Ciphertext is the envelope entry whose receiverDeviceID matches
+	// the accepting session's deviceId.
+	data.Ciphertext = ciphertextForDevice(callData.Envelopes, session.DeviceID)
 	if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallAccepted, data)); err != nil {
 		return err
 	}
 
 	slog.Info("call:accept both sides notified", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callData.CallerID, "callee_id", userID)
 	return nil
+}
+
+// ciphertextForDevice returns the ciphertext from envelopes whose
+// receiverDeviceID equals deviceID. Empty string when no match —
+// omitempty then keeps the field off the wire.
+func ciphertextForDevice(envelopes []call.CallStartEnvelope, deviceID string) string {
+	for _, env := range envelopes {
+		if env.ReceiverDeviceID == deviceID {
+			return env.Ciphertext
+		}
+	}
+	return ""
 }
 
 // buildCredential encodes the Coturn credential as

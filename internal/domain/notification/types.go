@@ -20,6 +20,19 @@ const (
 	// inspect the payload today — it's forwarded to the provider
 	// verbatim.
 	TypeChatDirectNew = "chat:direct:new"
+
+	// TypeCallIncoming is fired when a voice/video call is
+	// started and the callee's PRIMARY (mobile) device is
+	// OFFLINE. Payload contract (owned by the producer):
+	//
+	//	{
+	//	  "senderUserId": "...",
+	//	  "senderDeviceId": "...",
+	//	  "callRoomId": "...",
+	//	  "callType": "VOICE|VIDEO",
+	//	  "chatType": "DIRECT|GROUP"
+	//	}
+	TypeCallIncoming = "call:incoming"
 )
 
 // supportedTypes is the registry of notification types the gateway
@@ -34,6 +47,7 @@ const (
 // the value type later without churn at call sites.
 var supportedTypes = map[string]struct{}{
 	TypeChatDirectNew: {},
+	TypeCallIncoming:  {},
 }
 
 // IsSupported reports whether notificationType is one the gateway

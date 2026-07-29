@@ -32,6 +32,7 @@ import (
 	callmutevalidatorsvc "socket-gateway-service/internal/application/service/callmutevalidator"
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
+	callincomingnotificationsvc "socket-gateway-service/internal/application/service/callincomingnotification"
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
@@ -432,6 +433,13 @@ var handlersSet = wire.NewSet(
 
 	callstatesvc.NewService,
 	wire.Bind(new(call.CallStateStore), new(*callstatesvc.Service)),
+
+	// CallIncomingNotificationProcessor — triggers a call:incoming
+	// push in CALL_START after the CALL_INCOMING realtime fan-out
+	// when the callee's PRIMARY (mobile) device is offline. Same
+	// async / online-gated shape as MessageNotificationProcessor.
+	callincomingnotificationsvc.NewService,
+	wire.Bind(new(call.CallIncomingNotificationProcessor), new(*callincomingnotificationsvc.Service)),
 
 	callstarthandler.NewHandler,
 

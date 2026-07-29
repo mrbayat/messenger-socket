@@ -158,12 +158,16 @@ type CallAcceptedConfig struct {
 	Credential string   `json:"credential"`
 }
 
-// CallAcceptedData is the `data` payload of the CALL_ACCEPTED event,
-// emitted with the SAME contents to the caller's personal room and to
-// the accepting callee socket.
+// CallAcceptedData is the `data` payload of the CALL_ACCEPTED event.
+// Emitted to the caller's initiating device and to the accepting
+// callee socket. Ciphertext is set ONLY on the callee-side EmitLocal
+// (looked up from CallSignalingData.Envelopes by the accepting
+// session's deviceId); the caller-side RouteToDevice leaves it empty
+// so omitempty keeps it off the wire.
 type CallAcceptedData struct {
 	CallRoomID string             `json:"callRoomId"`
 	Config     CallAcceptedConfig `json:"config"`
+	Ciphertext string             `json:"ciphertext,omitempty"`
 }
 
 // JoinCallPayload is the inbound wire shape for CALL_JOIN sent by a

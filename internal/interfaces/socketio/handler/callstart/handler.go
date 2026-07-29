@@ -70,18 +70,26 @@ import (
 //   - idgen      — UUIDv7 callRoomId generator
 //   - callState  — Redis-backed call-room persistence (owns the TTL)
 //   - emit       — single-socket + room emit
+//   - notification — async, online-gated call:incoming push when the
+//     callee's primary (mobile) device is offline
 //   - errors     — centralised SocketErrorResponder (BAD_REQUEST etc.)
 type Handler struct {
-	validator  call.StartCallValidator
-	sessions   socketsession.SocketSessionStore
-	userBlocks userblocksvc.UserBlockService
-	idgen      call.CallRoomIDGenerator
-	callState  call.CallStateStore
-	dispatch   dispatcher.Dispatcher
-	errors     domainsocketio.SocketErrorResponder
+	validator    call.StartCallValidator
+	sessions     socketsession.SocketSessionStore
+	userBlocks   userblocksvc.UserBlockService
+	idgen        call.CallRoomIDGenerator
+	callState    call.CallStateStore
+	dispatch     dispatcher.Dispatcher
+	notification call.CallIncomingNotificationProcessor
+	errors       domainsocketio.SocketErrorResponder
 }
 
 // NewHandler wires the handler from its dependencies.
+//
+// notification is an async, online-gated, post-fanout processor.
+// Fires a call:incoming push notification when the callee's PRIMARY
+// (mobile) device is NOT currently online — same contract as
+// DirectMessageSend's MessageNotificationProcessor.
 func NewHandler(
 	validator call.StartCallValidator,
 	sessions socketsession.SocketSessionStore,
@@ -89,16 +97,18 @@ func NewHandler(
 	idgen call.CallRoomIDGenerator,
 	callState call.CallStateStore,
 	dispatch dispatcher.Dispatcher,
+	notification call.CallIncomingNotificationProcessor,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
-		validator:  validator,
-		sessions:   sessions,
-		userBlocks: userBlocks,
-		idgen:      idgen,
-		callState:  callState,
-		dispatch:   dispatch,
-		errors:     errors,
+		validator:    validator,
+		sessions:     sessions,
+		userBlocks:   userBlocks,
+		idgen:        idgen,
+		callState:    callState,
+		dispatch:     dispatch,
+		notification: notification,
+		errors:       errors,
 	}
 }
 
@@ -233,6 +243,22 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 			return err
 		}
 	}
+
+	// Async + online-gated: triggers a call:incoming push notification
+	// for the callee IF their PRIMARY (mobile) device is offline. Zero
+	// hot-path cost (the presence lookup + Kafka publish happen on the
+	// AsyncRunner pool); failures are logged + swallowed inside the
+	// processor and never affect the call flow. Same contract as
+	// DIRECT_MESSAGE_SEND's notification.Process.
+	h.notification.Process(
+		ctx,
+		payload.CalleeID,
+		callerUserID,
+		session.DeviceID,
+		callRoomID,
+		string(payload.CallType),
+		string(payload.ChatType),
+	)
 
 	slog.Info("call:start ringing", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callerUserID, "callee_id", payload.CalleeID)
 	return nil
