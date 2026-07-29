@@ -28,11 +28,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/domain/deviceeventstore"
 	"socket-gateway-service/internal/domain/messaging"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Service publishes one device event to the device-event-store
@@ -95,12 +95,11 @@ func (s *Service) Publish(ctx context.Context, msg deviceeventstore.Message) err
 		msg.DeviceID, // CRITICAL: key = deviceID for partition affinity
 		payload,
 	); err != nil {
-		// TODO(observability): increment a
 		// "device_event_store_publish_failed" counter so chronic
 		// outages are detectable. Per-device handling stays in the
 		// dispatcher (skip emit for this device, continue with
 		// others).
-		logger.Error("device event store publish failed",
+		slog.Error("device event store publish failed",
 			"category", "KAFKA",
 			"subCategory", "DEVICE_EVENT_STORE",
 			"deviceId", msg.DeviceID,
@@ -111,7 +110,7 @@ func (s *Service) Publish(ctx context.Context, msg deviceeventstore.Message) err
 		return err
 	}
 
-	logger.Debug("device event store published",
+	slog.Debug("device event store published",
 		"category", "KAFKA",
 		"subCategory", "DEVICE_EVENT_STORE",
 		"deviceId", msg.DeviceID,

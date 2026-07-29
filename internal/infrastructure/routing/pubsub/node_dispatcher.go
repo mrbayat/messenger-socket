@@ -2,12 +2,12 @@ package pubsub
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 
 	"socket-gateway-service/internal/application/routing/port"
 	"socket-gateway-service/internal/application/routing/usecase"
 	"socket-gateway-service/internal/domain/routing"
-	"socket-gateway-service/pkg/logger"
 )
 
 // NodeDispatcher implements port.NodeDispatcher: it subscribes ONLY to this
@@ -65,13 +65,13 @@ func (d *NodeDispatcher) Run(ctx context.Context) error {
 			}
 		}(shardCh[i])
 	}
-	logger.Info("routing node dispatcher started", "node_id", d.identity.NodeID().String(), "shards", len(channels))
+	slog.Info("routing node dispatcher started", "node_id", d.identity.NodeID().String(), "shards", len(channels))
 
 	for msg := range sub {
 		env, derr := decodeEnvelope(msg.Payload)
 		if derr != nil {
 			d.metrics.IncTransportError()
-			logger.Warn("routing dispatcher: decode error", "channel", msg.Channel, "err", derr)
+			slog.Warn("routing dispatcher: decode error", "channel", msg.Channel, "err", derr)
 			continue
 		}
 		shard, ok := chanShard[msg.Channel]

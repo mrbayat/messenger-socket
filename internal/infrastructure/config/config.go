@@ -27,6 +27,7 @@ type Config struct {
 	JWT          JWTConfig
 	RateLimit    RateLimitConfig
 	Routing      RoutingConfig
+	OTEL         OTELConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -62,6 +63,9 @@ func (c Config) Validate() error {
 	if err := c.Routing.Validate(); err != nil {
 		return err
 	}
+	if err := c.OTEL.Validate(); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -69,6 +73,12 @@ func (c Config) Validate() error {
 // us deterministic Viper bindings independent of struct-tag traversal.
 var envKeys = []string{
 	"APP_NAME", "APP_ENV", "APP_PORT",
+	"OTEL_SERVICE_NAME", "OTEL_SERVICE_NAMESPACE", "OTEL_SERVICE_VERSION",
+	"OTEL_DEPLOYMENT_ENVIRONMENT",
+	"OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_INSECURE",
+	"OTEL_EXPORTER_OTLP_HEADERS",
+	"OTEL_TRACES_SAMPLER_ARG",
+	"OTEL_METRIC_EXPORT_INTERVAL", "OTEL_EXPORT_TIMEOUT",
 	"REDIS_ADDR", "REDIS_PASSWORD", "REDIS_DB",
 	"REDIS_POOL_SIZE", "REDIS_MIN_IDLE_CONNS",
 	"KAFKA_BROKERS", "KAFKA_CLIENT_ID", "KAFKA_CONSUMER_GROUP",
@@ -292,6 +302,16 @@ func Load() (*Config, error) {
 	// (design / review-round-2 / Phase 5 fixture). Env overrides win.
 	setRoutingDefaults(v)
 
+	// OpenTelemetry defaults (read via Viper so .env values are visible
+	// even when they are not exported into the process environment).
+	v.SetDefault("OTEL_SERVICE_NAME", "websocket-gateway")
+	v.SetDefault("OTEL_SERVICE_NAMESPACE", "messaging")
+	v.SetDefault("OTEL_SERVICE_VERSION", "0.0.0")
+	v.SetDefault("OTEL_DEPLOYMENT_ENVIRONMENT", "dev")
+	v.SetDefault("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4317")
+	v.SetDefault("OTEL_EXPORTER_OTLP_INSECURE", true)
+	v.SetDefault("OTEL_TRACES_SAMPLER_ARG", 1.0)
+
 	cfg := &Config{}
 	decode := func(c *mapstructure.DecoderConfig) {
 		c.DecodeHook = mapstructure.ComposeDecodeHookFunc(
@@ -341,6 +361,9 @@ func Load() (*Config, error) {
 	}
 	if err := v.Unmarshal(&cfg.Routing, decode); err != nil {
 		return nil, fmt.Errorf("config: decode routing: %w", err)
+	}
+	if err := v.Unmarshal(&cfg.OTEL, decode); err != nil {
+		return nil, fmt.Errorf("config: decode otel: %w", err)
 	}
 
 	// gRPC services use per-service env prefixes that don't fit cleanly into
@@ -392,3 +415,4 @@ func AuthCfg(c *Config) AuthConfig                 { return c.Auth }
 func JWTCfg(c *Config) JWTConfig                   { return c.JWT }
 func RateLimitCfg(c *Config) RateLimitConfig       { return c.RateLimit }
 func RoutingCfg(c *Config) RoutingConfig           { return c.Routing }
+func OTELCfg(c *Config) OTELConfig                 { return c.OTEL }

@@ -44,7 +44,9 @@ package callproduce
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/port"
@@ -56,7 +58,6 @@ import (
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	mediapb "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements handler.Registrar for the inbound CALL_PRODUCE
@@ -109,7 +110,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -139,7 +148,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// member; any RequireCallMember failure emits the categorical
 	// CALL_NOTFOUND.
 	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
-		logger.Warn("call:produce not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "error", err.Error())
+		slog.Warn("call:produce not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
@@ -162,13 +171,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// reported a failure reason. Log the reason server-side; the client
 	// gets only a generic INTERNAL_SERVER_ERROR.
 	if grpcErr := resp.GetError(); grpcErr != "" {
-		logger.Warn("call:produce: media returned error field", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "kind", string(payload.Kind), "grpc_response_error", grpcErr)
+		slog.Warn("call:produce: media returned error field", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "kind", string(payload.Kind), "grpc_response_error", grpcErr)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
 	// MISSING-ID anomaly: distinct log from the error-field path.
 	if resp.GetProducerId() == "" {
-		logger.Warn("call:produce: media returned empty producer id", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "kind", string(payload.Kind))
+		slog.Warn("call:produce: media returned empty producer id", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "kind", string(payload.Kind))
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
@@ -197,12 +206,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	})
 	for _, m := range members {
 		if err := h.dispatch.RouteToDevice(ctx, m.UserID, m.DeviceID, newProducerMsg); err != nil {
-			logger.Warn("call:produce: route CALL_NEW_PRODUCER to member failed; continuing",
+			slog.Warn("call:produce: route CALL_NEW_PRODUCER to member failed; continuing",
 				"socket_id", socketID, "call_room_id", callRoomID, "member_user_id", m.UserID, "member_device_id", m.DeviceID, "error", err.Error())
 		}
 	}
 
-	logger.Info("call:produce success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "kind", string(payload.Kind), "producer_id", producerID)
+	slog.Info("call:produce success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "kind", string(payload.Kind), "producer_id", producerID)
 	return nil
 }
 

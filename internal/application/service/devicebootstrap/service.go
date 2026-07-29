@@ -28,6 +28,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strconv"
 	"time"
@@ -35,7 +36,6 @@ import (
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
-	"socket-gateway-service/pkg/logger"
 )
 
 // ErrBootstrapNotAllowed is returned by StartBootstrap when the device
@@ -490,7 +490,7 @@ func (s *Service) resolveSession(ctx context.Context, userID, deviceID string) (
 func (s *Service) trackRequestingDevice(ctx context.Context, userID, deviceID string) {
 	item := port.SAddItem{Key: keys.BootstrapRequestedDevices(userID), Members: []string{deviceID}}
 	if err := s.cache.SAddWithExpireBatch(ctx, []port.SAddItem{item}, bootstrapSessionTTL); err != nil {
-		logger.Warn("device-bootstrap: track requesting device failed (best-effort; session already committed)",
+		slog.Warn("device-bootstrap: track requesting device failed (best-effort; session already committed)",
 			"user_id", userID, "device_id", deviceID, "err", err)
 	}
 }
@@ -513,14 +513,14 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 	}
 	if !found {
 		// No session for this device — nothing to advance.
-		logger.Info("device-bootstrap: accept ignored — no session",
+		slog.Info("device-bootstrap: accept ignored — no session",
 			"target_device_id", targetDeviceID)
 		return Session{}, false, nil
 	}
 
 	// Integrity: the accept must reference the session we resolved.
 	if sessionID != session.SessionID {
-		logger.Warn("device-bootstrap: accept ignored — sessionId mismatch",
+		slog.Warn("device-bootstrap: accept ignored — sessionId mismatch",
 			"target_device_id", targetDeviceID, "session_id", sessionID)
 		return Session{}, false, nil
 	}
@@ -528,7 +528,7 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 	// Caller authorization. An authenticated caller device is required
 	// either way.
 	if callerDeviceID == "" {
-		logger.Warn("device-bootstrap: accept ignored — empty caller device",
+		slog.Warn("device-bootstrap: accept ignored — empty caller device",
 			"target_device_id", targetDeviceID)
 		return Session{}, false, nil
 	}
@@ -543,12 +543,12 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 		// is also what we return, so later steps see the populated values.
 		session.PrimaryDeviceID = callerDeviceID
 		session.PrimaryStatus = PrimaryOnline
-		logger.Info("device-bootstrap: primary device claimed on accept",
+		slog.Info("device-bootstrap: primary device claimed on accept",
 			"target_device_id", targetDeviceID, "primary_device_id", callerDeviceID)
 	} else if callerDeviceID != session.PrimaryDeviceID {
 		// Primary already set and the caller isn't it — silently ignored;
 		// this is what stops a non-primary device from progressing the session.
-		logger.Warn("device-bootstrap: accept ignored — caller is not the primary device",
+		slog.Warn("device-bootstrap: accept ignored — caller is not the primary device",
 			"target_device_id", targetDeviceID, "caller_device_id", callerDeviceID)
 		return Session{}, false, nil
 	}
@@ -558,7 +558,7 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 	// skip the write but still return the session (authorized=true) so
 	// the caller re-emits start_transfer reflecting current state.
 	if session.Status != StatusPending {
-		logger.Debug("device-bootstrap: accept is a no-op — session not pending",
+		slog.Debug("device-bootstrap: accept is a no-op — session not pending",
 			"target_device_id", targetDeviceID, "status", session.Status)
 		return session, true, nil
 	}
@@ -582,7 +582,7 @@ func (s *Service) AcceptBootstrap(ctx context.Context, sessionID, targetDeviceID
 	if _, err := s.cache.Eval(ctx, keepTTLSetScript, []string{key}, []any{string(blob)}); err != nil {
 		return Session{}, false, fmt.Errorf("device-bootstrap: persist accepted session: %w", err)
 	}
-	logger.Info("device-bootstrap: session accepted (pending → in_progress)",
+	slog.Info("device-bootstrap: session accepted (pending → in_progress)",
 		"target_device_id", targetDeviceID, "session_id", session.SessionID)
 	return session, true, nil
 }
@@ -688,7 +688,7 @@ func (s *Service) AppendBatch(ctx context.Context, sessionID, targetDeviceID, ca
 			// it). Detected on the consistent read snapshot; no write, so no
 			// race. Concurrent fresh+duplicate of the same index resolves via
 			// the fresh path's CAS, which re-reads and lands here on retry.
-			logger.Info("device-bootstrap: duplicate batch ignored (idempotent no-op)",
+			slog.Info("device-bootstrap: duplicate batch ignored (idempotent no-op)",
 				"session_id", sessionID, "batch_index", batchIndex,
 				"last_delivered_batch", session.LastDeliveredBatch)
 			return session, BatchDuplicate, nil
@@ -722,7 +722,7 @@ func (s *Service) AppendBatch(ctx context.Context, sessionID, targetDeviceID, ca
 			}
 			switch res {
 			case 1:
-				logger.Info("device-bootstrap: batch persisted + session advanced",
+				slog.Info("device-bootstrap: batch persisted + session advanced",
 					"session_id", sessionID, "batch_index", batchIndex, "next_batch_index", next.NextBatchIndex)
 				return next, BatchApplied, nil
 			case 2:
@@ -733,7 +733,7 @@ func (s *Service) AppendBatch(ctx context.Context, sessionID, targetDeviceID, ca
 
 		default:
 			// Out of order (gap, batchIndex 0, or far future) — reject.
-			logger.Warn("device-bootstrap: batch rejected — out of order",
+			slog.Warn("device-bootstrap: batch rejected — out of order",
 				"session_id", sessionID, "batch_index", batchIndex, "next_batch_index", session.NextBatchIndex)
 			return Session{}, BatchRejected, nil
 		}
@@ -765,7 +765,7 @@ func (s *Service) AckDataDelivered(ctx context.Context, deviceID, sessionID stri
 		// "finished" ack with isLastBatch=true (the handler echoes the
 		// request's batchIndex) so the client knows the transfer is complete.
 		// Re-sending always yields this same ack with zero side effects.
-		logger.Info("device-bootstrap: data ack on already-completed session (idempotent no-op)",
+		slog.Info("device-bootstrap: data ack on already-completed session (idempotent no-op)",
 			"session_id", sessionID, "device_id", deviceID, "batch_index", batchIndex)
 		return false, true, true, nil // newlyAdded=false, isLastBatch=true, ok=true
 	}
@@ -782,7 +782,7 @@ func (s *Service) AckDataDelivered(ctx context.Context, deviceID, sessionID stri
 	// mutated; same ok=false rejection (the caller emits
 	// sync:error{code:INVALID_PAYLOAD}, this gateway's 400 Bad Request).
 	if session.TotalBatches < 1 || batchIndex < 1 || batchIndex > session.TotalBatches {
-		logger.Warn("device-bootstrap: invalid bootstrap data ack - batchIndex exceeds totalBatches",
+		slog.Warn("device-bootstrap: invalid bootstrap data ack - batchIndex exceeds totalBatches",
 			"device_id", deviceID, "session_id", sessionID,
 			"batch_index", batchIndex, "total_batches", session.TotalBatches)
 		return false, false, false, nil
@@ -832,11 +832,11 @@ func (s *Service) AckDataDelivered(ctx context.Context, deviceID, sessionID stri
 			[]string{keys.BootstrapSession(deviceID)}, []any{string(blob)}); err != nil {
 			return false, false, false, fmt.Errorf("device-bootstrap: persist completed session: %w", err)
 		}
-		logger.Info("device-bootstrap: session completed (all batches acked)",
+		slog.Info("device-bootstrap: session completed (all batches acked)",
 			"session_id", sessionID, "device_id", deviceID, "total_batches", session.TotalBatches)
 	}
 
-	logger.Info("device-bootstrap: data delivery acked",
+	slog.Info("device-bootstrap: data delivery acked",
 		"session_id", sessionID, "batch_index", batchIndex,
 		"newly_added", newlyAdded, "acked_count", ackedCount, "is_last_batch", isLastBatch)
 	return newlyAdded, isLastBatch, true, nil

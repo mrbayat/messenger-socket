@@ -27,11 +27,11 @@ package adminonlinedevice
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/pkg/logger"
 )
 
 // adminOnlineDeviceTTL is the lifetime applied to every
@@ -89,14 +89,14 @@ func (s *Service) Track(ctx context.Context, userID, deviceID string) error {
 	}
 	key := keys.AdminOnlineDevice(userID)
 	if err := s.cache.Set(ctx, key, []byte(deviceID), adminOnlineDeviceTTL); err != nil {
-		logger.Warn("admin-online-device: SET failed",
+		slog.Warn("admin-online-device: SET failed",
 			"category", "ADMIN_ONLINE_DEVICE",
 			"user_id", userID,
 			"device_id", deviceID,
 			"err", err)
 		return err
 	}
-	logger.Debug("admin-online-device: device tracked",
+	slog.Debug("admin-online-device: device tracked",
 		"category", "ADMIN_ONLINE_DEVICE",
 		"user_id", userID,
 		"device_id", deviceID,
@@ -111,13 +111,13 @@ func (s *Service) Untrack(ctx context.Context, userID string) error {
 	}
 	key := keys.AdminOnlineDevice(userID)
 	if err := s.cache.Delete(ctx, key); err != nil {
-		logger.Warn("admin-online-device: DELETE failed",
+		slog.Warn("admin-online-device: DELETE failed",
 			"category", "ADMIN_ONLINE_DEVICE",
 			"user_id", userID,
 			"err", err)
 		return err
 	}
-	logger.Debug("admin-online-device: device untracked",
+	slog.Debug("admin-online-device: device untracked",
 		"category", "ADMIN_ONLINE_DEVICE",
 		"user_id", userID)
 	return nil
@@ -135,7 +135,7 @@ func (s *Service) GetPrimaryDevice(ctx context.Context, userID string) (string, 
 	key := keys.AdminOnlineDevice(userID)
 	value, found, err := s.cache.Get(ctx, key)
 	if err != nil {
-		logger.Warn("admin-online-device: GET failed",
+		slog.Warn("admin-online-device: GET failed",
 			"category", "ADMIN_ONLINE_DEVICE",
 			"user_id", userID,
 			"err", err)

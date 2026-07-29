@@ -11,11 +11,11 @@ package ratelimit
 
 import (
 	"context"
+	"log/slog"
 	"sync/atomic"
 	"time"
 
 	domain "socket-gateway-service/internal/domain/ratelimit"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Service is the application-facing limiter. Stateless beyond its
@@ -70,7 +70,7 @@ func (s *Service) Allow(ctx context.Context, event, userID, ip string) domain.De
 		// means Redis is unhealthy).
 		s.metrics.IncFailOpen(event)
 		if s.sampled(&s.failOpenCounter, s.failOpenSampleN) {
-			logger.Warn("ratelimit: L2 store unreachable; failing open",
+			slog.Warn("ratelimit: L2 store unreachable; failing open",
 				"event", event, "err", err)
 		}
 		s.metrics.ObserveDecision(event, true, domain.LimitedByNone, latency)
@@ -79,7 +79,7 @@ func (s *Service) Allow(ctx context.Context, event, userID, ip string) domain.De
 
 	s.metrics.ObserveDecision(event, dec.Allowed, dec.LimitedBy, latency)
 	if !dec.Allowed && s.sampled(&s.denyCounter, s.denySampleN) {
-		logger.Info("ratelimit: event denied",
+		slog.Info("ratelimit: event denied",
 			"event", event,
 			"limited_by", string(dec.LimitedBy),
 			"retry_after_ms", dec.RetryAfter.Milliseconds())

@@ -30,13 +30,13 @@ package usercachebootstrap
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
 	"github.com/google/uuid"
 
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/domain/messaging"
-	"socket-gateway-service/pkg/logger"
 )
 
 // UserCacheBootstrapService is the application-side abstraction for
@@ -172,7 +172,7 @@ func (s *Service) runOne(ctx context.Context, check cacheBootstrapCheck, userID 
 		// the enqueue (possibly redundant, possibly wrong) and
 		// move on. The next IDENTIFY retries.
 		// TODO(observability): metric label outcome="redis_error".
-		logger.Warn("cache bootstrap: EXISTS failed",
+		slog.Warn("cache bootstrap: EXISTS failed",
 			"cache", check.name, "user_id", userID, "err", err)
 		return
 	}
@@ -190,7 +190,7 @@ func (s *Service) runOne(ctx context.Context, check cacheBootstrapCheck, userID 
 	if err != nil {
 		// Practically impossible (system entropy failure).
 		// TODO(observability): log + metric outcome="uuid_error".
-		logger.Error("cache bootstrap: envelope uuid generate failed",
+		slog.Error("cache bootstrap: envelope uuid generate failed",
 			"cache", check.name, "user_id", userID, "err", err)
 		return
 	}
@@ -203,7 +203,7 @@ func (s *Service) runOne(ctx context.Context, check cacheBootstrapCheck, userID 
 	if err != nil {
 		// Should never happen for a flat struct of strings.
 		// TODO(observability): metric label outcome="marshal_error".
-		logger.Error("cache bootstrap: marshal envelope failed",
+		slog.Error("cache bootstrap: marshal envelope failed",
 			"cache", check.name, "user_id", userID, "err", err)
 		return
 	}
@@ -219,7 +219,7 @@ func (s *Service) runOne(ctx context.Context, check cacheBootstrapCheck, userID 
 		// user (multi-device or rapid-reconnect), add consumer-side
 		// dedupe via a short-TTL Redis marker keyed (userId, topic).
 		// Bootstrap stays simple.
-		logger.Warn("cache bootstrap: kafka publish failed",
+		slog.Warn("cache bootstrap: kafka publish failed",
 			"cache", check.name, "user_id", userID,
 			"topic", check.topic, "err", err)
 		return
@@ -227,7 +227,7 @@ func (s *Service) runOne(ctx context.Context, check cacheBootstrapCheck, userID 
 
 	// TODO(observability): metric label outcome="miss" (populate
 	// requested). At INFO with cache name + userID for now.
-	logger.Info("cache bootstrap: populate requested",
+	slog.Info("cache bootstrap: populate requested",
 		"cache", check.name, "user_id", userID, "topic", check.topic)
 }
 

@@ -3,6 +3,9 @@ package nats
 import (
 	"context"
 
+	"github.com/matfagroup/otelkit/natskit"
+	natsc "github.com/nats-io/nats.go"
+
 	"socket-gateway-service/internal/application/port"
 )
 
@@ -22,7 +25,11 @@ func (c *Client) Publish(ctx context.Context, subject string, data []byte) error
 	if c.closed || c.conn == nil {
 		return wrapOp("publish", subject, ErrClientClosed)
 	}
-	if err := c.conn.Publish(subject, data); err != nil {
+	msg := &natsc.Msg{
+		Subject: subject,
+		Data:    data,
+	}
+	if err := natskit.Publish(ctx, c.conn, msg); err != nil {
 		return wrapOp("publish", subject, err)
 	}
 	return nil

@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/matfagroup/otelkit/grpckit"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/keepalive"
@@ -210,6 +211,7 @@ func (m *ConnectionManager) dial(name string, cfg config.GRPCServiceConfig) (*gr
 			PermitWithoutStream: cfg.KeepalivePermitWithoutStream,
 		}),
 		grpc.WithChainUnaryInterceptor(breakerIC, retryIC, apiKeyIC),
+		grpckit.DialOption(),
 		grpc.WithUserAgent("matfa-gateway/" + name),
 	}
 

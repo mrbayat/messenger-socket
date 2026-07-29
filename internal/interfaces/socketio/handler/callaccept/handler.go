@@ -44,7 +44,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/port"
@@ -56,7 +58,6 @@ import (
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	mediapb "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements handler.Registrar for the inbound CALL_ACCEPT
@@ -109,7 +110,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -139,7 +148,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// CALL_NOTFOUND. Any other error is a cache transport failure.
 	callData, err := h.callState.RequireCall(ctx, callRoomID)
 	if err != nil {
-		logger.Warn("call:accept not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
+		slog.Warn("call:accept not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
@@ -173,7 +182,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
-	logger.Info("call:accept both sides notified", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callData.CallerID, "callee_id", userID)
+	slog.Info("call:accept both sides notified", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callData.CallerID, "callee_id", userID)
 	return nil
 }
 

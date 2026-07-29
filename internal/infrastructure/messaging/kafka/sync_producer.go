@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/IBM/sarama"
+	"github.com/matfagroup/otelkit/kafkakit"
 
 	"socket-gateway-service/internal/infrastructure/config"
 )
@@ -75,6 +76,8 @@ func (p *SyncProducer) Publish(ctx context.Context, topic, aggregateID string, p
 		Key:   sarama.StringEncoder(aggregateID),
 		Value: sarama.ByteEncoder(payload),
 	}
+	ctx, span := kafkakit.StartProducerSpan(ctx, out)
+	defer span.End()
 
 	// SendMessage blocks until the broker has acknowledged (or
 	// errored after configured retries). Honor ctx for cancellation

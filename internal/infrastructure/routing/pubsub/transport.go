@@ -8,12 +8,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
+	"github.com/matfagroup/otelkit/rediskit"
 	"github.com/redis/go-redis/v9"
 
 	"socket-gateway-service/internal/application/routing/port"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Options configures the dedicated transport client. Timeouts are explicit —
@@ -52,6 +53,7 @@ func New(ctx context.Context, o Options, metrics port.Metrics) (*Transport, func
 		WriteTimeout: o.WriteTimeout,
 		ReadTimeout:  o.ReadTimeout,
 	})
+	rediskit.Instrument(c)
 	if err := c.Ping(ctx).Err(); err != nil {
 		_ = c.Close()
 		return nil, nil, fmt.Errorf("routing transport: ping: %w", err)
@@ -98,7 +100,7 @@ func (t *Transport) Subscribe(ctx context.Context, channels ...string) (<-chan p
 					return
 				}
 				t.metrics.IncTransportError()
-				logger.Warn("routing transport: receive error (will retry)", "err", err)
+				slog.Warn("routing transport: receive error (will retry)", "err", err)
 				// Brief backoff to avoid a hot loop on a persistent error;
 				// the PubSub auto-reconnects underneath.
 				select {

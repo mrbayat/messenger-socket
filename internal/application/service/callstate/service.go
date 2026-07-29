@@ -12,12 +12,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/domain/call"
-	"socket-gateway-service/pkg/logger"
 )
 
 // DefaultCallTTL is the lifetime of a call-room state entry. It is the
@@ -72,7 +72,7 @@ func (s *Service) GetCall(ctx context.Context, callRoomID string) (call.CallSign
 	if err := json.Unmarshal(raw, &data); err != nil {
 		// Corrupt entry — treat as missing so the caller responds with
 		// the categorical "not found" rather than an internal error.
-		logger.Warn("callstate: corrupt call entry; treating as missing", "call_room_id", callRoomID, "error", err.Error())
+		slog.Warn("callstate: corrupt call entry; treating as missing", "call_room_id", callRoomID, "error", err.Error())
 		return call.CallSignalingData{}, false, nil
 	}
 	return data, true, nil
@@ -102,16 +102,16 @@ func (s *Service) RequireCall(ctx context.Context, callRoomID string) (call.Call
 func (s *Service) RequireCallMember(ctx context.Context, callRoomID, deviceID string) (call.CallSignalingData, error) {
 	data, err := s.RequireCall(ctx, callRoomID)
 	if err != nil {
-		logger.Warn("callstate: require call member: call room not found", "call_room_id", callRoomID, "device_id", deviceID, "error", err.Error())
+		slog.Warn("callstate: require call member: call room not found", "call_room_id", callRoomID, "device_id", deviceID, "error", err.Error())
 		return call.CallSignalingData{}, err
 	}
 	isMember, err := s.cache.HExists(ctx, keys.CallMembers(callRoomID), deviceID)
 	if err != nil {
-		logger.Warn("callstate: require call member: membership check failed", "call_room_id", callRoomID, "device_id", deviceID, "error", err.Error())
+		slog.Warn("callstate: require call member: membership check failed", "call_room_id", callRoomID, "device_id", deviceID, "error", err.Error())
 		return call.CallSignalingData{}, fmt.Errorf("callstate: check member of call %s: %w", callRoomID, err)
 	}
 	if !isMember {
-		logger.Warn("callstate: require call member: device is not a member", "call_room_id", callRoomID, "device_id", deviceID)
+		slog.Warn("callstate: require call member: device is not a member", "call_room_id", callRoomID, "device_id", deviceID)
 		return call.CallSignalingData{}, fmt.Errorf("callstate: call %s device %s: %w", callRoomID, deviceID, call.ErrNotCallMember)
 	}
 	return data, nil

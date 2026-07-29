@@ -32,13 +32,13 @@ package deviceevents
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/gocql/gocql"
 
 	"socket-gateway-service/internal/domain/deviceeventstore"
 	"socket-gateway-service/internal/infrastructure/cassandra"
-	"socket-gateway-service/pkg/logger"
 )
 
 // createTableCQL is the schema for device_events. Applied at
@@ -124,7 +124,7 @@ func ensureSchema(ctx context.Context, session *gocql.Session) error {
 	if err := session.Query(createTableCQL).WithContext(ctx).Exec(); err != nil {
 		return fmt.Errorf("device_events: ensure schema: %w", err)
 	}
-	logger.Info("device_events table ready",
+	slog.Info("device_events table ready",
 		"category", "CASSANDRA",
 		"subCategory", "DEVICE_EVENTS",
 	)
@@ -147,7 +147,7 @@ func (r *Repository) SaveDeviceEvent(ctx context.Context, e deviceeventstore.Ent
 		e.CreatedAt,
 	).WithContext(ctx).Exec()
 	if err != nil {
-		logger.Error("device_events insert failed",
+		slog.Error("device_events insert failed",
 			"category", "CASSANDRA",
 			"subCategory", "DEVICE_EVENTS",
 			"deviceId", e.DeviceID,
@@ -217,7 +217,7 @@ func (r *Repository) GetEventsAfterSeq(
 		})
 	}
 	if err := iter.Close(); err != nil {
-		logger.Error("device_events range scan failed",
+		slog.Error("device_events range scan failed",
 			"category", "CASSANDRA",
 			"subCategory", "DEVICE_EVENTS",
 			"deviceId", deviceID,

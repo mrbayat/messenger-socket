@@ -176,7 +176,7 @@ type (
 		NewMessageID() string
 		NewTraceID() string
 	}
-	// Logger is the structured logger port (avoids importing pkg/logger into
+	// Logger is the structured logger port (avoids importing slog into
 	// use cases directly, keeping the ring pure and mockable).
 	Logger interface {
 		Info(msg string, kv ...any)

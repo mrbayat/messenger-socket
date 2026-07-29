@@ -2,7 +2,9 @@
 // impl) for the send-notification topic.
 //
 // =====================================================================
-//  DELIBERATE DEPARTURE FROM THE messaging.KafkaEnvelope[T] PATTERN
+//
+//	DELIBERATE DEPARTURE FROM THE messaging.KafkaEnvelope[T] PATTERN
+//
 // =====================================================================
 //
 // EVERY OTHER Kafka consumer in this gateway calls
@@ -26,13 +28,13 @@
 //
 // Four-layer chain owned by separate packages:
 //
-//   Consumer (this file)        — parses raw bytes → DTO
-//   ↓
-//   Handler (notificationhandler) — validates + delegates
-//   ↓
-//   Dispatcher (notificationdispatcher) — registry lookup + per-user fan-out
-//   ↓
-//   Provider (port.NotificationProvider) — actually delivers
+//	Consumer (this file)        — parses raw bytes → DTO
+//	↓
+//	Handler (notificationhandler) — validates + delegates
+//	↓
+//	Dispatcher (notificationdispatcher) — registry lookup + per-user fan-out
+//	↓
+//	Provider (port.NotificationProvider) — actually delivers
 //
 // Onion: depends only on application-layer ports and domain types.
 // Sarama types never reach this package; raw []byte enters via
@@ -43,12 +45,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/notificationhandler"
 	"socket-gateway-service/internal/domain/messaging"
 	"socket-gateway-service/internal/domain/notification"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Consumer implements port.TopicHandler for the send-notification
@@ -106,7 +108,7 @@ func (c *Consumer) Handle(ctx context.Context, value []byte) error {
 		// Parse failure. Return err so the runner logs + skips.
 		// Do NOT log the raw bytes — may be large or sensitive.
 		// Log JUST the parse-error string + that we're skipping.
-		logger.Warn("send-notification: parse failed; skipping",
+		slog.Warn("send-notification: parse failed; skipping",
 			"category", "NOTIFICATION",
 			"sub_category", "CONSUMER",
 			"err", err,

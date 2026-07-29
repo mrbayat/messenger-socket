@@ -36,12 +36,12 @@ package directmessageseen
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/deviceevent"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Service implements directmessage.DirectMessageSeenDispatcher on
@@ -76,7 +76,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.SeenDispatchInp
 
 	deviceIDs, err := s.userDevices.GetOtherUserDeviceIDs(ctx, in.SenderID, in.ReceiverDeviceID)
 	if err != nil {
-		logger.Warn("direct-message-seen: device resolution failed; skipping fanout",
+		slog.Warn("direct-message-seen: device resolution failed; skipping fanout",
 			"category", "DISPATCH",
 			"subCategory", "SEEN",
 			"sender_id", in.SenderID,
@@ -86,7 +86,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.SeenDispatchInp
 		return nil
 	}
 	if len(deviceIDs) == 0 {
-		logger.Debug("direct-message-seen: no target devices; skipping fanout",
+		slog.Debug("direct-message-seen: no target devices; skipping fanout",
 			"category", "DISPATCH",
 			"subCategory", "SEEN",
 			"sender_id", in.SenderID,

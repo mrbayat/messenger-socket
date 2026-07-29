@@ -28,14 +28,14 @@
 //     throttled, ...) to retryable vs non-retryable; on
 //     non-retryable return non-nil so the dispatcher logs +
 //     continues.
-//   4. NO change to the dispatcher / handler / consumer.
+//  4. NO change to the dispatcher / handler / consumer.
 package push
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Provider is the placeholder push provider. Stateless; safe for
@@ -61,7 +61,7 @@ func (p *Provider) Send(
 	userID, notificationType string,
 	_ map[string]interface{},
 ) error {
-	logger.Info("push provider: placeholder — would deliver",
+	slog.Info("push provider: placeholder — would deliver",
 		"category", "NOTIFICATION",
 		"sub_category", "PUSH_PROVIDER",
 		"user_id", userID,

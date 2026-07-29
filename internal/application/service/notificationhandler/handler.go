@@ -17,10 +17,10 @@ package notificationhandler
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/service/notificationdispatcher"
 	"socket-gateway-service/internal/domain/notification"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Service implements the validation + delegation step.
@@ -46,7 +46,7 @@ func NewService(dispatcher *notificationdispatcher.Service) *Service {
 // — costs one nil-check; protects against a future caller bug.
 func (s *Service) Handle(ctx context.Context, data *notification.NotificationEventData) {
 	if err := notification.Validate(data); err != nil {
-		logger.Warn("notification handler: invalid payload; skipping",
+		slog.Warn("notification handler: invalid payload; skipping",
 			"category", "NOTIFICATION",
 			"sub_category", "HANDLER",
 			"err", err,
@@ -58,7 +58,7 @@ func (s *Service) Handle(ctx context.Context, data *notification.NotificationEve
 		return
 	}
 
-	logger.Info("notification handler: event received",
+	slog.Info("notification handler: event received",
 		"category", "NOTIFICATION",
 		"sub_category", "HANDLER",
 		"notification_type", data.NotificationType,

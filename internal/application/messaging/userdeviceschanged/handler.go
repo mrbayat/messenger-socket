@@ -29,13 +29,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements port.TopicHandler for user.devices.changed.
@@ -78,14 +78,14 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		// hostile.
 		return fmt.Errorf("user.devices.changed: decode envelope: %w", err)
 	}
-	logger.Info("user.devices.changed: event consumed",
+	slog.Info("user.devices.changed: event consumed",
 		"category", "KAFKA_CONSUMER", "sub_category", "USER_DEVICES_CHANGED",
 		"envelope_id", envelope.ID)
 
 	if envelope.Data.UserID == "" {
 		// Well-formed envelope, content-invalid payload. Without a
 		// userId there is no UserPersonal room to fan out to.
-		logger.Warn("user.devices.changed: invalid payload (missing userId); skipping",
+		slog.Warn("user.devices.changed: invalid payload (missing userId); skipping",
 			"category", "KAFKA_CONSUMER", "sub_category", "USER_DEVICES_CHANGED",
 			"envelope_id", envelope.ID)
 		return errors.New("user.devices.changed: missing userId")
@@ -96,13 +96,13 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	// replaces the former UserPersonal room broadcast).
 	payload := response.SuccessEmpty(event.UserDevicesChanged)
 	if err := h.dispatch.RouteToUser(ctx, userID, payload); err != nil {
-		logger.Error("user.devices.changed: route failed",
+		slog.Error("user.devices.changed: route failed",
 			"category", "KAFKA_CONSUMER", "sub_category", "USER_DEVICES_CHANGED",
 			"user_id", userID, "err", err)
 		return fmt.Errorf("user.devices.changed: route to %s: %w", userID, err)
 	}
 
-	logger.Info("user.devices.changed: socket event routed",
+	slog.Info("user.devices.changed: socket event routed",
 		"category", "KAFKA_CONSUMER", "sub_category", "USER_DEVICES_CHANGED",
 		"user_id", userID, "event", event.UserDevicesChanged)
 	return nil

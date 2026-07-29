@@ -48,6 +48,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/matfagroup/otelkit/metrickit"
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/routing/dispatcher"
@@ -145,7 +147,10 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		sess, _ := h.sessions.Get(socketID)
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID), wskit.WithUserID(sess.UserID))
 	})
 }
 
@@ -274,6 +279,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// perceived completion.
 	h.dispatchAsyncFanout(ctx, envelope, payload, senderUserID, senderDeviceID, senderDisplayName, serverTimestamp)
 
+	metrickit.MessageSent(ctx, string(payload.MessageType), "direct")
 	return nil
 }
 

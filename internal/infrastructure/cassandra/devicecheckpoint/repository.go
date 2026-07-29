@@ -28,12 +28,12 @@ package devicecheckpoint
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/gocql/gocql"
 
 	"socket-gateway-service/internal/domain/devicecheckpoint"
 	"socket-gateway-service/internal/infrastructure/cassandra"
-	"socket-gateway-service/pkg/logger"
 )
 
 // createTableCQL is the schema for device_seq_checkpoint. Applied
@@ -88,7 +88,7 @@ func ensureSchema(ctx context.Context, session *gocql.Session) error {
 	if err := session.Query(createTableCQL).WithContext(ctx).Exec(); err != nil {
 		return fmt.Errorf("device_seq_checkpoint: ensure schema: %w", err)
 	}
-	logger.Info("device_seq_checkpoint table ready",
+	slog.Info("device_seq_checkpoint table ready",
 		"category", "CASSANDRA",
 		"subCategory", "DEVICE_SEQ_CHECKPOINT",
 	)
@@ -108,7 +108,7 @@ func (r *Repository) Upsert(ctx context.Context, cp devicecheckpoint.Checkpoint)
 		cp.CheckpointedAt,
 	).WithContext(ctx).Exec()
 	if err != nil {
-		logger.Error("device_seq_checkpoint upsert failed",
+		slog.Error("device_seq_checkpoint upsert failed",
 			"category", "CASSANDRA",
 			"subCategory", "DEVICE_SEQ_CHECKPOINT",
 			"deviceId", cp.DeviceID,

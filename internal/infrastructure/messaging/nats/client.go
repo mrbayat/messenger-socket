@@ -3,12 +3,13 @@ package nats
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 
+	"github.com/matfagroup/otelkit/logkit"
 	natsc "github.com/nats-io/nats.go"
 
 	"socket-gateway-service/internal/infrastructure/config"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Client owns a single *nats.Conn and implements port.Publisher.
@@ -29,9 +30,10 @@ func New(cfg config.NATSConfig) (*Client, func(), error) {
 	}
 
 	c := &Client{conn: nc}
-	logger.Info("nats connected",
-		"url", nc.ConnectedUrl(),
-		"client", cfg.ClientName,
+	slog.Info("nats connected",
+		slog.String("url", nc.ConnectedUrl()),
+		slog.String("client", cfg.ClientName),
+		logkit.Component("nats"),
 	)
 
 	return c, func() { _ = c.Close() }, nil

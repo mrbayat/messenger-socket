@@ -18,11 +18,11 @@ package chatleave
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	"socket-gateway-service/internal/application/socketsession"
-	"socket-gateway-service/pkg/logger"
 )
 
 // UseCase is the interface the handler depends on. Keeping it as an
@@ -97,7 +97,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	subscriberDeviceID := session.DeviceID
 	s.async.Run(func(asyncCtx context.Context) {
 		if err := s.presence.Unsubscribe(asyncCtx, watchedUserID, subscriberDeviceID); err != nil {
-			logger.Warn("chat-leave: presence unsubscribe failed (best-effort)",
+			slog.Warn("chat-leave: presence unsubscribe failed (best-effort)",
 				"watched_user_id", watchedUserID,
 				"subscriber_device_id", subscriberDeviceID,
 				"err", err)

@@ -3,13 +3,13 @@ package missreporter
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"time"
 
 	appport "socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/routing/port"
 	"socket-gateway-service/internal/domain/messaging"
 	"socket-gateway-service/internal/domain/routing"
-	"socket-gateway-service/pkg/logger"
 )
 
 // publishTimeout bounds a single durable-path publish so a stuck broker
@@ -78,7 +78,7 @@ func (r *KafkaReporter) publish(m routing.DeliveryMiss) {
 		TraceID:    m.TraceID,
 	})
 	if err != nil {
-		logger.Error("routing miss: marshal DeliveryMiss failed; falling back to log",
+		slog.Error("routing miss: marshal DeliveryMiss failed; falling back to log",
 			"kind", "routing", "scope", "miss",
 			"message_id", m.MessageID, "err", err)
 		r.fallback.ReportMiss(ctx, m)
@@ -94,7 +94,7 @@ func (r *KafkaReporter) publish(m routing.DeliveryMiss) {
 	}
 
 	if err := r.publisher.Publish(ctx, messaging.TopicMessageDeliveryMiss, key, body); err != nil {
-		logger.Error("routing miss: Kafka publish failed; falling back to log",
+		slog.Error("routing miss: Kafka publish failed; falling back to log",
 			"kind", "routing", "scope", "miss",
 			"topic", messaging.TopicMessageDeliveryMiss,
 			"message_id", m.MessageID,

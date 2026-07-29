@@ -56,6 +56,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	stdsync "sync"
 	"time"
 
@@ -64,7 +65,6 @@ import (
 	"socket-gateway-service/internal/application/service/devicesequence"
 	"socket-gateway-service/internal/domain/deviceevent"
 	"socket-gateway-service/internal/domain/deviceeventstore"
-	"socket-gateway-service/pkg/logger"
 )
 
 // PayloadBuilder defers payload construction until dispatch time.
@@ -210,7 +210,7 @@ func (s *Service) DispatchToDevice(
 
 	seq, err := s.seq.GetNextSeq(ctx, deviceID)
 	if err != nil {
-		logger.Error("event-dispatcher: sequence allocation failed",
+		slog.Error("event-dispatcher: sequence allocation failed",
 			"category", "DISPATCH",
 			"deviceId", deviceID,
 			"eventType", string(eventType),
@@ -235,7 +235,7 @@ func (s *Service) DispatchToDevice(
 
 	wire, ok := buildWirePayload(envelope, options)
 	if !ok {
-		logger.Warn("event-dispatcher: transformer returned nil; skipping emit",
+		slog.Warn("event-dispatcher: transformer returned nil; skipping emit",
 			"category", "DISPATCH",
 			"deviceId", deviceID,
 			"eventType", string(eventType),
@@ -287,7 +287,7 @@ func (s *Service) DispatchToDevices(
 		// Business flow continues. Persistence and emit both
 		// implicitly skipped (we have no sequence numbers to
 		// publish with).
-		logger.Error("event-dispatcher: batch sequence allocation failed",
+		slog.Error("event-dispatcher: batch sequence allocation failed",
 			"category", "DISPATCH",
 			"deviceCount", len(deviceIDs),
 			"eventType", string(eventType),
@@ -304,7 +304,7 @@ func (s *Service) DispatchToDevices(
 	for _, deviceID := range deviceIDs {
 		seq, ok := seqMap[deviceID]
 		if !ok {
-			logger.Warn("event-dispatcher: missing seq for device",
+			slog.Warn("event-dispatcher: missing seq for device",
 				"category", "DISPATCH",
 				"deviceId", deviceID,
 				"eventType", string(eventType),
@@ -313,7 +313,7 @@ func (s *Service) DispatchToDevices(
 		}
 		builder, ok := payloadBuilders[deviceID]
 		if !ok {
-			logger.Warn("event-dispatcher: missing payload builder for device",
+			slog.Warn("event-dispatcher: missing payload builder for device",
 				"category", "DISPATCH",
 				"deviceId", deviceID,
 				"eventType", string(eventType),
@@ -328,7 +328,7 @@ func (s *Service) DispatchToDevices(
 			defer wg.Done()
 			defer func() {
 				if r := recover(); r != nil {
-					logger.Error("event-dispatcher: per-device panic recovered",
+					slog.Error("event-dispatcher: per-device panic recovered",
 						"category", "DISPATCH",
 						"deviceId", deviceID,
 						"eventType", string(eventType),
@@ -355,7 +355,7 @@ func (s *Service) DispatchToDevices(
 
 			wire, ok := buildWirePayload(envelope, options)
 			if !ok {
-				logger.Warn("event-dispatcher: transformer returned nil; skipping per-device emit",
+				slog.Warn("event-dispatcher: transformer returned nil; skipping per-device emit",
 					"category", "DISPATCH",
 					"deviceId", deviceID,
 					"eventType", string(eventType),
@@ -392,7 +392,7 @@ func (s *Service) deliver(
 	wire any,
 ) {
 	if userID == "" {
-		logger.Warn("event-dispatcher: skip route; empty userID",
+		slog.Warn("event-dispatcher: skip route; empty userID",
 			"category", "DISPATCH",
 			"deviceId", deviceID,
 			"eventType", string(envelope.EventType),
@@ -402,7 +402,7 @@ func (s *Service) deliver(
 	if err := s.dispatch.RouteToDevice(ctx, userID, deviceID, wire); err != nil {
 		// Persistence already spawned; route failure is best-effort
 		// (replay on next client connect will pick up the gap).
-		logger.Error("event-dispatcher: route failed (but persist spawned)",
+		slog.Error("event-dispatcher: route failed (but persist spawned)",
 			"category", "DISPATCH",
 			"userId", userID,
 			"deviceId", deviceID,
@@ -438,7 +438,7 @@ func (s *Service) publishToStoreAsync(
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
-				logger.Error("event-dispatcher: async publishToStore panic recovered",
+				slog.Error("event-dispatcher: async publishToStore panic recovered",
 					"category", "DISPATCH",
 					"subCategory", "DEVICE_EVENT_STORE",
 					"deviceId", deviceID,
@@ -475,7 +475,7 @@ func (s *Service) publishToStore(
 		// publish but allow the emit. The persistence row is lost
 		// for this device-event pair; the wire delivery proceeds.
 		// Callers that want persistence MUST pass DeviceUserIDs.
-		logger.Warn("event-dispatcher: missing userID for device; skipping persistence (emit proceeds)",
+		slog.Warn("event-dispatcher: missing userID for device; skipping persistence (emit proceeds)",
 			"category", "DISPATCH",
 			"subCategory", "DEVICE_EVENT_STORE",
 			"deviceId", deviceID,
@@ -491,7 +491,7 @@ func (s *Service) publishToStore(
 		// (the payload struct should always be JSON-encodable). Log +
 		// return false (not persisted). The emit already happened (or
 		// will) on the delivery path — persistence is now best-effort.
-		logger.Error("event-dispatcher: internal payload marshal failed; not persisted",
+		slog.Error("event-dispatcher: internal payload marshal failed; not persisted",
 			"category", "DISPATCH",
 			"subCategory", "DEVICE_EVENT_STORE",
 			"deviceId", deviceID,

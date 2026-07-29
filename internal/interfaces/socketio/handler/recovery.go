@@ -3,8 +3,9 @@ package handler
 import (
 	"context"
 	"fmt"
-	"os"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/logkit"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 )
 
@@ -77,19 +78,18 @@ func WithErrorRecovery(
 	return func(ctx context.Context, socketID string, args []any) (err error) {
 		defer func() {
 			if r := recover(); r != nil {
-				// TODO(observability): log panic with stack +
-				// increment "handler_panic_total{event=eventName}".
-				// stderr is the placeholder until structured logging
-				// lands; same pattern as the Kafka consumer-runner.
-				fmt.Fprintf(os.Stderr,
-					"socket handler panic: event=%s socket=%s panic=%v\n",
-					eventName, socketID, r,
+				slog.ErrorContext(ctx, "socket handler panic",
+					slog.String("event", eventName),
+					slog.String("socket_id", socketID),
+					slog.Any("panic", r),
+					logkit.Component("socketio"),
 				)
 				if emitErr := responder.EmitInternalError(ctx, socketID); emitErr != nil {
-					// TODO(observability): log emit failure.
-					fmt.Fprintf(os.Stderr,
-						"socket handler: failed to emit internal error: event=%s socket=%s emitErr=%v\n",
-						eventName, socketID, emitErr,
+					slog.WarnContext(ctx, "socket handler failed to emit internal error",
+						slog.String("event", eventName),
+						slog.String("socket_id", socketID),
+						slog.Any("error", emitErr),
+						logkit.Component("socketio"),
 					)
 				}
 				err = fmt.Errorf("handler panic on %s: %v", eventName, r)
@@ -97,17 +97,18 @@ func WithErrorRecovery(
 			}
 
 			if err != nil {
-				// TODO(observability): log handler error +
-				// increment "handler_error_total{event=eventName}".
-				fmt.Fprintf(os.Stderr,
-					"socket handler error: event=%s socket=%s err=%v\n",
-					eventName, socketID, err,
+				slog.ErrorContext(ctx, "socket handler error",
+					slog.String("event", eventName),
+					slog.String("socket_id", socketID),
+					slog.Any("error", err),
+					logkit.Component("socketio"),
 				)
 				if emitErr := responder.EmitInternalError(ctx, socketID); emitErr != nil {
-					// TODO(observability): log emit failure.
-					fmt.Fprintf(os.Stderr,
-						"socket handler: failed to emit internal error: event=%s socket=%s emitErr=%v\n",
-						eventName, socketID, emitErr,
+					slog.WarnContext(ctx, "socket handler failed to emit internal error",
+						slog.String("event", eventName),
+						slog.String("socket_id", socketID),
+						slog.Any("error", emitErr),
+						logkit.Component("socketio"),
 					)
 				}
 				// Keep the original err so callers (logs/metrics)

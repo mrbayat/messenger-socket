@@ -6,6 +6,7 @@ package heartbeat
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
@@ -15,7 +16,6 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/presence"
 	"socket-gateway-service/internal/domain/routing"
-	"socket-gateway-service/pkg/logger"
 )
 
 // DeviceHeartbeatSubject is the NATS subject used to publish device
@@ -83,7 +83,7 @@ func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 		// TODO(observability): increment a "heartbeat_session_missing"
 		// counter. Auth-gated handler with no session is a bug — any
 		// non-zero rate signals a middleware / lifecycle drift.
-		logger.Warn("heartbeat: missing session", "socket_id", socketID)
+		slog.Warn("heartbeat: missing session", "socket_id", socketID)
 		return nil
 	}
 
@@ -97,7 +97,7 @@ func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 		DeviceID: session.DeviceID,
 	})
 	if err != nil {
-		logger.Warn("heartbeat: marshal failed",
+		slog.Warn("heartbeat: marshal failed",
 			"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
 		return nil
 	}
@@ -105,7 +105,7 @@ func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 	if err := u.publisher.Publish(ctx, string(u.subject), payload); err != nil {
 		// TODO(observability): structured metric. Best-effort: swallowed
 		// here; the next client HEARTBEAT is the retry.
-		logger.Warn("heartbeat: nats publish failed",
+		slog.Warn("heartbeat: nats publish failed",
 			"subject", u.subject,
 			"user_id", session.UserID,
 			"device_id", session.DeviceID,

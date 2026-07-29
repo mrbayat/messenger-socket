@@ -42,7 +42,9 @@ package callcreatewebrtc
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/port"
@@ -54,7 +56,6 @@ import (
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	mediapb "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements handler.Registrar for the inbound
@@ -105,7 +106,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -135,7 +144,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// member; any RequireCallMember failure emits the categorical
 	// CALL_NOTFOUND.
 	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
-		logger.Warn("call:create:webrtc not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
+		slog.Warn("call:create:webrtc not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
@@ -157,7 +166,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// Handle explicitly (emit + return nil) so it is distinguishable in
 	// logs from an RPC transport error.
 	if resp.GetId() == "" {
-		logger.Warn("call:create:webrtc: media returned empty transport id", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "direction", string(payload.Direction))
+		slog.Warn("call:create:webrtc: media returned empty transport id", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "direction", string(payload.Direction))
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
@@ -175,7 +184,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
-	logger.Info("call:create:webrtc success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "direction", string(payload.Direction), "transport_id", resp.GetId())
+	slog.Info("call:create:webrtc success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "direction", string(payload.Direction), "transport_id", resp.GetId())
 	return nil
 }
 

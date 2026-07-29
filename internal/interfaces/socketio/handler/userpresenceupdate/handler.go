@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	userpresenceupdateuc "socket-gateway-service/internal/application/usecase/userpresenceupdate"
@@ -37,12 +38,14 @@ func (Handler) Event() string { return event.UserPresenceUpdate }
 func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	s.On(h.Event(), func(args ...any) {
-		req, _ := decode(args)
-		// On a malformed payload we still call Handle with the empty
-		// Request; its Validate() returns ErrEmptyUserID and the use
-		// case emits the standard error response. Keeps malformed-
-		// payload handling in one place.
-		_ = h.uc.Handle(context.Background(), socketID, req)
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			req, _ := decode(args)
+			// On a malformed payload we still call Handle with the empty
+			// Request; its Validate() returns ErrEmptyUserID and the use
+			// case emits the standard error response. Keeps malformed-
+			// payload handling in one place.
+			return h.uc.Handle(ctx, socketID, req)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 

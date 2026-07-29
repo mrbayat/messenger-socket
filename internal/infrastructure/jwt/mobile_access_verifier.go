@@ -22,12 +22,12 @@ package jwt
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	jwtlib "github.com/golang-jwt/jwt/v5"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/domain/auth"
-	"socket-gateway-service/pkg/logger"
 )
 
 // signingAlg is the ONLY accepted signing algorithm. Pinning it (rather
@@ -47,7 +47,7 @@ type MobileAccessVerifier struct {
 // at startup, so a misconfigured secret degrades safely.
 func NewMobileAccessVerifier(secret string) *MobileAccessVerifier {
 	if secret == "" {
-		logger.Warn("jwt: JWT_MOBILE_ACCESS_SECRET is empty; all access-token resume attempts will be rejected")
+		slog.Warn("jwt: JWT_MOBILE_ACCESS_SECRET is empty; all access-token resume attempts will be rejected")
 	}
 	return &MobileAccessVerifier{secret: []byte(secret)}
 }

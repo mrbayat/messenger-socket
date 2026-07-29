@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	chatleaveuc "socket-gateway-service/internal/application/usecase/chatleave"
@@ -39,14 +40,16 @@ func (Handler) Event() string { return event.ChatLeave }
 func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	s.On(h.Event(), func(args ...any) {
-		req, ok := decode(args)
-		if !ok {
-			// Fall through into the use case with an empty DTO; its
-			// own Validate() returns ErrEmptyChatID and the use case
-			// returns it. Matches the chatjoin handler's "let the
-			// use case decide" pattern.
-		}
-		_ = h.uc.Handle(context.Background(), socketID, req)
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			req, ok := decode(args)
+			if !ok {
+				// Fall through into the use case with an empty DTO; its
+				// own Validate() returns ErrEmptyChatID and the use case
+				// returns it. Matches the chatjoin handler's "let the
+				// use case decide" pattern.
+			}
+			return h.uc.Handle(ctx, socketID, req)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 

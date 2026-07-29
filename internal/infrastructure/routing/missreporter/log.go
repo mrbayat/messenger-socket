@@ -10,10 +10,10 @@ package missreporter
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/routing/port"
 	"socket-gateway-service/internal/domain/routing"
-	"socket-gateway-service/pkg/logger"
 )
 
 // LogReporter implements port.MissReporter by emitting a structured
@@ -29,7 +29,7 @@ var _ port.MissReporter = (*LogReporter)(nil)
 
 // ReportMiss logs the miss with reason / messageId / recipient identity.
 func (*LogReporter) ReportMiss(_ context.Context, m routing.DeliveryMiss) {
-	logger.Warn("routing delivery miss",
+	slog.Warn("routing delivery miss",
 		"kind", "routing",
 		"scope", "miss",
 		"reason", string(m.Reason),

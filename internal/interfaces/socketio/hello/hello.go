@@ -27,6 +27,8 @@ package hello
 import (
 	"context"
 	"errors"
+	"github.com/matfagroup/otelkit/logkit"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -35,7 +37,6 @@ import (
 	routinguc "socket-gateway-service/internal/application/routing/usecase"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/routing"
-	"socket-gateway-service/pkg/logger"
 )
 
 // ConnectionRegistrar is the narrow port hello needs from directed
@@ -129,13 +130,11 @@ func storeAndRegister(
 		return connectStale
 	}
 	if err != nil {
-		logger.Warn("hello: routing register soft-failed; scheduling bounded retry",
-			"socket_id", socketID,
-			"user_id", session.UserID,
-			"device_id", session.DeviceID,
-			"retry_budget", registerRetryBudget.String(),
-			"err", err,
-		)
+		logkit.Error(ctx, "hello: routing register soft-failed; scheduling bounded retry", err,
+			logkit.UserID(session.UserID),
+			slog.String("socket_id", socketID), slog.String("device_id", session.DeviceID),
+			slog.String("retry_budget", registerRetryBudget.String()),
+			logkit.Component("hello"))
 		// Capture hooks on this goroutine before go — tests may restore
 		// package vars immediately after storeAndRegister returns.
 		sleep := retrySleep
@@ -174,16 +173,18 @@ func retryRegister(
 
 	for now().Before(deadline) {
 		if _, ok := store.Get(socketID); !ok {
-			logger.Info("hello: register retry aborted (socket disconnected)",
-				"socket_id", socketID)
+			slog.InfoContext(ctx, "hello: register retry aborted (socket disconnected)",
+				slog.String("socket_id", socketID),
+				logkit.Component("hello"))
 			return
 		}
 
 		sleep(backoff)
 
 		if _, ok := store.Get(socketID); !ok {
-			logger.Info("hello: register retry aborted (socket disconnected)",
-				"socket_id", socketID)
+			slog.InfoContext(ctx, "hello: register retry aborted (socket disconnected)",
+				slog.String("socket_id", socketID),
+				logkit.Component("hello"))
 			return
 		}
 		if !now().Before(deadline) {
@@ -192,25 +193,26 @@ func retryRegister(
 
 		_, err := register.Handle(ctx, params)
 		if err == nil {
-			logger.Info("hello: register retry succeeded",
-				"socket_id", socketID,
-				"user_id", params.UserID.String())
+			slog.InfoContext(ctx, "hello: register retry succeeded",
+				slog.String("socket_id", socketID),
+				logkit.UserID(params.UserID.String()),
+				logkit.Component("hello"))
 			return
 		}
 		if errors.Is(err, routinguc.ErrStaleRegistration) {
 			store.Delete(socketID)
-			logger.Warn("hello: register retry saw stale registration; closing",
-				"socket_id", socketID)
+			slog.WarnContext(ctx, "hello: register retry saw stale registration; closing",
+				slog.String("socket_id", socketID),
+				logkit.Component("hello"))
 			if onStale != nil {
 				onStale()
 			}
 			return
 		}
-		logger.Warn("hello: register retry still failing",
-			"socket_id", socketID,
-			"err", err,
-			"next_backoff", backoff.String(),
-		)
+		logkit.Error(ctx, "hello: register retry still failing", err,
+			slog.String("socket_id", socketID),
+			slog.String("next_backoff", backoff.String()),
+			logkit.Component("hello"))
 		if backoff < retryMaxBackoff {
 			backoff *= 2
 			if backoff > retryMaxBackoff {
@@ -218,8 +220,8 @@ func retryRegister(
 			}
 		}
 	}
-	logger.Warn("hello: register retry budget exhausted; session may stay invisible until reconnect",
-		"socket_id", socketID,
-		"budget", budget.String(),
-	)
+	slog.WarnContext(ctx, "hello: register retry budget exhausted; session may stay invisible until reconnect",
+		slog.String("socket_id", socketID),
+		slog.String("budget", budget.String()),
+		logkit.Component("hello"))
 }

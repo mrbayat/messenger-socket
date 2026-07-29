@@ -5,24 +5,25 @@ import (
 	"fmt"
 	"time"
 
-	goredis "github.com/go-redis/redis/v7"
+	"github.com/matfagroup/otelkit/rediskit"
+	"github.com/redis/go-redis/v9"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/infrastructure/config"
 )
 
-// Client is a thin wrapper around *goredis.Client that satisfies the
+// Client is a thin wrapper around *redis.Client that satisfies the
 // application's Cache port. Use Inner to access the raw client from
 // adapters that need it.
 type Client struct {
-	inner *goredis.Client
+	inner *redis.Client
 }
 
 // New constructs a pool-tuned redis client and pings the server so callers
 // fail fast on misconfiguration or unreachable hosts. The returned cleanup
 // closes the client and is chained by Wire on partial-init failure.
 func New(ctx context.Context, cfg config.RedisConfig) (*Client, func(), error) {
-	inner := goredis.NewClient(&goredis.Options{
+	inner := redis.NewClient(&redis.Options{
 		Addr:         cfg.Addr,
 		Password:     cfg.Password,
 		DB:           cfg.DB,
@@ -30,7 +31,12 @@ func New(ctx context.Context, cfg config.RedisConfig) (*Client, func(), error) {
 		MinIdleConns: cfg.MinIdleConns,
 	})
 
-	if err := inner.WithContext(ctx).Ping().Err(); err != nil {
+	if err := rediskit.Instrument(inner); err != nil {
+		_ = inner.Close()
+		return nil, nil, fmt.Errorf("redis: instrument: %w", err)
+	}
+
+	if err := inner.Ping(ctx).Err(); err != nil {
 		_ = inner.Close()
 		return nil, nil, fmt.Errorf("redis: ping: %w", err)
 	}
@@ -44,7 +50,7 @@ func (c *Client) HealthCheck(ctx context.Context) error {
 	if c.inner == nil {
 		return ErrClientClosed
 	}
-	return c.inner.WithContext(ctx).Ping().Err()
+	return c.inner.Ping(ctx).Err()
 }
 
 // Get fetches the bytes stored at key. found is false on a clean miss
@@ -55,9 +61,9 @@ func (c *Client) Get(ctx context.Context, key string) ([]byte, bool, error) {
 	if c.inner == nil {
 		return nil, false, ErrClientClosed
 	}
-	b, err := c.inner.WithContext(ctx).Get(key).Bytes()
+	b, err := c.inner.Get(ctx, key).Bytes()
 	if err != nil {
-		if err == goredis.Nil {
+		if err == redis.Nil {
 			return nil, false, nil
 		}
 		return nil, false, err
@@ -71,7 +77,7 @@ func (c *Client) Set(ctx context.Context, key string, value []byte, ttl time.Dur
 	if c.inner == nil {
 		return ErrClientClosed
 	}
-	return c.inner.WithContext(ctx).Set(key, value, ttl).Err()
+	return c.inner.Set(ctx, key, value, ttl).Err()
 }
 
 // Exists reports whether key is present, agnostic to the value type
@@ -86,7 +92,7 @@ func (c *Client) Exists(ctx context.Context, key string) (bool, error) {
 	if c.inner == nil {
 		return false, ErrClientClosed
 	}
-	n, err := c.inner.WithContext(ctx).Exists(key).Result()
+	n, err := c.inner.Exists(ctx, key).Result()
 	if err != nil {
 		return false, err
 	}
@@ -106,14 +112,14 @@ func (c *Client) Exists(ctx context.Context, key string) (bool, error) {
 // project's distributed-idempotency users (MessageAckTracker,
 // future similar features) depend on this single-call shape.
 //
-// go-redis/v7 exposes the primitive as Cmdable.SetNX, which issues
+// go-redis/v9 exposes the primitive as Cmdable.SetNX, which issues
 // SET key value NX EX ttl on the wire; the *BoolCmd return
 // distinguishes "we created it" from "it already existed."
 func (c *Client) SetNX(ctx context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
 	if c.inner == nil {
 		return false, ErrClientClosed
 	}
-	created, err := c.inner.WithContext(ctx).SetNX(key, value, ttl).Result()
+	created, err := c.inner.SetNX(ctx, key, value, ttl).Result()
 	if err != nil {
 		return false, err
 	}
@@ -126,7 +132,7 @@ func (c *Client) Delete(ctx context.Context, key string) error {
 	if c.inner == nil {
 		return ErrClientClosed
 	}
-	return c.inner.WithContext(ctx).Del(key).Err()
+	return c.inner.Del(ctx, key).Err()
 }
 
 // Expire updates the TTL on an existing key. The bool reports whether
@@ -137,7 +143,7 @@ func (c *Client) Expire(ctx context.Context, key string, ttl time.Duration) (boo
 	if c.inner == nil {
 		return false, ErrClientClosed
 	}
-	return c.inner.WithContext(ctx).Expire(key, ttl).Result()
+	return c.inner.Expire(ctx, key, ttl).Result()
 }
 
 // SetCardinality returns the SCARD of the set at key. Missing key
@@ -147,7 +153,7 @@ func (c *Client) SetCardinality(ctx context.Context, key string) (int64, error) 
 	if c.inner == nil {
 		return 0, ErrClientClosed
 	}
-	return c.inner.WithContext(ctx).SCard(key).Result()
+	return c.inner.SCard(ctx, key).Result()
 }
 
 // SMembers returns every member of the set at key in a single
@@ -157,7 +163,7 @@ func (c *Client) SMembers(ctx context.Context, key string) ([]string, error) {
 	if c.inner == nil {
 		return nil, ErrClientClosed
 	}
-	return c.inner.WithContext(ctx).SMembers(key).Result()
+	return c.inner.SMembers(ctx, key).Result()
 }
 
 // MGet reads every key in a single Redis MGET round-trip. Missing
@@ -172,7 +178,7 @@ func (c *Client) MGet(ctx context.Context, keys []string) ([][]byte, error) {
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	vals, err := c.inner.WithContext(ctx).MGet(keys...).Result()
+	vals, err := c.inner.MGet(ctx, keys...).Result()
 	if err != nil {
 		return nil, err
 	}
@@ -193,8 +199,8 @@ func (c *Client) MGet(ctx context.Context, keys []string) ([][]byte, error) {
 // SMembersBatch reads every set in keys via a single pipelined
 // round-trip and returns each set's members positionally:
 // out[i] == members of keys[i]. A fresh pipeline is opened per call
-// (pipelines are not concurrency-safe; the underlying *goredis.Client
-// is). Per-key errors surface aggregated through pipe.Exec().
+// (pipelines are not concurrency-safe; the underlying *redis.Client
+// is). Per-key errors surface aggregated through pipe.Exec(ctx).
 func (c *Client) SMembersBatch(ctx context.Context, keys []string) ([][]string, error) {
 	if c.inner == nil {
 		return nil, ErrClientClosed
@@ -202,12 +208,12 @@ func (c *Client) SMembersBatch(ctx context.Context, keys []string) ([][]string, 
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	pipe := c.inner.WithContext(ctx).Pipeline()
-	cmds := make([]*goredis.StringSliceCmd, len(keys))
+	pipe := c.inner.Pipeline()
+	cmds := make([]*redis.StringSliceCmd, len(keys))
 	for i, k := range keys {
-		cmds[i] = pipe.SMembers(k)
+		cmds[i] = pipe.SMembers(ctx, k)
 	}
-	if _, err := pipe.Exec(); err != nil {
+	if _, err := pipe.Exec(ctx); err != nil {
 		return nil, err
 	}
 	out := make([][]string, len(keys))
@@ -226,7 +232,7 @@ func (c *Client) HGetAll(ctx context.Context, key string) (map[string]string, er
 	if c.inner == nil {
 		return nil, ErrClientClosed
 	}
-	res, err := c.inner.WithContext(ctx).HGetAll(key).Result()
+	res, err := c.inner.HGetAll(ctx, key).Result()
 	if err != nil {
 		return nil, err
 	}
@@ -243,12 +249,12 @@ func (c *Client) HSetWithExpire(ctx context.Context, key, field, value string, t
 	if c.inner == nil {
 		return ErrClientClosed
 	}
-	pipe := c.inner.WithContext(ctx).Pipeline()
-	pipe.HSet(key, field, value)
+	pipe := c.inner.Pipeline()
+	pipe.HSet(ctx, key, field, value)
 	if ttl > 0 {
-		pipe.Expire(key, ttl)
+		pipe.Expire(ctx, key, ttl)
 	}
-	_, err := pipe.Exec()
+	_, err := pipe.Exec(ctx)
 	return err
 }
 
@@ -260,7 +266,7 @@ func (c *Client) HDel(ctx context.Context, key string, fields ...string) error {
 	if len(fields) == 0 {
 		return nil
 	}
-	return c.inner.WithContext(ctx).HDel(key, fields...).Err()
+	return c.inner.HDel(ctx, key, fields...).Err()
 }
 
 // HExists reports whether field is present in the Hash at key in a
@@ -270,7 +276,7 @@ func (c *Client) HExists(ctx context.Context, key, field string) (bool, error) {
 	if c.inner == nil {
 		return false, ErrClientClosed
 	}
-	return c.inner.WithContext(ctx).HExists(key, field).Result()
+	return c.inner.HExists(ctx, key, field).Result()
 }
 
 // IncrBatch increments every key in a single Redis pipeline — one
@@ -279,8 +285,8 @@ func (c *Client) HExists(ctx context.Context, key, field string) (bool, error) {
 // instead.
 //
 // A fresh pipeline is opened per call (pipelines are not safe to share
-// across goroutines, but the underlying *goredis.Client is). Per-key
-// errors surface aggregated through pipe.Exec()'s error return.
+// across goroutines, but the underlying *redis.Client is). Per-key
+// errors surface aggregated through pipe.Exec(ctx)'s error return.
 func (c *Client) IncrBatch(ctx context.Context, keys []string) error {
 	if c.inner == nil {
 		return ErrClientClosed
@@ -288,11 +294,11 @@ func (c *Client) IncrBatch(ctx context.Context, keys []string) error {
 	if len(keys) == 0 {
 		return nil
 	}
-	pipe := c.inner.WithContext(ctx).Pipeline()
+	pipe := c.inner.Pipeline()
 	for _, k := range keys {
-		pipe.Incr(k)
+		pipe.Incr(ctx, k)
 	}
-	_, err := pipe.Exec()
+	_, err := pipe.Exec(ctx)
 	return err
 }
 
@@ -307,7 +313,7 @@ func (c *Client) Incr(ctx context.Context, key string) (int64, error) {
 	if c.inner == nil {
 		return 0, ErrClientClosed
 	}
-	return c.inner.WithContext(ctx).Incr(key).Result()
+	return c.inner.Incr(ctx, key).Result()
 }
 
 // IncrBatchValues pipelines INCR for every key in one round-trip and
@@ -317,8 +323,8 @@ func (c *Client) Incr(ctx context.Context, key string) (int64, error) {
 // not N.
 //
 // Empty keys returns (nil, nil). A fresh pipeline is opened per call
-// (pipelines are not concurrency-safe; the underlying *goredis.Client
-// is). The first per-key error aborts the batch via pipe.Exec()'s
+// (pipelines are not concurrency-safe; the underlying *redis.Client
+// is). The first per-key error aborts the batch via pipe.Exec(ctx)'s
 // error return.
 func (c *Client) IncrBatchValues(ctx context.Context, keys []string) ([]int64, error) {
 	if c.inner == nil {
@@ -327,12 +333,12 @@ func (c *Client) IncrBatchValues(ctx context.Context, keys []string) ([]int64, e
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	pipe := c.inner.WithContext(ctx).Pipeline()
-	cmds := make([]*goredis.IntCmd, len(keys))
+	pipe := c.inner.Pipeline()
+	cmds := make([]*redis.IntCmd, len(keys))
 	for i, k := range keys {
-		cmds[i] = pipe.Incr(k)
+		cmds[i] = pipe.Incr(ctx, k)
 	}
-	if _, err := pipe.Exec(); err != nil {
+	if _, err := pipe.Exec(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]int64, len(keys))
@@ -353,7 +359,7 @@ func (c *Client) SIsMember(ctx context.Context, key, member string) (bool, error
 	if c.inner == nil {
 		return false, ErrClientClosed
 	}
-	return c.inner.WithContext(ctx).SIsMember(key, member).Result()
+	return c.inner.SIsMember(ctx, key, member).Result()
 }
 
 // SAddWithExpireBatch pipelines SADD + EXPIRE for every item in one
@@ -362,8 +368,8 @@ func (c *Client) SIsMember(ctx context.Context, key, member string) (bool, error
 // be using a Lua script instead.
 //
 // A fresh pipeline is opened per call (pipelines are not concurrency
-// safe; *goredis.Client is). Per-op errors surface aggregated through
-// pipe.Exec().
+// safe; *redis.Client is). Per-op errors surface aggregated through
+// pipe.Exec(ctx).
 func (c *Client) SAddWithExpireBatch(ctx context.Context, items []port.SAddItem, ttl time.Duration) error {
 	if c.inner == nil {
 		return ErrClientClosed
@@ -371,16 +377,16 @@ func (c *Client) SAddWithExpireBatch(ctx context.Context, items []port.SAddItem,
 	if len(items) == 0 {
 		return nil
 	}
-	pipe := c.inner.WithContext(ctx).Pipeline()
+	pipe := c.inner.Pipeline()
 	for _, item := range items {
 		members := make([]any, len(item.Members))
 		for i, m := range item.Members {
 			members[i] = m
 		}
-		pipe.SAdd(item.Key, members...)
-		pipe.Expire(item.Key, ttl)
+		pipe.SAdd(ctx, item.Key, members...)
+		pipe.Expire(ctx, item.Key, ttl)
 	}
-	_, err := pipe.Exec()
+	_, err := pipe.Exec(ctx)
 	return err
 }
 
@@ -402,7 +408,7 @@ func (c *Client) SAdd(ctx context.Context, key string, members ...string) error 
 	for i, m := range members {
 		args[i] = m
 	}
-	return c.inner.WithContext(ctx).SAdd(key, args...).Err()
+	return c.inner.SAdd(ctx, key, args...).Err()
 }
 
 // SRem implements port.Cache.SRem — single-key SREM. Idempotent at
@@ -423,7 +429,7 @@ func (c *Client) SRem(ctx context.Context, key string, members ...string) error 
 	for i, m := range members {
 		args[i] = m
 	}
-	return c.inner.WithContext(ctx).SRem(key, args...).Err()
+	return c.inner.SRem(ctx, key, args...).Err()
 }
 
 // ExpireBatch pipelines EXPIRE for every key in keys in a single
@@ -437,27 +443,27 @@ func (c *Client) ExpireBatch(ctx context.Context, keys []string, ttl time.Durati
 	if len(keys) == 0 {
 		return nil
 	}
-	pipe := c.inner.WithContext(ctx).Pipeline()
+	pipe := c.inner.Pipeline()
 	for _, k := range keys {
-		pipe.Expire(k, ttl)
+		pipe.Expire(ctx, k, ttl)
 	}
-	_, err := pipe.Exec()
+	_, err := pipe.Exec(ctx)
 	return err
 }
 
 // Eval runs a Lua script atomically on the Redis server. keys are
 // bound to KEYS[]; args to ARGV[]. The script's numeric return value
 // is surfaced as int64; a nil-bulk reply (script returns no value) is
-// normalised to (0, nil) so callers don't have to import the goredis
+// normalised to (0, nil) so callers don't have to import the redis
 // sentinel. Non-numeric Lua returns are coerced where possible by the
 // driver, or surface as an error.
 func (c *Client) Eval(ctx context.Context, script string, keys []string, args []any) (int64, error) {
 	if c.inner == nil {
 		return 0, ErrClientClosed
 	}
-	res, err := c.inner.WithContext(ctx).Eval(script, keys, args...).Int64()
+	res, err := c.inner.Eval(ctx, script, keys, args...).Int64()
 	if err != nil {
-		if err == goredis.Nil {
+		if err == redis.Nil {
 			return 0, nil
 		}
 		return 0, err
@@ -467,7 +473,7 @@ func (c *Client) Eval(ctx context.Context, script string, keys []string, args []
 
 // EvalInt64s runs a Lua script whose reply is an ARRAY, returning the
 // elements as []int64. keys bind to KEYS[]; args to ARGV[]. A nil-bulk
-// reply (goredis.Nil) normalises to (nil, nil). go-redis decodes RESP
+// reply (redis.Nil) normalises to (nil, nil). go-redis decodes RESP
 // integers as int64, so a well-formed integer array maps cleanly; a
 // non-array reply or a non-integer element surfaces as a typed error
 // so a caller never silently misreads a mask.
@@ -478,9 +484,9 @@ func (c *Client) EvalInt64s(ctx context.Context, script string, keys []string, a
 	if c.inner == nil {
 		return nil, ErrClientClosed
 	}
-	raw, err := c.inner.WithContext(ctx).Eval(script, keys, args...).Result()
+	raw, err := c.inner.Eval(ctx, script, keys, args...).Result()
 	if err != nil {
-		if err == goredis.Nil {
+		if err == redis.Nil {
 			return nil, nil
 		}
 		return nil, err
@@ -512,6 +518,6 @@ func (c *Client) Close() error {
 
 // Inner returns the underlying go-redis client for adapters that need
 // command-level access. Returns nil after Close.
-func (c *Client) Inner() *goredis.Client {
+func (c *Client) Inner() *redis.Client {
 	return c.inner
 }

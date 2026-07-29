@@ -21,7 +21,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/response"
@@ -31,7 +33,6 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // codeInvalidPayload is the sync:error code emitted on every client-fault path.
@@ -88,7 +89,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -139,7 +148,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	frame := response.Success(event.SyncDeviceBootstrapSessionInfo, data)
 	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
-		logger.Warn("sync bootstrap:session:info: emit failed (best-effort)",
+		slog.Warn("sync bootstrap:session:info: emit failed (best-effort)",
 			"socket_id", socketID, "target_device_id", payload.DeviceID, "err", err)
 	}
 	return nil
@@ -150,7 +159,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 	frame := response.Error(event.SyncError, syncErrorData{Code: code})
 	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
-		logger.Warn("sync bootstrap:session:info: error emit failed",
+		slog.Warn("sync bootstrap:session:info: error emit failed",
 			"socket_id", socketID, "code", code, "err", err)
 	}
 }

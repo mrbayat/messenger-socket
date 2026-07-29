@@ -21,6 +21,7 @@ package chatjoin
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
@@ -32,7 +33,6 @@ import (
 	"socket-gateway-service/internal/domain/chat/chatevent"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
-	"socket-gateway-service/pkg/logger"
 )
 
 // UseCase is the interface the handler depends on. Keeping it as an
@@ -134,7 +134,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// device list is augmentation.
 	devices, devErr := s.userDevices.GetUserDeviceIDs(ctx, req.ReceiverID)
 	if devErr != nil {
-		logger.Warn("chat-join: receiver device list fetch failed; degrading CHAT_JOIN_ACK to empty devices",
+		slog.Warn("chat-join: receiver device list fetch failed; degrading CHAT_JOIN_ACK to empty devices",
 			"receiver_id", req.ReceiverID,
 			"chat_id", req.ChatID,
 			"err", devErr,
@@ -170,7 +170,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	subscriberUserID := session.UserID
 	s.async.Run(func(asyncCtx context.Context) {
 		if err := s.presence.Subscribe(asyncCtx, watchedUserID, subscriberDeviceID, subscriberUserID); err != nil {
-			logger.Warn("chat-join: presence subscribe failed (best-effort)",
+			slog.Warn("chat-join: presence subscribe failed (best-effort)",
 				"watched_user_id", watchedUserID,
 				"subscriber_device_id", subscriberDeviceID,
 				"subscriber_user_id", subscriberUserID,

@@ -2,9 +2,9 @@ package deferrednoop
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/pkg/logger"
 )
 
 // DeferredNoopRoomJoiner is a dead-code-only port.RoomJoiner for the
@@ -20,13 +20,13 @@ func NewDeferredNoopRoomJoiner() *DeferredNoopRoomJoiner {
 var _ port.RoomJoiner = (*DeferredNoopRoomJoiner)(nil)
 
 func (DeferredNoopRoomJoiner) Join(_ context.Context, socketID, roomName string) error {
-	logger.Warn("deferrednoop.RoomJoiner.Join invoked — deferred TODO(routing) site still wired to stub; not a real join",
+	slog.Warn("deferrednoop.RoomJoiner.Join invoked — deferred TODO(routing) site still wired to stub; not a real join",
 		"socket_id", socketID, "room", roomName)
 	return nil
 }
 
 func (DeferredNoopRoomJoiner) Leave(_ context.Context, socketID, roomName string) error {
-	logger.Warn("deferrednoop.RoomJoiner.Leave invoked — deferred TODO(routing) site still wired to stub; not a real leave",
+	slog.Warn("deferrednoop.RoomJoiner.Leave invoked — deferred TODO(routing) site still wired to stub; not a real leave",
 		"socket_id", socketID, "room", roomName)
 	return nil
 }

@@ -27,7 +27,9 @@ package syncdevicebootstrapaccepted
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/response"
@@ -38,7 +40,6 @@ import (
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 	syncdevicerequestbootstrap "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
-	"socket-gateway-service/pkg/logger"
 )
 
 // scopeModeRecentPerChat is the fixed sync-scope mode advertised in the
@@ -120,7 +121,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -136,7 +145,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// Silent flow: malformed / missing required fields (including a
 		// missing, null, negative, or non-integer chatsCount) → log +
 		// return. No sync:error, no ack.
-		logger.Warn("sync bootstrap:accepted: invalid payload; ignoring",
+		slog.Warn("sync bootstrap:accepted: invalid payload; ignoring",
 			"socket_id", socketID)
 		return nil
 	}
@@ -154,7 +163,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	sess, authorized, err := h.bootstrap.AcceptBootstrap(ctx, payload.SessionID, payload.TargetDeviceID, session.DeviceID, *payload.ChatsCount)
 	if err != nil {
 		// Infra failures are logged, never emitted.
-		logger.Warn("sync bootstrap:accepted: accept failed",
+		slog.Warn("sync bootstrap:accepted: accept failed",
 			"socket_id", socketID, "target_device_id", payload.TargetDeviceID, "err", err)
 		return nil
 	}
@@ -182,7 +191,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		},
 	})
 	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
-		logger.Warn("sync bootstrap:accepted: start_transfer emit failed",
+		slog.Warn("sync bootstrap:accepted: start_transfer emit failed",
 			"socket_id", socketID, "session_id", sess.SessionID, "err", err)
 	}
 	return nil

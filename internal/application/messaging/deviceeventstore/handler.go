@@ -43,11 +43,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"socket-gateway-service/internal/domain/deviceeventstore"
 	"socket-gateway-service/internal/domain/messaging"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements port.TopicHandler for the device-event-store
@@ -88,7 +88,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		// runner would commit-and-skip either way, but a nil return
 		// keeps the runner's error-log noise focused on genuine
 		// failures.
-		logger.Warn("device event store: malformed message; skipping",
+		slog.Warn("device event store: malformed message; skipping",
 			"category", "KAFKA",
 			"subCategory", "DEVICE_EVENT_STORE_CONSUMER",
 			"error", err.Error(),
@@ -97,7 +97,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	}
 
 	if err := validateMessage(msg); err != nil {
-		logger.Warn("device event store: invalid message; skipping",
+		slog.Warn("device event store: invalid message; skipping",
 			"category", "KAFKA",
 			"subCategory", "DEVICE_EVENT_STORE_CONSUMER",
 			"error", err.Error(),
@@ -111,7 +111,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		// A failure here is a producer-side bug. Log + skip
 		// (defensive — never wedge the partition on a producer
 		// regression).
-		logger.Warn("device event store: invalid createdAt; skipping",
+		slog.Warn("device event store: invalid createdAt; skipping",
 			"category", "KAFKA",
 			"subCategory", "DEVICE_EVENT_STORE_CONSUMER",
 			"deviceId", msg.DeviceID,
@@ -144,7 +144,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return fmt.Errorf("device event store: save failed: %w", err)
 	}
 
-	logger.Debug("device event persisted",
+	slog.Debug("device event persisted",
 		"category", "KAFKA",
 		"subCategory", "DEVICE_EVENT_STORE_CONSUMER",
 		"deviceId", msg.DeviceID,

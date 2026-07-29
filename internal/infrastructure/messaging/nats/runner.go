@@ -3,12 +3,14 @@ package nats
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/logkit"
+	"github.com/matfagroup/otelkit/natskit"
 	natsc "github.com/nats-io/nats.go"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/infrastructure/config"
-	"socket-gateway-service/pkg/logger"
 )
 
 // ConsumerRunner is the lifecycle owner for inbound NATS subject
@@ -54,7 +56,10 @@ func (r *ConsumerRunner) Run(ctx context.Context) error {
 		handler := h
 		subject := handler.Subject()
 		sub, err := r.client.QueueSubscribe(subject, r.queue, func(msg *natsc.Msg) {
-			safeHandle(ctx, handler, msg)
+			_ = natskit.Process(msg, func(tracedCtx context.Context) error {
+				safeHandle(tracedCtx, handler, msg)
+				return nil
+			})
 		})
 		if err != nil {
 			for _, s := range subs {
@@ -63,9 +68,10 @@ func (r *ConsumerRunner) Run(ctx context.Context) error {
 			return fmt.Errorf("nats runner: subscribe %s: %w", subject, err)
 		}
 		subs = append(subs, sub)
-		logger.Info("nats runner: subscribed",
-			"subject", subject,
-			"queue", r.queue,
+		slog.InfoContext(ctx, "nats runner: subscribed",
+			slog.String("subject", subject),
+			slog.String("queue", r.queue),
+			logkit.Component("nats"),
 		)
 	}
 
@@ -73,9 +79,10 @@ func (r *ConsumerRunner) Run(ctx context.Context) error {
 
 	for _, sub := range subs {
 		if err := sub.Unsubscribe(); err != nil {
-			logger.Warn("nats runner: unsubscribe failed",
-				"subject", sub.Subject,
-				"err", err,
+			slog.WarnContext(context.Background(), "nats runner: unsubscribe failed",
+				slog.String("subject", sub.Subject),
+				slog.String("error", err.Error()),
+				logkit.Component("nats"),
 			)
 		}
 	}
@@ -93,9 +100,10 @@ func safeHandle(ctx context.Context, h port.SubjectHandler, msg *natsc.Msg) {
 	}
 	defer func() {
 		if rec := recover(); rec != nil {
-			logger.Error("nats runner: handler panic",
-				"subject", subject,
-				"panic", rec,
+			slog.ErrorContext(ctx, "nats runner: handler panic",
+				slog.String("subject", subject),
+				slog.Any("panic", rec),
+				logkit.Component("nats"),
 			)
 		}
 	}()
@@ -103,9 +111,10 @@ func safeHandle(ctx context.Context, h port.SubjectHandler, msg *natsc.Msg) {
 		return
 	}
 	if err := h.Handle(ctx, msg.Data); err != nil {
-		logger.Warn("nats runner: handler error",
-			"subject", subject,
-			"err", err,
+		slog.WarnContext(ctx, "nats runner: handler error",
+			slog.String("subject", subject),
+			slog.String("error", err.Error()),
+			logkit.Component("nats"),
 		)
 	}
 }

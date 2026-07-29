@@ -32,6 +32,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
@@ -39,7 +40,6 @@ import (
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
-	"socket-gateway-service/pkg/logger"
 )
 
 // UserPresenceSubject is the NATS subject this handler consumes.
@@ -124,14 +124,14 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 
 	subs, err := h.presence.Subscribers(ctx, watchedUserID)
 	if err != nil {
-		logger.Warn("user-presence: Subscribers lookup failed; skipping broadcast",
+		slog.Warn("user-presence: Subscribers lookup failed; skipping broadcast",
 			"kind", "nats", "scope", "user_presence",
 			"user_id", watchedUserID,
 			"err", err)
 		return nil
 	}
 	if len(subs) == 0 {
-		logger.Debug("user-presence: user has no subscribers; nothing to emit",
+		slog.Debug("user-presence: user has no subscribers; nothing to emit",
 			"kind", "nats", "scope", "user_presence",
 			"user_id", watchedUserID,
 			"status", string(env.Data.Status))
@@ -148,7 +148,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	for _, sub := range subs {
 		if err := h.dispatch.RouteToDevice(ctx, sub.UserID, sub.DeviceID, payload); err != nil {
 			failed++
-			logger.Warn("user-presence: PRESENCE_UPDATE route failed for device; continuing",
+			slog.Warn("user-presence: PRESENCE_UPDATE route failed for device; continuing",
 				"kind", "nats", "scope", "user_presence",
 				"user_id", watchedUserID,
 				"subscriber_user_id", sub.UserID,
@@ -157,7 +157,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		}
 	}
 
-	logger.Info("user-presence: PRESENCE_UPDATE fan-out completed",
+	slog.Info("user-presence: PRESENCE_UPDATE fan-out completed",
 		"kind", "nats", "scope", "user_presence",
 		"user_id", watchedUserID,
 		"status", string(env.Data.Status),

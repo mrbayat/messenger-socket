@@ -45,7 +45,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/metrickit"
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/response"
@@ -55,7 +58,6 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements handler.Registrar for
@@ -120,7 +122,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -177,7 +187,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(event.DirectMessageDeliveredAck, echo)); err != nil {
 		// Continue — the idempotency check still needs to run so
 		// duplicate-ack accounting stays correct.
-		logger.Warn("direct-message-delivered-ack: echo emit failed",
+		slog.Warn("direct-message-delivered-ack: echo emit failed",
 			"socket_id", socketID,
 			"message_count", len(payload.MessageIDs),
 			"err", err,
@@ -219,6 +229,10 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
+	for range firstIDs {
+		metrickit.MessageDelivered(ctx, "direct_message", "direct")
+	}
+
 	// Step 4: First-delivery side effect — fan ONE DELIVERED_CONFIRM
 	// (carrying all firstIDs) out to the original sender's devices via
 	// the device-event substrate. The MarkFirstBatch above is the
@@ -249,7 +263,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// Defensive: the dispatcher contract says nil-only. If a
 		// future implementation diverges, log + continue rather than
 		// breaking the ACK handler flow.
-		logger.Error("direct-message-delivered-ack: confirm fanout returned error (best-effort; ack flow continues)",
+		slog.Error("direct-message-delivered-ack: confirm fanout returned error (best-effort; ack flow continues)",
 			"category", "DISPATCH",
 			"subCategory", "DELIVERED_CONFIRM",
 			"sender_id", payload.SenderID,

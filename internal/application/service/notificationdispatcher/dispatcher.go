@@ -11,8 +11,8 @@
 //
 //  2. Per-user loop. For each userID:
 //
-//       err := provider.Send(...)
-//       if err != nil { log ERROR + CONTINUE }
+//     err := provider.Send(...)
+//     if err != nil { log ERROR + CONTINUE }
 //
 //     One user's provider failure does NOT abort delivery to the
 //     remaining users. Same isolation discipline as the session-
@@ -28,10 +28,10 @@ package notificationdispatcher
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/domain/notification"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Service is the notification dispatcher. Stateless beyond the
@@ -61,7 +61,7 @@ func (s *Service) Dispatch(
 	payload map[string]interface{},
 ) {
 	if !notification.IsSupported(notificationType) {
-		logger.Warn("notification dispatcher: unsupported type; skipping fan-out",
+		slog.Warn("notification dispatcher: unsupported type; skipping fan-out",
 			"category", "NOTIFICATION",
 			"sub_category", "DISPATCHER",
 			"notification_type", notificationType,
@@ -74,7 +74,7 @@ func (s *Service) Dispatch(
 	// continues to the next user; never aborts.
 	for _, userID := range userIDs {
 		if err := s.provider.Send(ctx, userID, notificationType, payload); err != nil {
-			logger.Error("notification dispatcher: provider send failed for user; continuing fan-out",
+			slog.Error("notification dispatcher: provider send failed for user; continuing fan-out",
 				"category", "NOTIFICATION",
 				"sub_category", "DISPATCHER",
 				"user_id", userID,
@@ -85,7 +85,7 @@ func (s *Service) Dispatch(
 		}
 	}
 
-	logger.Info("notification dispatcher: fan-out completed",
+	slog.Info("notification dispatcher: fan-out completed",
 		"category", "NOTIFICATION",
 		"sub_category", "DISPATCHER",
 		"notification_type", notificationType,

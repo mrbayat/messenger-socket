@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"sync"
 
+	"github.com/matfagroup/otelkit/httpkit"
 	eiotypes "github.com/zishang520/engine.io/v2/types"
 	"github.com/zishang520/socket.io/v2/socket"
 
@@ -72,7 +73,7 @@ func NewServer(
 		mux:  mux,
 		http: &http.Server{
 			Addr:              net.JoinHostPort("", strconv.Itoa(appCfg.Port)),
-			Handler:           mux,
+			Handler:           httpkit.Handler(mux),
 			ReadHeaderTimeout: sioCfg.PingTimeout,
 		},
 	}

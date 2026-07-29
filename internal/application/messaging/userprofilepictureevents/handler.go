@@ -26,9 +26,9 @@ package userprofilepictureevents
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"socket-gateway-service/internal/domain/messaging"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements port.TopicHandler for the
@@ -61,14 +61,14 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	env, err := messaging.DecodeEnvelope[messaging.ProfilePictureEventData](value)
 	if err != nil {
 		// Malformed message — log and skip, do not crash.
-		logger.Error("user.profile-picture.events: decode envelope failed",
+		slog.Error("user.profile-picture.events: decode envelope failed",
 			"err", err,
 		)
 		return nil
 	}
 
 	if env.Data.UserID == "" {
-		logger.Error("user.profile-picture.events: missing userId in payload",
+		slog.Error("user.profile-picture.events: missing userId in payload",
 			"id", env.ID,
 			"action", env.Action,
 		)
@@ -94,7 +94,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return nil
 	default:
 		// Unknown action — log a warning and skip, do not crash.
-		logger.Warn("user.profile-picture.events: unknown action, skipping",
+		slog.Warn("user.profile-picture.events: unknown action, skipping",
 			"id", env.ID,
 			"action", env.Action,
 			"userId", env.Data.UserID,

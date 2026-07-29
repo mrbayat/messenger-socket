@@ -1,4 +1,4 @@
-// Package redis adapts go-redis/v7 to the application's Cache port.
+// Package redis adapts go-redis/v9 to the application's Cache port.
 package redis
 
 import "errors"

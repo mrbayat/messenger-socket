@@ -24,8 +24,10 @@ package getuserdevices
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strings"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/response"
@@ -35,7 +37,6 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Payload is the inbound wire shape. Single field: the target
@@ -83,7 +84,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -111,7 +120,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	requestingUserID := session.UserID
 	if requestingUserID == "" {
-		logger.Warn("get-user-devices: malformed session (missing userId)",
+		slog.Warn("get-user-devices: malformed session (missing userId)",
 			"socket_id", socketID)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
@@ -122,7 +131,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// something unusable.
 	dto, decodeOK := decode(args)
 	if !decodeOK || strings.TrimSpace(dto.UserID) == "" {
-		logger.Warn("get-user-devices: invalid payload",
+		slog.Warn("get-user-devices: invalid payload",
 			"requesting_user_id", requestingUserID,
 			"socket_id", socketID)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
@@ -130,7 +139,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	targetUserID := strings.TrimSpace(dto.UserID)
 
-	logger.Info("get-user-devices: request received",
+	slog.Info("get-user-devices: request received",
 		"requesting_user_id", requestingUserID,
 		"target_user_id", targetUserID)
 
@@ -138,7 +147,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// must use GET_MY_DEVICES. Direct case-sensitive equality —
 	// userIds are opaque.
 	if targetUserID == requestingUserID {
-		logger.Warn("get-user-devices: self-lookup rejected; clients should use GET_MY_DEVICES for self",
+		slog.Warn("get-user-devices: self-lookup rejected; clients should use GET_MY_DEVICES for self",
 			"requesting_user_id", requestingUserID,
 			"target_user_id", targetUserID)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
@@ -163,7 +172,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if devices == nil {
 		devices = []string{}
 	}
-	logger.Info("get-user-devices: devices returned",
+	slog.Info("get-user-devices: devices returned",
 		"requesting_user_id", requestingUserID,
 		"target_user_id", targetUserID,
 		"device_count", len(devices))
@@ -174,7 +183,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// Socket dropped mid-flow. Log + swallow: nothing
 		// actionable here. The wrapper need not re-emit on a
 		// vanished socket.
-		logger.Warn("get-user-devices: ack emit failed",
+		slog.Warn("get-user-devices: ack emit failed",
 			"socket_id", socketID,
 			"requesting_user_id", requestingUserID,
 			"target_user_id", targetUserID,

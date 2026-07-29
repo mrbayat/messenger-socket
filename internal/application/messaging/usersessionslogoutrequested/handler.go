@@ -38,13 +38,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements port.TopicHandler for
@@ -91,7 +91,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		// Well-formed envelope, content-invalid payload. Log + skip
 		// (raw payload deliberately NOT logged — could be large or
 		// sensitive).
-		logger.Warn("user.sessions.logout_requested: invalid payload; skipping",
+		slog.Warn("user.sessions.logout_requested: invalid payload; skipping",
 			"category", "KAFKA_CONSUMER", "sub_category", "SESSION_LOGOUT",
 			"envelope_id", envelope.ID,
 			"err", err)
@@ -101,7 +101,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	userID := envelope.Data.UserID
 	devices := envelope.Data.Devices
 
-	logger.Info("user.sessions.logout_requested: event consumed",
+	slog.Info("user.sessions.logout_requested: event consumed",
 		"category", "KAFKA_CONSUMER", "sub_category", "SESSION_LOGOUT",
 		"envelope_id", envelope.ID,
 		"user_id", userID,
@@ -123,7 +123,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	// idempotent — duplicate logout signals are harmless).
 	for _, deviceID := range devices {
 		if err := h.dispatch.RouteToDevice(ctx, userID, deviceID, payload); err != nil {
-			logger.Error("user.sessions.logout_requested: route failed for device; continuing fanout",
+			slog.Error("user.sessions.logout_requested: route failed for device; continuing fanout",
 				"category", "KAFKA_CONSUMER", "sub_category", "SESSION_LOGOUT",
 				"user_id", userID,
 				"device_id", deviceID,
@@ -133,7 +133,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		}
 	}
 
-	logger.Info("user.sessions.logout_requested: fanout complete",
+	slog.Info("user.sessions.logout_requested: fanout complete",
 		"category", "KAFKA_CONSUMER", "sub_category", "SESSION_LOGOUT",
 		"user_id", userID,
 		"device_count", len(devices),

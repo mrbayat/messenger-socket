@@ -8,11 +8,14 @@ package async
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/matfagroup/otelkit/logkit"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/trace"
 
 	"socket-gateway-service/internal/infrastructure/config"
 )
@@ -108,12 +111,23 @@ func (r *Runner) exec(fn func(context.Context)) {
 	if r.appCtx.Err() != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.appCtx, r.taskTimeout)
+	// Each task gets its own root span so long-lived workers do not
+	// create unbounded spans; WithoutCancel keeps baggage/trace
+	// linkage without inheriting a cancelled parent deadline.
+	ctx, span := otel.Tracer("websocket-gateway/worker").Start(
+		context.WithoutCancel(r.appCtx), "worker.async_task",
+		trace.WithSpanKind(trace.SpanKindInternal),
+	)
+	defer span.End()
+
+	ctx, cancel := context.WithTimeout(ctx, r.taskTimeout)
 	defer cancel()
 	defer func() {
 		if rec := recover(); rec != nil {
-			// TODO(observability): structured log + metric.
-			fmt.Fprintf(os.Stderr, "async runner: task panic: %v\n", rec)
+			slog.ErrorContext(ctx, "async runner: task panic",
+				slog.Any("panic", rec),
+				logkit.Component("async"),
+			)
 		}
 	}()
 	fn(ctx)

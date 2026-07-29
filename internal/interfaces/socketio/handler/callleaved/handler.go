@@ -42,7 +42,9 @@ package callleaved
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 	"golang.org/x/sync/errgroup"
 
@@ -55,7 +57,6 @@ import (
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	mediapb "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements handler.Registrar for the inbound CALL_LEAVED
@@ -112,7 +113,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -142,7 +151,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// member; any RequireCallMember failure emits the categorical
 	// CALL_NOTFOUND.
 	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
-		logger.Warn("call:leaved not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
+		slog.Warn("call:leaved not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
@@ -171,7 +180,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// bool-success anti-pattern: on false we LOG and PROCEED (the user
 	// is leaving regardless; partial media-service state is acceptable).
 	if !leaveResp.GetSuccess() {
-		logger.Warn("call:leaved: media LeaveRoom returned success=false; proceeding", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
+		slog.Warn("call:leaved: media LeaveRoom returned success=false; proceeding", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID)
 	}
 
 	// Fan out CALL_ENDED to the remaining participants via directed
@@ -189,7 +198,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	})
 	for _, m := range members {
 		if err := h.dispatch.RouteToDevice(ctx, m.UserID, m.DeviceID, endedMsg); err != nil {
-			logger.Warn("call:leaved: route CALL_ENDED to member failed; continuing",
+			slog.Warn("call:leaved: route CALL_ENDED to member failed; continuing",
 				"socket_id", socketID, "call_room_id", callRoomID, "member_user_id", m.UserID, "member_device_id", m.DeviceID, "error", err.Error())
 		}
 	}

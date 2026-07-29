@@ -2,17 +2,17 @@ package nats
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
 	natsc "github.com/nats-io/nats.go"
 
 	"socket-gateway-service/internal/infrastructure/config"
-	"socket-gateway-service/pkg/logger"
 )
 
 // buildOptions translates NATSConfig into nats.go Connect options,
-// including reconnect/disconnect event handlers that log via pkg/logger.
+// including reconnect/disconnect event handlers that log via slog.
 func buildOptions(cfg config.NATSConfig) []natsc.Option {
 	opts := []natsc.Option{
 		natsc.Name(cfg.ClientName),
@@ -22,27 +22,27 @@ func buildOptions(cfg config.NATSConfig) []natsc.Option {
 		natsc.PingInterval(time.Duration(cfg.PingIntervalSec) * time.Second),
 		natsc.DisconnectErrHandler(func(_ *natsc.Conn, err error) {
 			if err != nil {
-				logger.Warn("nats disconnected", "err", err)
+				slog.Warn("nats disconnected", "err", err)
 				return
 			}
-			logger.Warn("nats disconnected")
+			slog.Warn("nats disconnected")
 		}),
 		natsc.ReconnectHandler(func(nc *natsc.Conn) {
-			logger.Info("nats reconnected", "url", nc.ConnectedUrl())
+			slog.Info("nats reconnected", "url", nc.ConnectedUrl())
 		}),
 		natsc.ClosedHandler(func(nc *natsc.Conn) {
 			if err := nc.LastError(); err != nil {
-				logger.Info("nats connection closed", "err", err)
+				slog.Info("nats connection closed", "err", err)
 				return
 			}
-			logger.Info("nats connection closed")
+			slog.Info("nats connection closed")
 		}),
 		natsc.ErrorHandler(func(_ *natsc.Conn, sub *natsc.Subscription, err error) {
 			subject := ""
 			if sub != nil {
 				subject = sub.Subject
 			}
-			logger.Error("nats async error", "subject", subject, "err", err)
+			slog.Error("nats async error", "subject", subject, "err", err)
 		}),
 	}
 

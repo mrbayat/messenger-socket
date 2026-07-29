@@ -17,11 +17,11 @@ package devicecheckpoint
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"socket-gateway-service/internal/application/service/devicesequence"
 	"socket-gateway-service/internal/domain/devicecheckpoint"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Service orchestrates the read-current-seq + upsert-checkpoint
@@ -55,7 +55,7 @@ func (s *Service) Checkpoint(ctx context.Context, deviceID string) {
 		// Defensive: log + skip. The disconnect handler resolves
 		// deviceID from the stored session before calling here;
 		// an empty value means a programmer error upstream.
-		logger.Warn("device-checkpoint: empty deviceID; skipping",
+		slog.Warn("device-checkpoint: empty deviceID; skipping",
 			"category", "DEVICE_CHECKPOINT",
 		)
 		return
@@ -65,7 +65,7 @@ func (s *Service) Checkpoint(ctx context.Context, deviceID string) {
 	if err != nil {
 		// Redis read failure — log + skip. The next disconnect
 		// retries; until then the checkpoint is stale.
-		logger.Warn("device-checkpoint: read current seq failed; skipping upsert",
+		slog.Warn("device-checkpoint: read current seq failed; skipping upsert",
 			"category", "DEVICE_CHECKPOINT",
 			"deviceId", deviceID,
 			"error", err.Error(),
@@ -85,7 +85,7 @@ func (s *Service) Checkpoint(ctx context.Context, deviceID string) {
 		return
 	}
 
-	logger.Debug("device-checkpoint: upserted",
+	slog.Debug("device-checkpoint: upserted",
 		"category", "DEVICE_CHECKPOINT",
 		"deviceId", deviceID,
 		"lastDeviceSeq", currentSeq,

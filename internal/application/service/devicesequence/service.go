@@ -24,10 +24,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/domain/deviceevent"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Service is the canonical DeviceSequenceService implementation.
@@ -52,7 +52,7 @@ func (s *Service) GetNextSeq(ctx context.Context, deviceID string) (int64, error
 	}
 	seq, err := s.cache.Incr(ctx, deviceevent.DeviceSeqKey(deviceID))
 	if err != nil {
-		logger.Error("device-sequence: INCR failed",
+		slog.Error("device-sequence: INCR failed",
 			"category", "SEQUENCE",
 			"deviceId", deviceID,
 			"error", err.Error(),
@@ -90,7 +90,7 @@ func (s *Service) GetNextSeqBatch(ctx context.Context, deviceIDs []string) (map[
 
 	values, err := s.cache.IncrBatchValues(ctx, keys)
 	if err != nil {
-		logger.Error("device-sequence: batch INCR failed",
+		slog.Error("device-sequence: batch INCR failed",
 			"category", "SEQUENCE",
 			"deviceCount", len(deviceIDs),
 			"error", err.Error(),
@@ -120,7 +120,7 @@ func (s *Service) GetCurrentSeq(ctx context.Context, deviceID string) (int64, er
 	}
 	value, found, err := s.cache.Get(ctx, deviceevent.DeviceSeqKey(deviceID))
 	if err != nil {
-		logger.Error("device-sequence: GET failed",
+		slog.Error("device-sequence: GET failed",
 			"category", "SEQUENCE",
 			"deviceId", deviceID,
 			"error", err.Error(),

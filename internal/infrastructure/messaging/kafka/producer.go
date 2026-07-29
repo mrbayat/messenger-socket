@@ -3,10 +3,11 @@ package kafka
 import (
 	"context"
 	"fmt"
-	"os"
+	"log/slog"
 	"sync"
 
 	"github.com/IBM/sarama"
+	"github.com/matfagroup/otelkit/logkit"
 
 	"socket-gateway-service/internal/infrastructure/config"
 )
@@ -50,8 +51,11 @@ func NewProducer(cfg config.KafkaConfig) (*Producer, func(), error) {
 	go func() {
 		defer p.wg.Done()
 		for e := range prod.Errors() {
-			fmt.Fprintf(os.Stderr, "kafka producer error: topic=%s err=%v\n",
-				e.Msg.Topic, e.Err)
+			slog.Warn("kafka producer error",
+				slog.String("topic", e.Msg.Topic),
+				slog.String("error", e.Err.Error()),
+				logkit.Component("kafka"),
+			)
 		}
 	}()
 

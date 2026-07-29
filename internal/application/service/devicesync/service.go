@@ -17,13 +17,13 @@ package devicesync
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/devicereplay"
 	"socket-gateway-service/internal/application/service/devicesequence"
 	"socket-gateway-service/internal/domain/event"
-	"socket-gateway-service/pkg/logger"
 )
 
 // DeviceEventBatchData is the public wire shape of the
@@ -78,7 +78,7 @@ func NewService(
 func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, lastDeviceEventSeq int64) error {
 	currentSeq, err := s.seq.GetCurrentSeq(ctx, deviceID)
 	if err != nil {
-		logger.Error("devicesync: read current seq failed",
+		slog.Error("devicesync: read current seq failed",
 			"category", "DEVICE_SYNC",
 			"deviceId", deviceID,
 			"error", err.Error(),
@@ -89,7 +89,7 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 	}
 
 	if currentSeq <= lastDeviceEventSeq {
-		logger.Info("devicesync: no replay required",
+		slog.Info("devicesync: no replay required",
 			"category", "DEVICE_SYNC",
 			"deviceId", deviceID,
 			"lastDeviceEventSeq", lastDeviceEventSeq,
@@ -98,7 +98,7 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 		return nil
 	}
 
-	logger.Info("devicesync: replay required",
+	slog.Info("devicesync: replay required",
 		"category", "DEVICE_SYNC",
 		"deviceId", deviceID,
 		"lastDeviceEventSeq", lastDeviceEventSeq,
@@ -125,7 +125,7 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, afterSeq int64) {
 	batch, err := s.replay.LoadBatch(ctx, deviceID, afterSeq)
 	if err != nil {
-		logger.Error("devicesync: load batch failed",
+		slog.Error("devicesync: load batch failed",
 			"category", "DEVICE_SYNC",
 			"deviceId", deviceID,
 			"afterSeq", afterSeq,
@@ -144,7 +144,7 @@ func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, 
 	})
 
 	if err := s.dispatch.EmitLocal(ctx, socketID, wirePayload); err != nil {
-		logger.Error("devicesync: emit batch failed",
+		slog.Error("devicesync: emit batch failed",
 			"category", "DEVICE_SYNC",
 			"deviceId", deviceID,
 			"afterSeq", afterSeq,
@@ -157,7 +157,7 @@ func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, 
 		return
 	}
 
-	logger.Debug("devicesync: batch emitted",
+	slog.Debug("devicesync: batch emitted",
 		"category", "DEVICE_SYNC",
 		"deviceId", deviceID,
 		"afterSeq", afterSeq,
@@ -169,7 +169,7 @@ func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, 
 	if !batch.HasMore {
 		// Replay complete. Nothing to flush — realtime events were
 		// delivered directly throughout the replay (no buffering).
-		logger.Info("devicesync: replay complete",
+		slog.Info("devicesync: replay complete",
 			"category", "DEVICE_SYNC",
 			"deviceId", deviceID,
 			"lastReplayedSeq", batch.NextSeq,

@@ -65,11 +65,11 @@ package useronlinedevices
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/pkg/logger"
 )
 
 // userOnlineDevicesTTL is the lifetime applied to every
@@ -189,14 +189,14 @@ func (s *Service) AddDevice(ctx context.Context, userID, deviceID string) error 
 	if err := s.cache.SAddWithExpireBatch(ctx, []port.SAddItem{
 		{Key: key, Members: []string{deviceID}},
 	}, userOnlineDevicesTTL); err != nil {
-		logger.Warn("user-online-devices: SADD+EXPIRE failed",
+		slog.Warn("user-online-devices: SADD+EXPIRE failed",
 			"category", "ONLINE_DEVICES",
 			"user_id", userID,
 			"device_id", deviceID,
 			"err", err)
 		return err
 	}
-	logger.Debug("user-online-devices: device added (TTL refreshed)",
+	slog.Debug("user-online-devices: device added (TTL refreshed)",
 		"category", "ONLINE_DEVICES",
 		"user_id", userID,
 		"device_id", deviceID,
@@ -219,14 +219,14 @@ func (s *Service) RemoveDevice(ctx context.Context, userID, deviceID string) err
 	}
 	key := keys.UserOnlineDevices(userID)
 	if err := s.cache.SRem(ctx, key, deviceID); err != nil {
-		logger.Warn("user-online-devices: SREM failed",
+		slog.Warn("user-online-devices: SREM failed",
 			"category", "ONLINE_DEVICES",
 			"user_id", userID,
 			"device_id", deviceID,
 			"err", err)
 		return err
 	}
-	logger.Debug("user-online-devices: device removed",
+	slog.Debug("user-online-devices: device removed",
 		"category", "ONLINE_DEVICES",
 		"user_id", userID,
 		"device_id", deviceID)
@@ -246,7 +246,7 @@ func (s *Service) GetDevices(ctx context.Context, userID string) ([]string, erro
 	key := keys.UserOnlineDevices(userID)
 	members, err := s.cache.SMembers(ctx, key)
 	if err != nil {
-		logger.Warn("user-online-devices: SMEMBERS failed",
+		slog.Warn("user-online-devices: SMEMBERS failed",
 			"category", "ONLINE_DEVICES",
 			"user_id", userID,
 			"err", err)
@@ -281,7 +281,7 @@ func (s *Service) CountDevices(ctx context.Context, userID string) (int64, error
 	key := keys.UserOnlineDevices(userID)
 	count, err := s.cache.SetCardinality(ctx, key)
 	if err != nil {
-		logger.Warn("user-online-devices: SCARD failed",
+		slog.Warn("user-online-devices: SCARD failed",
 			"category", "ONLINE_DEVICES",
 			"user_id", userID,
 			"err", err)

@@ -28,12 +28,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements port.TopicHandler for key_bundle.opk.low.
@@ -82,7 +82,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		// large or hostile.
 		return fmt.Errorf("key_bundle.opk.low: decode envelope: %w", err)
 	}
-	logger.Info("key_bundle.opk.low: event received",
+	slog.Info("key_bundle.opk.low: event received",
 		"category", "KAFKA_CONSUMER", "sub_category", "OPK_LOW",
 		"envelope_id", envelope.ID)
 
@@ -90,7 +90,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		// Well-formed envelope, content-invalid payload. Log warn
 		// + propagate as a skip signal to the runner. Without
 		// userId/deviceId there is no room to emit to.
-		logger.Warn("key_bundle.opk.low: malformed payload (missing userId or deviceId); skipping",
+		slog.Warn("key_bundle.opk.low: malformed payload (missing userId or deviceId); skipping",
 			"category", "KAFKA_CONSUMER", "sub_category", "OPK_LOW",
 			"envelope_id", envelope.ID)
 		return errors.New("key_bundle.opk.low: missing userId or deviceId")
@@ -99,7 +99,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	userID := envelope.Data.UserID
 	deviceID := envelope.Data.DeviceID
 
-	logger.Info("key_bundle.opk.low: device targeted",
+	slog.Info("key_bundle.opk.low: device targeted",
 		"category", "KAFKA_CONSUMER", "sub_category", "OPK_LOW",
 		"user_id", userID, "device_id", deviceID)
 
@@ -110,14 +110,14 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	payload := response.Success(event.DeviceOPKLow, nudgeData{Remaining: "LOW"})
 
 	if err := h.dispatch.RouteToDevice(ctx, userID, deviceID, payload); err != nil {
-		logger.Error("key_bundle.opk.low: route failed",
+		slog.Error("key_bundle.opk.low: route failed",
 			"category", "KAFKA_CONSUMER", "sub_category", "OPK_LOW",
 			"user_id", userID, "device_id", deviceID,
 			"err", err)
 		return fmt.Errorf("key_bundle.opk.low: route to %s/%s: %w", userID, deviceID, err)
 	}
 
-	logger.Info("key_bundle.opk.low: socket event routed",
+	slog.Info("key_bundle.opk.low: socket event routed",
 		"category", "KAFKA_CONSUMER", "sub_category", "OPK_LOW",
 		"user_id", userID, "device_id", deviceID,
 		"event", event.DeviceOPKLow)

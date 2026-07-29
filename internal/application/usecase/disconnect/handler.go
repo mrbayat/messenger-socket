@@ -28,6 +28,8 @@ package disconnect
 import (
 	"context"
 	"encoding/json"
+	"github.com/matfagroup/otelkit/logkit"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/adminonlinedevice"
@@ -36,7 +38,6 @@ import (
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/presence"
 	"socket-gateway-service/internal/domain/routing"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler is the application-side abstraction for the socket
@@ -127,6 +128,7 @@ func NewService(
 // the real socket id, but if a future caller forgets, the result
 // must not be an empty-key Get.
 func (s *Service) Handle(socketID string) {
+	ctx := context.Background()
 	if socketID == "" {
 		return
 	}
@@ -142,10 +144,11 @@ func (s *Service) Handle(socketID string) {
 	userID := session.UserID
 	deviceID := session.DeviceID
 
-	logger.Info("websocket disconnect cleanup",
-		"kind", "disconnect", "scope", "websocket",
-		"socket_id", socketID,
-		"user_id", userID, "device_id", deviceID)
+	slog.InfoContext(ctx, "websocket disconnect cleanup",
+		logkit.UserID(userID),
+		slog.String("kind", "disconnect"), slog.String("scope", "websocket"),
+		slog.String("socket_id", socketID), slog.String("device_id", deviceID),
+		logkit.Component("disconnect"))
 
 	// Prune this device from the gateway's currently-connected
 	// devices SET — mirror of the IDENTIFY-side AddDevice. Sync
@@ -156,11 +159,12 @@ func (s *Service) Handle(socketID string) {
 	// disconnect cleanup MUST proceed regardless. Redis auto-
 	// deletes the SET key when the last member is SREM'd —
 	// no explicit cleanup needed.
-	if err := s.onlineDevices.RemoveDevice(context.Background(), userID, deviceID); err != nil {
-		logger.Warn("disconnect: RemoveDevice failed (best-effort; continuing cleanup)",
-			"kind", "disconnect", "scope", "websocket",
-			"user_id", userID, "device_id", deviceID,
-			"err", err)
+	if err := s.onlineDevices.RemoveDevice(ctx, userID, deviceID); err != nil {
+		logkit.Error(ctx, "disconnect: RemoveDevice failed (best-effort; continuing cleanup)", err,
+			logkit.UserID(userID),
+			slog.String("kind", "disconnect"), slog.String("scope", "websocket"),
+			slog.String("device_id", deviceID),
+			logkit.Component("disconnect"))
 		// Do NOT return — the remaining cleanup steps below
 		// MUST proceed.
 	}
@@ -171,18 +175,19 @@ func (s *Service) Handle(socketID string) {
 	// effort + synchronous discipline as RemoveDevice above; failure
 	// logged + swallowed, cleanup continues.
 	if socketsession.IsMobile(session.Role) {
-		if err := s.adminDevices.Untrack(context.Background(), userID); err != nil {
-			logger.Warn("disconnect: admin Untrack failed (best-effort; continuing cleanup)",
-				"kind", "disconnect", "scope", "websocket",
-				"user_id", userID, "device_id", deviceID,
-				"err", err)
+		if err := s.adminDevices.Untrack(ctx, userID); err != nil {
+			logkit.Error(ctx, "disconnect: admin Untrack failed (best-effort; continuing cleanup)", err,
+				logkit.UserID(userID),
+				slog.String("kind", "disconnect"), slog.String("scope", "websocket"),
+				slog.String("device_id", deviceID),
+				logkit.Component("disconnect"))
 		}
 	}
 
 	// Directed-routing deregister (fenced compare-and-delete). Best-
 	// effort: errors are logged inside the use case; TTL/reaper are
 	// the safety net. Replaces the old RoomJoiner.Leave calls.
-	s.deregister.Handle(context.Background(), routing.SocketID(socketID))
+	s.deregister.Handle(ctx, routing.SocketID(socketID))
 
 	// Submit the device_seq checkpoint upsert to the bounded async
 	// pool. Best-effort: failures are logged inside the service +
@@ -201,24 +206,27 @@ func (s *Service) Handle(socketID string) {
 		DeviceID: deviceID,
 	})
 	if err != nil {
-		logger.Warn("disconnect: marshal device-offline failed",
-			"kind", "disconnect", "scope", "websocket",
-			"user_id", userID, "device_id", deviceID, "err", err)
+		logkit.Error(ctx, "disconnect: marshal device-offline failed", err,
+			logkit.UserID(userID),
+			slog.String("kind", "disconnect"), slog.String("scope", "websocket"),
+			slog.String("device_id", deviceID),
+			logkit.Component("disconnect"))
 		return
 	}
-	if err := s.publisher.Publish(context.Background(), string(s.offlineSubject), payload); err != nil {
+	if err := s.publisher.Publish(ctx, string(s.offlineSubject), payload); err != nil {
 		// TODO(observability): structured log + metric.
-		logger.Warn("disconnect: nats device-offline publish failed",
-			"kind", "disconnect", "scope", "websocket",
-			"subject", s.offlineSubject,
-			"user_id", userID, "device_id", deviceID,
-			"err", err)
+		logkit.Error(ctx, "disconnect: nats device-offline publish failed", err,
+			logkit.UserID(userID),
+			slog.String("kind", "disconnect"), slog.String("scope", "websocket"),
+			slog.String("subject", string(s.offlineSubject)), slog.String("device_id", deviceID),
+			logkit.Component("disconnect"))
 		return
 	}
-	logger.Info("disconnect: nats device-offline published",
-		"kind", "disconnect", "scope", "websocket",
-		"subject", s.offlineSubject,
-		"user_id", userID, "device_id", deviceID)
+	slog.InfoContext(ctx, "disconnect: nats device-offline published",
+		logkit.UserID(userID),
+		slog.String("kind", "disconnect"), slog.String("scope", "websocket"),
+		slog.String("subject", string(s.offlineSubject)), slog.String("device_id", deviceID),
+		logkit.Component("disconnect"))
 }
 
 // Compile-time assertion: Service satisfies the Handler interface.

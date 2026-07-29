@@ -20,7 +20,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	resumeuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
@@ -28,7 +30,6 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // resumePayload is the inbound wire shape: { "accessToken": "<JWT>" }.
@@ -56,7 +57,9 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -81,7 +84,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// Session expiry synced to the fresh token. No wire ack is part
 		// of the contract — subsequent events simply pass the guard
 		// again. Logged for observability.
-		logger.Info("access-token resume: session resumed", "socket_id", socketID)
+		slog.Info("access-token resume: session resumed", "socket_id", socketID)
 		return nil
 
 	case errors.Is(err, auth.ErrInvalidToken),
@@ -93,7 +96,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// detail leakage). The socket is NOT disconnected here: the
 		// client may retry resume with a correct token; if it never
 		// does, the next real event trips the per-event guard.
-		logger.Info("access-token resume: denied", "socket_id", socketID, "reason", err)
+		slog.Info("access-token resume: denied", "socket_id", socketID, "reason", err)
 		_ = h.errors.EmitAccessDenied(ctx, socketID)
 		return nil
 

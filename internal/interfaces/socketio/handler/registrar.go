@@ -23,8 +23,12 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"time"
 
+	"github.com/matfagroup/otelkit/logkit"
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/socketsession"
@@ -33,7 +37,6 @@ import (
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/interfaces/socketio/hello"
 	ratelimitmw "socket-gateway-service/internal/interfaces/socketio/ratelimit"
-	"socket-gateway-service/pkg/logger"
 )
 
 // authBypassEvents lists inbound event names that BYPASS the per-event
@@ -113,19 +116,28 @@ func Install(
 	for _, r := range registrars {
 		known[r.Event()] = struct{}{}
 	}
-	logger.Info("socketio installer ready", "registered_events", keys(known))
+	slog.Info("socketio installer ready",
+		slog.Any("registered_events", keys(known)),
+		logkit.Component("socketio"),
+	)
 
 	io.Of("/", nil).On("connection", func(args ...any) {
 		s, ok := args[0].(*socket.Socket)
 		if !ok {
-			logger.Warn("socketio connection arg not *socket.Socket")
+			slog.Warn("socketio connection arg not *socket.Socket",
+				logkit.Component("socketio"),
+			)
 			return
 		}
+		wskit.ConnectionOpened(context.Background(), "websocket")
 		// Captured once per connection — closed over by the auth
 		// middleware, the disconnect hook, and the NOT_FOUND OnAny
 		// listener below.
 		socketID := string(s.Id())
-		logger.Info("socket connected", "socket_id", socketID)
+		slog.Info("socket connected",
+			slog.String("socket_id", socketID),
+			logkit.Component("socketio"),
+		)
 
 		// Connect-time authentication (server-initiated hook). Builds
 		// the session from the gateway-injected JWT headers, stores it,
@@ -170,7 +182,11 @@ func Install(
 				if name, ok := evtArgs[0].(string); ok {
 					eventName = name
 					if _, bypass := authBypassEvents[name]; bypass {
-						logger.Debug("auth bypass", "socket_id", socketID, "event", name)
+						slog.DebugContext(context.Background(), "auth bypass",
+							slog.String("socket_id", socketID),
+							slog.String("event", name),
+							logkit.Component("socketio"),
+						)
 						next(nil)
 						return
 					}
@@ -180,26 +196,40 @@ func Install(
 			_, result := authValidator.Validate(context.Background(), socketID)
 			switch result {
 			case socketsession.AuthValid:
-				logger.Debug("auth valid", "socket_id", socketID, "event", eventName)
+				slog.DebugContext(context.Background(), "auth valid",
+					slog.String("socket_id", socketID),
+					slog.String("event", eventName),
+					logkit.Component("socketio"),
+				)
 				next(nil)
 			case socketsession.AuthExpiredWithinGrace:
 				// Token expired but within grace — notify, keep the
 				// socket, and still process this event.
-				logger.Info("auth token expired (within grace); notifying, processing event",
-					"socket_id", socketID, "event", eventName)
+				slog.InfoContext(context.Background(), "auth token expired (within grace); notifying, processing event",
+					slog.String("socket_id", socketID),
+					slog.String("event", eventName),
+					logkit.Component("socketio"),
+				)
 				_ = errResponder.EmitAccessTokenExpired(context.Background(), socketID)
 				next(nil)
 			case socketsession.AuthExpiredOverGrace:
 				// Token expired past grace — notify BEFORE disconnecting
 				// so the client receives the event, then block.
-				logger.Info("auth token expired (over grace); notifying, disconnecting",
-					"socket_id", socketID, "event", eventName)
+				slog.InfoContext(context.Background(), "auth token expired (over grace); notifying, disconnecting",
+					slog.String("socket_id", socketID),
+					slog.String("event", eventName),
+					logkit.Component("socketio"),
+				)
 				_ = errResponder.EmitAccessTokenExpired(context.Background(), socketID)
 				s.Disconnect(true)
 				next(errAuthBlocked)
 			default:
 				// Invalid / missing session identity — silent disconnect.
-				logger.Info("auth denied; disconnecting", "socket_id", socketID, "event", eventName)
+				slog.InfoContext(context.Background(), "auth denied; disconnecting",
+					slog.String("socket_id", socketID),
+					slog.String("event", eventName),
+					logkit.Component("socketio"),
+				)
 				s.Disconnect(true)
 				next(errAuthBlocked)
 			}
@@ -222,7 +252,10 @@ func Install(
 			} else if rlRejectOnMissingUser {
 				// No bound identity (the connect hook should have prevented
 				// this) — refuse rather than limit an empty key.
-				logger.Warn("ratelimit: missing identity at connect; disconnecting", "socket_id", socketID)
+				slog.WarnContext(context.Background(), "ratelimit: missing identity at connect; disconnecting",
+					slog.String("socket_id", socketID),
+					logkit.Component("socketio"),
+				)
 				s.Disconnect(true)
 			}
 		}
@@ -236,11 +269,16 @@ func Install(
 		// cleanup is reusable across both). socketID is captured
 		// at the top of this connection callback (reused here).
 		s.On("disconnect", func(reasonArgs ...any) {
-			var reason any
+			var reason string
 			if len(reasonArgs) > 0 {
-				reason = reasonArgs[0]
+				reason = fmt.Sprint(reasonArgs[0])
 			}
-			logger.Info("socket disconnected", "socket_id", socketID, "reason", reason)
+			wskit.ConnectionClosed(context.Background(), reason)
+			slog.InfoContext(context.Background(), "socket disconnected",
+				slog.String("socket_id", socketID),
+				slog.String("reason", reason),
+				logkit.Component("socketio"),
+			)
 
 			// ORDERING IS LOAD-BEARING. Handle reads the session
 			// from the store and captures its fields into the
@@ -254,7 +292,11 @@ func Install(
 		})
 
 		for _, r := range registrars {
-			logger.Debug("registrar bound", "socket_id", socketID, "event", r.Event())
+			slog.DebugContext(context.Background(), "registrar bound",
+				slog.String("socket_id", socketID),
+				slog.String("event", r.Event()),
+				logkit.Component("socketio"),
+			)
 			r.Bind(s)
 		}
 
@@ -266,19 +308,34 @@ func Install(
 		// captured above for the disconnect hook.)
 		s.OnAny(func(evtArgs ...any) {
 			if len(evtArgs) == 0 {
-				logger.Debug("OnAny empty args", "socket_id", socketID)
+				slog.DebugContext(context.Background(), "OnAny empty args",
+					slog.String("socket_id", socketID),
+					logkit.Component("socketio"),
+				)
 				return
 			}
 			eventName, ok := evtArgs[0].(string)
 			if !ok {
-				logger.Warn("OnAny non-string event name", "socket_id", socketID, "raw", evtArgs[0])
+				slog.WarnContext(context.Background(), "OnAny non-string event name",
+					slog.String("socket_id", socketID),
+					slog.Any("raw", evtArgs[0]),
+					logkit.Component("socketio"),
+				)
 				return
 			}
 			if _, isKnown := known[eventName]; isKnown {
-				logger.Debug("event received", "socket_id", socketID, "event", eventName)
+				slog.DebugContext(context.Background(), "event received",
+					slog.String("socket_id", socketID),
+					slog.String("event", eventName),
+					logkit.Component("socketio"),
+				)
 				return
 			}
-			logger.Info("unknown event", "socket_id", socketID, "event", eventName)
+			slog.InfoContext(context.Background(), "unknown event",
+				slog.String("socket_id", socketID),
+				slog.String("event", eventName),
+				logkit.Component("socketio"),
+			)
 			_ = errResponder.EmitNotFound(context.Background(), socketID)
 		})
 	})

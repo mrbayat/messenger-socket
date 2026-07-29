@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
+	"log/slog"
 
 	"github.com/IBM/sarama"
+	"github.com/matfagroup/otelkit/kafkakit"
+	"github.com/matfagroup/otelkit/logkit"
 	"golang.org/x/sync/errgroup"
 
 	"socket-gateway-service/internal/application/port"
@@ -76,7 +78,7 @@ func (r *ConsumerRunner) Run(ctx context.Context) error {
 		return fmt.Errorf("kafka runner: new group %s: %w", groupID, err)
 	}
 
-	sess := &sessionHandler{byTopic: handlersByTopic}
+	sess := &sessionHandler{byTopic: handlersByTopic, groupID: groupID}
 
 	g, gctx := errgroup.WithContext(ctx)
 
@@ -117,8 +119,11 @@ func (r *ConsumerRunner) Run(ctx context.Context) error {
 				if !ok {
 					return nil
 				}
-				// TODO(observability): structured log with group+err.
-				fmt.Fprintf(os.Stderr, "kafka runner: group=%s err=%v\n", groupID, err)
+				slog.WarnContext(gctx, "kafka runner: consumer group error",
+					slog.String("group", groupID),
+					slog.String("error", err.Error()),
+					logkit.Component("kafka"),
+				)
 			}
 		}
 	})
@@ -131,6 +136,7 @@ func (r *ConsumerRunner) Run(ctx context.Context) error {
 // stateless beyond the topic→handler routing table.
 type sessionHandler struct {
 	byTopic map[string]port.TopicHandler
+	groupID string
 }
 
 // Setup is called at the beginning of a new session, before
@@ -169,7 +175,10 @@ func (s *sessionHandler) ConsumeClaim(sess sarama.ConsumerGroupSession, claim sa
 				sess.MarkMessage(msg, "")
 				continue
 			}
-			safeHandle(sess.Context(), h, msg)
+			_ = kafkakit.Consume(msg, s.groupID, func(ctx context.Context) error {
+				safeHandle(ctx, h, msg)
+				return nil
+			})
 			// Commit policy: ALWAYS mark, regardless of handler
 			// outcome. Auto-commit is on (1s interval, sarama
 			// default) so the marked offset lands on the broker
@@ -194,18 +203,22 @@ func (s *sessionHandler) ConsumeClaim(sess sarama.ConsumerGroupSession, claim sa
 func safeHandle(ctx context.Context, h port.TopicHandler, msg *sarama.ConsumerMessage) {
 	defer func() {
 		if r := recover(); r != nil {
-			// TODO(observability): structured log with topic+partition+offset+panic.
-			fmt.Fprintf(os.Stderr,
-				"kafka runner: handler panic: topic=%s partition=%d offset=%d panic=%v\n",
-				msg.Topic, msg.Partition, msg.Offset, r,
+			slog.ErrorContext(ctx, "kafka runner: handler panic",
+				slog.String("topic", msg.Topic),
+				slog.Int("partition", int(msg.Partition)),
+				slog.Int64("offset", msg.Offset),
+				slog.Any("panic", r),
+				logkit.Component("kafka"),
 			)
 		}
 	}()
 	if err := h.Handle(ctx, msg.Value); err != nil {
-		// TODO(observability): structured log with topic+partition+offset+err.
-		fmt.Fprintf(os.Stderr,
-			"kafka runner: handler error: topic=%s partition=%d offset=%d err=%v\n",
-			msg.Topic, msg.Partition, msg.Offset, err,
+		slog.WarnContext(ctx, "kafka runner: handler error",
+			slog.String("topic", msg.Topic),
+			slog.Int("partition", int(msg.Partition)),
+			slog.Int64("offset", msg.Offset),
+			slog.String("error", err.Error()),
+			logkit.Component("kafka"),
 		)
 	}
 }

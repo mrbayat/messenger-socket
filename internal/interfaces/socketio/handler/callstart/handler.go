@@ -45,7 +45,9 @@ package callstart
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 	"golang.org/x/sync/errgroup"
 
@@ -57,7 +59,6 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements handler.Registrar for CALL_START. Stateless
@@ -112,7 +113,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -148,7 +157,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// deliver both CALL_RINGING and CALL_INCOMING into the same
 	// personal room. Reject as BAD_REQUEST before any block lookup.
 	if payload.CalleeID == callerUserID {
-		logger.Info("call:start self-call rejected", "socket_id", socketID, "caller_id", callerUserID)
+		slog.Info("call:start self-call rejected", "socket_id", socketID, "caller_id", callerUserID)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
@@ -172,7 +181,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if blocked {
 		// Generic CALL_REJECTED with empty data — NO reason field,
 		// NO callerId echo. Preserves block invisibility.
-		logger.Info("call:start blocked; emitting call:rejected", "socket_id", socketID, "caller_id", callerUserID)
+		slog.Info("call:start blocked; emitting call:rejected", "socket_id", socketID, "caller_id", callerUserID)
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallRejected, struct{}{}))
 		return nil
 	}
@@ -225,7 +234,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		}
 	}
 
-	logger.Info("call:start ringing", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callerUserID, "callee_id", payload.CalleeID)
+	slog.Info("call:start ringing", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callerUserID, "callee_id", payload.CalleeID)
 	return nil
 }
 

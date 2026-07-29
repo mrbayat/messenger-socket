@@ -34,13 +34,13 @@ package directmessagenotification
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/notification"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Service implements directmessage.MessageNotificationProcessor.
@@ -124,7 +124,7 @@ func (s *Service) Process(
 			// notification on a real offline receiver) just means
 			// the user finds out about the new message on their
 			// next chat-list refresh — much less harmful.
-			logger.Warn("direct-message-notification: presence lookup failed; skipping notification (fail-as-online)",
+			slog.Warn("direct-message-notification: presence lookup failed; skipping notification (fail-as-online)",
 				"category", "NOTIFICATION",
 				"sub_category", "CHAT_DIRECT_NEW",
 				"chat_id", chatID,
@@ -164,7 +164,7 @@ func (s *Service) Process(
 			// this error. The user just won't get a push for THIS
 			// message; the next message they receive while still
 			// inactive will trigger another notification attempt.
-			logger.Error("direct-message-notification: publish failed; swallowing",
+			slog.Error("direct-message-notification: publish failed; swallowing",
 				"category", "NOTIFICATION",
 				"sub_category", "CHAT_DIRECT_NEW",
 				"chat_id", chatID,
@@ -175,7 +175,7 @@ func (s *Service) Process(
 			return
 		}
 
-		logger.Info("direct-message-notification: chat:direct:new published for offline receiver",
+		slog.Info("direct-message-notification: chat:direct:new published for offline receiver",
 			"category", "NOTIFICATION",
 			"sub_category", "CHAT_DIRECT_NEW",
 			"chat_id", chatID,

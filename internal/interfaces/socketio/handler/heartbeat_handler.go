@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/usecase/heartbeat"
@@ -30,6 +31,8 @@ func (HeartbeatHandler) Event() string { return event.Heartbeat }
 func (h *HeartbeatHandler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	s.On(h.Event(), func(_ ...any) {
-		_ = h.uc.Handle(context.Background(), socketID)
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return h.uc.Handle(ctx, socketID)
+		}, wskit.WithConnectionID(socketID))
 	})
 }

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/logkit"
 	"golang.org/x/sync/errgroup"
 
 	"socket-gateway-service/internal/application/port"
@@ -176,34 +178,27 @@ func (a *app) runUntilDone(ctx context.Context) error {
 // gRPC connection manager (which would otherwise pull conns out from
 // under any in-flight async task).
 func (a *app) shutdown() error {
+	slog.Info("gateway shutting down", logkit.Component("main"))
 	var errs []error
-	if err := a.SocketIO.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("socketio-server: %w", err))
+	closeStep := func(name string, fn func() error) {
+		if err := fn(); err != nil {
+			slog.Warn("shutdown step failed",
+				slog.String("step", name),
+				slog.String("error", err.Error()),
+				logkit.Component("main"),
+			)
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+		}
 	}
-	if err := a.AsyncRunner.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("async-runner: %w", err))
-	}
-	if err := a.GRPCManager.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("grpc-manager: %w", err))
-	}
-	if err := a.Consumer.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("kafka-consumer: %w", err))
-	}
-	if err := a.Publisher.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("kafka-producer: %w", err))
-	}
-	if err := a.SyncPublisher.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("kafka-sync-producer: %w", err))
-	}
-	if err := a.NATSClient.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("nats: %w", err))
-	}
-	if err := a.Cache.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("redis: %w", err))
-	}
-	if err := a.Cassandra.Close(); err != nil {
-		errs = append(errs, fmt.Errorf("cassandra: %w", err))
-	}
+	closeStep("socketio-server", a.SocketIO.Close)
+	closeStep("async-runner", a.AsyncRunner.Close)
+	closeStep("grpc-manager", a.GRPCManager.Close)
+	closeStep("kafka-consumer", a.Consumer.Close)
+	closeStep("kafka-producer", a.Publisher.Close)
+	closeStep("kafka-sync-producer", a.SyncPublisher.Close)
+	closeStep("nats", a.NATSClient.Close)
+	closeStep("redis", a.Cache.Close)
+	closeStep("cassandra", a.Cassandra.Close)
 	return errors.Join(errs...)
 }
 

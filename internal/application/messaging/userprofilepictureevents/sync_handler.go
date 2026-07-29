@@ -2,6 +2,7 @@ package userprofilepictureevents
 
 import (
 	"context"
+	"log/slog"
 	"sync"
 
 	"socket-gateway-service/internal/application/response"
@@ -13,7 +14,6 @@ import (
 	"socket-gateway-service/internal/domain/contact"
 	"socket-gateway-service/internal/domain/event"
 	responsedomain "socket-gateway-service/internal/domain/response"
-	"socket-gateway-service/pkg/logger"
 )
 
 // pictureStatus is the value carried in the outbound payload's
@@ -108,7 +108,7 @@ func (h *SyncHandler) handle(ctx context.Context, userID string, status pictureS
 	go func() {
 		defer wg.Done()
 		if err := h.notifyContacts(ctx, userID, status); err != nil {
-			logger.Error("user.profile-picture.events: notify contacts failed",
+			slog.Error("user.profile-picture.events: notify contacts failed",
 				"userId", userID,
 				"status", string(status),
 				"err", err)
@@ -120,7 +120,7 @@ func (h *SyncHandler) handle(ctx context.Context, userID string, status pictureS
 	go func() {
 		defer wg.Done()
 		if err := h.notifyOwnDevices(ctx, userID, status); err != nil {
-			logger.Error("user.profile-picture.events: notify own devices failed",
+			slog.Error("user.profile-picture.events: notify own devices failed",
 				"userId", userID,
 				"status", string(status),
 				"err", err)

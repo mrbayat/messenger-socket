@@ -27,9 +27,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/response"
@@ -39,7 +41,6 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // sync:error codes emitted on the client-fault path.
@@ -135,7 +136,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -211,7 +220,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if err := h.dispatch.EmitLocal(ctx, socketID, started); err != nil {
 		// Socket dropped mid-flow — the session is already persisted;
 		// a reconnect re-issues request_bootstrap and reuses it.
-		logger.Warn("sync request_bootstrap: started emit failed",
+		slog.Warn("sync request_bootstrap: started emit failed",
 			"socket_id", socketID, "user_id", session.UserID, "err", err)
 	}
 	return nil
@@ -246,7 +255,7 @@ func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstraps
 		},
 	})
 	if err := h.dispatch.RouteToDevice(ctx, sess.UserID, sess.PrimaryDeviceID, frame); err != nil {
-		logger.Warn("sync request_bootstrap: notify primary device failed (best-effort)",
+		slog.Warn("sync request_bootstrap: notify primary device failed (best-effort)",
 			"session_id", sess.SessionID,
 			"primary_device_id", sess.PrimaryDeviceID,
 			"err", err)
@@ -258,7 +267,7 @@ func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstraps
 func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 	frame := response.Error(event.SyncError, syncErrorData{Code: code})
 	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
-		logger.Warn("sync request_bootstrap: error emit failed",
+		slog.Warn("sync request_bootstrap: error emit failed",
 			"socket_id", socketID, "code", code, "err", err)
 	}
 }

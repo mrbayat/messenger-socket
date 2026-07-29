@@ -4,20 +4,20 @@
 // service). Five methods, three callers today:
 //
 //   - GetUserDeviceIDs(userID)             → device IDs only (cheap;
-//                                              consumed by GET_MY_DEVICES
-//                                              + IDENTIFY).
+//     consumed by GET_MY_DEVICES
+//   - IDENTIFY).
 //   - GetOtherUserDeviceIDs(userID, devID) → IDs minus excluded.
 //   - GetUserDevices(userID)               → full UserDeviceInfo
-//                                              objects (HGETALL + parse;
-//                                              consumed by the admin-
-//                                              only GET_MY_FULL_DEVICES).
+//     objects (HGETALL + parse;
+//     consumed by the admin-
+//     only GET_MY_FULL_DEVICES).
 //   - GetOtherUserDevices(userID, devID)   → full objects minus excluded.
 //   - EnsureUserDevicesCached(userID)      → fire-and-forget bootstrap
-//                                              (the IDENTIFY pre-warm uses
-//                                              the synchronous Get* path
-//                                              now, but the method is kept
-//                                              for callers that only need
-//                                              hydration without a read).
+//     (the IDENTIFY pre-warm uses
+//     the synchronous Get* path
+//     now, but the method is kept
+//     for callers that only need
+//     hydration without a read).
 //
 // SHARED BOOTSTRAP: every read path runs the same EXISTS → on-miss
 // gRPC-hydrate → re-EXISTS sequence via ensureCachePopulated. That
@@ -54,12 +54,12 @@ package userdevicequery
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strings"
 
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/domain/userdevice"
-	"socket-gateway-service/pkg/logger"
 )
 
 // UserDeviceQueryService is the application-side abstraction for
@@ -130,11 +130,11 @@ func NewService(
 //
 // Returns:
 //   - (true, nil)  — key is populated and ready for the caller's
-//                    final read (HGETALL).
+//     final read (HGETALL).
 //   - (false, nil) — best-effort hydration finished but the key is
-//                    still absent. Callers should return [].
+//     still absent. Callers should return [].
 //   - (_, err)     — Redis-transport failure. Callers propagate so
-//                    the handler emits INTERNAL_SERVER_ERROR.
+//     the handler emits INTERNAL_SERVER_ERROR.
 //
 // gRPC errors are caught HERE (log warn, return false, nil) — the
 // resilient client's retry budget has already been spent; further
@@ -145,21 +145,21 @@ func (s *Service) ensureCachePopulated(ctx context.Context, userID, key string) 
 		return false, err
 	}
 	if exists {
-		logger.Info("user-device query: cache hit",
+		slog.Info("user-device query: cache hit",
 			"user_id", userID, "key", key)
 		return true, nil
 	}
 
-	logger.Info("user-device query: cache miss; triggering hydration",
+	slog.Info("user-device query: cache miss; triggering hydration",
 		"user_id", userID, "key", key)
 
 	cached, grpcErr := s.deviceCache.CacheUserDevices(ctx, userID)
 	if grpcErr != nil {
-		logger.Warn("user-device query: gRPC hydration failed",
+		slog.Warn("user-device query: gRPC hydration failed",
 			"user_id", userID, "err", grpcErr)
 		return false, nil
 	}
-	logger.Info("user-device query: gRPC hydration completed",
+	slog.Info("user-device query: gRPC hydration completed",
 		"user_id", userID, "cached", cached)
 
 	existsAfter, err := s.cache.Exists(ctx, key)
@@ -167,7 +167,7 @@ func (s *Service) ensureCachePopulated(ctx context.Context, userID, key string) 
 		return false, err
 	}
 	if !existsAfter {
-		logger.Info("user-device query: cache still empty after hydration",
+		slog.Info("user-device query: cache still empty after hydration",
 			"user_id", userID)
 		return false, nil
 	}
@@ -202,7 +202,7 @@ func (s *Service) GetUserDeviceIDs(ctx context.Context, userID string) ([]string
 	if err != nil {
 		return nil, err
 	}
-	logger.Info("user-device query: device IDs fetched",
+	slog.Info("user-device query: device IDs fetched",
 		"user_id", userID, "device_count", len(ids))
 	return ids, nil
 }
@@ -258,7 +258,7 @@ func (s *Service) GetUserDevices(ctx context.Context, userID string) ([]userdevi
 	if err != nil {
 		return nil, err
 	}
-	logger.Info("user-device query: full devices fetched",
+	slog.Info("user-device query: full devices fetched",
 		"user_id", userID, "device_count", len(devices))
 	return devices, nil
 }
@@ -293,7 +293,7 @@ func (s *Service) EnsureUserDevicesCached(_ context.Context, userID string) {
 	s.async.Run(func(taskCtx context.Context) {
 		key := keys.UserDevices(userID)
 		if _, err := s.ensureCachePopulated(taskCtx, userID, key); err != nil {
-			logger.Warn("user-device query: ensure — Redis failure",
+			slog.Warn("user-device query: ensure — Redis failure",
 				"user_id", userID, "err", err)
 		}
 	})
@@ -311,7 +311,7 @@ func (s *Service) fetchDeviceIDs(ctx context.Context, key, userID string) ([]str
 	pairs, err := s.cache.HGetAll(ctx, key)
 	if err != nil {
 		if isWrongTypeErr(err) {
-			logger.Warn("user-device query: HGETALL returned WRONGTYPE; legacy SET-shaped cache, returning empty",
+			slog.Warn("user-device query: HGETALL returned WRONGTYPE; legacy SET-shaped cache, returning empty",
 				"user_id", userID, "key", key, "err", err)
 			return []string{}, nil
 		}
@@ -337,7 +337,7 @@ func (s *Service) fetchDevices(ctx context.Context, key, userID string) ([]userd
 	pairs, err := s.cache.HGetAll(ctx, key)
 	if err != nil {
 		if isWrongTypeErr(err) {
-			logger.Warn("user-device query: HGETALL returned WRONGTYPE; legacy SET-shaped cache, returning empty",
+			slog.Warn("user-device query: HGETALL returned WRONGTYPE; legacy SET-shaped cache, returning empty",
 				"user_id", userID, "key", key, "err", err)
 			return []userdevice.UserDeviceInfo{}, nil
 		}
@@ -366,7 +366,7 @@ func (s *Service) fetchDevices(ctx context.Context, key, userID string) ([]userd
 			AppVersion       string `json:"appVersion"`
 		}
 		if err := json.Unmarshal([]byte(raw), &meta); err != nil {
-			logger.Warn("user-device query: corrupt device metadata; skipping entry",
+			slog.Warn("user-device query: corrupt device metadata; skipping entry",
 				"user_id", userID, "device_id", deviceID, "err", err)
 			continue
 		}

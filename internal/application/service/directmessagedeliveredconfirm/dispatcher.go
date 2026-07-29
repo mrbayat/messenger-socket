@@ -52,12 +52,12 @@ package directmessagedeliveredconfirm
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/deviceevent"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Service implements
@@ -117,7 +117,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveredConfir
 		// + return nil — the DELIVERED_ACK handler's flow continues;
 		// the receiver's ack was processed; the sender-side confirm
 		// is a best-effort companion sync.
-		logger.Warn("direct-message-delivered-confirm: device resolution failed; skipping fanout",
+		slog.Warn("direct-message-delivered-confirm: device resolution failed; skipping fanout",
 			"category", "DISPATCH",
 			"subCategory", "DELIVERED_CONFIRM",
 			"sender_id", in.SenderID,
@@ -130,7 +130,7 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.DeliveredConfir
 		// No sender devices to confirm to (sender is fully offline,
 		// OR only the receiver's own device is in the sender's list
 		// in the self-message edge case — already filtered).
-		logger.Debug("direct-message-delivered-confirm: no target devices; skipping fanout",
+		slog.Debug("direct-message-delivered-confirm: no target devices; skipping fanout",
 			"category", "DISPATCH",
 			"subCategory", "DELIVERED_CONFIRM",
 			"sender_id", in.SenderID,

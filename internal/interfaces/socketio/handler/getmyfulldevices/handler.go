@@ -27,7 +27,9 @@ package getmyfulldevices
 
 import (
 	"context"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/response"
@@ -38,7 +40,6 @@ import (
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/domain/userdevice"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // AckData is the wire shape of GET_MY_FULL_DEVICES_ACK's data
@@ -80,7 +81,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -104,7 +113,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		return nil
 	}
 	if session.UserID == "" || session.DeviceID == "" {
-		logger.Warn("get-my-full-devices: malformed session (missing userId or deviceId)",
+		slog.Warn("get-my-full-devices: malformed session (missing userId or deviceId)",
 			"socket_id", socketID)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
@@ -121,7 +130,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 	// MUST NOT log the actual role value (RBAC structure can be
 	// sensitive).
 	if !socketsession.IsMobile(session.Role) {
-		logger.Warn("get-my-full-devices: access denied (non-admin)",
+		slog.Warn("get-my-full-devices: access denied (non-admin)",
 			"user_id", session.UserID)
 		_ = h.errors.EmitAccessDenied(ctx, socketID)
 		return nil
@@ -142,7 +151,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		devices = []userdevice.UserDeviceInfo{}
 	}
 
-	logger.Info("get-my-full-devices: ack",
+	slog.Info("get-my-full-devices: ack",
 		"user_id", session.UserID,
 		"excluded_device_id", session.DeviceID,
 		"device_count", len(devices))
@@ -152,7 +161,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 	ack := response.Success(event.GetMyFullDevicesAck, AckData{Devices: devices})
 	if err := h.dispatch.EmitLocal(ctx, socketID, ack); err != nil {
 		// Socket dropped mid-flow. Log + swallow.
-		logger.Warn("get-my-full-devices: ack emit failed",
+		slog.Warn("get-my-full-devices: ack emit failed",
 			"socket_id", socketID, "user_id", session.UserID, "err", err)
 	}
 	return nil

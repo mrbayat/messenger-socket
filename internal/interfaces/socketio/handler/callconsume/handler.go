@@ -47,7 +47,9 @@ package callconsume
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/port"
@@ -59,7 +61,6 @@ import (
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	mediapb "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // Handler implements handler.Registrar for the inbound CALL_CONSUME
@@ -109,7 +110,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -139,7 +148,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// member; any RequireCallMember failure emits the categorical
 	// CALL_NOTFOUND.
 	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
-		logger.Warn("call:consume not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID, "error", err.Error())
+		slog.Warn("call:consume not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
@@ -162,13 +171,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// reported a failure reason. Log it server-side; client gets a
 	// generic INTERNAL_SERVER_ERROR.
 	if grpcErr := resp.GetError(); grpcErr != "" {
-		logger.Warn("call:consume: media returned error field", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID, "grpc_response_error", grpcErr)
+		slog.Warn("call:consume: media returned error field", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID, "grpc_response_error", grpcErr)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
 	// MISSING-ID anomaly: distinct log from the error-field path.
 	if resp.GetId() == "" {
-		logger.Warn("call:consume: media returned empty consumer id", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID)
+		slog.Warn("call:consume: media returned empty consumer id", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
@@ -187,7 +196,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
-	logger.Info("call:consume success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID, "consumer_id", resp.GetId(), "kind", resp.GetKind())
+	slog.Info("call:consume success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID, "consumer_id", resp.GetId(), "kind", resp.GetKind())
 	return nil
 }
 

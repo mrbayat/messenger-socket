@@ -14,9 +14,9 @@ package deferrednoop
 
 import (
 	"context"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/pkg/logger"
 )
 
 // DeferredNoopEmitter is a dead-code-only port.Emitter. Do not use it for
@@ -29,30 +29,30 @@ func NewDeferredNoopEmitter() *DeferredNoopEmitter { return &DeferredNoopEmitter
 var _ port.Emitter = (*DeferredNoopEmitter)(nil)
 
 func (DeferredNoopEmitter) EmitToSocket(_ context.Context, socketID string, _ any) error {
-	logger.Warn("deferrednoop.Emitter.EmitToSocket invoked — deferred TODO(routing) site still wired to stub; not a real emit",
+	slog.Warn("deferrednoop.Emitter.EmitToSocket invoked — deferred TODO(routing) site still wired to stub; not a real emit",
 		"socket_id", socketID)
 	return nil
 }
 
 func (DeferredNoopEmitter) EmitToRoom(_ context.Context, room string, _ any) error {
-	logger.Warn("deferrednoop.Emitter.EmitToRoom invoked — deferred TODO(routing) site still wired to stub; not a real emit",
+	slog.Warn("deferrednoop.Emitter.EmitToRoom invoked — deferred TODO(routing) site still wired to stub; not a real emit",
 		"room", room)
 	return nil
 }
 
 func (DeferredNoopEmitter) EmitToRoomExcept(_ context.Context, room, excludeSocketID string, _ any) error {
-	logger.Warn("deferrednoop.Emitter.EmitToRoomExcept invoked — deferred TODO(routing) site still wired to stub; not a real emit",
+	slog.Warn("deferrednoop.Emitter.EmitToRoomExcept invoked — deferred TODO(routing) site still wired to stub; not a real emit",
 		"room", room, "exclude_socket_id", excludeSocketID)
 	return nil
 }
 
 func (DeferredNoopEmitter) EmitToRooms(_ context.Context, rooms []string, _ any) error {
-	logger.Warn("deferrednoop.Emitter.EmitToRooms invoked — deferred TODO(routing) site still wired to stub; not a real emit",
+	slog.Warn("deferrednoop.Emitter.EmitToRooms invoked — deferred TODO(routing) site still wired to stub; not a real emit",
 		"room_count", len(rooms))
 	return nil
 }
 
 func (DeferredNoopEmitter) EmitToAll(_ context.Context, _ any) error {
-	logger.Warn("deferrednoop.Emitter.EmitToAll invoked — deferred TODO(routing) site still wired to stub; not a real emit")
+	slog.Warn("deferrednoop.Emitter.EmitToAll invoked — deferred TODO(routing) site still wired to stub; not a real emit")
 	return nil
 }

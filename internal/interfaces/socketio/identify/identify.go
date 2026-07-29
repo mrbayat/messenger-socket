@@ -23,12 +23,13 @@ package identify
 import (
 	"context"
 	"encoding/json"
-	"fmt"
+	"log/slog"
 	"math/rand/v2"
 	"net/http"
-	"os"
 	"time"
 
+	"github.com/matfagroup/otelkit/logkit"
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/port"
@@ -43,7 +44,6 @@ import (
 	"socket-gateway-service/internal/domain/presence"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // EventIdentify is the inbound client event name; EventIdentifyAck
@@ -248,15 +248,23 @@ func (h *Handler) Bind(s *socket.Socket) {
 		h.Event(),
 	)
 	s.On(h.Event(), func(args ...any) {
-		if err := wrapped(context.Background(), socketID, args); err != nil {
-			// Infra error / panic: WithErrorRecovery already surfaced
-			// INTERNAL_SERVER_ERROR. Close the socket so a failed
-			// IDENTIFY never leaves a connected-but-unauthenticated
-			// socket. The handled-failure paths (BAD_REQUEST /
-			// ACCESS_DENIED) disconnect inline inside handleWith and
-			// return nil, so they don't reach here.
-			s.Disconnect(true)
+		run := func(ctx context.Context) error {
+			if err := wrapped(ctx, socketID, args); err != nil {
+				// Infra error / panic: WithErrorRecovery already surfaced
+				// INTERNAL_SERVER_ERROR. Close the socket so a failed
+				// IDENTIFY never leaves a connected-but-unauthenticated
+				// socket. The handled-failure paths (BAD_REQUEST /
+				// ACCESS_DENIED) disconnect inline inside handleWith and
+				// return nil, so they don't reach here.
+				s.Disconnect(true)
+			}
+			return nil
 		}
+		if session, ok := h.store.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), run, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), run, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -324,7 +332,7 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		onlineDevs := h.onlineDevices
 		h.async.Run(func(taskCtx context.Context) {
 			if err := onlineDevs.AddDevice(taskCtx, addUserID, addDeviceID); err != nil {
-				logger.Warn("identify: AddDevice failed (best-effort; fire-and-forget)",
+				slog.Warn("identify: AddDevice failed (best-effort; fire-and-forget)",
 					"user_id", addUserID,
 					"device_id", addDeviceID,
 					"err", err,
@@ -344,7 +352,7 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			adminDevs := h.adminDevices
 			h.async.Run(func(taskCtx context.Context) {
 				if err := adminDevs.Track(taskCtx, addUserID, addDeviceID); err != nil {
-					logger.Warn("identify: admin Track failed (best-effort; fire-and-forget)",
+					slog.Warn("identify: admin Track failed (best-effort; fire-and-forget)",
 						"user_id", addUserID,
 						"device_id", addDeviceID,
 						"err", err,
@@ -377,7 +385,7 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		// successfully in Step 2 deserves to complete.
 		otherDevices, err := h.userDeviceQuery.GetOtherUserDeviceIDs(ctx, session.UserID, session.DeviceID)
 		if err != nil {
-			logger.Warn("identify: device list fetch failed; degrading IDENTIFY_ACK to empty devices",
+			slog.Warn("identify: device list fetch failed; degrading IDENTIFY_ACK to empty devices",
 				"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
 			otherDevices = []string{}
 		}
@@ -415,7 +423,7 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			// presence service the device is online when we just
 			// failed to talk to it.
 			// TODO(observability): log + metric.
-			fmt.Fprintf(os.Stderr, "identify: ack emit failed: socket=%s err=%v\n", socketID, err)
+			slog.WarnContext(ctx, "identify: ack emit failed", slog.String("socket_id", socketID), slog.Any("err", err), logkit.Component("identify"))
 			// The socket is already gone (emit failed); Disconnect(true)
 			// no-ops on an already-closed socket but keeps the
 			// "every failure disconnects" invariant uniform.
@@ -442,11 +450,11 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			IP:        session.RealIP,
 		})
 		if err != nil {
-			logger.Warn("identify: marshal device-online failed",
+			slog.Warn("identify: marshal device-online failed",
 				"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
 		} else if err := h.publisher.Publish(ctx, string(h.onlineSubject), payloadOnline); err != nil {
 			// TODO(observability): structured log + metric.
-			logger.Warn("identify: nats device-online publish failed",
+			slog.Warn("identify: nats device-online publish failed",
 				"subject", h.onlineSubject,
 				"user_id", session.UserID,
 				"device_id", session.DeviceID,

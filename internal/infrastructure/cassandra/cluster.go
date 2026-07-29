@@ -29,6 +29,7 @@ import (
 	"strings"
 
 	"github.com/gocql/gocql"
+	"github.com/matfagroup/otelkit/cassandrakit"
 
 	"socket-gateway-service/internal/infrastructure/config"
 )
@@ -115,6 +116,7 @@ func BuildCluster(cfg config.CassandraConfig) (*gocql.ClusterConfig, error) {
 		}
 	}
 
+	cassandrakit.Instrument(cluster)
 	return cluster, nil
 }
 
@@ -193,4 +195,3 @@ func buildTLSConfig(cfg config.CassandraConfig) (*tls.Config, error) {
 
 	return tlsCfg, nil
 }
-

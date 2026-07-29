@@ -21,7 +21,9 @@ package getmydevices
 
 import (
 	"context"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/response"
@@ -31,7 +33,6 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	"socket-gateway-service/pkg/logger"
 )
 
 // AckData is the wire shape of GET_MY_DEVICES_ACK's data block.
@@ -78,7 +79,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -99,7 +108,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		// Defensive: the auth flow should populate both. If either
 		// is empty, the session is malformed — log and surface as
 		// INTERNAL_SERVER_ERROR via the wrapper.
-		logger.Warn("get-my-devices: malformed session (missing userId or deviceId)",
+		slog.Warn("get-my-devices: malformed session (missing userId or deviceId)",
 			"socket_id", socketID)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
@@ -112,7 +121,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		return err
 	}
 
-	logger.Info("get-my-devices: ack",
+	slog.Info("get-my-devices: ack",
 		"user_id", session.UserID,
 		"excluded_device_id", session.DeviceID,
 		"device_count", len(others))
@@ -127,7 +136,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		// Socket dropped mid-flow. Log + swallow: nothing actionable
 		// here. WithErrorRecovery does not need to re-emit on a
 		// vanished socket.
-		logger.Warn("get-my-devices: ack emit failed",
+		slog.Warn("get-my-devices: ack emit failed",
 			"socket_id", socketID, "user_id", session.UserID, "err", err)
 	}
 	return nil

@@ -34,8 +34,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
+	"log/slog"
 
+	"github.com/matfagroup/otelkit/logkit"
+	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/response"
@@ -86,7 +88,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
 	s.On(h.Event(), func(args ...any) {
-		_ = wrapped(context.Background(), socketID, args)
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
 	})
 }
 
@@ -148,10 +158,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// TODO(observability): log + metric ACK emit failure.
 		// NEVER log the ciphertext; senderUserId + receiverId +
 		// chatId only.
-		fmt.Fprintf(os.Stderr,
-			"direct-message-delete-for-everyone-sync: ack emit failed: sender=%s receiver=%s chat=%s err=%v\n",
-			session.UserID, payload.ReceiverID, payload.ChatID, err,
-		)
+		slog.WarnContext(ctx, "direct-message-delete-for-everyone-sync: ack emit failed", slog.String("sender_user_id", session.UserID), slog.String("receiver_id", payload.ReceiverID), slog.String("chat_id", payload.ChatID), slog.Any("err", err), logkit.Component("directmessagedeleteforeveryonesync"))
 	}
 
 	return nil

@@ -23,11 +23,11 @@ package breaker
 
 import (
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
 	"socket-gateway-service/internal/infrastructure/grpc/resilience"
-	"socket-gateway-service/pkg/logger"
 )
 
 // State is the breaker's current mode.
@@ -217,10 +217,10 @@ func (b *Breaker) transition(to State) {
 	b.metrics.ObserveBreakerTransition(b.service, from.label(), to.label())
 	switch to {
 	case StateOpen:
-		logger.Warn("grpc breaker opened", "service", b.service, "failure_threshold", b.settings.FailureThreshold)
+		slog.Warn("grpc breaker opened", "service", b.service, "failure_threshold", b.settings.FailureThreshold)
 	case StateHalfOpen:
-		logger.Info("grpc breaker half-open (probing)", "service", b.service)
+		slog.Info("grpc breaker half-open (probing)", "service", b.service)
 	case StateClosed:
-		logger.Info("grpc breaker closed (recovered)", "service", b.service)
+		slog.Info("grpc breaker closed (recovered)", "service", b.service)
 	}
 }
