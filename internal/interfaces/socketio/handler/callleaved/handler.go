@@ -31,10 +31,16 @@
 //     the opposite of CALL_MUTE, which aborts.
 //
 //  7. Fan out CALL_ENDED { callRoomId, userId } to the remaining call
-//     members via directed routing (RouteToDevice per member). The
-//     leaver's own device is excluded (already removed from the Hash;
-//     its client tore down its UI on send). A per-target routing
-//     failure is logged and does not abort the fan-out to the others.
+//     members via directed routing (RouteToDevice per member). Member
+//     resolution is status-aware:
+//     - pending + leaver is the caller → notify every
+//       receiverDeviceID from CallSignalingData.Envelopes (the
+//       ringing callee devices; they are not yet in call:members).
+//     - otherwise → ListCallMembers from the call:members Hash.
+//     The leaver's own device is excluded (already removed from the
+//     Hash when using ListCallMembers; envelopes never include the
+//     caller). A per-target routing failure is logged and does not
+//     abort the fan-out to the others.
 //
 // No sensitive identity is logged in the foreign-user branch.
 package callleaved
@@ -150,7 +156,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// The call room must exist AND this device must be a recorded call
 	// member; any RequireCallMember failure emits the categorical
 	// CALL_NOTFOUND.
-	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
+	callData, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID)
+	if err != nil {
 		slog.Warn("call:leaved not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
@@ -184,11 +191,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	// Fan out CALL_ENDED to the remaining participants via directed
-	// routing. The leaver's own device is excluded (its client already
-	// tore down its UI on send, and RemoveCallMember just dropped it
-	// from the Hash). A per-target routing failure is logged and does
-	// NOT abort the fan-out to the others.
-	members, err := h.callState.ListCallMembers(ctx, callRoomID, "")
+	// routing. Member resolution:
+	//   - pending + leaver is the caller → envelope receiverDeviceIDs
+	//     (callee devices still ringing; not yet in call:members).
+	//   - otherwise → remaining entries in the call:members Hash.
+	members, err := resolveEndedTargets(ctx, h.callState, callRoomID, callData, userID)
 	if err != nil {
 		return err
 	}
@@ -204,6 +211,41 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	return nil
+}
+
+// resolveEndedTargets picks who receives CALL_ENDED after a leave.
+// When the call is still pending and the leaver is the original
+// caller, the callee devices have not joined call:members yet — fan
+// out to every envelope receiverDeviceID instead. Otherwise use the
+// remaining Hash members.
+func resolveEndedTargets(
+	ctx context.Context,
+	store call.CallStateStore,
+	callRoomID string,
+	callData call.CallSignalingData,
+	leaverUserID string,
+) ([]call.CallMember, error) {
+	if callData.Status == call.CallStatusPending && leaverUserID == callData.CallerID {
+		return membersFromEnvelopes(callData), nil
+	}
+	return store.ListCallMembers(ctx, callRoomID, "")
+}
+
+// membersFromEnvelopes builds CallMember entries from the call-start
+// envelopes (DeviceID = receiverDeviceID, UserID = persisted callee).
+// Empty receiverDeviceID entries are skipped defensively.
+func membersFromEnvelopes(data call.CallSignalingData) []call.CallMember {
+	out := make([]call.CallMember, 0, len(data.Envelopes))
+	for _, env := range data.Envelopes {
+		if env.ReceiverDeviceID == "" {
+			continue
+		}
+		out = append(out, call.CallMember{
+			UserID:   data.CalleeID,
+			DeviceID: env.ReceiverDeviceID,
+		})
+	}
+	return out
 }
 
 // decode pulls the first event argument out of Socket.IO's variadic

@@ -208,8 +208,10 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	callData := call.CallSignalingData{
 		CallerID:       callerUserID,
 		CallerDeviceID: session.DeviceID,
+		CalleeID:       payload.CalleeID,
 		CallType:       payload.CallType,
 		ChatType:       payload.ChatType,
+		Status:         call.CallStatusPending,
 		Envelopes:      payload.Envelopes,
 	}
 	g, gctx := errgroup.WithContext(ctx)

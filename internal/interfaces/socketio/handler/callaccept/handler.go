@@ -11,11 +11,14 @@
 //
 //  3. Validate the payload → BAD_REQUEST on failure.
 //
-//  4. Fetch the call state. Two access-failure branches COLLAPSE to
-//     one CALL_NOTFOUND response (same { callRoomId } data) so call
-//     existence / participant identity cannot be probed:
-//     A. the call is missing (expired/ended/never created), OR
-//     B. the call exists but the sender is NOT its callee.
+//  4. Fetch the call state. Access-failure branches COLLAPSE to one
+//     CALL_NOTFOUND response (same { callRoomId } data) so call
+//     existence / participant identity / terminal status cannot be
+//     probed:
+//     A. the call is missing (expired/never created), OR
+//     B. the call exists but status is not pending|inprogress
+//     (e.g. ended), OR
+//     C. the call exists but the sender is NOT its callee.
 //
 //  5. Fetch the accepting user's TURN credentials via the media gRPC
 //     CoturnConfig RPC.
@@ -150,6 +153,21 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	callData, err := h.callState.RequireCall(ctx, callRoomID)
 	if err != nil {
 		slog.Warn("call:accept not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		return nil
+	}
+
+	// Status gate: accept is only valid while the call is pending or
+	// inprogress. An ended (or unknown) status collapses to the same
+	// CALL_NOTFOUND as a missing room — no distinct "already ended"
+	// signal that would leak call lifecycle to the client.
+	if !callData.Status.AllowsAccept() {
+		slog.Warn("call:accept rejected; status not accept-able",
+			"socket_id", socketID,
+			"user_id", userID,
+			"call_room_id", callRoomID,
+			"status", string(callData.Status),
+		)
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}

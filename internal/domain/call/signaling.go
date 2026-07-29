@@ -34,6 +34,28 @@ func (c ChatType) IsValid() bool {
 	return c == ChatTypeDirect || c == ChatTypeGroup
 }
 
+// CallStatus is the lifecycle phase of a call room. Closed enum:
+// pending | inprogress | ended.
+type CallStatus string
+
+const (
+	CallStatusPending    CallStatus = "pending"
+	CallStatusInProgress CallStatus = "inprogress"
+	CallStatusEnded      CallStatus = "ended"
+)
+
+// IsValid reports whether s is one of the known call statuses.
+func (s CallStatus) IsValid() bool {
+	return s == CallStatusPending || s == CallStatusInProgress || s == CallStatusEnded
+}
+
+// AllowsAccept reports whether a call in status s may still be
+// accepted. Only pending and inprogress calls are acceptable;
+// ended (and any unknown/empty value) are not.
+func (s CallStatus) AllowsAccept() bool {
+	return s == CallStatusPending || s == CallStatusInProgress
+}
+
 // Envelope-count bounds for CALL_START. One ciphertext per callee
 // device; at most three target devices per outgoing call.
 const (
@@ -54,24 +76,22 @@ type CallStartEnvelope struct {
 // Redis at call:room:{callRoomId} with a TTL. Holds everything the
 // follow-up signaling events (answer/reject/end) need to validate and
 // route without re-deriving it from the socket.
+//
+// Status defaults to CallStatusPending at CALL_START; later phases
+// will transition it to inprogress / ended.
 type CallSignalingData struct {
 	CallerID       string              `json:"callerId"`
 	CallerDeviceID string              `json:"callerDeviceId"`
+	CalleeID       string              `json:"calleeId"`
 	CallType       CallType            `json:"callType"`
 	ChatType       ChatType            `json:"chatType"`
+	Status         CallStatus          `json:"status"`
 	Envelopes      []CallStartEnvelope `json:"envelopes"`
 }
 
-// IsCallee reports whether userID should be treated as the callee for
-// authorization. Callee identity is no longer persisted in
-// CallSignalingData after call-phase-1 (callstart); per-event handlers
-// will tighten this in later phases. Until then, any non-caller is
-// treated as the callee.
+// IsCallee reports whether userID is the call's callee.
 func (d CallSignalingData) IsCallee(userID string) bool {
-	if userID == "" || d.CallerID == userID {
-		return false
-	}
-	return true
+	return userID != "" && d.CalleeID != "" && d.CalleeID == userID
 }
 
 // IsParticipant reports whether userID is the caller or callee.
