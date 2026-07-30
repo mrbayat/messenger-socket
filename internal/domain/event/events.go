@@ -400,15 +400,15 @@ const (
 // syncing happens yet — that is Phase 2.
 const (
 	// SyncDeviceRequestBootstrap is sent by a web client to initiate
-	// its first-time bootstrap. Payload: {requestId (uuid v7),
-	// timestamp}. Admin devices are rejected (this flow is for normal
-	// user devices only). Auth-gated like every inbound event after
-	// IDENTIFY.
+	// its first-time bootstrap. No inbound payload — identity comes
+	// from the authenticated session. Admin devices are rejected
+	// (this flow is for normal user devices only). Auth-gated like
+	// every inbound event after IDENTIFY.
 	SyncDeviceRequestBootstrap = "sync:device:request_bootstrap"
 
 	// SyncDeviceBootstrapStarted is the server's acknowledgement that
 	// a bootstrap session was created or reused. Data shape:
-	// {requestId, sessionId, status, primaryStatus, nextBatchIndex}.
+	// {sessionId, status, primaryStatus, nextBatchIndex}.
 	SyncDeviceBootstrapStarted = "sync:device:bootstrap:started"
 
 	// SyncDeviceBootstrapRequested notifies the user's ONLINE primary

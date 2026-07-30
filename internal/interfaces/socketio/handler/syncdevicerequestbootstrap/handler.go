@@ -3,16 +3,14 @@
 // bootstrap request (Bootstrap Sync — Phase 1).
 //
 // Transport-only responsibilities (SOLID-S): admin-device gate,
-// payload decode + validation, delegate to the BootstrapService, and
-// emit the result frame. ALL session-state logic (primary-device
-// lookup, create-or-reuse, the atomic SET NX EX) lives in
-// devicebootstrap.Service so Phase 2 extends the service, not this
-// handler.
+// delegate to the BootstrapService, and emit the result frame. ALL
+// session-state logic (primary-device lookup, create-or-reuse, the
+// atomic SET NX EX) lives in devicebootstrap.Service so Phase 2
+// extends the service, not this handler.
 //
 // Error policy:
-//   - Client-fault (admin device, missing/invalid payload, device not
-//     permitted to bootstrap) → emit a structured sync:error frame and
-//     return nil (handled).
+//   - Client-fault (admin device, device not permitted to bootstrap)
+//     → emit a structured sync:error frame and return nil (handled).
 //   - Server-fault (Redis outage, etc.) → return the error so
 //     WithErrorRecovery emits the cross-cutting INTERNAL_SERVER_ERROR.
 //
@@ -24,13 +22,11 @@ package syncdevicerequestbootstrap
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
@@ -45,7 +41,6 @@ import (
 
 // sync:error codes emitted on the client-fault path.
 const (
-	codeInvalidPayload      = "INVALID_PAYLOAD"
 	codeAdminNotAllowed     = "ADMIN_NOT_ALLOWED"
 	codeBootstrapNotAllowed = "BOOTSTRAP_NOT_ALLOWED"
 )
@@ -60,20 +55,10 @@ const scopeModeRecentPerChat = "recent_per_chat"
 // composition root's provideBootstrapScopeLastMessageCount.
 type ScopeLastMessageCount int
 
-// requestBootstrapPayload is the inbound wire shape.
-//
-// Timestamp is a *int64 so a MISSING field (nil) is distinguishable
-// from a legitimate zero — the spec requires the field to be present.
-type requestBootstrapPayload struct {
-	RequestID string `json:"requestId"`
-	Timestamp *int64 `json:"timestamp"`
-}
-
 // bootstrapStartedData is the data block of the
 // sync:device:bootstrap:started frame (rides inside the standard
 // {event, status, data} envelope).
 type bootstrapStartedData struct {
-	RequestID      string `json:"requestId"`
 	SessionID      string `json:"sessionId"`
 	Status         string `json:"status"`
 	PrimaryStatus  string `json:"primaryStatus"`
@@ -152,18 +137,15 @@ func (h *Handler) Bind(s *socket.Socket) {
 //
 //  1. Session lookup (defensive — auth middleware already gated it).
 //  2. Reject admin devices — this flow is for normal user devices only.
-//  3. Decode + validate the payload (requestId must be a UUID v7;
-//     timestamp must be present).
-//  4. Delegate to BootstrapService (primary-device lookup + idempotent
+//  3. Delegate to BootstrapService (primary-device lookup + idempotent
 //     create-or-reuse of the Redis session + requesting-devices set).
-//  5. Notify the ONLINE primary (mobile) device (Phase 3, best-effort).
-//  6. Emit sync:device:bootstrap:started.
+//  4. Notify the ONLINE primary (mobile) device (Phase 3, best-effort).
+//  5. Emit sync:device:bootstrap:started.
 //
-// Returns nil for every HANDLED outcome (success, admin reject, invalid
-// payload, missing session). Non-nil is reserved for genuinely
-// unexpected server-side failures so WithErrorRecovery emits
-// INTERNAL_SERVER_ERROR.
-func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
+// Returns nil for every HANDLED outcome (success, admin reject, missing
+// session). Non-nil is reserved for genuinely unexpected server-side
+// failures so WithErrorRecovery emits INTERNAL_SERVER_ERROR.
+func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 	// (1) Session check.
 	session, ok := h.sessions.Get(socketID)
 	if !ok {
@@ -179,16 +161,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// (3) Decode + validate. A decode failure or any missing/invalid
-	// required field is INVALID_PAYLOAD — a client fault.
-	payload, ok := decode(args)
-	if !ok || !validPayload(payload) {
-		h.emitError(ctx, socketID, codeInvalidPayload)
-		return nil
-	}
-
-	// (4) Create or idempotently reuse the bootstrap session. Identity
-	// comes from the authenticated session, never the client payload.
+	// (3) Create or idempotently reuse the bootstrap session. Identity
+	// comes from the authenticated session, never a client payload.
 	sess, err := h.bootstrap.StartBootstrap(ctx, session.UserID, session.DeviceID)
 	if err != nil {
 		// Permission denied (the bootstrap-allow key is absent) is an
@@ -204,14 +178,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return fmt.Errorf("sync request_bootstrap: %w", err)
 	}
 
-	// (5) Phase 3 — notify the user's primary (mobile) device if it is
+	// (4) Phase 3 — notify the user's primary (mobile) device if it is
 	// online. Best-effort: a notify failure must never affect the web
 	// client's started ack below.
 	h.notifyPrimaryDevice(ctx, sess)
 
-	// (6) Acknowledge with the initial bootstrap state.
+	// (5) Acknowledge with the initial bootstrap state.
 	started := response.Success(event.SyncDeviceBootstrapStarted, bootstrapStartedData{
-		RequestID:      payload.RequestID,
 		SessionID:      sess.SessionID,
 		Status:         sess.Status,
 		PrimaryStatus:  sess.PrimaryStatus,
@@ -269,50 +242,5 @@ func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
 		slog.Warn("sync request_bootstrap: error emit failed",
 			"socket_id", socketID, "code", code, "err", err)
-	}
-}
-
-// validPayload enforces the Phase 1 rules: requestId present AND a
-// valid UUID v7; timestamp present (non-nil).
-func validPayload(p requestBootstrapPayload) bool {
-	if p.Timestamp == nil {
-		return false
-	}
-	id, err := uuid.Parse(p.RequestID)
-	if err != nil || id.Version() != 7 {
-		return false
-	}
-	return true
-}
-
-// decode pulls args[0] and unmarshals it into the payload. Empty args
-// is a decode failure (the event requires a body). Supports the JSON
-// object, string, and []byte argument shapes the socket library may
-// deliver — same flexible decode as the other inbound handlers.
-func decode(args []any) (requestBootstrapPayload, bool) {
-	var p requestBootstrapPayload
-	if len(args) == 0 || args[0] == nil {
-		return p, false
-	}
-	switch v := args[0].(type) {
-	case string:
-		if err := json.Unmarshal([]byte(v), &p); err != nil {
-			return p, false
-		}
-		return p, true
-	case []byte:
-		if err := json.Unmarshal(v, &p); err != nil {
-			return p, false
-		}
-		return p, true
-	default:
-		raw, err := json.Marshal(v)
-		if err != nil {
-			return p, false
-		}
-		if err := json.Unmarshal(raw, &p); err != nil {
-			return p, false
-		}
-		return p, true
 	}
 }
