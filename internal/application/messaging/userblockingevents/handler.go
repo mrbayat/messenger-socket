@@ -91,7 +91,7 @@ func (h *Handler) handleBlocked(ctx context.Context, data json.RawMessage) error
 		return fmt.Errorf("user-blocking-events: decode UserBlocked data: %w", err)
 	}
 
-	if payload.BlockedID == "" {
+	if payload.BlockedID == "" || payload.BlockerID == "" {
 		return errors.New("user-blocking-events: missing blockedId in UserBlocked payload")
 	}
 	return h.dispatch.RouteToUser(ctx, payload.BlockerID, response.Success(event.UserBlocked, payload))
@@ -105,8 +105,8 @@ func (h *Handler) handleUnblocked(ctx context.Context, data json.RawMessage) err
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return fmt.Errorf("user-blocking-events: decode UserUnblocked data: %w", err)
 	}
-	if payload.BlockedID == "" {
+	if payload.BlockerID == "" || payload.BlockedID == "" {
 		return errors.New("user-blocking-events: missing blockedId in UserUnblocked payload")
 	}
-	return h.dispatch.RouteToUser(ctx, payload.BlockedID, response.Success(event.UserUnblocked, payload))
+	return h.dispatch.RouteToUser(ctx, payload.BlockerID, response.Success(event.UserUnblocked, payload))
 }
