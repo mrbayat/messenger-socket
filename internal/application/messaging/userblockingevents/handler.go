@@ -20,6 +20,7 @@ import (
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
+	"socket-gateway-service/internal/domain/presence"
 )
 
 // Handler implements port.TopicHandler for the user-blocking-events
@@ -82,9 +83,8 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 }
 
 // handleBlocked decodes a UserBlocked variant and emits USER_BLOCKED
-// to the blocked user's personal room. blockedId is the receiver —
-// the blocker initiated the action and already updated their own UI
-// via the originating request.
+// to the blocker, then forces an offline user:presence:update to the
+// blocked user so the blocker appears offline on their side.
 func (h *Handler) handleBlocked(ctx context.Context, data json.RawMessage) error {
 	var payload messaging.UserBlockedData
 	if err := json.Unmarshal(data, &payload); err != nil {
@@ -94,7 +94,21 @@ func (h *Handler) handleBlocked(ctx context.Context, data json.RawMessage) error
 	if payload.BlockedID == "" || payload.BlockerID == "" {
 		return errors.New("user-blocking-events: missing blockedId in UserBlocked payload")
 	}
-	return h.dispatch.RouteToUser(ctx, payload.BlockerID, response.Success(event.UserBlocked, payload))
+	if err := h.dispatch.RouteToUser(ctx, payload.BlockerID, response.Success(event.UserBlocked, payload)); err != nil {
+		return err
+	}
+
+	// Hardcoded offline view — block hides the blocker's real presence
+	// from the blocked user without going through the privacy resolver.
+	presenceData := presence.UserPresenceUpdateData{
+		UserID: payload.BlockerID,
+		Presence: presence.ResolvedPresence{
+			Status:        presence.PtrPresenceStatus(presence.PresenceStatusOffline),
+			LastSeenAt:    0,
+			OnlineDevices: 0,
+		},
+	}
+	return h.dispatch.RouteToUser(ctx, payload.BlockedID, response.Success(event.UserPresenceUpdate, presenceData))
 }
 
 // handleUnblocked is the mirror of handleBlocked for the
