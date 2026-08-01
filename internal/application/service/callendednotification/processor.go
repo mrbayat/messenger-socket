@@ -1,0 +1,177 @@
+// Package callendednotification is the application-layer
+// processor for per-callee "the ringing call ended" push
+// notifications. Triggered as part of CALL_LEAVED when the call
+// is still pending and the leaver is the original caller; the
+// notification is published only when the callee's PRIMARY
+// (mobile) device is OFFLINE (online callees already saw
+// CALL_ENDED via the realtime substrate, so pushing a
+// notification on top would be redundant).
+//
+// Shape mirrors callincomingnotification:
+//
+//   - AsyncRunner.Run for off-hot-path execution.
+//   - AdminOnlineDeviceService for the per-callee online gate.
+//   - Closure captures all inputs by value (Go string semantics).
+//
+// GATING RULE: the notification is sent ONLY when the callee's
+// PRIMARY (mobile) device is OFFLINE. "Online" means an
+// admin-online-device entry exists for the callee
+// (AdminOnlineDeviceService — the admin:online-device:{userID} key,
+// present only while the primary/mobile device is connected); its
+// ABSENCE means offline.
+//
+// On the presence lookup failure the processor fails AS-ONLINE
+// (skips the push). Rationale: a false-positive push notification
+// is annoying user-facing noise, so suppressing on uncertainty is
+// the safe default.
+//
+// Onion: depends on three application-layer abstractions
+// (AdminOnlineDeviceService, notificationpublisher.Service,
+// AsyncRunner). No infrastructure / Kafka / Redis driver imports.
+package callendednotification
+
+import (
+	"context"
+	"log/slog"
+
+	"socket-gateway-service/internal/application/port"
+	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
+	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
+	"socket-gateway-service/internal/domain/call"
+	"socket-gateway-service/internal/domain/notification"
+)
+
+// Service implements call.CallEndedNotificationProcessor.
+type Service struct {
+	adminOnlineDevice adminonlinedevicesvc.AdminOnlineDeviceService
+	publisher         *notificationpublishersvc.Service
+	async             port.AsyncRunner
+}
+
+// NewService wires the processor from its three dependencies.
+// The AsyncRunner is the project-wide bounded worker pool — the same
+// instance shared by every async-publisher. Per-task timeout, queue
+// size, and shutdown drain are configured at runner construction
+// (ASYNC_RUNNER_* env). This processor does NOT manage its own pool.
+func NewService(
+	adminOnlineDevice adminonlinedevicesvc.AdminOnlineDeviceService,
+	publisher *notificationpublishersvc.Service,
+	async port.AsyncRunner,
+) *Service {
+	return &Service{
+		adminOnlineDevice: adminOnlineDevice,
+		publisher:         publisher,
+		async:             async,
+	}
+}
+
+// Process implements CallEndedNotificationProcessor.Process.
+//
+// Non-blocking by contract — submits a closure to the shared
+// AsyncRunner and returns immediately. The closure runs on a
+// worker goroutine with a fresh taskCtx (derived from the app's
+// long-lived context, NOT the caller's request ctx). Using the
+// request ctx would cancel the work the moment the callleaved
+// handler returns.
+//
+// Closure capture: all string inputs are captured by value (Go
+// string semantics). Each Process call queues a fresh closure with
+// its own captured values — no cross-call aliasing.
+//
+// HOT-PATH COST: zero new I/O on the caller's stack. The presence
+// lookup (Redis GET) + the Kafka publish both happen on the
+// worker goroutine. Online-callee path (the common case) does ONE
+// extra Redis call inside the goroutine + returns; no Kafka
+// publish — minimal off-hot-path cost.
+//
+// OFFLINE-CALLEE PATH: one Redis GET + one Kafka publish, both on
+// the worker goroutine.
+func (s *Service) Process(
+	_ context.Context,
+	receiverUserID, callerUserID, callRoomID string,
+) {
+	// Defensive guards on inputs. The callleaved handler passes these
+	// from persisted call state + the authenticated session, so they
+	// SHOULDN'T be empty — but a missing field would either fan out
+	// to a malformed notification or trigger the publisher's Validate
+	// to reject. Drop the submission entirely.
+	if receiverUserID == "" || callerUserID == "" || callRoomID == "" {
+		// TODO(observability): increment a
+		// "call_ended_notification_skip" counter for empty-input.
+		return
+	}
+
+	// Closure captures inputs by value. taskCtx is the
+	// AsyncRunner-derived independent context (not the caller's
+	// ctx) — critical for fire-and-forget after callleaved returns.
+	s.async.Run(func(taskCtx context.Context) {
+		// Online gate: a callee whose PRIMARY (mobile) device is
+		// connected has an admin-online-device entry and already saw
+		// CALL_ENDED live via the realtime substrate — no push
+		// needed. GetPrimaryDevice is a single GET; found doubles as
+		// the primary device's online signal (its ABSENCE means
+		// offline). The device id itself is unused here.
+		_, online, err := s.adminOnlineDevice.GetPrimaryDevice(taskCtx, receiverUserID)
+		if err != nil {
+			// Fail-AS-ONLINE: treat as "online" (skip the
+			// notification) on the presence lookup failure. A
+			// false-positive push notification is user-facing
+			// annoyance; a false-negative (suppressed notification
+			// on a real offline callee) just means the user finds
+			// out about the missed/cancelled call later — much less
+			// harmful.
+			slog.Warn("call-ended-notification: presence lookup failed; skipping notification (fail-as-online)",
+				"category", "NOTIFICATION",
+				"sub_category", "CALL_ENDED",
+				"call_room_id", callRoomID,
+				"receiver_id", receiverUserID,
+				"err", err,
+			)
+			return
+		}
+
+		if online {
+			// Primary (mobile) device online — already saw
+			// CALL_ENDED via the substrate event. No notification
+			// needed.
+			// TODO(observability): increment a
+			// "call_ended_notification_skip_online" counter.
+			return
+		}
+
+		// OFFLINE callee — publish the call:ended notification.
+		event := &notification.NotificationEventData{
+			UserIDs:          []string{receiverUserID},
+			NotificationType: notification.TypeCallEnded,
+			Payload: map[string]interface{}{
+				"callerUserId":     callerUserID,
+				"callRoomId":       callRoomID,
+				"notificationType": notification.TypeCallEnded,
+			},
+		}
+
+		if err := s.publisher.Publish(taskCtx, event); err != nil {
+			// Publish failure — log + swallow. CALL_ENDED has
+			// already been routed; never propagate this error into
+			// the leave flow.
+			slog.Error("call-ended-notification: publish failed; swallowing",
+				"category", "NOTIFICATION",
+				"sub_category", "CALL_ENDED",
+				"call_room_id", callRoomID,
+				"receiver_id", receiverUserID,
+				"err", err,
+			)
+			return
+		}
+
+		slog.Info("call-ended-notification: call:ended published for offline callee",
+			"category", "NOTIFICATION",
+			"sub_category", "CALL_ENDED",
+			"call_room_id", callRoomID,
+			"receiver_id", receiverUserID,
+		)
+	})
+}
+
+// Compile-time assertion: Service satisfies the domain interface.
+var _ call.CallEndedNotificationProcessor = (*Service)(nil)

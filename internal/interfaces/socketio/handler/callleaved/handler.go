@@ -42,6 +42,11 @@
 //     caller). A per-target routing failure is logged and does not
 //     abort the fan-out to the others.
 //
+//  8. When the call is still pending AND the leaver is the original
+//     caller, fire an async call:ended push notification for the
+//     callee (online-gated — same contract as CALL_START's
+//     call:incoming). Payload carries only callerUserId + callRoomId.
+//
 // No sensitive identity is logged in the foreign-user branch.
 package callleaved
 
@@ -68,25 +73,35 @@ import (
 // Handler implements handler.Registrar for the inbound CALL_LEAVED
 // event. Stateless beyond its injected dependencies:
 //
-//   - validator — structural payload validation (fail → BAD_REQUEST)
-//   - sessions  — per-socket authenticated identity (caller OR callee)
-//   - callState — Redis call-room read + members SET
-//   - media     — media gRPC client (LeaveRoom)
-//   - rooms     — Socket.IO room membership (per-socket Leave + EvictAll)
-//   - emit      — room broadcast (call:ended) + single-socket (notfound)
-//   - errors    — centralised SocketErrorResponder
+//   - validator     — structural payload validation (fail → BAD_REQUEST)
+//   - sessions      — per-socket authenticated identity (caller OR callee)
+//   - callState     — Redis call-room read + members SET
+//   - media         — media gRPC client (LeaveRoom)
+//   - rooms         — Socket.IO room membership (per-socket Leave + EvictAll)
+//   - emit          — room broadcast (call:ended) + single-socket (notfound)
+//   - notification  — async, online-gated call:ended push when the
+//     caller cancels a pending (ringing) call and the callee's
+//     primary (mobile) device is offline
+//   - errors        — centralised SocketErrorResponder
 type Handler struct {
-	validator call.EndCallValidator
-	sessions  socketsession.SocketSessionStore
-	callState call.CallStateStore
-	media     port.MediaClient
-	rooms     port.RoomJoiner
-	emit      port.Emitter
-	dispatch  dispatcher.Dispatcher
-	errors    domainsocketio.SocketErrorResponder
+	validator    call.EndCallValidator
+	sessions     socketsession.SocketSessionStore
+	callState    call.CallStateStore
+	media        port.MediaClient
+	rooms        port.RoomJoiner
+	emit         port.Emitter
+	dispatch     dispatcher.Dispatcher
+	notification call.CallEndedNotificationProcessor
+	errors       domainsocketio.SocketErrorResponder
 }
 
 // NewHandler wires the handler from its dependencies.
+//
+// notification is an async, online-gated, post-fanout processor.
+// Fires a call:ended push notification when the caller cancels a
+// still-pending call AND the callee's PRIMARY (mobile) device is
+// NOT currently online — same contract as CallStart's
+// CallIncomingNotificationProcessor.
 func NewHandler(
 	validator call.EndCallValidator,
 	sessions socketsession.SocketSessionStore,
@@ -95,17 +110,19 @@ func NewHandler(
 	rooms port.RoomJoiner,
 	emit port.Emitter,
 	dispatch dispatcher.Dispatcher,
+	notification call.CallEndedNotificationProcessor,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
-		validator: validator,
-		sessions:  sessions,
-		callState: callState,
-		media:     media,
-		rooms:     rooms,
-		emit:      emit,
-		dispatch:  dispatch,
-		errors:    errors,
+		validator:    validator,
+		sessions:     sessions,
+		callState:    callState,
+		media:        media,
+		rooms:        rooms,
+		emit:         emit,
+		dispatch:     dispatch,
+		notification: notification,
+		errors:       errors,
 	}
 }
 
@@ -208,6 +225,18 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 			slog.Warn("call:leaved: route CALL_ENDED to member failed; continuing",
 				"socket_id", socketID, "call_room_id", callRoomID, "member_user_id", m.UserID, "member_device_id", m.DeviceID, "error", err.Error())
 		}
+	}
+
+	// Async + online-gated: when the caller cancels a still-pending
+	// (ringing) call, trigger a call:ended push for the callee IF
+	// their PRIMARY (mobile) device is offline. Zero hot-path cost
+	// (presence lookup + Kafka publish happen on the AsyncRunner
+	// pool); failures are logged + swallowed inside the processor
+	// and never affect the leave flow. Same contract as CALL_START's
+	// notification.Process. Payload carries only callerUserId +
+	// callRoomId.
+	if callData.Status == call.CallStatusPending && userID == callData.CallerID {
+		h.notification.Process(ctx, callData.CalleeID, callData.CallerID, callRoomID)
 	}
 
 	return nil

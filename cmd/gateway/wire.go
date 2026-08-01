@@ -32,6 +32,7 @@ import (
 	callmutevalidatorsvc "socket-gateway-service/internal/application/service/callmutevalidator"
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
+	callendednotificationsvc "socket-gateway-service/internal/application/service/callendednotification"
 	callincomingnotificationsvc "socket-gateway-service/internal/application/service/callincomingnotification"
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
@@ -521,6 +522,14 @@ var handlersSet = wire.NewSet(
 	// then broadcasts call:ended to the room.
 	callleavedvalidatorsvc.NewService,
 	wire.Bind(new(call.EndCallValidator), new(*callleavedvalidatorsvc.Service)),
+
+	// CallEndedNotificationProcessor — triggers a call:ended push
+	// in CALL_LEAVED after the CALL_ENDED realtime fan-out when the
+	// caller cancels a still-pending (ringing) call and the callee's
+	// PRIMARY (mobile) device is offline. Same async / online-gated
+	// shape as CallIncomingNotificationProcessor.
+	callendednotificationsvc.NewService,
+	wire.Bind(new(call.CallEndedNotificationProcessor), new(*callendednotificationsvc.Service)),
 
 	callleavedhandler.NewHandler,
 

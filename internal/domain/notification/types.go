@@ -33,6 +33,17 @@ const (
 	//	  "chatType": "DIRECT|GROUP"
 	//	}
 	TypeCallIncoming = "call:incoming"
+
+	// TypeCallEnded is fired when the caller cancels a still-
+	// pending (ringing) call via CALL_LEAVED and the callee's
+	// PRIMARY (mobile) device is OFFLINE. Payload contract
+	// (owned by the producer):
+	//
+	//	{
+	//	  "callerUserId": "...",
+	//	  "callRoomId": "..."
+	//	}
+	TypeCallEnded = "call:ended"
 )
 
 // supportedTypes is the registry of notification types the gateway
@@ -48,6 +59,7 @@ const (
 var supportedTypes = map[string]struct{}{
 	TypeChatDirectNew: {},
 	TypeCallIncoming:  {},
+	TypeCallEnded:     {},
 }
 
 // IsSupported reports whether notificationType is one the gateway
