@@ -144,7 +144,7 @@ func (s *Service) Process(
 			NotificationType: notification.TypeCallIncoming,
 			Payload: map[string]interface{}{
 				"senderUserId":     senderUserID,
-				"senderDeviceId":   senderDeviceID,
+				"callerDeviceID":   senderDeviceID,
 				"callRoomId":       callRoomID,
 				"callType":         callType,
 				"chatType":         chatType,
