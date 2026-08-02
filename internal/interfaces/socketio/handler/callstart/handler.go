@@ -237,10 +237,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// device is offline the route is a harmless no-op.
 	for _, env := range payload.Envelopes {
 		if err := h.dispatch.RouteToDevice(ctx, payload.CalleeID, env.ReceiverDeviceID, response.Success(event.CallIncoming, call.StartCallIncomingData{
-			CallRoomID: callRoomID,
-			CallerID:   callerUserID,
-			CallType:   payload.CallType,
-			Ciphertext: env.Ciphertext,
+			CallRoomID:     callRoomID,
+			CallerID:       callerUserID,
+			CallerDeviceID: session.DeviceID,
+			CallType:       payload.CallType,
+			Ciphertext:     env.Ciphertext,
 		})); err != nil {
 			return err
 		}

@@ -129,15 +129,16 @@ type StartCallRingingData struct {
 
 // StartCallIncomingData is the `data` payload of the CALL_INCOMING
 // event emitted to one callee device via directed routing. Carries
-// the server-assigned room id, caller identity, call medium, and the
-// per-device ciphertext from CALL_START's envelopes entry for that
-// device — no chatType, no caller display name (PII; resolved
-// client-side), no timestamp.
+// the server-assigned room id, caller identity (user + device), call
+// medium, and the per-device ciphertext from CALL_START's envelopes
+// entry for that device — no chatType, no caller display name (PII;
+// resolved client-side), no timestamp.
 type StartCallIncomingData struct {
-	CallRoomID string   `json:"callRoomId"`
-	CallerID   string   `json:"callerId"`
-	CallType   CallType `json:"callType"`
-	Ciphertext string   `json:"ciphertext"`
+	CallRoomID     string   `json:"callRoomId"`
+	CallerID       string   `json:"callerId"`
+	CallerDeviceID string   `json:"callerDeviceId"`
+	CallType       CallType `json:"callType"`
+	Ciphertext     string   `json:"ciphertext"`
 }
 
 // RejectCallPayload is the inbound wire shape for CALL_REJECTED sent
@@ -180,14 +181,17 @@ type CallAcceptedConfig struct {
 
 // CallAcceptedData is the `data` payload of the CALL_ACCEPTED event.
 // Emitted to the caller's initiating device and to the accepting
-// callee socket. Ciphertext is set ONLY on the callee-side EmitLocal
-// (looked up from CallSignalingData.Envelopes by the accepting
-// session's deviceId); the caller-side RouteToDevice leaves it empty
-// so omitempty keeps it off the wire.
+// callee socket. Ciphertext and CallerDeviceID are set ONLY on the
+// callee-side EmitLocal (ciphertext looked up from
+// CallSignalingData.Envelopes by the accepting session's deviceId;
+// callerDeviceId taken from CallSignalingData.CallerDeviceID); the
+// caller-side RouteToDevice leaves both empty so omitempty keeps
+// them off the wire.
 type CallAcceptedData struct {
-	CallRoomID string             `json:"callRoomId"`
-	Config     CallAcceptedConfig `json:"config"`
-	Ciphertext string             `json:"ciphertext,omitempty"`
+	CallRoomID     string             `json:"callRoomId"`
+	Config         CallAcceptedConfig `json:"config"`
+	Ciphertext     string             `json:"ciphertext,omitempty"`
+	CallerDeviceID string             `json:"callerDeviceId,omitempty"`
 }
 
 // JoinCallPayload is the inbound wire shape for CALL_JOIN sent by a

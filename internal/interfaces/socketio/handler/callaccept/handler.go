@@ -29,7 +29,7 @@
 //     caller's initiating device AND the accepting callee socket.
 //     The callee-side EmitLocal also carries the per-device ciphertext
 //     from CallSignalingData.Envelopes whose receiverDeviceID matches
-//     the accepting session's deviceId.
+//     the accepting session's deviceId, plus the caller's device id.
 //
 // Security: the TURN config is a call-scoped secret. It is emitted ONLY
 // to the caller's initiating device and the accepting socket — NEVER to
@@ -199,8 +199,10 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// Callee side: ONLY the accepting socket (not the callee's personal
 	// room — the TURN credentials must not reach non-accepting devices).
 	// Ciphertext is the envelope entry whose receiverDeviceID matches
-	// the accepting session's deviceId.
+	// the accepting session's deviceId. CallerDeviceID is the initiating
+	// caller's device — callee-only, same omitempty pattern as Ciphertext.
 	data.Ciphertext = ciphertextForDevice(callData.Envelopes, session.DeviceID)
+	data.CallerDeviceID = callData.CallerDeviceID
 	if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallAccepted, data)); err != nil {
 		return err
 	}
