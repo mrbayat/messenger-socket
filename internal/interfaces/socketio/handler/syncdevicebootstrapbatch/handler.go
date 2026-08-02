@@ -67,15 +67,17 @@ type conversation struct {
 }
 
 // batchMessage is one E2E-ciphertext message. Pointer fields encode
-// presence on the wire: IsForward / Timestamp are *required* (a missing
-// field decodes to nil and is rejected by validPayload), while
-// ReplyToMessageID is *optional* — `omitempty` keeps it off the wire unless
-// the message is a reply, so it round-trips to the web client unchanged.
+// presence on the wire: IsForward / IsOutgoing / Timestamp are
+// *required* (a missing field decodes to nil and is rejected by
+// validPayload), while ReplyToMessageID is *optional* — `omitempty`
+// keeps it off the wire unless the message is a reply, so it
+// round-trips to the web client unchanged.
 type batchMessage struct {
 	MessageID        string  `json:"messageId"`
 	MessageType      string  `json:"messageType"`
 	ReplyToMessageID *string `json:"replyToMessageId,omitempty"`
 	IsForward        *bool   `json:"isForward"`
+	IsOutgoing       *bool   `json:"isOutgoing"`
 	Ciphertext       string  `json:"ciphertext"`
 	Timestamp        *int64  `json:"timestamp"`
 }
@@ -269,9 +271,10 @@ func validPayload(p batchPayload) bool {
 		}
 		for _, m := range c.Messages {
 			// replyToMessageId is optional/nullable — every other field is
-			// required (IsForward / Timestamp via non-nil pointer presence).
+			// required (IsForward / IsOutgoing / Timestamp via non-nil
+			// pointer presence).
 			if m.MessageID == "" || m.MessageType == "" || m.IsForward == nil ||
-				m.Ciphertext == "" || m.Timestamp == nil {
+				m.IsOutgoing == nil || m.Ciphertext == "" || m.Timestamp == nil {
 
 				return false
 			}
