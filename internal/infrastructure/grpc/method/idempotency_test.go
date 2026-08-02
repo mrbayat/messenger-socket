@@ -1,0 +1,60 @@
+package method
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	mediav1 "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
+	useraccountv1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_account/v1"
+	userdevicecachev1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_device_cache/v1"
+	userpresencev1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_presence/v1"
+)
+
+func TestIsIdempotent_KnownIdempotent(t *testing.T) {
+	idempotentMethods := []string{
+		userpresencev1.UserPresenceService_IsUserOnline_FullMethodName,
+		userpresencev1.UserPresenceService_IsUsersOnline_FullMethodName,
+		useraccountv1.UserAccountService_GetUserPrivacySettings_FullMethodName,
+		useraccountv1.UserAccountService_GetUsersPrivacySettings_FullMethodName,
+		useraccountv1.UserAccountService_GetUserNotificationSettings_FullMethodName,
+		userdevicecachev1.UserDeviceCacheService_CacheUserDevices_FullMethodName,
+		mediav1.MediaService_GetProducers_FullMethodName,
+		mediav1.MediaService_CoturnConfig_FullMethodName,
+		mediav1.MediaService_LeaveRoom_FullMethodName,
+		mediav1.MediaService_EndRoom_FullMethodName,
+		mediav1.MediaService_MuteProducer_FullMethodName,
+		mediav1.MediaService_UnmuteProducer_FullMethodName,
+	}
+	for _, m := range idempotentMethods {
+		assert.Truef(t, IsIdempotent(m), "%s should be idempotent", m)
+	}
+}
+
+func TestIsIdempotent_KnownNonIdempotent(t *testing.T) {
+	nonIdempotentMethods := []string{
+		mediav1.MediaService_CreateRoom_FullMethodName,
+		mediav1.MediaService_CreateWebRtcTransport_FullMethodName,
+		mediav1.MediaService_ConnectWebRtcTransport_FullMethodName,
+		mediav1.MediaService_Produce_FullMethodName,
+		mediav1.MediaService_Consume_FullMethodName,
+	}
+	for _, m := range nonIdempotentMethods {
+		assert.Falsef(t, IsIdempotent(m), "%s must not be idempotent", m)
+	}
+}
+
+func TestIsIdempotent_UnknownDefaultsFalse(t *testing.T) {
+	assert.False(t, IsIdempotent("/unknown.Service/Method"))
+	assert.False(t, IsIdempotent(""))
+	assert.False(t, IsIdempotent("garbage"))
+}
+
+// The idempotent and nonIdempotent sets must be disjoint — a method
+// classified in both would make the classification ambiguous.
+func TestIdempotencyMapsDisjoint(t *testing.T) {
+	for m := range idempotent {
+		_, dup := nonIdempotent[m]
+		assert.Falsef(t, dup, "%s appears in both idempotent and nonIdempotent", m)
+	}
+}

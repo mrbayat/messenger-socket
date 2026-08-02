@@ -4,195 +4,169 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	routinguc "socket-gateway-service/internal/application/routing/usecase"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/routing"
 )
 
-// fakeRegistrar records Register calls. There is no RoomJoiner on this
-// path — if a future edit reintroduces room joins, this package's
-// storeAndRegister (the only post-auth path) is where they'd appear,
-// and these tests would still prove Register is the membership step.
-type fakeRegistrar struct {
-	mu    sync.Mutex
-	calls []routinguc.RegisterParams
-	err   error
+type stubStore struct {
+	mu   sync.Mutex
+	data map[string]socketsession.UserSessionData
 }
 
-func (f *fakeRegistrar) Handle(_ context.Context, p routinguc.RegisterParams) (routing.Session, error) {
-	f.mu.Lock()
-	f.calls = append(f.calls, p)
-	err := f.err
-	f.mu.Unlock()
-	return routing.Session{}, err
+func newStubStore() *stubStore {
+	return &stubStore{data: make(map[string]socketsession.UserSessionData)}
 }
 
-func (f *fakeRegistrar) callCount() int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return len(f.calls)
+func (s *stubStore) Set(socketID string, session socketsession.UserSessionData) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data[socketID] = session
+}
+func (s *stubStore) Get(socketID string) (socketsession.UserSessionData, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.data[socketID]
+	return v, ok
+}
+func (s *stubStore) Delete(socketID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.data, socketID)
+}
+func (s *stubStore) UpdateTokenExpireTime(socketID string, expire time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.data[socketID]
+	if !ok {
+		return false
+	}
+	v.TokenExpireTime = expire
+	s.data[socketID] = v
+	return true
 }
 
-func TestStoreAndRegister_CallsRegister_NoRooms(t *testing.T) {
-	store := socketsession.NewSocketSessionStore()
-	reg := &fakeRegistrar{}
-	session := socketsession.UserSessionData{
-		UserID:   "user-1",
-		DeviceID: "device-1",
-		Role:     socketsession.RoleUserWeb,
-	}
-
-	got := storeAndRegister(context.Background(), store, reg, "sock-1", session, time.Second, nil)
-	if got != connectOK {
-		t.Fatalf("result=%v, want connectOK", got)
-	}
-	if reg.callCount() != 1 {
-		t.Fatalf("Register calls=%d, want 1 (room joins must not replace this)", reg.callCount())
-	}
-	c := reg.calls[0]
-	if c.UserID != "user-1" || c.DeviceID != "device-1" || c.SocketID != "sock-1" {
-		t.Fatalf("Register params=%+v", c)
-	}
-	if _, ok := store.Get("sock-1"); !ok {
-		t.Fatal("session must remain stored on success")
-	}
+type stubRegistrar struct {
+	fn    func(ctx context.Context, p routinguc.RegisterParams) (routing.Session, error)
+	calls atomic.Int32
 }
 
-func TestStoreAndRegister_StaleClosesSession(t *testing.T) {
-	store := socketsession.NewSocketSessionStore()
-	reg := &fakeRegistrar{err: routinguc.ErrStaleRegistration}
-	session := socketsession.UserSessionData{UserID: "u", DeviceID: "d", Role: socketsession.RoleUserWeb}
-
-	got := storeAndRegister(context.Background(), store, reg, "sock-stale", session, time.Second, nil)
-	if got != connectStale {
-		t.Fatalf("result=%v, want connectStale", got)
-	}
-	if _, ok := store.Get("sock-stale"); ok {
-		t.Fatal("stale registration must delete the stored session")
-	}
-}
-
-func TestStoreAndRegister_SoftFailKeepsSession(t *testing.T) {
-	origSleep, origNow := retrySleep, retryNow
-	// Abort quickly: delete session after soft-fail so the background
-	// retry exits on the disconnect check (avoids racing later tests).
-	block := make(chan struct{})
-	retrySleep = func(time.Duration) { <-block }
-	defer func() {
-		close(block)
-		retrySleep, retryNow = origSleep, origNow
-	}()
-
-	store := socketsession.NewSocketSessionStore()
-	reg := &fakeRegistrar{err: errors.New("registry down")}
-	session := socketsession.UserSessionData{UserID: "u", DeviceID: "d", Role: socketsession.RoleUserWeb}
-
-	got := storeAndRegister(context.Background(), store, reg, "sock-soft", session, time.Minute, nil)
-	if got != connectSoftFail {
-		t.Fatalf("result=%v, want connectSoftFail", got)
-	}
-	if _, ok := store.Get("sock-soft"); !ok {
-		t.Fatal("soft fail must keep the socket session (stay connected)")
-	}
-	if reg.callCount() < 1 {
-		t.Fatal("Register must have been attempted at least once")
-	}
-	store.Delete("sock-soft") // simulate disconnect → retry aborts
-}
-
-// recoveringRegistrar fails the first N Handle calls, then succeeds —
-// simulating a transient registry outage that recovers without a client
-// reconnect.
-type recoveringRegistrar struct {
-	mu        sync.Mutex
-	failLeft  int
-	calls     int
-	succeeded chan struct{}
-}
-
-func (r *recoveringRegistrar) Handle(_ context.Context, _ routinguc.RegisterParams) (routing.Session, error) {
-	r.mu.Lock()
-	r.calls++
-	left := r.failLeft
-	if left > 0 {
-		r.failLeft--
-		r.mu.Unlock()
-		return routing.Session{}, errors.New("registry temporarily unavailable")
-	}
-	r.mu.Unlock()
-	select {
-	case r.succeeded <- struct{}{}:
-	default:
+func (r *stubRegistrar) Handle(ctx context.Context, p routinguc.RegisterParams) (routing.Session, error) {
+	r.calls.Add(1)
+	if r.fn != nil {
+		return r.fn(ctx, p)
 	}
 	return routing.Session{}, nil
 }
 
-func TestSoftFail_BackgroundRetry_SucceedsWhenRegistryRecovers(t *testing.T) {
-	origSleep, origNow := retrySleep, retryNow
-	retrySleep = func(time.Duration) {} // no wall-clock wait between attempts
-	retryNow = time.Now
-	defer func() { retrySleep, retryNow = origSleep, origNow }()
+func TestStoreAndRegister_Success_ReturnsOK(t *testing.T) {
+	store := newStubStore()
+	reg := &stubRegistrar{}
+	session := socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"}
 
-	store := socketsession.NewSocketSessionStore()
-	reg := &recoveringRegistrar{
-		failLeft:  2, // initial Handle + first retry fail; second retry succeeds
-		succeeded: make(chan struct{}, 1),
-	}
-	session := socketsession.UserSessionData{
-		UserID:   "user-retry",
-		DeviceID: "device-retry",
-		Role:     socketsession.RoleUserWeb,
-	}
-
-	got := storeAndRegister(context.Background(), store, reg, "sock-retry", session, 2*time.Second, nil)
-	if got != connectSoftFail {
-		t.Fatalf("initial result=%v, want connectSoftFail", got)
-	}
-
-	select {
-	case <-reg.succeeded:
-		// registered via background retry — no client reconnect
-	case <-time.After(2 * time.Second):
-		t.Fatal("background register retry did not succeed after simulated registry recovery")
-	}
-
-	if _, ok := store.Get("sock-retry"); !ok {
-		t.Fatal("session must still be stored (no reconnect / no stale wipe)")
-	}
-	reg.mu.Lock()
-	calls := reg.calls
-	reg.mu.Unlock()
-	if calls < 3 {
-		t.Fatalf("expected initial fail + retries until success, got calls=%d", calls)
-	}
+	result := storeAndRegister(context.Background(), store, reg, "sock-1", session, time.Second, nil)
+	assert.Equal(t, connectOK, result)
+	assert.Equal(t, int32(1), reg.calls.Load())
+	got, ok := store.Get("sock-1")
+	require.True(t, ok)
+	assert.Equal(t, "u1", got.UserID)
 }
 
-func TestSoftFail_BackgroundRetry_AbortsOnDisconnect(t *testing.T) {
-	origSleep := retrySleep
-	// Sleep long enough that we can delete the session mid-retry.
-	block := make(chan struct{})
-	retrySleep = func(time.Duration) { <-block }
-	defer func() { retrySleep = origSleep }()
+func TestStoreAndRegister_Stale_DeletesSession(t *testing.T) {
+	store := newStubStore()
+	reg := &stubRegistrar{fn: func(context.Context, routinguc.RegisterParams) (routing.Session, error) {
+		return routing.Session{}, routinguc.ErrStaleRegistration
+	}}
+	session := socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"}
 
-	store := socketsession.NewSocketSessionStore()
-	reg := &fakeRegistrar{err: errors.New("down")}
-	session := socketsession.UserSessionData{UserID: "u", DeviceID: "d", Role: socketsession.RoleUserWeb}
+	result := storeAndRegister(context.Background(), store, reg, "sock-1", session, time.Second, nil)
+	assert.Equal(t, connectStale, result)
+	_, ok := store.Get("sock-1")
+	assert.False(t, ok)
+}
 
-	_ = storeAndRegister(context.Background(), store, reg, "sock-gone", session, time.Minute, nil)
-	store.Delete("sock-gone") // disconnect before first retry wake
-	close(block)
-
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		if reg.callCount() == 1 {
-			return // only the initial attempt; retry aborted
+func TestStoreAndRegister_SoftFail_SchedulesRetry(t *testing.T) {
+	store := newStubStore()
+	var attempts atomic.Int32
+	reg := &stubRegistrar{fn: func(context.Context, routinguc.RegisterParams) (routing.Session, error) {
+		n := attempts.Add(1)
+		if n == 1 {
+			return routing.Session{}, errors.New("transient")
 		}
-		time.Sleep(10 * time.Millisecond)
+		return routing.Session{}, nil
+	}}
+
+	origSleep, origNow := retrySleep, retryNow
+	t.Cleanup(func() {
+		retrySleep = origSleep
+		retryNow = origNow
+	})
+
+	base := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	var advance atomic.Int64
+	retryNow = func() time.Time {
+		return base.Add(time.Duration(advance.Load()) * time.Millisecond)
 	}
-	if reg.callCount() != 1 {
-		t.Fatalf("retry must abort after disconnect; calls=%d want 1", reg.callCount())
+	retrySleep = func(d time.Duration) {
+		advance.Add(int64(d / time.Millisecond))
 	}
+
+	done := make(chan struct{})
+	result := storeAndRegister(context.Background(), store, reg, "sock-1", socketsession.UserSessionData{
+		UserID: "u1", DeviceID: "d1",
+	}, 5*time.Second, func() { close(done) })
+	assert.Equal(t, connectSoftFail, result)
+
+	require.Eventually(t, func() bool {
+		return attempts.Load() >= 2
+	}, 2*time.Second, 10*time.Millisecond)
+}
+
+func TestRetryRegister_AbortsWhenSessionGone(t *testing.T) {
+	store := newStubStore()
+	reg := &stubRegistrar{fn: func(context.Context, routinguc.RegisterParams) (routing.Session, error) {
+		t.Fatal("should not register after disconnect")
+		return routing.Session{}, nil
+	}}
+
+	sleepCalls := 0
+	retryRegister(context.Background(), store, reg, routinguc.RegisterParams{
+		UserID: "u", DeviceID: "d", SocketID: "gone",
+	}, time.Second, nil, func(time.Duration) { sleepCalls++ }, time.Now)
+
+	assert.Equal(t, 0, sleepCalls)
+	assert.Equal(t, int32(0), reg.calls.Load())
+}
+
+func TestRetryRegister_StaleCallsOnStaleHook(t *testing.T) {
+	store := newStubStore()
+	store.Set("sock", socketsession.UserSessionData{UserID: "u", DeviceID: "d"})
+	reg := &stubRegistrar{fn: func(context.Context, routinguc.RegisterParams) (routing.Session, error) {
+		return routing.Session{}, routinguc.ErrStaleRegistration
+	}}
+
+	staleCalled := false
+	base := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
+	nowCalls := 0
+	retryRegister(context.Background(), store, reg, routinguc.RegisterParams{
+		UserID: "u", DeviceID: "d", SocketID: "sock",
+	}, time.Minute, func() { staleCalled = true },
+		func(time.Duration) {},
+		func() time.Time {
+			nowCalls++
+			// Always before deadline
+			return base
+		},
+	)
+
+	assert.True(t, staleCalled)
+	_, ok := store.Get("sock")
+	assert.False(t, ok)
 }

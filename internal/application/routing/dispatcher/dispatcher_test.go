@@ -4,29 +4,31 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"socket-gateway-service/internal/domain/routing"
 )
 
-// --- mocks ---
-
-type recordedRoute struct {
-	msg routing.OutboundMessage
-}
+// ---------------------------------------------------------------------------
+// Hand-written fakes.
+// ---------------------------------------------------------------------------
 
 type fakeRouter struct {
 	mu      sync.Mutex
-	calls   []recordedRoute
+	calls   []routing.OutboundMessage
 	outcome routing.DeliveryOutcome
 	err     error
 }
 
 func (f *fakeRouter) Route(_ context.Context, m routing.OutboundMessage) (routing.DeliveryOutcome, error) {
 	f.mu.Lock()
-	f.calls = append(f.calls, recordedRoute{msg: m})
+	f.calls = append(f.calls, m)
 	f.mu.Unlock()
 	return f.outcome, f.err
 }
@@ -37,43 +39,35 @@ type recordedLocal struct {
 }
 
 type fakeLocal struct {
-	mu     sync.Mutex
-	calls  []recordedLocal
-	found  bool
-	err    error
+	mu    sync.Mutex
+	calls []recordedLocal
+	found bool
+	err   error
 }
 
 func (f *fakeLocal) EmitLocal(_ context.Context, socketID routing.SocketID, payload []byte) (bool, error) {
 	f.mu.Lock()
-	f.calls = append(f.calls, recordedLocal{socketID: socketID, payload: append([]byte(nil), payload...)})
+	f.calls = append(f.calls, recordedLocal{socketID, append([]byte(nil), payload...)})
 	f.mu.Unlock()
 	return f.found, f.err
 }
 
+// seqIDs issues deterministic, monotonically-increasing ids.
 type seqIDs struct {
-	n int
+	mu sync.Mutex
+	n  int
 }
 
 func (s *seqIDs) NewMessageID() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.n++
-	return "msg-" + itoa(s.n)
+	return "msg-" + strconv.Itoa(s.n)
 }
 func (s *seqIDs) NewTraceID() string {
-	return "trace-" + itoa(s.n)
-}
-
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b [20]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(b[i:])
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return "trace-" + strconv.Itoa(s.n)
 }
 
 type fixedClock struct{ t time.Time }
@@ -84,166 +78,196 @@ func newFacade(r *fakeRouter, l *fakeLocal) *Facade {
 	return New(r, l, &seqIDs{}, fixedClock{t: time.Unix(100, 0)})
 }
 
-// --- tests ---
+// ---------------------------------------------------------------------------
+// EmitLocal
+// ---------------------------------------------------------------------------
 
 func TestEmitLocal_MarshalsAndDelegates(t *testing.T) {
 	local := &fakeLocal{found: true}
 	f := newFacade(&fakeRouter{}, local)
 
-	payload := map[string]any{"event": "ACK", "ok": true}
-	if err := f.EmitLocal(context.Background(), "sock-1", payload); err != nil {
-		t.Fatal(err)
-	}
-	if len(local.calls) != 1 {
-		t.Fatalf("expected 1 local emit, got %d", len(local.calls))
-	}
-	if local.calls[0].socketID != "sock-1" {
-		t.Fatalf("socketID=%s, want sock-1", local.calls[0].socketID)
-	}
+	err := f.EmitLocal(context.Background(), "sock-1", map[string]any{"event": "ACK", "ok": true})
+	require.NoError(t, err)
+
+	require.Len(t, local.calls, 1)
+	assert.Equal(t, routing.SocketID("sock-1"), local.calls[0].socketID)
+
 	var got map[string]any
-	if err := json.Unmarshal(local.calls[0].payload, &got); err != nil {
-		t.Fatal(err)
-	}
-	if got["event"] != "ACK" {
-		t.Fatalf("payload=%v", got)
-	}
+	require.NoError(t, json.Unmarshal(local.calls[0].payload, &got))
+	assert.Equal(t, "ACK", got["event"])
+	assert.Equal(t, true, got["ok"])
 }
 
-func TestEmitLocal_PassesThroughBytes(t *testing.T) {
+func TestEmitLocal_PassesThroughBytesZeroCopy(t *testing.T) {
 	local := &fakeLocal{found: true}
 	f := newFacade(&fakeRouter{}, local)
 	raw := []byte(`{"already":"json"}`)
-	if err := f.EmitLocal(context.Background(), "s", raw); err != nil {
-		t.Fatal(err)
-	}
-	if string(local.calls[0].payload) != string(raw) {
-		t.Fatalf("want zero-copy bytes, got %s", local.calls[0].payload)
-	}
+
+	require.NoError(t, f.EmitLocal(context.Background(), "s", raw))
+	assert.Equal(t, string(raw), string(local.calls[0].payload))
+}
+
+func TestEmitLocal_PassesThroughRawMessage(t *testing.T) {
+	local := &fakeLocal{found: true}
+	f := newFacade(&fakeRouter{}, local)
+	raw := json.RawMessage(`{"raw":1}`)
+
+	require.NoError(t, f.EmitLocal(context.Background(), "s", raw))
+	assert.Equal(t, `{"raw":1}`, string(local.calls[0].payload))
 }
 
 func TestEmitLocal_NotFoundIsNoop(t *testing.T) {
 	local := &fakeLocal{found: false}
 	f := newFacade(&fakeRouter{}, local)
-	if err := f.EmitLocal(context.Background(), "gone", map[string]string{"a": "b"}); err != nil {
-		t.Fatalf("expected nil on !found, got %v", err)
-	}
+	// !found is a best-effort drop (ack to a gone socket): no error.
+	assert.NoError(t, f.EmitLocal(context.Background(), "gone", map[string]string{"a": "b"}))
 }
 
 func TestEmitLocal_EmptySocketID(t *testing.T) {
-	f := newFacade(&fakeRouter{}, &fakeLocal{})
-	if err := f.EmitLocal(context.Background(), "", "x"); err == nil {
-		t.Fatal("expected error for empty socket id")
-	}
+	local := &fakeLocal{}
+	f := newFacade(&fakeRouter{}, local)
+	assert.Error(t, f.EmitLocal(context.Background(), "", "x"))
+	assert.Empty(t, local.calls, "no emit attempted for empty socket id")
+}
+
+func TestEmitLocal_NilPayloadErrors(t *testing.T) {
+	f := newFacade(&fakeRouter{}, &fakeLocal{found: true})
+	assert.Error(t, f.EmitLocal(context.Background(), "s", nil))
 }
 
 func TestEmitLocal_PropagatesEmitError(t *testing.T) {
 	local := &fakeLocal{found: true, err: errors.New("boom")}
 	f := newFacade(&fakeRouter{}, local)
-	if err := f.EmitLocal(context.Background(), "s", map[string]int{"n": 1}); err == nil {
-		t.Fatal("expected error")
-	}
+	assert.Error(t, f.EmitLocal(context.Background(), "s", map[string]int{"n": 1}))
 }
 
-func TestRouteToUser_BuildsRecipientAndMessageID(t *testing.T) {
+func TestEmitLocal_UnmarshalablestPayloadErrors(t *testing.T) {
+	f := newFacade(&fakeRouter{}, &fakeLocal{found: true})
+	// channels are not JSON-marshalable.
+	assert.Error(t, f.EmitLocal(context.Background(), "s", make(chan int)))
+}
+
+// ---------------------------------------------------------------------------
+// RouteToUser / RouteToUsers / RouteToDevice
+// ---------------------------------------------------------------------------
+
+func TestRouteToUser_BuildsRecipientMessageTraceAndClock(t *testing.T) {
 	router := &fakeRouter{}
 	f := newFacade(router, &fakeLocal{})
-	if err := f.RouteToUser(context.Background(), "U1", map[string]string{"k": "v"}); err != nil {
-		t.Fatal(err)
-	}
-	if len(router.calls) != 1 {
-		t.Fatalf("expected 1 route, got %d", len(router.calls))
-	}
-	m := router.calls[0].msg
-	if m.MessageID != "msg-1" {
-		t.Fatalf("MessageID=%s, want msg-1", m.MessageID)
-	}
-	if m.TraceID != "trace-1" {
-		t.Fatalf("TraceID=%s, want trace-1", m.TraceID)
-	}
-	if !m.CreatedAt.Equal(time.Unix(100, 0)) {
-		t.Fatalf("CreatedAt=%v", m.CreatedAt)
-	}
-	if len(m.Recipients) != 1 || m.Recipients[0].UserID != "U1" || m.Recipients[0].DeviceID != "" {
-		t.Fatalf("recipients=%v", m.Recipients)
-	}
+
+	require.NoError(t, f.RouteToUser(context.Background(), "U1", map[string]string{"k": "v"}))
+
+	require.Len(t, router.calls, 1)
+	m := router.calls[0]
+	assert.Equal(t, "msg-1", m.MessageID)
+	assert.Equal(t, "trace-1", m.TraceID)
+	assert.Equal(t, time.Unix(100, 0), m.CreatedAt)
+	require.Len(t, m.Recipients, 1)
+	assert.Equal(t, routing.UserID("U1"), m.Recipients[0].UserID)
+	assert.Equal(t, routing.DeviceID(""), m.Recipients[0].DeviceID)
+
 	var got map[string]string
-	if err := json.Unmarshal(m.Payload, &got); err != nil || got["k"] != "v" {
-		t.Fatalf("payload=%s err=%v", m.Payload, err)
-	}
+	require.NoError(t, json.Unmarshal(m.Payload, &got))
+	assert.Equal(t, "v", got["k"])
+}
+
+func TestRouteToUser_EmptyUserErrors(t *testing.T) {
+	router := &fakeRouter{}
+	f := newFacade(router, &fakeLocal{})
+	assert.Error(t, f.RouteToUser(context.Background(), "", "x"))
+	assert.Empty(t, router.calls)
+}
+
+func TestRouteToUser_PropagatesRouterError(t *testing.T) {
+	router := &fakeRouter{err: errors.New("registry down")}
+	f := newFacade(router, &fakeLocal{})
+	assert.Error(t, f.RouteToUser(context.Background(), "U1", map[string]string{"a": "b"}))
 }
 
 func TestRouteToUsers_EmptyIsNoop(t *testing.T) {
 	router := &fakeRouter{}
 	f := newFacade(router, &fakeLocal{})
-	if err := f.RouteToUsers(context.Background(), nil, "x"); err != nil {
-		t.Fatal(err)
-	}
-	if len(router.calls) != 0 {
-		t.Fatalf("expected no route on empty userIDs, got %d", len(router.calls))
-	}
+	require.NoError(t, f.RouteToUsers(context.Background(), nil, "x"))
+	assert.Empty(t, router.calls)
 }
 
 func TestRouteToUsers_OneRecipientPerUser(t *testing.T) {
 	router := &fakeRouter{}
 	f := newFacade(router, &fakeLocal{})
-	if err := f.RouteToUsers(context.Background(), []string{"U1", "U2"}, []byte(`{"e":1}`)); err != nil {
-		t.Fatal(err)
-	}
-	m := router.calls[0].msg
-	if len(m.Recipients) != 2 {
-		t.Fatalf("recipients=%v", m.Recipients)
-	}
-	if m.Recipients[0].UserID != "U1" || m.Recipients[1].UserID != "U2" {
-		t.Fatalf("recipients=%v", m.Recipients)
-	}
-	if string(m.Payload) != `{"e":1}` {
-		t.Fatalf("payload=%s", m.Payload)
-	}
+
+	require.NoError(t, f.RouteToUsers(context.Background(), []string{"U1", "U2"}, []byte(`{"e":1}`)))
+	require.Len(t, router.calls, 1)
+	m := router.calls[0]
+	require.Len(t, m.Recipients, 2)
+	assert.Equal(t, routing.UserID("U1"), m.Recipients[0].UserID)
+	assert.Equal(t, routing.UserID("U2"), m.Recipients[1].UserID)
+	assert.Equal(t, `{"e":1}`, string(m.Payload))
+}
+
+func TestRouteToUsers_EmptyUserInListErrors(t *testing.T) {
+	router := &fakeRouter{}
+	f := newFacade(router, &fakeLocal{})
+	assert.Error(t, f.RouteToUsers(context.Background(), []string{"U1", ""}, "x"))
+	assert.Empty(t, router.calls, "reject the whole batch before routing")
 }
 
 func TestRouteToDevice_RequiresUserAndDevice(t *testing.T) {
 	router := &fakeRouter{}
 	f := newFacade(router, &fakeLocal{})
-	if err := f.RouteToDevice(context.Background(), "", "D1", "x"); err == nil {
-		t.Fatal("expected empty user error")
-	}
-	if err := f.RouteToDevice(context.Background(), "U1", "", "x"); err == nil {
-		t.Fatal("expected empty device error")
-	}
-	if err := f.RouteToDevice(context.Background(), "U1", "D1", map[string]int{"n": 2}); err != nil {
-		t.Fatal(err)
-	}
-	r := router.calls[0].msg.Recipients[0]
-	if r.UserID != "U1" || r.DeviceID != "D1" {
-		t.Fatalf("recipient=%v", r)
-	}
+
+	assert.Error(t, f.RouteToDevice(context.Background(), "", "D1", "x"))
+	assert.Error(t, f.RouteToDevice(context.Background(), "U1", "", "x"))
+	assert.Empty(t, router.calls)
+
+	require.NoError(t, f.RouteToDevice(context.Background(), "U1", "D1", map[string]int{"n": 2}))
+	require.Len(t, router.calls, 1)
+	r := router.calls[0].Recipients[0]
+	assert.Equal(t, routing.UserID("U1"), r.UserID)
+	assert.Equal(t, routing.DeviceID("D1"), r.DeviceID)
 }
 
-func TestRoute_Passthrough(t *testing.T) {
+func TestRouteToDevice_PropagatesRouterError(t *testing.T) {
+	router := &fakeRouter{err: errors.New("boom")}
+	f := newFacade(router, &fakeLocal{})
+	assert.Error(t, f.RouteToDevice(context.Background(), "U1", "D1", map[string]int{"n": 1}))
+}
+
+// ---------------------------------------------------------------------------
+// Route passthrough
+// ---------------------------------------------------------------------------
+
+func TestRoute_PassthroughDoesNotMutate(t *testing.T) {
 	want := routing.DeliveryOutcome{Published: 3, Targets: 3}
 	router := &fakeRouter{outcome: want}
 	f := newFacade(router, &fakeLocal{})
+
 	msg := routing.OutboundMessage{
 		MessageID:  "caller-id",
 		Payload:    []byte("raw"),
 		Recipients: []routing.Recipient{{UserID: "U"}},
 	}
 	out, err := f.Route(context.Background(), msg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if out.Published != 3 {
-		t.Fatalf("outcome=%+v", out)
-	}
-	if router.calls[0].msg.MessageID != "caller-id" {
-		t.Fatalf("MessageID mutated: %s", router.calls[0].msg.MessageID)
-	}
+	require.NoError(t, err)
+	assert.Equal(t, want, out)
+	require.Len(t, router.calls, 1)
+	assert.Equal(t, "caller-id", router.calls[0].MessageID, "caller MessageID must be preserved")
 }
 
-func TestRouteToUser_PropagatesRouterError(t *testing.T) {
-	router := &fakeRouter{err: errors.New("registry down")}
+func TestRoute_MessageIDsAreUniquePerCall(t *testing.T) {
+	router := &fakeRouter{}
 	f := newFacade(router, &fakeLocal{})
-	if err := f.RouteToUser(context.Background(), "U1", map[string]string{"a": "b"}); err == nil {
-		t.Fatal("expected router error")
-	}
+
+	require.NoError(t, f.RouteToUser(context.Background(), "U1", "a"))
+	require.NoError(t, f.RouteToUser(context.Background(), "U2", "b"))
+	require.Len(t, router.calls, 2)
+	assert.NotEqual(t, router.calls[0].MessageID, router.calls[1].MessageID)
+}
+
+func TestNewWithSystemClock_StampsCreatedAt(t *testing.T) {
+	router := &fakeRouter{}
+	f := NewWithSystemClock(router, &fakeLocal{}, &seqIDs{})
+	before := time.Now()
+	require.NoError(t, f.RouteToUser(context.Background(), "U1", "x"))
+	require.Len(t, router.calls, 1)
+	assert.False(t, router.calls[0].CreatedAt.Before(before))
 }

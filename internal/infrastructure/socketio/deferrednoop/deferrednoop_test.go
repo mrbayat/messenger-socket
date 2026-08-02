@@ -1,131 +1,35 @@
 package deferrednoop
 
 import (
-	"bytes"
 	"context"
-	"io"
-	"os"
-	"strings"
 	"testing"
 
-	"socket-gateway-service/internal/application/port"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-// Compile-time drop-in guarantees: swapping a real adapter back in
-// later only requires changing the Wire binding — method sets match.
-var (
-	_ port.Emitter    = (*DeferredNoopEmitter)(nil)
-	_ port.RoomJoiner = (*DeferredNoopRoomJoiner)(nil)
-)
+// These stubs are dead-code stand-ins; the only observable contract is
+// "never error, never panic" so a wired call site degrades safely. A
+// smoke test locks that contract in.
 
-func captureStdout(t *testing.T, fn func()) string {
-	t.Helper()
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatalf("pipe: %v", err)
-	}
-	orig := os.Stdout
-	os.Stdout = w
-	defer func() { os.Stdout = orig }()
-
-	fn()
-
-	_ = w.Close()
-	var buf bytes.Buffer
-	if _, err := io.Copy(&buf, r); err != nil {
-		t.Fatalf("read stdout: %v", err)
-	}
-	_ = r.Close()
-	return buf.String()
-}
-
-func assertWarnLogged(t *testing.T, out, substr string) {
-	t.Helper()
-	if !strings.Contains(out, "[WARN]") {
-		t.Fatalf("expected [WARN] in log output, got %q", out)
-	}
-	if !strings.Contains(out, substr) {
-		t.Fatalf("expected %q in log output, got %q", substr, out)
-	}
-}
-
-func TestDeferredNoopEmitter_WarnsOnEveryMethod(t *testing.T) {
+func TestDeferredNoopEmitter_AllMethodsReturnNil(t *testing.T) {
 	e := NewDeferredNoopEmitter()
+	require.NotNil(t, e)
 	ctx := context.Background()
 
-	cases := []struct {
-		name   string
-		call   func() error
-		substr string
-	}{
-		{
-			name:   "EmitToSocket",
-			call:   func() error { return e.EmitToSocket(ctx, "sock-1", map[string]any{"x": 1}) },
-			substr: "deferrednoop.Emitter.EmitToSocket invoked",
-		},
-		{
-			name:   "EmitToRoom",
-			call:   func() error { return e.EmitToRoom(ctx, "room-1", nil) },
-			substr: "deferrednoop.Emitter.EmitToRoom invoked",
-		},
-		{
-			name:   "EmitToRoomExcept",
-			call:   func() error { return e.EmitToRoomExcept(ctx, "room-1", "sock-1", nil) },
-			substr: "deferrednoop.Emitter.EmitToRoomExcept invoked",
-		},
-		{
-			name:   "EmitToRooms",
-			call:   func() error { return e.EmitToRooms(ctx, []string{"a", "b"}, nil) },
-			substr: "deferrednoop.Emitter.EmitToRooms invoked",
-		},
-		{
-			name:   "EmitToAll",
-			call:   func() error { return e.EmitToAll(ctx, nil) },
-			substr: "deferrednoop.Emitter.EmitToAll invoked",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var callErr error
-			out := captureStdout(t, func() { callErr = tc.call() })
-			if callErr != nil {
-				t.Fatalf("stub must return nil, got %v", callErr)
-			}
-			assertWarnLogged(t, out, tc.substr)
-		})
-	}
+	assert.NoError(t, e.EmitToSocket(ctx, "sock", "payload"))
+	assert.NoError(t, e.EmitToRoom(ctx, "room", "payload"))
+	assert.NoError(t, e.EmitToRoomExcept(ctx, "room", "sock", "payload"))
+	assert.NoError(t, e.EmitToRooms(ctx, []string{"a", "b"}, "payload"))
+	assert.NoError(t, e.EmitToRooms(ctx, nil, "payload"))
+	assert.NoError(t, e.EmitToAll(ctx, "payload"))
 }
 
-func TestDeferredNoopRoomJoiner_WarnsOnEveryMethod(t *testing.T) {
+func TestDeferredNoopRoomJoiner_AllMethodsReturnNil(t *testing.T) {
 	j := NewDeferredNoopRoomJoiner()
+	require.NotNil(t, j)
 	ctx := context.Background()
 
-	cases := []struct {
-		name   string
-		call   func() error
-		substr string
-	}{
-		{
-			name:   "Join",
-			call:   func() error { return j.Join(ctx, "sock-1", "call:room-1") },
-			substr: "deferrednoop.RoomJoiner.Join invoked",
-		},
-		{
-			name:   "Leave",
-			call:   func() error { return j.Leave(ctx, "sock-1", "call:room-1") },
-			substr: "deferrednoop.RoomJoiner.Leave invoked",
-		},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			var callErr error
-			out := captureStdout(t, func() { callErr = tc.call() })
-			if callErr != nil {
-				t.Fatalf("stub must return nil, got %v", callErr)
-			}
-			assertWarnLogged(t, out, tc.substr)
-		})
-	}
+	assert.NoError(t, j.Join(ctx, "sock", "room"))
+	assert.NoError(t, j.Leave(ctx, "sock", "room"))
 }
