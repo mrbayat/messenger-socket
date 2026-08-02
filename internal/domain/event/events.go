@@ -615,6 +615,17 @@ const (
 	// resolved view.
 	UserPresenceUpdate = "user:presence:update"
 
+	// UserPresenceContacts is the batch sibling of UserPresenceUpdate:
+	// the client emits a list of userIds (≤20, UUIDv7), and the server
+	// replies on UserPresenceContactsAck with a privacy-gated presence
+	// view for each id.
+	UserPresenceContacts = "user:presence:contacts"
+
+	// UserPresenceContactsAck is the server → client acknowledgement
+	// for UserPresenceContacts. Carries the batch of resolved presence
+	// views in inbound userIds order.
+	UserPresenceContactsAck = "user:presence:contacts:ack"
+
 	// PresenceUpdate is the SERVER-PUSHED presence broadcast emitted
 	// by the user-presence Kafka consumer. Fans out to every user
 	// who currently shares an active chat with the presence-changed
@@ -627,6 +638,8 @@ const (
 	//
 	//   - UserPresenceUpdate: client-initiated point-query
 	//     ("give me user X's current presence with privacy gating").
+	//   - UserPresenceContacts: client-initiated batch query
+	//     ("give me presence for these contact userIds").
 	//   - PresenceUpdate: server-pushed broadcast on state change
 	//     ("user X just went online/offline; everyone who was
 	//     chatting with them gets notified").

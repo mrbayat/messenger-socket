@@ -11,6 +11,7 @@ package account
 
 import (
 	"context"
+	"encoding/json"
 
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
@@ -25,6 +26,12 @@ type UserAccountService interface {
 	GetUserPrivacySettings(ctx context.Context, userID string) (account.UserPrivacySettings, error)
 	GetUserNotificationSettings(ctx context.Context, userID string) (account.UserNotificationSettings, error)
 	LastSeenVisibility(ctx context.Context, userID string) (bool, error)
+
+	// GetUsersPrivacySettingsMany is the batch form of
+	// GetUserPrivacySettings: cache-first via GetMany, then a single
+	// batched gRPC call for misses. Empty userIDs returns an empty
+	// non-nil map with no I/O.
+	GetUsersPrivacySettingsMany(ctx context.Context, userIDs []string) (map[string]account.UserPrivacySettings, error)
 }
 
 // Service is the canonical implementation. Cache-first orchestration is
@@ -60,6 +67,65 @@ func (s *Service) GetUserPrivacySettings(ctx context.Context, userID string) (ac
 		return v, nil
 	}
 	return s.client.GetUserPrivacySettings(ctx, userID)
+}
+
+// GetUsersPrivacySettingsMany is the cache-first batch path for privacy
+// settings.
+//
+// Sequence:
+//  1. Empty input → empty map, no I/O.
+//  2. Batch cache read via GetMany. Cache backend errors degrade
+//     gracefully (same contract as fetchJSON): fall through to gRPC
+//     for every user rather than failing the whole batch.
+//  3. Unmarshal hits with the same encoding/json path as fetchJSON;
+//     bad JSON is treated as a miss.
+//  4. Batch gRPC for remaining misses; gRPC errors propagate.
+func (s *Service) GetUsersPrivacySettingsMany(ctx context.Context, userIDs []string) (map[string]account.UserPrivacySettings, error) {
+	if len(userIDs) == 0 {
+		return make(map[string]account.UserPrivacySettings), nil
+	}
+
+	result := make(map[string]account.UserPrivacySettings, len(userIDs))
+
+	cacheKeys := make([]string, len(userIDs))
+	for i, uid := range userIDs {
+		cacheKeys[i] = keys.AccountPrivacy(uid)
+	}
+
+	cached, err := s.cache.GetMany(ctx, cacheKeys)
+	if err != nil {
+		// Cache failure: fall through to gRPC for all users.
+		// Do NOT return error — degrade gracefully on cache miss,
+		// matching fetchJSON's silent fallthrough contract.
+		cached = make(map[string][]byte)
+	}
+
+	missed := make([]string, 0)
+	for i, uid := range userIDs {
+		raw, ok := cached[cacheKeys[i]]
+		if ok {
+			var ps account.UserPrivacySettings
+			if parseErr := json.Unmarshal(raw, &ps); parseErr == nil {
+				result[uid] = ps
+				continue
+			}
+		}
+		missed = append(missed, uid)
+	}
+
+	if len(missed) == 0 {
+		return result, nil
+	}
+
+	fetched, err := s.client.GetUsersPrivacySettings(ctx, missed)
+	if err != nil {
+		return nil, err
+	}
+	for uid, ps := range fetched {
+		result[uid] = ps
+	}
+
+	return result, nil
 }
 
 // GetUserNotificationSettings runs the cache-first read for notification

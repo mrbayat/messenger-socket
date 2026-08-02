@@ -28,6 +28,7 @@ package usercontact
 
 import (
 	"context"
+	"slices"
 
 	"golang.org/x/sync/errgroup"
 
@@ -43,6 +44,16 @@ import (
 type UserContactService interface {
 	GetContacts(ctx context.Context, userID string, contactType contact.ContactType) (map[string]struct{}, error)
 	HasContact(ctx context.Context, ownerUserID, targetUserID string, contactType contact.ContactType) (bool, error)
+
+	// IsViewerInTargetsContacts reports, for each targetUserID, whether
+	// viewerUserID is in that target's effective contact set under
+	// contactType. This is the reverse of HasContact's single-owner
+	// shape — each target is the contact-list owner. Used by batch
+	// privacy checks where visibility=contacts requires "is viewer in
+	// target's contacts?". Empty targetUserIDs returns an empty
+	// non-nil map with no I/O. At most two Redis round-trips
+	// (contact sets + block sets) regardless of N.
+	IsViewerInTargetsContacts(ctx context.Context, viewerUserID string, targetUserIDs []string, contactType contact.ContactType) (map[string]bool, error)
 }
 
 // Service is the canonical implementation. Stateless beyond the
@@ -95,6 +106,123 @@ func (s *Service) HasContact(ctx context.Context, ownerUserID, targetUserID stri
 	}
 	_, ok := set[targetUserID]
 	return ok, nil
+}
+
+// IsViewerInTargetsContacts is the reverse batch form of HasContact:
+// for each target, "does target have viewer in their contact set?".
+//
+// Implementation — two Redis round-trips regardless of N:
+//  1. SMembersBatch on every target's contact-set key(s)
+//     (outgoing, or outgoing+incoming for ContactTypeAll).
+//  2. SMembersBatch on every target's block-set key (privacy
+//     invariant: blocked users are stripped from the effective set).
+// Then in-memory: for each target, result[tid] = viewer ∈ (contacts − blocked).
+func (s *Service) IsViewerInTargetsContacts(ctx context.Context, viewerUserID string, targetUserIDs []string, contactType contact.ContactType) (map[string]bool, error) {
+	if viewerUserID == "" {
+		return nil, contact.ErrEmptyUserID
+	}
+	if !contactType.IsValid() {
+		return nil, contact.ErrInvalidContactType
+	}
+	if len(targetUserIDs) == 0 {
+		return make(map[string]bool), nil
+	}
+
+	result := make(map[string]bool, len(targetUserIDs))
+
+	realTargets := make([]string, 0, len(targetUserIDs))
+	seen := make(map[string]struct{}, len(targetUserIDs))
+	for _, tid := range targetUserIDs {
+		if tid == "" {
+			return nil, contact.ErrEmptyUserID
+		}
+		if _, ok := seen[tid]; ok {
+			continue
+		}
+		seen[tid] = struct{}{}
+		realTargets = append(realTargets, tid)
+	}
+
+	// Build contact-set keys positionally. For ContactTypeAll each
+	// target contributes two keys (outgoing, incoming); for outgoing
+	// only one. Track the stride so we can slice results back per target.
+	var contactKeys []string
+	keysPerTarget := 1
+	switch contactType {
+	case contact.ContactTypeOutgoing:
+		contactKeys = make([]string, 0, len(realTargets))
+		for _, tid := range realTargets {
+			contactKeys = append(contactKeys, keys.ContactsOutgoing(tid))
+		}
+	case contact.ContactTypeAll:
+		keysPerTarget = 2
+		contactKeys = make([]string, 0, len(realTargets)*2)
+		for _, tid := range realTargets {
+			contactKeys = append(contactKeys,
+				keys.ContactsOutgoing(tid),
+				keys.ContactsIncoming(tid),
+			)
+		}
+	default:
+		return nil, contact.ErrInvalidContactType
+	}
+
+	blockKeys := make([]string, len(realTargets))
+	for i, tid := range realTargets {
+		blockKeys[i] = keys.UserBlockList(tid)
+	}
+
+	g, gctx := errgroup.WithContext(ctx)
+
+	var (
+		contactSets [][]string
+		blockSets   [][]string
+	)
+
+	g.Go(func() error {
+		var err error
+		contactSets, err = s.cache.SMembersBatch(gctx, contactKeys)
+		return err
+	})
+
+	g.Go(func() error {
+		var err error
+		blockSets, err = s.cache.SMembersBatch(gctx, blockKeys)
+		return err
+	})
+
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+
+	for i, tid := range realTargets {
+		// Strip blocked: if the target has blocked the viewer, the
+		// viewer is not in the effective contact set — same invariant
+		// as mergeAndStripBlocked / HasContact.
+		blocked := false
+		for _, m := range blockSets[i] {
+			if m == viewerUserID {
+				blocked = true
+				break
+			}
+		}
+		if blocked {
+			result[tid] = false
+			continue
+		}
+
+		base := i * keysPerTarget
+		inContacts := false
+		for j := 0; j < keysPerTarget; j++ {
+			if slices.Contains(contactSets[base+j], viewerUserID) {
+				inContacts = true
+				break
+			}
+		}
+		result[tid] = inContacts
+	}
+
+	return result, nil
 }
 
 // fetchOutgoing reads the outgoing-contact set in parallel with the

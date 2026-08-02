@@ -38,6 +38,13 @@ type UserBlockService interface {
 	// typing, presence) — implementation does at most one Redis
 	// round-trip.
 	IsEitherBlocked(ctx context.Context, userA, userB string) (bool, error)
+
+	// IsEitherBlockedMany checks block relationships between the
+	// viewer and each of the target users. Returns map[targetUserID]bool
+	// where true means at least one direction of blocking exists.
+	// Empty targetUserIDs returns an empty non-nil map with no I/O.
+	// One Redis round-trip via SMembersBatch regardless of N.
+	IsEitherBlockedMany(ctx context.Context, viewerUserID string, targetUserIDs []string) (map[string]bool, error)
 }
 
 // Service is the canonical implementation. Stateless beyond the
@@ -136,4 +143,69 @@ func (s *Service) IsEitherBlocked(ctx context.Context, userA, userB string) (boo
 		return true, nil
 	}
 	return false, nil
+}
+
+// IsEitherBlockedMany reports, for each target, whether viewer has
+// blocked that target OR that target has blocked the viewer.
+//
+// One Redis round-trip: SMembersBatch on the viewer's block set plus
+// every target's block set, then in-process membership checks. Self
+// targets (viewer == target) are reported as false without a special
+// Redis key — a user can't block themselves in this model.
+func (s *Service) IsEitherBlockedMany(ctx context.Context, viewerUserID string, targetUserIDs []string) (map[string]bool, error) {
+	if viewerUserID == "" {
+		return nil, block.ErrEmptyUserID
+	}
+	if len(targetUserIDs) == 0 {
+		return make(map[string]bool), nil
+	}
+
+	result := make(map[string]bool, len(targetUserIDs))
+
+	// Collect unique non-empty, non-self targets that need Redis.
+	realTargets := make([]string, 0, len(targetUserIDs))
+	seen := make(map[string]struct{}, len(targetUserIDs))
+	for _, tid := range targetUserIDs {
+		if tid == "" {
+			return nil, block.ErrEmptyUserID
+		}
+		if tid == viewerUserID {
+			result[tid] = false
+			continue
+		}
+		if _, ok := seen[tid]; ok {
+			continue
+		}
+		seen[tid] = struct{}{}
+		realTargets = append(realTargets, tid)
+	}
+
+	if len(realTargets) == 0 {
+		return result, nil
+	}
+
+	// keys[0] = viewer; keys[1..] = each real target.
+	batchKeys := make([]string, 0, len(realTargets)+1)
+	batchKeys = append(batchKeys, keys.UserBlockList(viewerUserID))
+	for _, tid := range realTargets {
+		batchKeys = append(batchKeys, keys.UserBlockList(tid))
+	}
+
+	sets, err := s.cache.SMembersBatch(ctx, batchKeys)
+	if err != nil {
+		return nil, err
+	}
+
+	viewerBlocked := make(map[string]struct{}, len(sets[0]))
+	for _, m := range sets[0] {
+		viewerBlocked[m] = struct{}{}
+	}
+
+	for i, tid := range realTargets {
+		_, viewerBlocksTarget := viewerBlocked[tid]
+		targetBlocksViewer := slices.Contains(sets[i+1], viewerUserID)
+		result[tid] = viewerBlocksTarget || targetBlocksViewer
+	}
+
+	return result, nil
 }

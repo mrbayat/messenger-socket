@@ -19,7 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	UserPresenceService_IsUserOnline_FullMethodName = "/user_presence.UserPresenceService/IsUserOnline"
+	UserPresenceService_IsUserOnline_FullMethodName  = "/user_presence.UserPresenceService/IsUserOnline"
+	UserPresenceService_IsUsersOnline_FullMethodName = "/user_presence.UserPresenceService/IsUsersOnline"
 )
 
 // UserPresenceServiceClient is the client API for UserPresenceService service.
@@ -31,6 +32,7 @@ const (
 // gateway contract — those events are published on NATS instead of gRPC.
 type UserPresenceServiceClient interface {
 	IsUserOnline(ctx context.Context, in *IsUserOnlineRequest, opts ...grpc.CallOption) (*IsUserOnlineResponse, error)
+	IsUsersOnline(ctx context.Context, in *IsUsersOnlineRequest, opts ...grpc.CallOption) (*IsUsersOnlineResponse, error)
 }
 
 type userPresenceServiceClient struct {
@@ -51,6 +53,16 @@ func (c *userPresenceServiceClient) IsUserOnline(ctx context.Context, in *IsUser
 	return out, nil
 }
 
+func (c *userPresenceServiceClient) IsUsersOnline(ctx context.Context, in *IsUsersOnlineRequest, opts ...grpc.CallOption) (*IsUsersOnlineResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IsUsersOnlineResponse)
+	err := c.cc.Invoke(ctx, UserPresenceService_IsUsersOnline_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // UserPresenceServiceServer is the server API for UserPresenceService service.
 // All implementations must embed UnimplementedUserPresenceServiceServer
 // for forward compatibility.
@@ -60,6 +72,7 @@ func (c *userPresenceServiceClient) IsUserOnline(ctx context.Context, in *IsUser
 // gateway contract — those events are published on NATS instead of gRPC.
 type UserPresenceServiceServer interface {
 	IsUserOnline(context.Context, *IsUserOnlineRequest) (*IsUserOnlineResponse, error)
+	IsUsersOnline(context.Context, *IsUsersOnlineRequest) (*IsUsersOnlineResponse, error)
 	mustEmbedUnimplementedUserPresenceServiceServer()
 }
 
@@ -72,6 +85,9 @@ type UnimplementedUserPresenceServiceServer struct{}
 
 func (UnimplementedUserPresenceServiceServer) IsUserOnline(context.Context, *IsUserOnlineRequest) (*IsUserOnlineResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method IsUserOnline not implemented")
+}
+func (UnimplementedUserPresenceServiceServer) IsUsersOnline(context.Context, *IsUsersOnlineRequest) (*IsUsersOnlineResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method IsUsersOnline not implemented")
 }
 func (UnimplementedUserPresenceServiceServer) mustEmbedUnimplementedUserPresenceServiceServer() {}
 func (UnimplementedUserPresenceServiceServer) testEmbeddedByValue()                             {}
@@ -112,6 +128,24 @@ func _UserPresenceService_IsUserOnline_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserPresenceService_IsUsersOnline_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(IsUsersOnlineRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserPresenceServiceServer).IsUsersOnline(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserPresenceService_IsUsersOnline_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserPresenceServiceServer).IsUsersOnline(ctx, req.(*IsUsersOnlineRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // UserPresenceService_ServiceDesc is the grpc.ServiceDesc for UserPresenceService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -122,6 +156,10 @@ var UserPresenceService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "IsUserOnline",
 			Handler:    _UserPresenceService_IsUserOnline_Handler,
+		},
+		{
+			MethodName: "IsUsersOnline",
+			Handler:    _UserPresenceService_IsUsersOnline_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

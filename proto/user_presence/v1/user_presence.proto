@@ -14,14 +14,29 @@ option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/use
 // gateway contract — those events are published on NATS instead of gRPC.
 service UserPresenceService {
   rpc IsUserOnline(IsUserOnlineRequest) returns (IsUserOnlineResponse);
+  rpc IsUsersOnline(IsUsersOnlineRequest) returns (IsUsersOnlineResponse);
 }
 
 // Is User Online
 message IsUserOnlineRequest {
   string userId = 1;
 }
+
 message IsUserOnlineResponse {
   bool isOnline = 1;
   int32 onlineDevices = 2;
   int64 lastSeenAt = 3;
+  // Echoed user id (especially useful for batch responses).
+  string userId = 4;
+}
+
+// Is Users Online (batch)
+message IsUsersOnlineRequest {
+  // Presence is resolved for each id; results preserve request order.
+  repeated string userIds = 1;
+}
+
+message IsUsersOnlineResponse {
+  // results[i] corresponds to request.userIds[i]
+  repeated IsUserOnlineResponse results = 1;
 }

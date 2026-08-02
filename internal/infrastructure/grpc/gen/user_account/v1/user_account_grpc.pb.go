@@ -27,6 +27,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	UserAccountService_GetUserPrivacySettings_FullMethodName      = "/user_account.UserAccountService/GetUserPrivacySettings"
+	UserAccountService_GetUsersPrivacySettings_FullMethodName     = "/user_account.UserAccountService/GetUsersPrivacySettings"
 	UserAccountService_GetUserNotificationSettings_FullMethodName = "/user_account.UserAccountService/GetUserNotificationSettings"
 )
 
@@ -38,6 +39,8 @@ const (
 type UserAccountServiceClient interface {
 	// GetUserPrivacySettings retrieves privacy settings for a specific user.
 	GetUserPrivacySettings(ctx context.Context, in *GetUserPrivacySettingsRequest, opts ...grpc.CallOption) (*GetUserPrivacySettingsResponse, error)
+	// GetUsersPrivacySettings retrieves privacy settings for a list of users.
+	GetUsersPrivacySettings(ctx context.Context, in *GetUsersPrivacySettingsRequest, opts ...grpc.CallOption) (*GetUsersPrivacySettingsResponse, error)
 	// GetUserNotificationSettings retrieves notification settings for a
 	// specific user.
 	GetUserNotificationSettings(ctx context.Context, in *GetUserNotificationSettingsRequest, opts ...grpc.CallOption) (*GetUserNotificationSettingsResponse, error)
@@ -55,6 +58,16 @@ func (c *userAccountServiceClient) GetUserPrivacySettings(ctx context.Context, i
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetUserPrivacySettingsResponse)
 	err := c.cc.Invoke(ctx, UserAccountService_GetUserPrivacySettings_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *userAccountServiceClient) GetUsersPrivacySettings(ctx context.Context, in *GetUsersPrivacySettingsRequest, opts ...grpc.CallOption) (*GetUsersPrivacySettingsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetUsersPrivacySettingsResponse)
+	err := c.cc.Invoke(ctx, UserAccountService_GetUsersPrivacySettings_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -79,6 +92,8 @@ func (c *userAccountServiceClient) GetUserNotificationSettings(ctx context.Conte
 type UserAccountServiceServer interface {
 	// GetUserPrivacySettings retrieves privacy settings for a specific user.
 	GetUserPrivacySettings(context.Context, *GetUserPrivacySettingsRequest) (*GetUserPrivacySettingsResponse, error)
+	// GetUsersPrivacySettings retrieves privacy settings for a list of users.
+	GetUsersPrivacySettings(context.Context, *GetUsersPrivacySettingsRequest) (*GetUsersPrivacySettingsResponse, error)
 	// GetUserNotificationSettings retrieves notification settings for a
 	// specific user.
 	GetUserNotificationSettings(context.Context, *GetUserNotificationSettingsRequest) (*GetUserNotificationSettingsResponse, error)
@@ -94,6 +109,9 @@ type UnimplementedUserAccountServiceServer struct{}
 
 func (UnimplementedUserAccountServiceServer) GetUserPrivacySettings(context.Context, *GetUserPrivacySettingsRequest) (*GetUserPrivacySettingsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetUserPrivacySettings not implemented")
+}
+func (UnimplementedUserAccountServiceServer) GetUsersPrivacySettings(context.Context, *GetUsersPrivacySettingsRequest) (*GetUsersPrivacySettingsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetUsersPrivacySettings not implemented")
 }
 func (UnimplementedUserAccountServiceServer) GetUserNotificationSettings(context.Context, *GetUserNotificationSettingsRequest) (*GetUserNotificationSettingsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetUserNotificationSettings not implemented")
@@ -137,6 +155,24 @@ func _UserAccountService_GetUserPrivacySettings_Handler(srv interface{}, ctx con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _UserAccountService_GetUsersPrivacySettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetUsersPrivacySettingsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(UserAccountServiceServer).GetUsersPrivacySettings(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: UserAccountService_GetUsersPrivacySettings_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(UserAccountServiceServer).GetUsersPrivacySettings(ctx, req.(*GetUsersPrivacySettingsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _UserAccountService_GetUserNotificationSettings_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetUserNotificationSettingsRequest)
 	if err := dec(in); err != nil {
@@ -165,6 +201,10 @@ var UserAccountService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetUserPrivacySettings",
 			Handler:    _UserAccountService_GetUserPrivacySettings_Handler,
+		},
+		{
+			MethodName: "GetUsersPrivacySettings",
+			Handler:    _UserAccountService_GetUsersPrivacySettings_Handler,
 		},
 		{
 			MethodName: "GetUserNotificationSettings",

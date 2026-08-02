@@ -59,9 +59,51 @@ func (c *Client) IsUserOnline(ctx context.Context, req presence.IsUserOnlineRequ
 	if err != nil {
 		return presence.IsUserOnlineResponse{}, grpcinfra.MapError(err)
 	}
+	return mapOnlineResponse(resp), nil
+}
+
+// AreUsersOnline implements port.UserPresenceClient via the upstream
+// IsUsersOnline batch RPC. Results are keyed by userID; when the
+// response echoes userId it is preferred, otherwise the positional
+// request id is used (proto guarantees results[i] ↔ userIds[i]).
+func (c *Client) AreUsersOnline(ctx context.Context, userIDs []string) (map[string]presence.IsUserOnlineResponse, error) {
+	if len(userIDs) == 0 {
+		return make(map[string]presence.IsUserOnlineResponse), nil
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.IsUsersOnline(ctx, &pb.IsUsersOnlineRequest{
+		UserIds: userIDs,
+	})
+	if err != nil {
+		return nil, grpcinfra.MapError(err)
+	}
+
+	results := resp.GetResults()
+	out := make(map[string]presence.IsUserOnlineResponse, len(userIDs))
+	for i, uid := range userIDs {
+		if i >= len(results) {
+			break
+		}
+		mapped := mapOnlineResponse(results[i])
+		key := results[i].GetUserId()
+		if key == "" {
+			key = uid
+		}
+		out[key] = mapped
+	}
+	return out, nil
+}
+
+func mapOnlineResponse(resp *pb.IsUserOnlineResponse) presence.IsUserOnlineResponse {
+	if resp == nil {
+		return presence.IsUserOnlineResponse{}
+	}
 	return presence.IsUserOnlineResponse{
 		Online:      resp.GetIsOnline(),
 		DeviceCount: resp.GetOnlineDevices(),
 		LastSeenAt:  resp.GetLastSeenAt(),
-	}, nil
+	}
 }

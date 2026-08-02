@@ -77,6 +77,24 @@ type Cache interface {
 	// "online devices" without a separate exists-check round-trip.
 	SetCardinality(ctx context.Context, key string) (int64, error)
 
+	// SetCardinalityMany returns the cardinality of multiple SETs in a
+	// single pipelined round-trip. The returned map is keyed by the
+	// input keys. Missing keys appear with count 0 (Redis SCARD
+	// semantics). Empty keys returns an empty non-nil map with no I/O.
+	//
+	// Implementations must NOT issue one round-trip per key.
+	SetCardinalityMany(ctx context.Context, keys []string) (map[string]int64, error)
+
+	// GetMany returns the values for multiple keys in a single
+	// pipelined round-trip. The returned map contains only keys that
+	// existed and had non-empty values (cache hits). Empty keys
+	// returns an empty non-nil map with no I/O.
+	//
+	// Prefer this over MGet when callers need keyed lookups rather
+	// than positional alignment. Implementations must NOT issue one
+	// round-trip per key.
+	GetMany(ctx context.Context, keys []string) (map[string][]byte, error)
+
 	// SMembers returns every member of the SET stored at key. Missing
 	// key returns an empty slice with err==nil. Single round-trip.
 	SMembers(ctx context.Context, key string) ([]string, error)

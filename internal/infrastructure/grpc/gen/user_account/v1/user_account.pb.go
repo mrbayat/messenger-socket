@@ -174,6 +174,96 @@ func (x *GetUserPrivacySettingsResponse) GetTwoStepVerificationPinEnabled() bool
 	return false
 }
 
+// Request to get privacy settings for multiple users.
+type GetUsersPrivacySettingsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserIds       []string               `protobuf:"bytes,1,rep,name=userIds,proto3" json:"userIds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUsersPrivacySettingsRequest) Reset() {
+	*x = GetUsersPrivacySettingsRequest{}
+	mi := &file_user_account_v1_user_account_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUsersPrivacySettingsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUsersPrivacySettingsRequest) ProtoMessage() {}
+
+func (x *GetUsersPrivacySettingsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_user_account_v1_user_account_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUsersPrivacySettingsRequest.ProtoReflect.Descriptor instead.
+func (*GetUsersPrivacySettingsRequest) Descriptor() ([]byte, []int) {
+	return file_user_account_v1_user_account_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *GetUsersPrivacySettingsRequest) GetUserIds() []string {
+	if x != nil {
+		return x.UserIds
+	}
+	return nil
+}
+
+// Response containing privacy settings for multiple users.
+type GetUsersPrivacySettingsResponse struct {
+	state         protoimpl.MessageState            `protogen:"open.v1"`
+	Settings      []*GetUserPrivacySettingsResponse `protobuf:"bytes,1,rep,name=settings,proto3" json:"settings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUsersPrivacySettingsResponse) Reset() {
+	*x = GetUsersPrivacySettingsResponse{}
+	mi := &file_user_account_v1_user_account_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUsersPrivacySettingsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUsersPrivacySettingsResponse) ProtoMessage() {}
+
+func (x *GetUsersPrivacySettingsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_user_account_v1_user_account_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUsersPrivacySettingsResponse.ProtoReflect.Descriptor instead.
+func (*GetUsersPrivacySettingsResponse) Descriptor() ([]byte, []int) {
+	return file_user_account_v1_user_account_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetUsersPrivacySettingsResponse) GetSettings() []*GetUserPrivacySettingsResponse {
+	if x != nil {
+		return x.Settings
+	}
+	return nil
+}
+
 // Request to get user notification settings.
 type GetUserNotificationSettingsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -184,7 +274,7 @@ type GetUserNotificationSettingsRequest struct {
 
 func (x *GetUserNotificationSettingsRequest) Reset() {
 	*x = GetUserNotificationSettingsRequest{}
-	mi := &file_user_account_v1_user_account_proto_msgTypes[2]
+	mi := &file_user_account_v1_user_account_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -196,7 +286,7 @@ func (x *GetUserNotificationSettingsRequest) String() string {
 func (*GetUserNotificationSettingsRequest) ProtoMessage() {}
 
 func (x *GetUserNotificationSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_user_account_v1_user_account_proto_msgTypes[2]
+	mi := &file_user_account_v1_user_account_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -209,7 +299,7 @@ func (x *GetUserNotificationSettingsRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use GetUserNotificationSettingsRequest.ProtoReflect.Descriptor instead.
 func (*GetUserNotificationSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_user_account_v1_user_account_proto_rawDescGZIP(), []int{2}
+	return file_user_account_v1_user_account_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetUserNotificationSettingsRequest) GetUserId() string {
@@ -237,7 +327,7 @@ type GetUserNotificationSettingsResponse struct {
 
 func (x *GetUserNotificationSettingsResponse) Reset() {
 	*x = GetUserNotificationSettingsResponse{}
-	mi := &file_user_account_v1_user_account_proto_msgTypes[3]
+	mi := &file_user_account_v1_user_account_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -249,7 +339,7 @@ func (x *GetUserNotificationSettingsResponse) String() string {
 func (*GetUserNotificationSettingsResponse) ProtoMessage() {}
 
 func (x *GetUserNotificationSettingsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_user_account_v1_user_account_proto_msgTypes[3]
+	mi := &file_user_account_v1_user_account_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -262,7 +352,7 @@ func (x *GetUserNotificationSettingsResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use GetUserNotificationSettingsResponse.ProtoReflect.Descriptor instead.
 func (*GetUserNotificationSettingsResponse) Descriptor() ([]byte, []int) {
-	return file_user_account_v1_user_account_proto_rawDescGZIP(), []int{3}
+	return file_user_account_v1_user_account_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetUserNotificationSettingsResponse) GetUserId() string {
@@ -343,7 +433,11 @@ const file_user_account_v1_user_account_proto_rawDesc = "" +
 	"\x13readReceiptsEnabled\x18\x05 \x01(\bR\x13readReceiptsEnabled\x12(\n" +
 	"\x0fcallsVisibility\x18\x06 \x01(\tR\x0fcallsVisibility\x12*\n" +
 	"\x10groupsVisibility\x18\a \x01(\tR\x10groupsVisibility\x12D\n" +
-	"\x1dtwoStepVerificationPinEnabled\x18\b \x01(\bR\x1dtwoStepVerificationPinEnabled\"<\n" +
+	"\x1dtwoStepVerificationPinEnabled\x18\b \x01(\bR\x1dtwoStepVerificationPinEnabled\":\n" +
+	"\x1eGetUsersPrivacySettingsRequest\x12\x18\n" +
+	"\auserIds\x18\x01 \x03(\tR\auserIds\"k\n" +
+	"\x1fGetUsersPrivacySettingsResponse\x12H\n" +
+	"\bsettings\x18\x01 \x03(\v2,.user_account.GetUserPrivacySettingsResponseR\bsettings\"<\n" +
 	"\"GetUserNotificationSettingsRequest\x12\x16\n" +
 	"\x06userId\x18\x01 \x01(\tR\x06userId\"\x8f\x03\n" +
 	"#GetUserNotificationSettingsResponse\x12\x16\n" +
@@ -355,9 +449,10 @@ const file_user_account_v1_user_account_proto_rawDesc = "" +
 	"\fmuteAllChats\x18\x06 \x01(\bR\fmuteAllChats\x12&\n" +
 	"\x0emuteGroupChats\x18\a \x01(\bR\x0emuteGroupChats\x12*\n" +
 	"\x10mutePrivateChats\x18\b \x01(\bR\x10mutePrivateChats\x12*\n" +
-	"\x10doNotDisturbMode\x18\t \x01(\bR\x10doNotDisturbMode2\x8e\x02\n" +
+	"\x10doNotDisturbMode\x18\t \x01(\bR\x10doNotDisturbMode2\x86\x03\n" +
 	"\x12UserAccountService\x12s\n" +
-	"\x16GetUserPrivacySettings\x12+.user_account.GetUserPrivacySettingsRequest\x1a,.user_account.GetUserPrivacySettingsResponse\x12\x82\x01\n" +
+	"\x16GetUserPrivacySettings\x12+.user_account.GetUserPrivacySettingsRequest\x1a,.user_account.GetUserPrivacySettingsResponse\x12v\n" +
+	"\x17GetUsersPrivacySettings\x12,.user_account.GetUsersPrivacySettingsRequest\x1a-.user_account.GetUsersPrivacySettingsResponse\x12\x82\x01\n" +
 	"\x1bGetUserNotificationSettings\x120.user_account.GetUserNotificationSettingsRequest\x1a1.user_account.GetUserNotificationSettingsResponseBXZVsocket-gateway-service/internal/infrastructure/grpc/gen/user_account/v1;user_accountv1b\x06proto3"
 
 var (
@@ -372,23 +467,28 @@ func file_user_account_v1_user_account_proto_rawDescGZIP() []byte {
 	return file_user_account_v1_user_account_proto_rawDescData
 }
 
-var file_user_account_v1_user_account_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_user_account_v1_user_account_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_user_account_v1_user_account_proto_goTypes = []any{
 	(*GetUserPrivacySettingsRequest)(nil),       // 0: user_account.GetUserPrivacySettingsRequest
 	(*GetUserPrivacySettingsResponse)(nil),      // 1: user_account.GetUserPrivacySettingsResponse
-	(*GetUserNotificationSettingsRequest)(nil),  // 2: user_account.GetUserNotificationSettingsRequest
-	(*GetUserNotificationSettingsResponse)(nil), // 3: user_account.GetUserNotificationSettingsResponse
+	(*GetUsersPrivacySettingsRequest)(nil),      // 2: user_account.GetUsersPrivacySettingsRequest
+	(*GetUsersPrivacySettingsResponse)(nil),     // 3: user_account.GetUsersPrivacySettingsResponse
+	(*GetUserNotificationSettingsRequest)(nil),  // 4: user_account.GetUserNotificationSettingsRequest
+	(*GetUserNotificationSettingsResponse)(nil), // 5: user_account.GetUserNotificationSettingsResponse
 }
 var file_user_account_v1_user_account_proto_depIdxs = []int32{
-	0, // 0: user_account.UserAccountService.GetUserPrivacySettings:input_type -> user_account.GetUserPrivacySettingsRequest
-	2, // 1: user_account.UserAccountService.GetUserNotificationSettings:input_type -> user_account.GetUserNotificationSettingsRequest
-	1, // 2: user_account.UserAccountService.GetUserPrivacySettings:output_type -> user_account.GetUserPrivacySettingsResponse
-	3, // 3: user_account.UserAccountService.GetUserNotificationSettings:output_type -> user_account.GetUserNotificationSettingsResponse
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: user_account.GetUsersPrivacySettingsResponse.settings:type_name -> user_account.GetUserPrivacySettingsResponse
+	0, // 1: user_account.UserAccountService.GetUserPrivacySettings:input_type -> user_account.GetUserPrivacySettingsRequest
+	2, // 2: user_account.UserAccountService.GetUsersPrivacySettings:input_type -> user_account.GetUsersPrivacySettingsRequest
+	4, // 3: user_account.UserAccountService.GetUserNotificationSettings:input_type -> user_account.GetUserNotificationSettingsRequest
+	1, // 4: user_account.UserAccountService.GetUserPrivacySettings:output_type -> user_account.GetUserPrivacySettingsResponse
+	3, // 5: user_account.UserAccountService.GetUsersPrivacySettings:output_type -> user_account.GetUsersPrivacySettingsResponse
+	5, // 6: user_account.UserAccountService.GetUserNotificationSettings:output_type -> user_account.GetUserNotificationSettingsResponse
+	4, // [4:7] is the sub-list for method output_type
+	1, // [1:4] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_user_account_v1_user_account_proto_init() }
@@ -402,7 +502,7 @@ func file_user_account_v1_user_account_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_user_account_v1_user_account_proto_rawDesc), len(file_user_account_v1_user_account_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

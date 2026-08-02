@@ -59,16 +59,42 @@ func (c *Client) GetUserPrivacySettings(ctx context.Context, userID string) (acc
 	if err != nil {
 		return account.UserPrivacySettings{}, grpcinfra.MapError(err)
 	}
-	return account.UserPrivacySettings{
-		UserID:                        resp.GetUserId(),
-		LastSeenVisibility:            account.Visibility(resp.GetLastSeenVisibility()),
-		ProfilePhotoVisibility:        account.Visibility(resp.GetProfilePhotoVisibility()),
-		StatusVisibility:              account.Visibility(resp.GetStatusVisibility()),
-		ReadReceiptsEnabled:           resp.GetReadReceiptsEnabled(),
-		CallsVisibility:               account.Visibility(resp.GetCallsVisibility()),
-		GroupsVisibility:              account.Visibility(resp.GetGroupsVisibility()),
-		TwoStepVerificationPINEnabled: resp.GetTwoStepVerificationPinEnabled(),
-	}, nil
+	return mapPrivacySettings(resp), nil
+}
+
+// GetUsersPrivacySettings implements port.UserAccountClient via the
+// upstream GetUsersPrivacySettings batch RPC. Results are keyed by
+// userID from each settings entry.
+func (c *Client) GetUsersPrivacySettings(ctx context.Context, userIDs []string) (map[string]account.UserPrivacySettings, error) {
+	if len(userIDs) == 0 {
+		return make(map[string]account.UserPrivacySettings), nil
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.GetUsersPrivacySettings(ctx, &pb.GetUsersPrivacySettingsRequest{
+		UserIds: userIDs,
+	})
+	if err != nil {
+		return nil, grpcinfra.MapError(err)
+	}
+
+	out := make(map[string]account.UserPrivacySettings, len(resp.GetSettings()))
+	for i, item := range resp.GetSettings() {
+		mapped := mapPrivacySettings(item)
+		key := mapped.UserID
+		// Fall back to request order if upstream omitted userId on an entry.
+		if key == "" && i < len(userIDs) {
+			key = userIDs[i]
+			mapped.UserID = key
+		}
+		if key == "" {
+			continue
+		}
+		out[key] = mapped
+	}
+	return out, nil
 }
 
 // GetUserNotificationSettings implements port.UserAccountClient.
@@ -92,4 +118,20 @@ func (c *Client) GetUserNotificationSettings(ctx context.Context, userID string)
 		MutePrivateChats:         resp.GetMutePrivateChats(),
 		DoNotDisturbMode:         resp.GetDoNotDisturbMode(),
 	}, nil
+}
+
+func mapPrivacySettings(resp *pb.GetUserPrivacySettingsResponse) account.UserPrivacySettings {
+	if resp == nil {
+		return account.UserPrivacySettings{}
+	}
+	return account.UserPrivacySettings{
+		UserID:                        resp.GetUserId(),
+		LastSeenVisibility:            account.Visibility(resp.GetLastSeenVisibility()),
+		ProfilePhotoVisibility:        account.Visibility(resp.GetProfilePhotoVisibility()),
+		StatusVisibility:              account.Visibility(resp.GetStatusVisibility()),
+		ReadReceiptsEnabled:           resp.GetReadReceiptsEnabled(),
+		CallsVisibility:               account.Visibility(resp.GetCallsVisibility()),
+		GroupsVisibility:              account.Visibility(resp.GetGroupsVisibility()),
+		TwoStepVerificationPINEnabled: resp.GetTwoStepVerificationPinEnabled(),
+	}
 }

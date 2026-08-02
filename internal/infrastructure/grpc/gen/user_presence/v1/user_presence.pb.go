@@ -71,6 +71,8 @@ type IsUserOnlineResponse struct {
 	IsOnline      bool                   `protobuf:"varint,1,opt,name=isOnline,proto3" json:"isOnline,omitempty"`
 	OnlineDevices int32                  `protobuf:"varint,2,opt,name=onlineDevices,proto3" json:"onlineDevices,omitempty"`
 	LastSeenAt    int64                  `protobuf:"varint,3,opt,name=lastSeenAt,proto3" json:"lastSeenAt,omitempty"`
+	// Echoed user id (especially useful for batch responses).
+	UserId        string `protobuf:"bytes,4,opt,name=userId,proto3" json:"userId,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -126,21 +128,125 @@ func (x *IsUserOnlineResponse) GetLastSeenAt() int64 {
 	return 0
 }
 
+func (x *IsUserOnlineResponse) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+// Is Users Online (batch)
+type IsUsersOnlineRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Presence is resolved for each id; results preserve request order.
+	UserIds       []string `protobuf:"bytes,1,rep,name=userIds,proto3" json:"userIds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IsUsersOnlineRequest) Reset() {
+	*x = IsUsersOnlineRequest{}
+	mi := &file_user_presence_v1_user_presence_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IsUsersOnlineRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IsUsersOnlineRequest) ProtoMessage() {}
+
+func (x *IsUsersOnlineRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_user_presence_v1_user_presence_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IsUsersOnlineRequest.ProtoReflect.Descriptor instead.
+func (*IsUsersOnlineRequest) Descriptor() ([]byte, []int) {
+	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *IsUsersOnlineRequest) GetUserIds() []string {
+	if x != nil {
+		return x.UserIds
+	}
+	return nil
+}
+
+type IsUsersOnlineResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// results[i] corresponds to request.userIds[i]
+	Results       []*IsUserOnlineResponse `protobuf:"bytes,1,rep,name=results,proto3" json:"results,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IsUsersOnlineResponse) Reset() {
+	*x = IsUsersOnlineResponse{}
+	mi := &file_user_presence_v1_user_presence_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IsUsersOnlineResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IsUsersOnlineResponse) ProtoMessage() {}
+
+func (x *IsUsersOnlineResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_user_presence_v1_user_presence_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IsUsersOnlineResponse.ProtoReflect.Descriptor instead.
+func (*IsUsersOnlineResponse) Descriptor() ([]byte, []int) {
+	return file_user_presence_v1_user_presence_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *IsUsersOnlineResponse) GetResults() []*IsUserOnlineResponse {
+	if x != nil {
+		return x.Results
+	}
+	return nil
+}
+
 var File_user_presence_v1_user_presence_proto protoreflect.FileDescriptor
 
 const file_user_presence_v1_user_presence_proto_rawDesc = "" +
 	"\n" +
 	"$user_presence/v1/user_presence.proto\x12\ruser_presence\"-\n" +
 	"\x13IsUserOnlineRequest\x12\x16\n" +
-	"\x06userId\x18\x01 \x01(\tR\x06userId\"x\n" +
+	"\x06userId\x18\x01 \x01(\tR\x06userId\"\x90\x01\n" +
 	"\x14IsUserOnlineResponse\x12\x1a\n" +
 	"\bisOnline\x18\x01 \x01(\bR\bisOnline\x12$\n" +
 	"\ronlineDevices\x18\x02 \x01(\x05R\ronlineDevices\x12\x1e\n" +
 	"\n" +
 	"lastSeenAt\x18\x03 \x01(\x03R\n" +
-	"lastSeenAt2n\n" +
+	"lastSeenAt\x12\x16\n" +
+	"\x06userId\x18\x04 \x01(\tR\x06userId\"0\n" +
+	"\x14IsUsersOnlineRequest\x12\x18\n" +
+	"\auserIds\x18\x01 \x03(\tR\auserIds\"V\n" +
+	"\x15IsUsersOnlineResponse\x12=\n" +
+	"\aresults\x18\x01 \x03(\v2#.user_presence.IsUserOnlineResponseR\aresults2\xca\x01\n" +
 	"\x13UserPresenceService\x12W\n" +
-	"\fIsUserOnline\x12\".user_presence.IsUserOnlineRequest\x1a#.user_presence.IsUserOnlineResponseBZZXsocket-gateway-service/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1b\x06proto3"
+	"\fIsUserOnline\x12\".user_presence.IsUserOnlineRequest\x1a#.user_presence.IsUserOnlineResponse\x12Z\n" +
+	"\rIsUsersOnline\x12#.user_presence.IsUsersOnlineRequest\x1a$.user_presence.IsUsersOnlineResponseBZZXsocket-gateway-service/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1b\x06proto3"
 
 var (
 	file_user_presence_v1_user_presence_proto_rawDescOnce sync.Once
@@ -154,19 +260,24 @@ func file_user_presence_v1_user_presence_proto_rawDescGZIP() []byte {
 	return file_user_presence_v1_user_presence_proto_rawDescData
 }
 
-var file_user_presence_v1_user_presence_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_user_presence_v1_user_presence_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_user_presence_v1_user_presence_proto_goTypes = []any{
-	(*IsUserOnlineRequest)(nil),  // 0: user_presence.IsUserOnlineRequest
-	(*IsUserOnlineResponse)(nil), // 1: user_presence.IsUserOnlineResponse
+	(*IsUserOnlineRequest)(nil),   // 0: user_presence.IsUserOnlineRequest
+	(*IsUserOnlineResponse)(nil),  // 1: user_presence.IsUserOnlineResponse
+	(*IsUsersOnlineRequest)(nil),  // 2: user_presence.IsUsersOnlineRequest
+	(*IsUsersOnlineResponse)(nil), // 3: user_presence.IsUsersOnlineResponse
 }
 var file_user_presence_v1_user_presence_proto_depIdxs = []int32{
-	0, // 0: user_presence.UserPresenceService.IsUserOnline:input_type -> user_presence.IsUserOnlineRequest
-	1, // 1: user_presence.UserPresenceService.IsUserOnline:output_type -> user_presence.IsUserOnlineResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	1, // 0: user_presence.IsUsersOnlineResponse.results:type_name -> user_presence.IsUserOnlineResponse
+	0, // 1: user_presence.UserPresenceService.IsUserOnline:input_type -> user_presence.IsUserOnlineRequest
+	2, // 2: user_presence.UserPresenceService.IsUsersOnline:input_type -> user_presence.IsUsersOnlineRequest
+	1, // 3: user_presence.UserPresenceService.IsUserOnline:output_type -> user_presence.IsUserOnlineResponse
+	3, // 4: user_presence.UserPresenceService.IsUsersOnline:output_type -> user_presence.IsUsersOnlineResponse
+	3, // [3:5] is the sub-list for method output_type
+	1, // [1:3] is the sub-list for method input_type
+	1, // [1:1] is the sub-list for extension type_name
+	1, // [1:1] is the sub-list for extension extendee
+	0, // [0:1] is the sub-list for field type_name
 }
 
 func init() { file_user_presence_v1_user_presence_proto_init() }
@@ -180,7 +291,7 @@ func file_user_presence_v1_user_presence_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_user_presence_v1_user_presence_proto_rawDesc), len(file_user_presence_v1_user_presence_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -16,6 +16,10 @@ service UserAccountService {
   rpc GetUserPrivacySettings(GetUserPrivacySettingsRequest)
       returns (GetUserPrivacySettingsResponse);
 
+  // GetUsersPrivacySettings retrieves privacy settings for a list of users.
+  rpc GetUsersPrivacySettings(GetUsersPrivacySettingsRequest)
+      returns (GetUsersPrivacySettingsResponse);
+
   // GetUserNotificationSettings retrieves notification settings for a
   // specific user.
   rpc GetUserNotificationSettings(GetUserNotificationSettingsRequest)
@@ -37,6 +41,16 @@ message GetUserPrivacySettingsResponse {
   string callsVisibility = 6;
   string groupsVisibility = 7;
   bool twoStepVerificationPinEnabled = 8;
+}
+
+// Request to get privacy settings for multiple users.
+message GetUsersPrivacySettingsRequest {
+  repeated string userIds = 1;
+}
+
+// Response containing privacy settings for multiple users.
+message GetUsersPrivacySettingsResponse {
+  repeated GetUserPrivacySettingsResponse settings = 1;
 }
 
 // Request to get user notification settings.

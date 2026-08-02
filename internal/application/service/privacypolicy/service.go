@@ -48,6 +48,12 @@ type PrivacyPolicyService interface {
 	// targetUserID's last-seen timestamp under the gateway's privacy
 	// rules. See the package doc for the resolution algorithm.
 	CanViewLastSeen(ctx context.Context, viewerUserID, targetUserID string) (bool, error)
+
+	// CanViewLastSeenMany is the batch form of CanViewLastSeen. Returns
+	// map[targetUserID]bool. Empty targetUserIDs returns an empty
+	// non-nil map with no I/O. Errors from downstream services
+	// propagate verbatim.
+	CanViewLastSeenMany(ctx context.Context, viewerUserID string, targetUserIDs []string) (map[string]bool, error)
 }
 
 // Service is the canonical implementation. Stateless beyond the
@@ -71,81 +77,147 @@ func NewService(
 	}
 }
 
-// CanViewLastSeen implements the 5-step privacy resolver.
+// CanViewLastSeen delegates to CanViewLastSeenMany. The wrapper owns
+// the single-pair empty-ID contract (either ID empty → ErrEmptyUserID)
+// because CanViewLastSeenMany only validates the viewer.
+func (s *Service) CanViewLastSeen(ctx context.Context, viewerUserID, targetUserID string) (bool, error) {
+	if viewerUserID == "" || targetUserID == "" {
+		return false, ErrEmptyUserID
+	}
+	results, err := s.CanViewLastSeenMany(ctx, viewerUserID, []string{targetUserID})
+	if err != nil {
+		return false, err
+	}
+	return results[targetUserID], nil
+}
+
+// CanViewLastSeenMany implements the 5-step privacy resolver for N
+// targets with conditional batch I/O:
 //
 //	0. Self-check — a user always sees their own last-seen. (0 I/O)
-//	1. Concurrent privacy fetch via errgroup. (~1 parallel RTT)
-//	2. In-memory `nobody` check. (0 I/O)
-//	3. Block check via UserBlockService.IsEitherBlocked. (1 RTT)
-//	4. Contacts gate — only if the target's privacy is `contacts`.
-//	5. Default — `everyone` allows; any unknown value denies.
+//	1. Concurrent batch privacy fetch + batch block check. (~1 parallel RTT)
+//	2. In-memory `nobody` + block filter; collect contacts candidates.
+//	3. Conditional batch contact check (only targets with visibility=contacts).
+//	4. `everyone` allows; any unknown value denies.
 //
 // Errors from downstream services propagate verbatim; the function
 // only returns a synthetic `false` from the policy logic, never from
 // a swallowed error.
-func (s *Service) CanViewLastSeen(ctx context.Context, viewerUserID, targetUserID string) (bool, error) {
-	// Step 0 — validation and self-check. ErrEmptyUserID is local to
-	// this service (errors.go) — failing fast spares the goroutine
-	// spawn that the parallel privacy fetch would otherwise incur.
-	if viewerUserID == "" || targetUserID == "" {
-		return false, ErrEmptyUserID
+func (s *Service) CanViewLastSeenMany(ctx context.Context, viewerUserID string, targetUserIDs []string) (map[string]bool, error) {
+	if viewerUserID == "" {
+		return nil, ErrEmptyUserID
 	}
-	if viewerUserID == targetUserID {
-		return true, nil
+	if len(targetUserIDs) == 0 {
+		return make(map[string]bool), nil
 	}
 
-	// Step 1 — fetch viewer's and target's privacy settings in
-	// parallel. errgroup short-circuits the sibling on first error
-	// and threads ctx into both legs.
-	g, gctx := errgroup.WithContext(ctx)
+	result := make(map[string]bool, len(targetUserIDs))
 
-	var viewerPrivacy, targetPrivacy account.UserPrivacySettings
+	// Separate self-view from real targets. Skip empty target IDs —
+	// the single-user wrapper validates emptiness before delegating;
+	// batch callers that pass "" get a silent skip (no map entry).
+	realTargets := make([]string, 0, len(targetUserIDs))
+	seen := make(map[string]struct{}, len(targetUserIDs))
+	for _, tid := range targetUserIDs {
+		if tid == "" {
+			continue
+		}
+		if tid == viewerUserID {
+			result[tid] = true
+			continue
+		}
+		if _, ok := seen[tid]; ok {
+			continue
+		}
+		seen[tid] = struct{}{}
+		realTargets = append(realTargets, tid)
+	}
+
+	if len(realTargets) == 0 {
+		return result, nil
+	}
+
+	// Step 1 — batch privacy fetch (viewer + all real targets) in
+	// parallel with the batch block check.
+	allUsersForPrivacy := make([]string, 0, len(realTargets)+1)
+	allUsersForPrivacy = append(allUsersForPrivacy, viewerUserID)
+	allUsersForPrivacy = append(allUsersForPrivacy, realTargets...)
+
+	var (
+		privacyMap map[string]account.UserPrivacySettings
+		blockMap   map[string]bool
+	)
+
+	g, gCtx := errgroup.WithContext(ctx)
 
 	g.Go(func() error {
 		var err error
-		viewerPrivacy, err = s.accountSvc.GetUserPrivacySettings(gctx, viewerUserID)
+		privacyMap, err = s.accountSvc.GetUsersPrivacySettingsMany(gCtx, allUsersForPrivacy)
 		return err
 	})
+
 	g.Go(func() error {
 		var err error
-		targetPrivacy, err = s.accountSvc.GetUserPrivacySettings(gctx, targetUserID)
+		blockMap, err = s.blockSvc.IsEitherBlockedMany(gCtx, viewerUserID, realTargets)
 		return err
 	})
 
 	if err := g.Wait(); err != nil {
-		return false, err
+		return nil, err
 	}
 
-	// Step 2 — in-memory "nobody" check. Free; placed before the
-	// block check so a `nobody` setting saves a Redis round-trip.
-	if viewerPrivacy.LastSeenVisibility == account.VisibilityNobody ||
-		targetPrivacy.LastSeenVisibility == account.VisibilityNobody {
-		return false, nil
+	// Step 2 — in-memory "nobody" + block check; collect contacts-gate candidates.
+	viewerPrivacy := privacyMap[viewerUserID]
+	viewerIsNobody := viewerPrivacy.LastSeenVisibility == account.VisibilityNobody
+
+	needContactCheck := make([]string, 0)
+
+	for _, tid := range realTargets {
+		if viewerIsNobody {
+			result[tid] = false
+			continue
+		}
+
+		targetPrivacy := privacyMap[tid]
+
+		if targetPrivacy.LastSeenVisibility == account.VisibilityNobody {
+			result[tid] = false
+			continue
+		}
+
+		if blockMap[tid] {
+			result[tid] = false
+			continue
+		}
+
+		// Contacts gate — target owns the list; we ask whether viewer
+		// is in target's contacts (same semantic as single-user
+		// HasContact(target, viewer)).
+		if targetPrivacy.LastSeenVisibility == account.VisibilityContacts {
+			needContactCheck = append(needContactCheck, tid)
+			continue
+		}
+
+		if targetPrivacy.LastSeenVisibility == account.VisibilityEveryone {
+			result[tid] = true
+			continue
+		}
+
+		// Unknown value — deny by default.
+		result[tid] = false
 	}
 
-	// Step 3 — either-direction block check. One Redis round-trip
-	// (Phase 14's MGET-backed implementation).
-	blocked, err := s.blockSvc.IsEitherBlocked(ctx, viewerUserID, targetUserID)
-	if err != nil {
-		return false, err
-	}
-	if blocked {
-		return false, nil
-	}
-
-	// Step 4 — contacts gate. Only fires when the target's privacy
-	// is `contacts`; we ask whether viewer is in target's contact
-	// set (target is the contact-list owner).
-	if targetPrivacy.LastSeenVisibility == account.VisibilityContacts {
-		return s.contactSvc.HasContact(ctx, targetUserID, viewerUserID, contact.ContactTypeAll)
+	// Step 3 — conditional batch contact check. Skipped entirely when
+	// no target has visibility=contacts.
+	if len(needContactCheck) > 0 {
+		contactMap, err := s.contactSvc.IsViewerInTargetsContacts(ctx, viewerUserID, needContactCheck, contact.ContactTypeAll)
+		if err != nil {
+			return nil, err
+		}
+		for _, tid := range needContactCheck {
+			result[tid] = contactMap[tid]
+		}
 	}
 
-	// Step 5 — default. `everyone` allows; any other value (zero,
-	// unknown future levels) denies. Deny-by-default is the safer
-	// posture for a privacy gate — a stale unknown shouldn't leak
-	// last-seen data.
-	if targetPrivacy.LastSeenVisibility == account.VisibilityEveryone {
-		return true, nil
-	}
-	return false, nil
+	return result, nil
 }

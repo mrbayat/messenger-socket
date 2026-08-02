@@ -79,6 +79,7 @@ import (
 	syncdevicebootstrapdataackhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapdataack"
 	syncdevicebootstrapsessioninfohandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapsessioninfo"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
+	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove this import,
 	// the param, and the slice entry when the identify package is
@@ -132,6 +133,7 @@ func provideRegistrars(
 	pcs *pinchatsynchandler.Handler,
 	acs *archivechatsynchandler.Handler,
 	upu *userpresenceupdatehandler.Handler,
+	upc *userpresencecontactshandler.Handler,
 	dsn *devicesyncnexthandler.Handler,
 	gmd *getmydeviceshandler.Handler,
 	gud *getuserdeviceshandler.Handler,
@@ -146,7 +148,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, sdbsi, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, sdbsi, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -277,6 +279,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		event.ChatTypingStart:           signal,
 		event.ChatTypingEnd:             signal,
 		event.UserPresenceUpdate:        signal,
+		event.UserPresenceContacts:      read, // batch ResolveMany — treated as an expensive read
 		event.Heartbeat:                 signal,
 
 		// Expensive reads (cache + gRPC / Cassandra).

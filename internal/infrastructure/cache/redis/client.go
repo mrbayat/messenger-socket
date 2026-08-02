@@ -2,6 +2,7 @@ package redis
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -154,6 +155,64 @@ func (c *Client) SetCardinality(ctx context.Context, key string) (int64, error) 
 		return 0, ErrClientClosed
 	}
 	return c.inner.SCard(ctx, key).Result()
+}
+
+// SetCardinalityMany returns SCARD for every key via a single
+// pipelined round-trip. Missing keys appear as 0. Empty keys returns
+// an empty non-nil map with no I/O.
+func (c *Client) SetCardinalityMany(ctx context.Context, keys []string) (map[string]int64, error) {
+	if c.inner == nil {
+		return nil, ErrClientClosed
+	}
+	if len(keys) == 0 {
+		return make(map[string]int64), nil
+	}
+	pipe := c.inner.Pipeline()
+	cmds := make(map[string]*redis.IntCmd, len(keys))
+	for _, key := range keys {
+		cmds[key] = pipe.SCard(ctx, key)
+	}
+	// SCARD on a missing key returns 0 (not redis.Nil); still guard
+	// Nil in case a mixed pipeline ever surfaces it.
+	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
+		return nil, err
+	}
+	result := make(map[string]int64, len(keys))
+	for key, cmd := range cmds {
+		val, _ := cmd.Result()
+		result[key] = val
+	}
+	return result, nil
+}
+
+// GetMany returns values for every key via a single pipelined
+// round-trip. Only hits with non-empty values appear in the map.
+// Empty keys returns an empty non-nil map with no I/O.
+func (c *Client) GetMany(ctx context.Context, keys []string) (map[string][]byte, error) {
+	if c.inner == nil {
+		return nil, ErrClientClosed
+	}
+	if len(keys) == 0 {
+		return make(map[string][]byte), nil
+	}
+	pipe := c.inner.Pipeline()
+	cmds := make(map[string]*redis.StringCmd, len(keys))
+	for _, key := range keys {
+		cmds[key] = pipe.Get(ctx, key)
+	}
+	// GET on a missing key yields redis.Nil; pipe.Exec aggregates that
+	// as its return value when every miss is Nil — treat it as success.
+	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redis.Nil) {
+		return nil, err
+	}
+	result := make(map[string][]byte)
+	for key, cmd := range cmds {
+		val, err := cmd.Bytes()
+		if err == nil && len(val) > 0 {
+			result[key] = val
+		}
+	}
+	return result, nil
 }
 
 // SMembers returns every member of the set at key in a single

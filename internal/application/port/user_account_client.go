@@ -18,4 +18,10 @@ import (
 type UserAccountClient interface {
 	GetUserPrivacySettings(ctx context.Context, userID string) (account.UserPrivacySettings, error)
 	GetUserNotificationSettings(ctx context.Context, userID string) (account.UserNotificationSettings, error)
+
+	// GetUsersPrivacySettings fetches privacy settings for multiple
+	// users via the upstream GetUsersPrivacySettings batch RPC. The
+	// returned map is keyed by userID. Empty userIDs returns an empty
+	// non-nil map with no I/O.
+	GetUsersPrivacySettings(ctx context.Context, userIDs []string) (map[string]account.UserPrivacySettings, error)
 }

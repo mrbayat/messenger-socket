@@ -99,6 +99,7 @@ import (
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
+	userpresencecontactsuc "socket-gateway-service/internal/application/usecase/userpresencecontacts"
 	userpresenceupdateuc "socket-gateway-service/internal/application/usecase/userpresenceupdate"
 	"socket-gateway-service/internal/infrastructure/async"
 	cacheredis "socket-gateway-service/internal/infrastructure/cache/redis"
@@ -154,6 +155,7 @@ import (
 	syncdevicebootstrapdataackhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapdataack"
 	syncdevicebootstrapsessioninfohandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapsessioninfo"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
+	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
 	identifyhandler "socket-gateway-service/internal/interfaces/socketio/identify"
@@ -402,6 +404,10 @@ var handlersSet = wire.NewSet(
 	userpresenceupdateuc.NewService,
 	wire.Bind(new(userpresenceupdateuc.UseCase), new(*userpresenceupdateuc.Service)),
 	userpresenceupdatehandler.NewHandler,
+
+	userpresencecontactsuc.NewService,
+	wire.Bind(new(userpresencecontactsuc.UseCase), new(*userpresencecontactsuc.Service)),
+	userpresencecontactshandler.NewHandler,
 
 	// GET_MY_DEVICES — read-through handler over the per-user
 	// device HASH cache. Depends on UserDeviceQueryService (also
