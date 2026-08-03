@@ -60,10 +60,17 @@ type batchPayload struct {
 
 // conversation / batchMessage mirror the nested payload shape and are reused
 // verbatim in the outbound sync:device:bootstrap:data relay.
+//
+// ReceiverDisplayName is optional: missing / empty is accepted by
+// validPayload, omitempty keeps it off the wire when unset, and because
+// conversations are persisted as an opaque JSON blob
+// (json.Marshal → BootstrapBatch Redis key) the field is stored alongside
+// the other conversation fields whenever the client sends it.
 type conversation struct {
-	ConversationID string         `json:"conversationId"`
-	ReceiverUserID string         `json:"receiverUserId"`
-	Messages       []batchMessage `json:"messages"`
+	ConversationID      string         `json:"conversationId"`
+	ReceiverUserID      string         `json:"receiverUserId"`
+	ReceiverDisplayName string         `json:"receiverDisplayName,omitempty"`
+	Messages            []batchMessage `json:"messages"`
 }
 
 // batchMessage is one E2E-ciphertext message. Pointer fields encode
@@ -266,6 +273,8 @@ func validPayload(p batchPayload) bool {
 		return false
 	}
 	for _, c := range p.Conversations {
+		// receiverDisplayName is optional — only conversationId +
+		// receiverUserId are required at the conversation level.
 		if c.ConversationID == "" || c.ReceiverUserID == "" {
 			return false
 		}
