@@ -25,9 +25,11 @@
 //
 //  6. Generate the server-side callRoomId (UUIDv7).
 //
-//  7. Persist the call state in Redis (with TTL) BEFORE notifying
-//     anyone — so any follow-up event the caller fires on receiving
-//     CALL_RINGING can find the room.
+//  7. Persist the call state in Redis (with TTL) and resolve callee
+//     online presence (IsOnline) concurrently BEFORE notifying anyone
+//     — so any follow-up event the caller fires on receiving
+//     CALL_RINGING can find the room, and CALL_RINGING can carry
+//     isOnlineCallee.
 //
 //  8. Emit CALL_RINGING to the CALLER socket.
 //
@@ -54,6 +56,7 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
+	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
 	"socket-gateway-service/internal/domain/event"
@@ -64,24 +67,26 @@ import (
 // Handler implements handler.Registrar for CALL_START. Stateless
 // beyond its injected dependencies:
 //
-//   - validator  — structural payload validation (fail → BAD_REQUEST)
-//   - sessions   — per-socket authenticated identity (callerUserId)
-//   - userBlocks — block-list lookup on the privacy-sensitive guard
-//   - idgen      — UUIDv7 callRoomId generator
-//   - callState  — Redis-backed call-room persistence (owns the TTL)
-//   - emit       — single-socket + room emit
-//   - notification — async, online-gated call:incoming push when the
+//   - validator     — structural payload validation (fail → BAD_REQUEST)
+//   - sessions      — per-socket authenticated identity (callerUserId)
+//   - userBlocks    — block-list lookup on the privacy-sensitive guard
+//   - idgen         — UUIDv7 callRoomId generator
+//   - callState     — Redis-backed call-room persistence (owns the TTL)
+//   - onlineDevices — Redis online-devices registry (callee IsOnline)
+//   - emit          — single-socket + room emit
+//   - notification  — async, online-gated call:incoming push when the
 //     callee's primary (mobile) device is offline
-//   - errors     — centralised SocketErrorResponder (BAD_REQUEST etc.)
+//   - errors        — centralised SocketErrorResponder (BAD_REQUEST etc.)
 type Handler struct {
-	validator    call.StartCallValidator
-	sessions     socketsession.SocketSessionStore
-	userBlocks   userblocksvc.UserBlockService
-	idgen        call.CallRoomIDGenerator
-	callState    call.CallStateStore
-	dispatch     dispatcher.Dispatcher
-	notification call.CallIncomingNotificationProcessor
-	errors       domainsocketio.SocketErrorResponder
+	validator     call.StartCallValidator
+	sessions      socketsession.SocketSessionStore
+	userBlocks    userblocksvc.UserBlockService
+	idgen         call.CallRoomIDGenerator
+	callState     call.CallStateStore
+	onlineDevices useronlinedevicessvc.UserOnlineDevicesService
+	dispatch      dispatcher.Dispatcher
+	notification  call.CallIncomingNotificationProcessor
+	errors        domainsocketio.SocketErrorResponder
 }
 
 // NewHandler wires the handler from its dependencies.
@@ -96,19 +101,21 @@ func NewHandler(
 	userBlocks userblocksvc.UserBlockService,
 	idgen call.CallRoomIDGenerator,
 	callState call.CallStateStore,
+	onlineDevices useronlinedevicessvc.UserOnlineDevicesService,
 	dispatch dispatcher.Dispatcher,
 	notification call.CallIncomingNotificationProcessor,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
-		validator:    validator,
-		sessions:     sessions,
-		userBlocks:   userBlocks,
-		idgen:        idgen,
-		callState:    callState,
-		dispatch:     dispatch,
-		notification: notification,
-		errors:       errors,
+		validator:     validator,
+		sessions:      sessions,
+		userBlocks:    userBlocks,
+		idgen:         idgen,
+		callState:     callState,
+		onlineDevices: onlineDevices,
+		dispatch:      dispatch,
+		notification:  notification,
+		errors:        errors,
 	}
 }
 
@@ -199,12 +206,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// Server-assigned room id (UUIDv7).
 	callRoomID := h.idgen.NewCallRoomID()
 
-	// Persist call state AND record the caller's device as the first
-	// member BEFORE notifying anyone — so a follow-up event the caller
-	// fires on receiving CALL_RINGING can resolve the room. The two
-	// writes are INDEPENDENT and run concurrently (errgroup); either
-	// transport error aborts the flow (no emits) via the recovery
-	// wrapper.
+	// Persist call state, record the caller's device as the first
+	// member, AND resolve callee online presence BEFORE notifying
+	// anyone — so a follow-up event the caller fires on receiving
+	// CALL_RINGING can resolve the room, and CALL_RINGING itself can
+	// carry isOnlineCallee. The three lookups/writes are INDEPENDENT
+	// and run concurrently (errgroup); any transport error aborts the
+	// flow (no emits) via the recovery wrapper.
 	callData := call.CallSignalingData{
 		CallerID:       callerUserID,
 		CallerDeviceID: session.DeviceID,
@@ -214,6 +222,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		Status:         call.CallStatusPending,
 		Envelopes:      payload.Envelopes,
 	}
+	var isOnlineCallee bool
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		return h.callState.CreateCall(gctx, callRoomID, callData)
@@ -221,14 +230,24 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	g.Go(func() error {
 		return h.callState.AddCallMember(gctx, callRoomID, session.DeviceID, callerUserID)
 	})
+	g.Go(func() error {
+		online, err := h.onlineDevices.IsOnline(gctx, payload.CalleeID)
+		if err != nil {
+			return err
+		}
+		isOnlineCallee = online
+		return nil
+	})
 	if err := g.Wait(); err != nil {
 		return err
 	}
 
 	// CALL_RINGING → caller socket only. The caller already knows
-	// every other detail of their own call; only callRoomId is new.
+	// every other detail of their own call; callRoomId and
+	// isOnlineCallee are the new facts.
 	if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallRinging, call.StartCallRingingData{
-		CallRoomID: callRoomID,
+		CallRoomID:     callRoomID,
+		IsOnlineCallee: isOnlineCallee,
 	})); err != nil {
 		return err
 	}

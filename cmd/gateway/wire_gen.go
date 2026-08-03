@@ -386,7 +386,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	notificationpublisherService := notificationpublisher.NewService(syncProducer)
 	adminonlinedeviceService := adminonlinedevice.NewService(client)
 	callincomingnotificationService := callincomingnotification.NewService(adminonlinedeviceService, notificationpublisherService, runner)
-	callstartHandler := callstart.NewHandler(callstartvalidatorService, socketSessionStore, userblockService, uuiDv7Generator, callstateService, routingDispatcher, callincomingnotificationService, socketerrorService)
+	callstartHandler := callstart.NewHandler(callstartvalidatorService, socketSessionStore, userblockService, uuiDv7Generator, callstateService, useronlinedevicesService, routingDispatcher, callincomingnotificationService, socketerrorService)
 	callrejectvalidatorService := callrejectvalidator.NewService()
 	callrejectHandler := callreject.NewHandler(callrejectvalidatorService, socketSessionStore, callstateService, routingDispatcher, socketerrorService)
 	callacceptvalidatorService := callacceptvalidator.NewService()

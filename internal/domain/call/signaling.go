@@ -122,9 +122,11 @@ type StartCallPayload struct {
 // StartCallRingingData is the `data` payload of the CALL_RINGING
 // event emitted to the CALLER socket. The caller already knows every
 // other detail of their own outgoing call (they just sent the DTO);
-// the only new fact is the server-assigned callRoomId.
+// the new facts are the server-assigned callRoomId and whether the
+// callee currently has at least one online device (isOnlineCallee).
 type StartCallRingingData struct {
-	CallRoomID string `json:"callRoomId"`
+	CallRoomID     string `json:"callRoomId"`
+	IsOnlineCallee bool   `json:"isOnlineCallee"`
 }
 
 // StartCallIncomingData is the `data` payload of the CALL_INCOMING
