@@ -81,6 +81,25 @@ func TestCallStatusAllowsAccept(t *testing.T) {
 	}
 }
 
+func TestCallStatusAllowsRingingAccepted(t *testing.T) {
+	tests := []struct {
+		name string
+		in   CallStatus
+		want bool
+	}{
+		{name: "pending_accepts", in: CallStatusPending, want: true},
+		{name: "inprogress_rejects", in: CallStatusInProgress, want: false},
+		{name: "ended_rejects", in: CallStatusEnded, want: false},
+		{name: "empty_rejects", in: CallStatus(""), want: false},
+		{name: "unknown_rejects", in: CallStatus("bogus"), want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.in.AllowsRingingAccepted())
+		})
+	}
+}
+
 func TestCallDirectionIsValid(t *testing.T) {
 	tests := []struct {
 		name string

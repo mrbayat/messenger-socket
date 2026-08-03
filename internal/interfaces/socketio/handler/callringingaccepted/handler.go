@@ -1,0 +1,219 @@
+// Package callringingaccepted contains the Socket.IO event handler for
+// the inbound CALL_RINGING_ACCEPTED event — the callee signals that
+// the ringing UI has accepted the incoming invite (pre-media). The
+// orchestration is:
+//
+//  1. Decode → BAD_REQUEST on failure.
+//
+//  2. Resolve the authenticated session. The auth middleware
+//     guarantees an entry by the time this runs and already emitted
+//     ACCESS_DENIED otherwise; the defensive !ok branch returns nil
+//     silently (no double-emit).
+//
+//  3. Validate the payload → BAD_REQUEST on failure.
+//
+//  4. Fetch the call state. Access-failure branches COLLAPSE to one
+//     CALL_NOTFOUND response (same { callRoomId } data) so call
+//     existence / participant identity / status cannot be probed:
+//     A. the call is missing (expired/ended/never created), OR
+//     B. the call exists but status is not pending, OR
+//     C. the call exists but the sender is NOT its callee.
+//     Neither branch reveals which case occurred.
+//
+//  5. The sender IS the callee and the call is pending → emit the
+//     server→caller CALL_RINGING_ACCEPTED to the original caller's
+//     initiating device so they learn the ring was accepted.
+//
+// Naming note: CALL_RINGING_ACCEPTED is the same wire event name in
+// both directions. This handler LISTENS for the client→server variant
+// (the callee accepting the ring) over the socket.io event channel,
+// and EMITS the server→caller variant over the standard "message"
+// channel to a DIFFERENT user (the caller). They never collide —
+// inbound is a socket.io event, outbound is a response envelope frame.
+//
+// Handler-recovery contract: handle() returns nil for ALL handled
+// outcomes (success, decode/validation rejection, not-found). Non-nil
+// is reserved for genuinely unexpected failures (cache transport
+// errors) which the WithErrorRecovery wrapper translates into a
+// generic INTERNAL_SERVER_ERROR.
+package callringingaccepted
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+
+	"github.com/matfagroup/otelkit/wskit"
+	"github.com/zishang520/socket.io/v2/socket"
+
+	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
+	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/call"
+	"socket-gateway-service/internal/domain/event"
+	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+)
+
+// Handler implements handler.Registrar for the inbound
+// CALL_RINGING_ACCEPTED event. Stateless beyond its injected
+// dependencies:
+//
+//   - validator — structural payload validation (fail → BAD_REQUEST)
+//   - sessions  — per-socket authenticated identity (the accepting
+//     user, who must be the call's callee)
+//   - callState — Redis-backed call-room read
+//   - dispatch  — directed routing (caller device + local notfound ACK)
+//   - errors    — centralised SocketErrorResponder
+type Handler struct {
+	validator call.RingingAcceptedCallValidator
+	sessions  socketsession.SocketSessionStore
+	callState call.CallStateStore
+	dispatch  dispatcher.Dispatcher
+	errors    domainsocketio.SocketErrorResponder
+}
+
+// NewHandler wires the handler from its dependencies.
+func NewHandler(
+	validator call.RingingAcceptedCallValidator,
+	sessions socketsession.SocketSessionStore,
+	callState call.CallStateStore,
+	dispatch dispatcher.Dispatcher,
+	errors domainsocketio.SocketErrorResponder,
+) *Handler {
+	return &Handler{
+		validator: validator,
+		sessions:  sessions,
+		callState: callState,
+		dispatch:  dispatch,
+		errors:    errors,
+	}
+}
+
+// Event returns the event-name constant this handler binds to. This
+// is the INBOUND CALL_RINGING_ACCEPTED (callee accepts the ring); the
+// outbound notification reuses the same name but is emitted via the
+// response envelope, not this listener.
+func (Handler) Event() string { return event.CallRingingAccepted }
+
+// Bind installs the listener on s, wrapped by WithErrorRecovery so any
+// panic or unexpected non-nil return becomes an INTERNAL_SERVER_ERROR
+// emit to the originating socket.
+func (h *Handler) Bind(s *socket.Socket) {
+	socketID := string(s.Id())
+	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
+	s.On(h.Event(), func(args ...any) {
+		if session, ok := h.sessions.Get(socketID); ok && session.UserID != "" {
+			_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+				return wrapped(ctx, socketID, args)
+			}, wskit.WithConnectionID(socketID), wskit.WithUserID(session.UserID))
+			return
+		}
+		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
+			return wrapped(ctx, socketID, args)
+		}, wskit.WithConnectionID(socketID))
+	})
+}
+
+// handle is the inner handler body. See the package doc for the
+// step-by-step flow + the nil/non-nil return contract.
+func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
+	payload, decodeOK := decode(args)
+	if !decodeOK {
+		_ = h.errors.EmitBadRequest(ctx, socketID)
+		return nil
+	}
+
+	session, ok := h.sessions.Get(socketID)
+	if !ok {
+		return nil
+	}
+	senderUserID := session.UserID
+
+	if err := h.validator.Validate(payload); err != nil {
+		_ = err
+		_ = h.errors.EmitBadRequest(ctx, socketID)
+		return nil
+	}
+	callRoomID := payload.CallRoomID
+
+	// The call room must exist; a miss emits the categorical
+	// CALL_NOTFOUND. Any other error is a cache transport failure.
+	callData, err := h.callState.RequireCall(ctx, callRoomID)
+	if err != nil {
+		slog.Warn("call:ringing:accepted not found", "socket_id", socketID, "user_id", senderUserID, "call_room_id", callRoomID, "error", err.Error())
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		return nil
+	}
+
+	// Status gate: ringing-accepted is only valid while the call is
+	// still pending. Any other status collapses to the same
+	// CALL_NOTFOUND as a missing room — no distinct lifecycle signal
+	// that would leak call state to the client.
+	if !callData.Status.AllowsRingingAccepted() {
+		slog.Warn("call:ringing:accepted rejected; status not ringing-acceptable",
+			"socket_id", socketID,
+			"user_id", senderUserID,
+			"call_room_id", callRoomID,
+			"status", string(callData.Status),
+		)
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		return nil
+	}
+
+	// Party gate: only the call's callee may signal ringing-accepted.
+	// A non-callee collapses to the same CALL_NOTFOUND so participant
+	// identity cannot be probed.
+	if !callData.IsCallee(senderUserID) {
+		slog.Warn("call:ringing:accepted rejected; sender is not callee",
+			"socket_id", socketID,
+			"user_id", senderUserID,
+			"call_room_id", callRoomID,
+		)
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		return nil
+	}
+
+	// Notify the caller's initiating device only. NOT the callee (who
+	// just accepted the ring), NOT the sender socket.
+	if err := h.dispatch.RouteToDevice(ctx, callData.CallerID, callData.CallerDeviceID, response.Success(event.CallRingingAccepted, call.CallRoomRef{
+		CallRoomID: callRoomID,
+	})); err != nil {
+		return err
+	}
+
+	slog.Info("call:ringing:accepted caller notified", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callData.CallerID, "callee_id", senderUserID)
+	return nil
+}
+
+// decode pulls the first event argument out of Socket.IO's variadic
+// args and unmarshals it into the DTO. Supports JSON objects or
+// JSON.stringify (string / []byte). Returns false on any decode
+// failure so the caller surfaces a single structural BAD_REQUEST.
+func decode(args []any) (call.RingingAcceptedCallPayload, bool) {
+	var p call.RingingAcceptedCallPayload
+	if len(args) == 0 {
+		return p, false
+	}
+	switch v := args[0].(type) {
+	case string:
+		if err := json.Unmarshal([]byte(v), &p); err != nil {
+			return p, false
+		}
+		return p, true
+	case []byte:
+		if err := json.Unmarshal(v, &p); err != nil {
+			return p, false
+		}
+		return p, true
+	default:
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return p, false
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return p, false
+		}
+		return p, true
+	}
+}

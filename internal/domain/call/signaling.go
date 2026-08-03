@@ -56,6 +56,14 @@ func (s CallStatus) AllowsAccept() bool {
 	return s == CallStatusPending || s == CallStatusInProgress
 }
 
+// AllowsRingingAccepted reports whether a call in status s may still
+// receive CALL_RINGING_ACCEPTED. Only pending calls qualify; once the
+// call has progressed (inprogress/ended) or the status is unknown,
+// the ring-accept signal is no longer valid.
+func (s CallStatus) AllowsRingingAccepted() bool {
+	return s == CallStatusPending
+}
+
 // Envelope-count bounds for CALL_START. One ciphertext per callee
 // device; at most three target devices per outgoing call.
 const (
@@ -122,11 +130,9 @@ type StartCallPayload struct {
 // StartCallRingingData is the `data` payload of the CALL_RINGING
 // event emitted to the CALLER socket. The caller already knows every
 // other detail of their own outgoing call (they just sent the DTO);
-// the new facts are the server-assigned callRoomId and whether the
-// callee currently has at least one online device (isOnlineCallee).
+// the only new fact is the server-assigned callRoomId.
 type StartCallRingingData struct {
-	CallRoomID     string `json:"callRoomId"`
-	IsOnlineCallee bool   `json:"isOnlineCallee"`
+	CallRoomID string `json:"callRoomId"`
 }
 
 // StartCallIncomingData is the `data` payload of the CALL_INCOMING
@@ -152,12 +158,23 @@ type RejectCallPayload struct {
 	CallRoomID string `json:"callRoomId"`
 }
 
+// RingingAcceptedCallPayload is the inbound wire shape for
+// CALL_RINGING_ACCEPTED sent BY THE CALLEE when the ringing UI
+// accepts the incoming invite (pre-media). As with CALL_REJECTED /
+// CALL_ACCEPT, the accepting user is the authenticated session and
+// the call's parties are read from the persisted CallSignalingData —
+// never from this payload.
+type RingingAcceptedCallPayload struct {
+	CallRoomID string `json:"callRoomId"`
+}
+
 // CallRoomRef is the minimal `{ callRoomId }` data payload shared by
-// the CALL_NOTFOUND event and the server→caller CALL_REJECTED
-// notification. Deliberately a single field: CALL_NOTFOUND carries no
-// reason (both access-failure branches collapse to the same shape so
-// callee/call existence cannot be probed), and the reject
-// notification needs only the room id for the caller to correlate.
+// CALL_NOTFOUND, the server→caller CALL_REJECTED notification, and
+// the server→caller CALL_RINGING_ACCEPTED notification. Deliberately
+// a single field: CALL_NOTFOUND carries no reason (access-failure
+// branches collapse to the same shape so callee/call existence cannot
+// be probed), and the reject / ringing-accepted notifications need
+// only the room id for the caller to correlate.
 type CallRoomRef struct {
 	CallRoomID string `json:"callRoomId"`
 }

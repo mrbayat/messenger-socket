@@ -828,6 +828,16 @@ const (
 	// and carries the server-assigned callRoomId.
 	CallRinging = "call:ringing"
 
+	// CallRingingAccepted is dual-direction:
+	//   - client → server: the callee signals that the ringing UI
+	//     has accepted the incoming invite (pre-media accept of the
+	//     ring, distinct from CallAccept which starts media). The
+	//     handler verifies the sender is the call's callee and the
+	//     call is still pending, then emits the server→caller variant.
+	//   - server → CALLER's initiating device: notifies the caller
+	//     that the callee accepted the ring. Data is { callRoomId }.
+	CallRingingAccepted = "call:ringing:accepted"
+
 	// CallIncoming is emitted to each callee device listed in
 	// CALL_START's envelopes — announces an inbound call with
 	// callRoomId, callerId, callType, and the per-device ciphertext.

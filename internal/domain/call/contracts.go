@@ -19,6 +19,13 @@ type RejectCallValidator interface {
 	Validate(p RejectCallPayload) error
 }
 
+// RingingAcceptedCallValidator is the structural validator for the
+// CALL_RINGING_ACCEPTED inbound payload. Same contract as the other
+// call validators.
+type RingingAcceptedCallValidator interface {
+	Validate(p RingingAcceptedCallPayload) error
+}
+
 // AcceptCallValidator is the structural validator for the CALL_ACCEPT
 // inbound payload. Same contract as the other call validators.
 type AcceptCallValidator interface {

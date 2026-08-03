@@ -34,6 +34,7 @@ import (
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
 	callendednotificationsvc "socket-gateway-service/internal/application/service/callendednotification"
 	callincomingnotificationsvc "socket-gateway-service/internal/application/service/callincomingnotification"
+	callringingacceptedvalidatorsvc "socket-gateway-service/internal/application/service/callringingacceptedvalidator"
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
@@ -131,6 +132,7 @@ import (
 	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
+	callringingacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callringingaccepted"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chatleave"
@@ -456,6 +458,14 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(call.RejectCallValidator), new(*callrejectvalidatorsvc.Service)),
 
 	callrejecthandler.NewHandler,
+
+	// CALL_RINGING_ACCEPTED (inbound) — the callee accepts the ringing
+	// invite (pre-media). Reuses the callstate store (RequireCall) and
+	// routes the same event name to the caller's initiating device.
+	callringingacceptedvalidatorsvc.NewService,
+	wire.Bind(new(call.RingingAcceptedCallValidator), new(*callringingacceptedvalidatorsvc.Service)),
+
+	callringingacceptedhandler.NewHandler,
 
 	// CALL_ACCEPT (inbound) — the callee accepts an incoming call.
 	// Reuses callstate (GetCall/AddCallMember) and the
