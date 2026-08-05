@@ -1,0 +1,60 @@
+// device-event-store service contract — gateway → device-event-store
+// gRPC client.
+//
+// Versioned at v1 — schema-breaking changes go to v2 alongside this
+// file rather than mutating the existing one, so peer services can
+// roll out independently. The Go output stays under
+// gen/device_event_store/v1/ via `option go_package` so a future v2
+// ships alongside without renaming the Go import.
+//
+// Generated Go code lands at:
+//   internal/infrastructure/grpc/gen/device_event_store/v1/
+//
+// The server side of this contract is hosted by
+// device-event-store-service (which has its OWN go_package pointing
+// into its own repo); this proto's go_package below targets THIS
+// project's gen-directory so the gateway-side client compiles
+// against its own generated stubs.
+//
+// The protobuf package keeps the upstream wire identity
+// (`deviceeventstore.v1`) so the Fully-Qualified Method Name matches
+// the server. Only go_package is rewritten for this repo.
+//
+// CONTRACT: one RPC today (LoadBatch) that returns one page of
+// persisted device events with device_seq strictly greater than
+// device_event_seq. Pagination uses the limit+1 trick: HasMore is
+// true when more rows exist beyond this page.
+syntax = "proto3";
+
+package deviceeventstore.v1;
+
+option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/device_event_store/v1;deviceeventstorev1";
+
+// DeviceEventStoreService exposes read APIs over persisted device events.
+service DeviceEventStoreService {
+  // LoadBatch returns one page of events for a device with device_seq
+  // strictly greater than device_event_seq. Pagination uses the
+  // limit+1 trick: HasMore is true when more rows exist beyond this page.
+  rpc LoadBatch(LoadBatchRequest) returns (LoadBatchResponse);
+}
+
+message LoadBatchRequest {
+  string device_id = 1;
+  int64 device_event_seq = 2;
+}
+
+message LoadBatchResponse {
+  repeated DeviceEvent events = 1;
+  int64 next_seq = 2;
+  bool has_more = 3;
+}
+
+// DeviceEvent is the stored row shape (not the realtime wire envelope).
+message DeviceEvent {
+  string device_id = 1;
+  string user_id = 2;
+  int64 device_seq = 3;
+  string event_type = 4;
+  bytes payload = 5;
+  int64 created_at_unix_ms = 6;
+}

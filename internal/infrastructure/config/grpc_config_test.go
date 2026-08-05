@@ -67,10 +67,11 @@ func TestGRPCServiceConfig_Validate_Invalid(t *testing.T) {
 func TestGRPCConfig_Validate_AggregatesSubConfigs(t *testing.T) {
 	valid := validServiceConfig()
 	c := GRPCConfig{
-		UserPresence:    valid,
-		UserAccount:     valid,
-		Media:           valid,
-		UserDeviceCache: valid,
+		UserPresence:     valid,
+		UserAccount:      valid,
+		Media:            valid,
+		UserDeviceCache:  valid,
+		DeviceEventStore: valid,
 	}
 	require.NoError(t, c.Validate())
 

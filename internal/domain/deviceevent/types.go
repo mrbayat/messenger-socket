@@ -343,7 +343,7 @@ type ChatDeletedPayload struct {
 // varies per device).
 // JSON tags use lowerCamelCase to match the project's wire / persistence
 // convention. The tags determine the field names in BOTH the
-// transformer's wire payload output AND the Cassandra-stored payload
+// transformer's wire payload output AND the DeviceEventStore-stored payload
 // BLOB (which is the json.Marshal of this struct via the dispatcher's
 // Phase 2 publish step). Without explicit tags, json.Marshal would
 // fall back to Go field names (PascalCase) — wrong for both consumers.

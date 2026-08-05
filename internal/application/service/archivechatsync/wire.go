@@ -95,7 +95,7 @@ func toArchiveChatSyncWirePayload(envelope deviceevent.DeviceEvent) any {
 
 // WireMappings — Phase 3 replay registration. Aggregated by the
 // gateway's wire-transformer-registry bootstrap provider so replay
-// reconstructs realtime wire shapes from Cassandra-stored payloads
+// reconstructs realtime wire shapes from DeviceEventStore-stored payloads
 // using the SAME transformer realtime uses.
 func WireMappings() []wiretransformerregistry.Mapping {
 	return []wiretransformerregistry.Mapping{
@@ -107,7 +107,7 @@ func WireMappings() []wiretransformerregistry.Mapping {
 	}
 }
 
-// decodeChatArchivedPayload deserializes the Cassandra-stored
+// decodeChatArchivedPayload deserializes the DeviceEventStore-stored
 // BLOB (JSON of the internal ChatArchivedPayload struct) back
 // into the same typed value realtime dispatch put in the
 // envelope, so the transformer's type-assertion above succeeds

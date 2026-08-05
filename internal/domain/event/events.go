@@ -726,7 +726,7 @@ const (
 	// IDs; the gateway does not verify session existence.
 	//
 	// Out-of-band advisory: NOT a device-event substrate event.
-	// No device_seq, no Cassandra persistence, no replay. Offline
+	// No device_seq, no durable DeviceEventStore persistence, no replay. Offline
 	// sessions miss the nudge and SHOULD rediscover the invalidated
 	// session on next reconnect via the auth-middleware's per-event
 	// session re-validation against Redis.
@@ -751,7 +751,7 @@ const (
 	// authoritative-source-of-truth is the follow-up read).
 	//
 	// Out-of-band advisory: NOT a device-event substrate event.
-	// No device_seq, no Cassandra persistence, no replay. Offline
+	// No device_seq, no durable DeviceEventStore persistence, no replay. Offline
 	// sessions miss the nudge and refresh naturally on next
 	// reconnect.
 	UserDevicesChanged = "USER_DEVICES_CHANGED"
@@ -769,7 +769,7 @@ const (
 	// not a data transfer).
 	//
 	// Out-of-band advisory: NOT a device-event substrate event.
-	// No device_seq, no Cassandra persistence, no replay. If the
+	// No device_seq, no durable DeviceEventStore persistence, no replay. If the
 	// device is offline at delivery the nudge is dropped; the next
 	// consume cycle re-triggers the producer. Fan-out target is
 	// the per-device UserDevice room of the affected (userID,

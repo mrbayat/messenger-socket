@@ -7,7 +7,6 @@ import (
 
 	"github.com/google/wire"
 
-	deviceeventstorehandler "socket-gateway-service/internal/application/messaging/deviceeventstore"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
@@ -40,6 +39,7 @@ import (
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
+	devicecheckpointpublishersvc "socket-gateway-service/internal/application/service/devicecheckpointpublisher"
 	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
 	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
 	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
@@ -88,8 +88,6 @@ import (
 	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/pinchat"
-	devicecheckpointdomain "socket-gateway-service/internal/domain/devicecheckpoint"
-	deviceeventstoredomain "socket-gateway-service/internal/domain/deviceeventstore"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	pushprovider "socket-gateway-service/internal/infrastructure/notification/push"
 
@@ -104,11 +102,9 @@ import (
 	userpresenceupdateuc "socket-gateway-service/internal/application/usecase/userpresenceupdate"
 	"socket-gateway-service/internal/infrastructure/async"
 	cacheredis "socket-gateway-service/internal/infrastructure/cache/redis"
-	cassandrainfra "socket-gateway-service/internal/infrastructure/cassandra"
-	devicecheckpointrepo "socket-gateway-service/internal/infrastructure/cassandra/devicecheckpoint"
-	deviceeventsrepo "socket-gateway-service/internal/infrastructure/cassandra/deviceevents"
 	"socket-gateway-service/internal/infrastructure/config"
 	mediaclient "socket-gateway-service/internal/infrastructure/grpc/client/media"
+	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
 	useraccountclient "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
 	userdevicecacheclient "socket-gateway-service/internal/infrastructure/grpc/client/user_device_cache"
 	userpresenceclient "socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
@@ -175,7 +171,6 @@ var configSet = wire.NewSet(
 	config.GRPCCfg,
 	config.AsyncRunnerCfg,
 	config.DeviceReplayCfg,
-	config.CassandraCfg,
 	config.BootstrapCfg,
 	config.IdentifyCfg,
 	config.AuthCfg,
@@ -210,14 +205,6 @@ var infraSet = wire.NewSet(
 
 	natsinfra.New,
 	wire.Bind(new(port.Publisher), new(*natsinfra.Client)),
-
-	cassandrainfra.New,
-
-	deviceeventsrepo.NewRepository,
-	wire.Bind(new(deviceeventstoredomain.Repository), new(*deviceeventsrepo.Repository)),
-
-	devicecheckpointrepo.NewRepository,
-	wire.Bind(new(devicecheckpointdomain.Repository), new(*devicecheckpointrepo.Repository)),
 )
 
 // gatewaySet wires the Phase 4 Socket.IO server (in-memory adapter —
@@ -579,6 +566,11 @@ var grpcSet = wire.NewSet(
 	// will inject it. Reusable infrastructure only.
 	userdevicecacheclient.New,
 	wire.Bind(new(port.UserDeviceCacheClient), new(*userdevicecacheclient.Client)),
+
+	// DeviceEventStoreClient — gateway → device-event-store-service.
+	// Used by Phase 3 device replay (devicereplay.LoadBatch).
+	deviceeventstoreclient.New,
+	wire.Bind(new(port.DeviceEventStoreClient), new(*deviceeventstoreclient.Client)),
 )
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner
@@ -598,11 +590,10 @@ var kafkaConsumerSet = wire.NewSet(
 	usercontactsupdatedhandler.NewHandler,
 	userblockingeventshandler.NewHandler,
 	useraccountsettingshandler.NewHandler,
-	deviceeventstorehandler.NewHandler,
 	// EPHEMERAL low-OPK nudge consumer — emits via port.Emitter
 	// to the target device's UserDevice room. Does NOT route
 	// through the device-event substrate (no device_seq, no
-	// Cassandra, no replay). See the package doc for the
+	// durable store, no replay). See the package doc for the
 	// load-bearing "ephemeral" rationale.
 	keybundleopklowhandler.NewHandler,
 	// EPHEMERAL device-list-changed nudge consumer — emits via
@@ -689,9 +680,9 @@ var applicationServicesSet = wire.NewSet(
 	// emitter port. No business consumers yet.
 	//
 	// Phase 2: the dispatcher also depends on the device-event-store
-	// publisher (Kafka → Cassandra persistence path). The concrete
-	// service is bound to the dispatcher's Publisher interface so
-	// the dispatcher's constructor receives the right type.
+	// publisher (Kafka publish; external service owns persistence).
+	// The concrete service is bound to the dispatcher's Publisher
+	// interface so the dispatcher's constructor receives the right type.
 	devicesequencesvc.NewService,
 	deviceeventstorepublishersvc.NewService,
 	wire.Bind(new(eventdispatchersvc.Publisher), new(*deviceeventstorepublishersvc.Service)),
@@ -700,7 +691,7 @@ var applicationServicesSet = wire.NewSet(
 	devicechatsvc.NewService,
 
 	// Phase 3 sync stack. Per-device runtime state +
-	// Cassandra-page replay + IDENTIFY/DEVICE_SYNC_NEXT
+	// DeviceEventStore gRPC replay + IDENTIFY/DEVICE_SYNC_NEXT
 	// orchestration. The wire-transformer registry is built by a
 	// provider that aggregates each per-event wire.go's
 	// WireMappings() so replay can reconstruct realtime wire
@@ -735,11 +726,12 @@ var applicationServicesSet = wire.NewSet(
 	// Read-only session-info query (sync:device:bootstrap:session:info).
 	syncdevicebootstrapsessioninfohandler.NewHandler,
 
-	// Disconnect-time checkpoint upsert. Reads the substrate's
-	// current device_seq from Redis and writes one row to
-	// device_seq_checkpoint. Called by the disconnect handler
-	// asynchronously so Cassandra latency doesn't slow the
-	// in-process socket teardown.
+	// Disconnect-time checkpoint publish. Reads the substrate's
+	// current device_seq from Redis and publishes one message to
+	// Kafka topic device-check-point (key = deviceId). Called by
+	// the disconnect handler asynchronously so publish latency
+	// doesn't slow the in-process socket teardown.
+	devicecheckpointpublishersvc.NewService,
 	devicecheckpointsvc.NewService,
 
 	// IDENTIFY cache-warmup bootstrap. Depends on the Cache port,

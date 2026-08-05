@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	deviceeventstorev1 "socket-gateway-service/internal/infrastructure/grpc/gen/device_event_store/v1"
 	mediav1 "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	useraccountv1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_account/v1"
 	userdevicecachev1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_device_cache/v1"
@@ -19,6 +20,7 @@ func TestIsIdempotent_KnownIdempotent(t *testing.T) {
 		useraccountv1.UserAccountService_GetUsersPrivacySettings_FullMethodName,
 		useraccountv1.UserAccountService_GetUserNotificationSettings_FullMethodName,
 		userdevicecachev1.UserDeviceCacheService_CacheUserDevices_FullMethodName,
+		deviceeventstorev1.DeviceEventStoreService_LoadBatch_FullMethodName,
 		mediav1.MediaService_GetProducers_FullMethodName,
 		mediav1.MediaService_CoturnConfig_FullMethodName,
 		mediav1.MediaService_LeaveRoom_FullMethodName,

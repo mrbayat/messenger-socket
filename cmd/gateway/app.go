@@ -25,7 +25,6 @@ import (
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/infrastructure/async"
-	cassandrainfra "socket-gateway-service/internal/infrastructure/cassandra"
 	"socket-gateway-service/internal/infrastructure/config"
 	grpcmanager "socket-gateway-service/internal/infrastructure/grpc/manager"
 	kafkainfra "socket-gateway-service/internal/infrastructure/messaging/kafka"
@@ -59,8 +58,6 @@ type app struct {
 	UserPresence port.UserPresenceClient
 	UserAccount  port.UserAccountClient
 	Media        port.MediaClient
-
-	Cassandra *cassandrainfra.Client
 
 	// Phase 1 device-event substrate. The dispatcher is the SOLE
 	// entry point for the new device:event channel; example services
@@ -126,7 +123,6 @@ func (a *app) healthCheckAll(ctx context.Context) error {
 		{"kafka-consumer", a.Consumer.HealthCheck},
 		{"kafka-sync-producer", a.SyncPublisher.HealthCheck},
 		{"nats", a.NATSClient.HealthCheck},
-		{"cassandra", a.Cassandra.HealthCheck},
 	}
 
 	var errs []error
@@ -198,7 +194,6 @@ func (a *app) shutdown() error {
 	closeStep("kafka-sync-producer", a.SyncPublisher.Close)
 	closeStep("nats", a.NATSClient.Close)
 	closeStep("redis", a.Cache.Close)
-	closeStep("cassandra", a.Cassandra.Close)
 	return errors.Join(errs...)
 }
 

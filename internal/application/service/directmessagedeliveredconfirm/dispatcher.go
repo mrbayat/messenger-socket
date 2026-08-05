@@ -15,8 +15,8 @@
 //   - Per-device device_seq allocation via Redis INCR pipeline (one
 //     round-trip for N devices).
 //   - Kafka publish to device-event-store (key=deviceID for partition
-//     affinity) for Cassandra persistence — source of truth for
-//     offline replay (Phase 3+).
+//     affinity) for external DeviceEventStore persistence —
+//     source of truth for offline replay (Phase 3+).
 //   - Per-device emit to deviceevent.DeviceRoom(deviceID).
 //
 // Strict per-device ordering: INCR → Kafka publish → socket emit.

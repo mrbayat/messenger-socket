@@ -2,22 +2,17 @@ package deviceeventstore
 
 import "time"
 
-// Entity is the Cassandra row shape for the device_events table.
-// Field types match the column types:
+// Entity is the stored-row shape for a persisted device event —
+// returned by DeviceEventStore gRPC LoadBatch and projected onto
+// the realtime wire by Phase 3 replay (devicereplay).
 //
-//   - DeviceID  → TEXT
-//   - UserID    → TEXT
-//   - DeviceSeq → BIGINT
-//   - EventType → TEXT
-//   - Payload   → BLOB (raw bytes; the consumer passes through the
-//     JSON-serialized internal payload it received from Kafka)
-//   - CreatedAt → TIMESTAMP
+// Field roles:
 //
-// The consumer constructs Entity from Message before calling
-// Repository.SaveDeviceEvent. The Payload []byte is the
-// UTF-8-encoded JSON string from the Message.Payload (no second
-// serialization round — the consumer just converts the string to
-// bytes).
+//   - DeviceID / UserID — routing identity
+//   - DeviceSeq         — per-device monotonic cursor
+//   - EventType         — registry key for decode + transform
+//   - Payload           — raw internal substrate JSON bytes
+//   - CreatedAt         — event timestamp
 type Entity struct {
 	DeviceID  string
 	UserID    string

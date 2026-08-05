@@ -12,7 +12,7 @@ import (
 // project-wide registry by provideWireTransformerRegistry in
 // cmd/gateway/providers.go; the registry's lookup-by-event_type is
 // what lets the replay service rebuild the realtime wire frame
-// from the persisted Cassandra row.
+// from the persisted DeviceEventStore payload.
 func WireMappings() []wiretransformerregistry.Mapping {
 	return []wiretransformerregistry.Mapping{
 		{

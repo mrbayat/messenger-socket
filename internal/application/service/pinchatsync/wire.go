@@ -95,7 +95,7 @@ func toPinChatSyncWirePayload(envelope deviceevent.DeviceEvent) any {
 
 // WireMappings — Phase 3 replay registration. Aggregated by the
 // gateway's wire-transformer-registry bootstrap provider so replay
-// reconstructs realtime wire shapes from Cassandra-stored payloads
+// reconstructs realtime wire shapes from DeviceEventStore-stored payloads
 // using the SAME transformer realtime uses (identity, not
 // equivalent).
 func WireMappings() []wiretransformerregistry.Mapping {
@@ -108,7 +108,7 @@ func WireMappings() []wiretransformerregistry.Mapping {
 	}
 }
 
-// decodeChatPinnedPayload deserializes the Cassandra-stored BLOB
+// decodeChatPinnedPayload deserializes the DeviceEventStore-stored BLOB
 // (JSON of the internal ChatPinnedPayload struct) back into the
 // same typed value realtime dispatch put in the envelope, so the
 // transformer's type-assertion above succeeds at replay time.

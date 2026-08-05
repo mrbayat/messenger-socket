@@ -1,17 +1,15 @@
-// Package deviceeventstore is the domain layer for Phase 2 of the
-// device-event substrate — asynchronous persistence of every
-// dispatched event through Kafka into a Cassandra device_events
-// table for offline replay (Phase 3+).
+// Package deviceeventstore is the domain layer for the device-event
+// substrate persistence pipeline — Kafka publish of every dispatched
+// event, and the stored-row shape returned by DeviceEventStore gRPC
+// LoadBatch for offline replay.
 //
-// This package defines three small contracts:
+// This package defines two small contracts:
 //
-//   - Message: the Kafka payload shape. Producer writes it,
-//     consumer reads it. JSON on the wire.
-//   - Entity: the Cassandra row shape. Repository accepts it,
-//     INSERTs it.
-//   - Repository: the interface the consumer depends on — the
-//     gocql-backed implementation lives in
-//     internal/infrastructure/cassandra/deviceevents.
+//   - Message: the Kafka payload shape on topic device-event-store.
+//     The gateway publisher writes it (key = deviceId).
+//   - Entity: the stored-row shape returned by the external
+//     device-event-store service (gRPC LoadBatch) and projected
+//     onto the realtime wire by Phase 3 replay.
 //
 // Pure Go — no infrastructure imports.
 //
@@ -19,21 +17,19 @@
 // serialization, retention) distinct from the substrate envelope.
 // The substrate's deviceevent.DeviceEvent is the on-the-wire-to-the-
 // client transport shape; this package's Message/Entity are the
-// on-the-wire-to-Cassandra storage shape. Keeping them separate
-// means the wire contract can evolve without touching persistence
-// and vice versa.
+// storage / cross-service shapes. Keeping them separate means the
+// wire contract can evolve without touching persistence and vice
+// versa.
 package deviceeventstore
 
 // Message is the Kafka payload shape on the device-event-store
 // topic. The publisher (in internal/application/service/
 // deviceeventstorepublisher) writes one of these per device per
-// dispatched event; the consumer reads and converts to Entity for
-// persistence.
+// dispatched event. Persistence is owned by the external
+// device-event-store service.
 //
 // JSON tags use camelCase to match the project's existing Kafka
-// envelope conventions; the Cassandra column names are snake_case
-// (set at the schema level), and the repository handles the
-// mapping.
+// envelope conventions.
 //
 // Payload field carries the JSON-serialized INTERNAL substrate
 // payload (the PayloadBuilder's output) — NOT the public wire
@@ -41,8 +37,7 @@ package deviceeventstore
 // the wire shape is transport that can evolve independently.
 //
 // CreatedAt is ISO 8601 (RFC 3339) for portability across
-// languages/services that may consume this topic; the consumer
-// parses to time.Time before writing the Cassandra TIMESTAMP.
+// languages/services that may consume this topic.
 type Message struct {
 	DeviceID  string `json:"deviceId"`
 	UserID    string `json:"userId"`

@@ -11,7 +11,7 @@
 
 **Core responsibility:** This service is the **real-time WebSocket / Socket.IO API gateway** of the messenger platform. It terminates persistent client socket connections (web and mobile devices), authenticates each connection against the platform's session store, and brokers all real-time messaging traffic: direct messages (E2E-encrypted, per-device ciphertexts), delivery/seen receipts, typing indicators, chat presence, multi-device sync (delete/clear/pin/archive), device bootstrap sync for new web clients, offline event replay, and WebRTC voice/video call signaling. It does **not** own business data; instead it orchestrates downstream microservices over gRPC, reacts to platform events over Kafka, and persists a per-device event stream for offline recovery.
 
-**Role within the overall system:** It is the single real-time edge for client devices. It provides: (a) a Socket.IO event surface for clients; (b) fan-out of server-side events (received over Kafka from other backend services) to the correct user/device sockets; (c) a durable per-device event substrate (Kafka → Cassandra) enabling deterministic offline replay; and (d) a signaling plane for WebRTC calls fronting a media (SFU) service.
+**Role within the overall system:** It is the single real-time edge for client devices. It provides: (a) a Socket.IO event surface for clients; (b) fan-out of server-side events (received over Kafka from other backend services) to the correct user/device sockets; (c) a durable per-device event substrate (Kafka → external DeviceEventStore) enabling deterministic offline replay via gRPC; and (d) a signaling plane for WebRTC calls fronting a media (SFU) service.
 
 ---
 
@@ -24,7 +24,6 @@
 | Socket.IO horizontal scaling | Redis adapter — `zishang520/socket.io-go-redis` | `v1.3.0` |
 | Message broker (client) | Apache Kafka via `IBM/sarama` | `v1.43.3` |
 | Cache / ephemeral state | Redis — `go-redis/redis/v7` (application cache) and `redis/go-redis/v9` (adapter) | `v7.4.1` / `v9.19.0` |
-| Wide-column store | Apache Cassandra via `gocql/gocql` | `v1.7.0` |
 | Inter-service RPC | gRPC — `google.golang.org/grpc`, `google.golang.org/protobuf` | `v1.75.0` / `v1.36.6` |
 | Dependency injection | Google Wire (compile-time DI) | `v0.7.0` |
 | Configuration | `spf13/viper` + `go-viper/mapstructure/v2` | `v1.20.1` / `v2.5.0` |
@@ -60,7 +59,6 @@
 │   │   ├── infrastructure/       # Adapters implementing the ports
 │   │   │   ├── socketio/         #   Socket.IO HTTP server + Redis adapter + room joiner
 │   │   │   ├── messaging/kafka/  #   Async producer, sync producer, consumer-group runner
-│   │   │   ├── cassandra/        #   Keyspace bootstrap + device_events / device_seq_checkpoint repos
 │   │   │   ├── cache/redis/      #   Redis client (Cache port impl)
 │   │   │   ├── grpc/             #   client/, gen/ (protoc output), manager/, interceptor/, retry/
 │   │   │   ├── notification/push/#   Push provider (placeholder)
@@ -81,7 +79,7 @@
 **Architectural layering (dependency direction is inward):**
 - **`domain/`** — framework-free types and contracts.
 - **`application/`** — use-case orchestration, services, ports (interfaces). Depends only on `domain/`.
-- **`infrastructure/`** — concrete adapters (Socket.IO, Kafka, Cassandra, Redis, gRPC) implementing application ports.
+- **`infrastructure/`** — concrete adapters (Socket.IO, Kafka, Redis, gRPC) implementing application ports.
 - **`interfaces/`** — inbound transport edge (Socket.IO handlers) translating wire events into use-case calls.
 - **`cmd/gateway/`** — composition root: loads config, builds the graph via Wire, runs startup health checks, manages graceful shutdown.
 
@@ -184,7 +182,6 @@ A single Sarama consumer group (`KAFKA_CONSUMER_GROUP`) subscribes to the union 
 | `user-blocking-events` | Block/unblock notifications | `UserBlocked`, `UserUnblocked` (`user-blocked-populate` = cache warmup) | `USER_BLOCKED` / `USER_UNBLOCKED` |
 | `user-account-settings-updated` | Profile / avatar changes | `UserProfileUpdated`, `UserProfilePictureUpdated` | `user:update:profile`, `user:update:profile:picture` (fan-out to contacts) |
 | `user-presence` | Presence transitions | `user-presence-update` | (handler present; processing per code) |
-| `device-event-store` | **In-process** durable per-device event stream | — | persisted to Cassandra (offline replay source) |
 | `send-notification` | Push-notification requests | — | invokes push provider (placeholder) |
 | `user.sessions.logout_requested` | Revoke specific device sessions | `logout-requested` | `SESSION_LOGOUT` per device (isolated failures) |
 | `user.devices.changed` | Device list changed | `user-devices-changed` | `USER_DEVICES_CHANGED` (trigger; client re-queries) |
@@ -211,12 +208,14 @@ Connection management: `internal/infrastructure/grpc/manager/` with an `x-api-ke
 | **user_account** (`USER_ACCOUNT_GRPC_*`) | gRPC | `GetUserPrivacySettings`, `GetUserNotificationSettings` — privacy/notification gating |
 | **media** (SFU) (`MEDIA_GRPC_*`) | gRPC | `CreateRoom`, `LeaveRoom`, `EndRoom`, `CreateWebRtcTransport`, `ConnectWebRtcTransport`, `Produce`, `Consume`, `GetProducers`, `MuteProducer`, `UnmuteProducer`, `CoturnConfig` — WebRTC call signaling & TURN config |
 | **user_device_cache** (signal-keys-service) (`USER_DEVICE_CACHE_GRPC_*`) | gRPC | `CacheUserDevices` — request a refresh of the server-side device cache |
+| **device_event_store** (`DEVICE_EVENT_STORE_GRPC_*`) | gRPC | `LoadBatch` — offline / reconnect per-device event replay |
 
 ### 5.2 Asynchronous — Kafka producers (event/queue)
 
 | Destination topic | Producer | Type | Purpose / schema |
 |---|---|---|---|
-| `device-event-store` | `deviceeventstorepublisher` (sync producer; **key = deviceId** for per-device ordering) | Async (detached, fire-and-forget at emit time) | Durable per-device event: `{ deviceId, userId, deviceSeq, eventType, payload(JSON string), createdAt(RFC3339) }`. Consumed in-process → Cassandra. |
+| `device-event-store` | `deviceeventstorepublisher` (sync producer; **key = deviceId** for per-device ordering) | Async (detached, fire-and-forget at emit time) | Durable per-device event: `{ deviceId, userId, deviceSeq, eventType, payload(JSON string), createdAt(RFC3339) }`. Consumed by external DeviceEventStore service. |
+| `device-check-point` | `devicecheckpointpublisher` (sync producer; **key = deviceId**) | Async (on disconnect) | Per-device sequence checkpoint: `{ deviceId, lastDeviceSeq, checkpointedAt }`. Consumed by external DeviceEventStore service. |
 | `send-notification` | `notificationpublisher` (sync producer; key = first recipient userId) | Sync (idempotent, `WaitForAll`) | Push request: `{ userIds[], notificationType, payload{} }` (e.g. `chat:direct:new`). |
 
 ### 5.3 Data stores & infrastructure (resources)
@@ -224,40 +223,26 @@ Connection management: `internal/infrastructure/grpc/manager/` with an `x-api-ke
 | Resource | Type | Usage |
 |---|---|---|
 | **Redis** | Cache / ephemeral state (sync) | Auth session reads (`auth:session:*`), presence, online-device sets, active-chat sessions, delivery/seen ack hashes, call state, bootstrap sync sessions/batches, and the Socket.IO Redis adapter (Pub/Sub fan-out across instances). |
-| **Cassandra** | Wide-column store (sync) | Durable per-device event stream + per-device sequence checkpoints (offline replay). |
-| **Kafka** | Broker (async, both producer & consumer) | Inbound platform events (§4.4) and outbound device-event-store / send-notification (§5.2). |
+| **Kafka** | Broker (async, both producer & consumer) | Inbound platform events (§4.4) and outbound device-event-store / device-check-point / send-notification (§5.2). |
+| **DeviceEventStore** (external) | gRPC client (sync read) + Kafka write | Durable per-device event stream & checkpoints live outside this gateway; replay via `LoadBatch`. |
 | **Push provider (FCM/APNS)** | External (async) | Placeholder only — `internal/infrastructure/notification/push/` logs intent and returns success; real FCM/APNS integration is a documented TODO. |
 
 ---
 
 ## 6. Data Model
 
-### 6.1 Persistent store — Cassandra
+### 6.1 Durable device events — external DeviceEventStore
 
-Keyspace: `CASSANDRA_KEYSPACE` (default `gateway`), **auto-created at startup** (`CREATE KEYSPACE IF NOT EXISTS …`) using `SimpleStrategy` (no datacenter) or `NetworkTopologyStrategy` (datacenter set) with `CASSANDRA_REPLICATION_FACTOR`.
+This gateway does **not** own a local wide-column store. It:
 
-**Table `device_events`** — durable per-device event log (source of truth for offline replay):
+- **publishes** durable per-device events to Kafka topic `device-event-store` (`key = deviceId`);
+- **publishes** disconnect checkpoints to Kafka topic `device-check-point` (`key = deviceId`);
+- **reads** replay pages via gRPC `DeviceEventStore.LoadBatch` during IDENTIFY / `DEVICE_SYNC_NEXT`.
 
-| Column | Type | Key | Notes |
-|---|---|---|---|
-| `device_id` | TEXT | Partition key | Co-locates a device's events |
-| `device_seq` | BIGINT | Clustering key (ASC) | Monotonic per-device sequence |
-| `user_id` | TEXT | | Device owner |
-| `event_type` | TEXT | | Event-type discriminator |
-| `payload` | BLOB | | E2E ciphertext / JSON bytes |
-| `created_at` | TIMESTAMP | | |
+Logical event shape (Kafka / gRPC): `{ deviceId, userId, deviceSeq, eventType, payload, createdAt }`.
+Checkpoint shape: `{ deviceId, lastDeviceSeq, checkpointedAt }`.
 
-Properties: `TimeWindowCompactionStrategy` (1-day windows), `default_time_to_live = 31536000` (1 year).
-
-**Table `device_seq_checkpoint`** — last allocated sequence per device:
-
-| Column | Type | Key | Notes |
-|---|---|---|---|
-| `device_id` | TEXT | Primary key | One row per device |
-| `last_device_seq` | BIGINT | | Last allocated sequence |
-| `checkpointed_at` | TIMESTAMP | | Written on disconnect |
-
-> Cassandra has no enforced foreign keys; `device_events` and `device_seq_checkpoint` are logically joined on `device_id`.
+Persistence schema and retention live in the external DeviceEventStore service.
 
 ### 6.2 Ephemeral store — Redis key schemas (selected)
 
@@ -278,26 +263,6 @@ Redis is key-value (not relational). Representative key families (`internal/appl
 | `block:user:{userId}`, `contacts:{userId}:{in,out}going` | SET | Block / contact graph (cross-service) |
 | `group:members:{groupId}` | HASH | Group membership (cross-service) |
 | `admin:online-device:{userId}` | STRING (TTL 30m) | Admin device tracking |
-
-### 6.3 ERD (Cassandra)
-
-```mermaid
-erDiagram
-    DEVICE_EVENTS {
-        TEXT device_id PK "partition key"
-        BIGINT device_seq PK "clustering ASC"
-        TEXT user_id
-        TEXT event_type
-        BLOB payload
-        TIMESTAMP created_at
-    }
-    DEVICE_SEQ_CHECKPOINT {
-        TEXT device_id PK
-        BIGINT last_device_seq
-        TIMESTAMP checkpointed_at
-    }
-    DEVICE_SEQ_CHECKPOINT ||--o{ DEVICE_EVENTS : "device_id (logical, per-device stream)"
-```
 
 ---
 
@@ -331,15 +296,6 @@ Loaded by Viper from `.env` + OS env at startup; missing required values fail fa
 | `ACTIVE_CHAT_SESSION_TTL` | Active-chat record TTL | `10m` | Optional |
 | `DEVICE_REPLAY_BATCH_SIZE` | Replay page size | `100` | Optional |
 | `CHATS_BATCH_SIZE` | Bootstrap chats-per-batch (→ `totalBatches`) | `5` (soft-corrected to positive) | Optional |
-| `CASSANDRA_HOSTS` / `CASSANDRA_PORT` / `CASSANDRA_KEYSPACE` | Cassandra cluster / keyspace | `localhost` / `9042` / `gateway` | Required |
-| `CASSANDRA_DATACENTER` | DC-aware routing & replication strategy | _(empty)_ | Optional |
-| `CASSANDRA_USERNAME` / `CASSANDRA_PASSWORD` | Auth (both or neither) | `****` | Optional |
-| `CASSANDRA_TLS_*` | TLS (`ENABLED`, `CA_PATH`, `CERT_PATH`, `KEY_PATH`, `INSECURE_SKIP_VERIFY`) | `false` | Optional |
-| `CASSANDRA_CONSISTENCY` / `CASSANDRA_SERIAL_CONSISTENCY` | Consistency levels | `LOCAL_QUORUM` / `LOCAL_SERIAL` | Optional |
-| `CASSANDRA_CONNECT_TIMEOUT` / `CASSANDRA_TIMEOUT` / `CASSANDRA_WRITE_TIMEOUT` | Timeouts | `10s` / `5s` / `5s` | Optional |
-| `CASSANDRA_NUM_CONNS` | Conns per host | `2` | Optional |
-| `CASSANDRA_REPLICATION_FACTOR` | Auto-create RF | `1` | Optional |
-| `CASSANDRA_RETRY_NUM_RETRIES` / `_MIN_INTERVAL` / `_MAX_INTERVAL` | Retry backoff | `3` / `100ms` / `10s` | Optional |
 
 ---
 
@@ -348,8 +304,8 @@ Loaded by Viper from `.env` + OS env at startup; missing required values fail fa
 - **Mechanism:** Session-token based, delegated to the platform's auth service. On `IDENTIFY`, the gateway extracts the session id from the Socket.IO handshake (`x-session-id` in auth payload, fallback `sessionId` cookie) and reads `auth:session:{sessionId}` (a JSON `UserSessionData{ sessionId, userId, deviceId, role, ipAddress, platform, displayName }`) written by the auth service in Redis. The gateway is **read-only** on these keys.
 - **Per-event re-validation:** A registry-wide `socket.Use` middleware re-reads the session from Redis on **every** inbound event (instant revocation). Outcomes: valid → proceed; denied → `ACCESS_DENIED` + block; infra error → `INTERNAL_SERVER_ERROR` + block. Only `IDENTIFY` is allow-listed to bypass (it populates the store).
 - **Roles / permissions:** Authorization is via the session `role` field (`IsAdmin()` = `role == "admin"`). Admin gates observed: `GET_MY_FULL_DEVICES` (admin-only); `sync:device:request_bootstrap` (admins rejected — web-device-only); `sync:device:bootstrap:session:info` (admins exempt from the device-match check).
-- **Transport security:** CORS is configurable (`SOCKETIO_CORS_ALLOWED_ORIGINS`, default `*`, with credentials allowed). gRPC uses an `x-api-key` per peer and an `_INSECURE` toggle (TLS optional). Kafka supports SASL (PLAIN/SCRAM) + TLS. Cassandra supports auth + TLS (with `INSECURE_SKIP_VERIFY` flagged "must be false in production").
-- **Content confidentiality:** Message payloads are **end-to-end encrypted per device** (`envelopes[]` of `{deviceId, ciphertext}`); the gateway routes ciphertext and never decrypts it. Persisted `device_events.payload` is the ciphertext blob.
+- **Transport security:** CORS is configurable (`SOCKETIO_CORS_ALLOWED_ORIGINS`, default `*`, with credentials allowed). gRPC uses an `x-api-key` per peer and an `_INSECURE` toggle (TLS optional). Kafka supports SASL (PLAIN/SCRAM) + TLS.
+- **Content confidentiality:** Message payloads are **end-to-end encrypted per device** (`envelopes[]` of `{deviceId, ciphertext}`); the gateway routes ciphertext and never decrypts it. Persisted DeviceEventStore payloads carry the ciphertext blob.
 - **Privacy gating:** Presence and `CHAT_JOIN` responses are filtered through user privacy settings (gRPC `GetUserPrivacySettings`) and block/contact status.
 - **Other observed practices:** TURN credentials are socket-scoped and never logged or sent to non-accepting callee devices; block checks on call start are **fail-closed**; disconnect cleanup is ordered to avoid races.
 
@@ -381,9 +337,9 @@ flowchart TD
     UC -->|publish device events| DISP[EventDispatcher]
     DISP -->|key=deviceId, async| KAFKA[(Kafka)]
     UC -->|push request| KAFKA
+    UC -->|LoadBatch replay| DESGRPC[device_event_store gRPC]
 
-    KAFKA -->|device-event-store| DES[deviceeventstore consumer]
-    DES -->|persist| CASS[(Cassandra<br/>device_events)]
+    KAFKA -->|device-event-store / device-check-point| DES[(external DeviceEventStore)]
 
     KAFKA -->|platform events| CONS[Kafka consumers<br/>internal/application/messaging]
     CONS -->|emit to rooms| EMIT[Emitter]
@@ -391,8 +347,8 @@ flowchart TD
 
     SIO <-->|Pub/Sub fan-out across instances| REDIS
 
-    DISCO[Disconnect handler] -->|NATS device-offline + async checkpoint| PRES[Presence / Cassandra]
-    DISCO -->|checkpoint write| CASS
+    DISCO[Disconnect handler] -->|NATS device-offline + async checkpoint| PRES[Presence]
+    DISCO -->|checkpoint publish| KAFKA
 ```
 
 ---
@@ -408,8 +364,8 @@ flowchart TD
 
 **Runtime:**
 - Listens on `APP_PORT` (default `8080`), binding `:{APP_PORT}` via a standard `net/http` server that mounts the Engine.IO/Socket.IO handler (HTTP `Mux()` is available for additional routes such as health/metrics, but no such routes are registered in code).
-- **Health checks** run at **startup only** (internal, not an HTTP endpoint): Redis, Socket.IO Redis adapter, Kafka producer, Kafka consumer, Kafka sync producer, Cassandra. Startup fails (exit code `2`) if any check fails.
-- **Graceful shutdown** on SIGINT/SIGTERM with a 30s bound, closing resources in reverse dependency order (Socket.IO → adapter → async runner → gRPC manager → Kafka consumer/producers → Redis → Cassandra).
+- **Health checks** run at **startup only** (internal, not an HTTP endpoint): Redis, Socket.IO Redis adapter, Kafka producer, Kafka consumer, Kafka sync producer. Startup fails (exit code `2`) if any check fails.
+- **Graceful shutdown** on SIGINT/SIGTERM with a 30s bound, closing resources in reverse dependency order (Socket.IO → adapter → async runner → gRPC manager → Kafka consumer/producers → Redis).
 - Exit codes: `1` init, `2` health-check, `3` run.
 
 **Container (`devops/dockerfiles/Dockerfile.stage`):**

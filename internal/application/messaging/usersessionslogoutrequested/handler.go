@@ -13,7 +13,7 @@
 //
 //   - NO device-event substrate involvement (no EventDispatcher,
 //     no device_seq, no Kafka publish to device-event-store, no
-//     Cassandra row, no SYNCING-state buffer interaction). If a
+//     DeviceEventStore row, no SYNCING-state buffer interaction). If a
 //     logout were persisted + replayed, a freshly reconnecting
 //     device could get logged out HOURS after the request — wrong
 //     semantic for an immediate "log out NOW" signal.

@@ -15,7 +15,6 @@ package main
 
 import (
 	"context"
-	"socket-gateway-service/internal/application/messaging/deviceeventstore"
 	"socket-gateway-service/internal/application/messaging/keybundleopklow"
 	"socket-gateway-service/internal/application/messaging/sendnotification"
 	"socket-gateway-service/internal/application/messaging/useraccountsettings"
@@ -49,6 +48,7 @@ import (
 	"socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/service/devicechat"
 	devicecheckpoint2 "socket-gateway-service/internal/application/service/devicecheckpoint"
+	devicecheckpointpublisher "socket-gateway-service/internal/application/service/devicecheckpointpublisher"
 	"socket-gateway-service/internal/application/service/deviceeventstorepublisher"
 	"socket-gateway-service/internal/application/service/devicemessage"
 	"socket-gateway-service/internal/application/service/devicereplay"
@@ -106,17 +106,13 @@ import (
 	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/pinchat"
-	devicecheckpoint3 "socket-gateway-service/internal/domain/devicecheckpoint"
-	deviceeventstore2 "socket-gateway-service/internal/domain/deviceeventstore"
 	socketio2 "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/infrastructure/async"
 	"socket-gateway-service/internal/infrastructure/cache/redis"
-	"socket-gateway-service/internal/infrastructure/cassandra"
-	"socket-gateway-service/internal/infrastructure/cassandra/devicecheckpoint"
-	"socket-gateway-service/internal/infrastructure/cassandra/deviceevents"
 	"socket-gateway-service/internal/infrastructure/config"
 	"socket-gateway-service/internal/infrastructure/grpc/client/media"
 	useraccount "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
+	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
 	userdevicecache "socket-gateway-service/internal/infrastructure/grpc/client/user_device_cache"
 	userpresence "socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
 	"socket-gateway-service/internal/infrastructure/grpc/manager"
@@ -268,17 +264,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	cassandraConfig := config.CassandraCfg(configConfig)
-	cassandraClient, cleanup7, err := cassandra.New(ctx, cassandraConfig)
-	if err != nil {
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
 	service := devicesequence.NewService(client)
 	deviceeventstorepublisherService := deviceeventstorepublisher.NewService(syncProducer)
 	// HAND-EDIT (cutover step 3c): routing before eventdispatcher (RouteToDevice substrate)
@@ -286,7 +271,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	uuiDv7Generator := uuid.NewV7Generator()
 	routingLifecycle, cleanupRouting, err := provideRoutingLifecycle(ctx, client, socketServer, configConfig, uuiDv7Generator, syncProducer)
 	if err != nil {
-		cleanup7()
 		cleanup6()
 		cleanup5()
 		cleanup4()
@@ -304,7 +288,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	runner, cleanup8, err := async.New(asyncRunnerConfig)
 	if err != nil {
 		cleanupRouting()
-		cleanup7()
 		cleanup6()
 		cleanup5()
 		cleanup4()
@@ -320,20 +303,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	presencesubscriberService := presencesubscriber.NewService(client)
 	userPresenceSubject := provideUserPresenceSubject(natsConfig)
 	userpresenceHandler := userpresence2.NewHandler(routingDispatcher, presencesubscriberService, userPresenceSubject)
-	repository, err := deviceevents.NewRepository(ctx, cassandraClient)
-	if err != nil {
-		cleanup8()
-		cleanupRouting()
-		cleanup7()
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	deviceeventstoreHandler := deviceeventstore.NewHandler(repository)
 	keybundleopklowHandler := keybundleopklow.NewHandler(routingDispatcher)
 	userdeviceschangedHandler := userdeviceschanged.NewHandler(routingDispatcher)
 	usersessionslogoutrequestedHandler := usersessionslogoutrequested.NewHandler(routingDispatcher)
@@ -347,7 +316,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	useronlinedevicesService := useronlinedevices.NewService(client)
 	syncHandler := userprofilepictureevents.NewSyncHandler(accountService, usercontactService, useronlinedevicesService, routingDispatcher)
 	userprofilepictureeventsHandler := userprofilepictureevents.NewHandler(syncHandler)
-	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, deviceeventstoreHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer, userprofilepictureeventsHandler)
+	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer, userprofilepictureeventsHandler)
 	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
 	v3 := provideSubjectHandlers(userpresenceHandler)
 	natsConsumerRunner := natsinfra.NewConsumerRunner(natsClient, natsConfig, v3)
@@ -364,7 +333,18 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	if err != nil {
 		cleanup8()
 		cleanupRouting()
-		cleanup7()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	deviceeventstoreClient, err := deviceeventstoreclient.New(connectionManager, grpcConfig)
+	if err != nil {
+		cleanup8()
+		cleanupRouting()
 		cleanup6()
 		cleanup5()
 		cleanup4()
@@ -456,7 +436,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	if err != nil {
 		cleanup8()
 		cleanupRouting()
-		cleanup7()
 		cleanup6()
 		cleanup5()
 		cleanup4()
@@ -465,8 +444,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	deviceReplayConfig := config.DeviceReplayCfg(configConfig)
-	devicereplayService := devicereplay.NewService(repository, registry, deviceReplayConfig)
+	devicereplayService := devicereplay.NewService(deviceeventstoreClient, registry)
 	devicesyncService := devicesync.NewService(devicereplayService, service, routingDispatcher)
 	devicesyncnextHandler := devicesyncnext.NewHandler(devicesyncService, socketerrorService, socketSessionStore)
 	getmydevicesHandler := getmydevices.NewHandler(userdevicequeryService, routingDispatcher, socketerrorService, socketSessionStore)
@@ -495,20 +473,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinHandler, callcreatewebrtcHandler, callconnectwebrtcHandler, callproduceHandler, callconsumeHandler, callgetproducersHandler, callmuteHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatsyncHandler, archivechatsyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapdataackHandler, syncdevicebootstrapsessioninfoHandler, identifyHandler, resumeAccessTokenHandler)
 	authConfig := config.AuthCfg(configConfig)
 	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, authConfig.AccessTokenExpiryGracePeriod)
-	devicecheckpointRepository, err := devicecheckpoint.NewRepository(ctx, cassandraClient)
-	if err != nil {
-		cleanup8()
-		cleanupRouting()
-		cleanup7()
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	devicecheckpointService := devicecheckpoint2.NewService(service, devicecheckpointRepository)
+	devicecheckpointpublisherService := devicecheckpointpublisher.NewService(syncProducer)
+	devicecheckpointService := devicecheckpoint2.NewService(service, devicecheckpointpublisherService)
 	// HAND-EDIT (cutover step 2): Deregister replaces RoomJoiner on disconnect.
 	deviceOfflineSubject := provideDeviceOfflineSubject(natsConfig)
 	disconnectService := disconnect.NewService(socketSessionStore, routingModule.Deregister, runner, natsClient, deviceOfflineSubject, devicecheckpointService, useronlinedevicesService, adminonlinedeviceService)
@@ -517,7 +483,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	if err != nil {
 		cleanup8()
 		cleanupRouting()
-		cleanup7()
 		cleanup6()
 		cleanup5()
 		cleanup4()
@@ -543,7 +508,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		UserPresence:          userpresenceClient,
 		UserAccount:           useraccountClient,
 		Media:                 mediaClient,
-		Cassandra:             cassandraClient,
 		DeviceSequence:        service,
 		EventDispatcher:       eventdispatcherService,
 		DeviceMessage:         devicemessageService,
@@ -571,7 +535,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup9()
 		cleanup8()
 		cleanupRouting()
-		cleanup7()
 		cleanup6()
 		cleanup5()
 		cleanup4()
@@ -585,10 +548,10 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 
 // configSet provides the root Config and pulls each sub-config out so
 // individual adapters depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.RedisCfg, config.KafkaCfg, config.NatsCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.DeviceReplayCfg, config.CassandraCfg, config.BootstrapCfg, config.IdentifyCfg)
+var configSet = wire.NewSet(config.Load, config.AppCfg, config.RedisCfg, config.KafkaCfg, config.NatsCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.DeviceReplayCfg, config.BootstrapCfg, config.IdentifyCfg)
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
-var infraSet = wire.NewSet(redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)), kafka.NewSyncProducer, wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)), natsinfra.New, wire.Bind(new(port.Publisher), new(*natsinfra.Client)), cassandra.New, deviceevents.NewRepository, wire.Bind(new(deviceeventstore2.Repository), new(*deviceevents.Repository)), devicecheckpoint.NewRepository, wire.Bind(new(devicecheckpoint3.Repository), new(*devicecheckpoint.Repository)))
+var infraSet = wire.NewSet(redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)), kafka.NewSyncProducer, wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)), natsinfra.New, wire.Bind(new(port.Publisher), new(*natsinfra.Client)))
 
 // gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
 // the Emitter port, and the RoomJoiner port that use cases depend on.
@@ -604,7 +567,7 @@ var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler,
 // client adapter. Adding a new gRPC service: append its New
 // constructor and the matching wire.Bind for its port. Nothing else
 // in this file needs to change.
-var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.UserPresenceClient), new(*userpresence.Client)), useraccount.New, wire.Bind(new(port.UserAccountClient), new(*useraccount.Client)), media.New, wire.Bind(new(port.MediaClient), new(*media.Client)), userdevicecache.New, wire.Bind(new(port.UserDeviceCacheClient), new(*userdevicecache.Client)))
+var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.UserPresenceClient), new(*userpresence.Client)), useraccount.New, wire.Bind(new(port.UserAccountClient), new(*useraccount.Client)), media.New, wire.Bind(new(port.MediaClient), new(*media.Client)), userdevicecache.New, wire.Bind(new(port.UserDeviceCacheClient), new(*userdevicecache.Client)), deviceeventstoreclient.New, wire.Bind(new(port.DeviceEventStoreClient), new(*deviceeventstoreclient.Client)))
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner
 // port. The use case depends only on the port; replacing the pool with
@@ -616,7 +579,7 @@ var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*asyn
 // that gathers them into a slice, and the ConsumerRunner that owns
 // the Sarama lifecycle. Adding a new consumer = append a constructor
 // here AND a parameter to provideTopicHandlers; nothing else changes.
-var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, deviceeventstore.NewHandler, keybundleopklow.NewHandler, userdeviceschanged.NewHandler, usersessionslogoutrequested.NewHandler, sendnotification.NewConsumer, userprofilepictureevents.NewHandler, userprofilepictureevents.NewSyncHandler, wire.Bind(
+var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, keybundleopklow.NewHandler, userdeviceschanged.NewHandler, usersessionslogoutrequested.NewHandler, sendnotification.NewConsumer, userprofilepictureevents.NewHandler, userprofilepictureevents.NewSyncHandler, wire.Bind(
 	new(userprofilepictureevents.ProfilePictureEventHandler),
 	new(*userprofilepictureevents.SyncHandler),
 ), provideTopicHandlers, kafka.NewConsumerRunner,
@@ -633,6 +596,6 @@ var natsConsumerSet = wire.NewSet(provideUserPresenceSubject, userpresence2.NewH
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
 // here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence3.NewService, wire.Bind(new(userpresence3.UserPresenceService), new(*userpresence3.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), devicesequence.NewService, deviceeventstorepublisher.NewService, wire.Bind(new(eventdispatcher.Publisher), new(*deviceeventstorepublisher.Service)), eventdispatcher.NewService, devicemessage.NewService, devicechat.NewService, provideWireTransformerRegistry, devicereplay.NewService, devicesync.NewService, devicesyncnext.NewHandler, devicebootstrap.NewService, wire.Bind(new(devicebootstrap.BootstrapService), new(*devicebootstrap.Service)), provideChatsBatchSize, syncdevicerequestbootstrap.NewHandler, syncdevicebootstrapaccepted.NewHandler, syncdevicebootstrapbatch.NewHandler, syncdevicebootstrapdataack.NewHandler, syncdevicebootstrapsessioninfo.NewHandler, devicecheckpoint2.NewService, usercachebootstrap.NewService, wire.Bind(new(usercachebootstrap.UserCacheBootstrapService), new(*usercachebootstrap.Service)), userdevicequery.NewService, wire.Bind(new(userdevicequery.UserDeviceQueryService), new(*userdevicequery.Service)), useronlinedevices.NewService, wire.Bind(new(useronlinedevices.UserOnlineDevicesService), new(*useronlinedevices.Service)), adminonlinedevice.NewService, wire.Bind(new(adminonlinedevice.AdminOnlineDeviceService), new(*adminonlinedevice.Service)), push.NewProvider, wire.Bind(new(port.NotificationProvider), new(*push.Provider)), notificationdispatcher.NewService, notificationhandler.NewService, notificationpublisher.NewService, socketsession.NewSocketSessionStore, socketsession.NewSocketAuthValidator, disconnect.NewService, wire.Bind(new(disconnect.Handler), new(*disconnect.Service)), provideIdentifyAckConfig, identify.NewHandler)
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence3.NewService, wire.Bind(new(userpresence3.UserPresenceService), new(*userpresence3.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), devicesequence.NewService, deviceeventstorepublisher.NewService, devicecheckpointpublisher.NewService, wire.Bind(new(eventdispatcher.Publisher), new(*deviceeventstorepublisher.Service)), eventdispatcher.NewService, devicemessage.NewService, devicechat.NewService, provideWireTransformerRegistry, devicereplay.NewService, devicesync.NewService, devicesyncnext.NewHandler, devicebootstrap.NewService, wire.Bind(new(devicebootstrap.BootstrapService), new(*devicebootstrap.Service)), provideChatsBatchSize, syncdevicerequestbootstrap.NewHandler, syncdevicebootstrapaccepted.NewHandler, syncdevicebootstrapbatch.NewHandler, syncdevicebootstrapdataack.NewHandler, syncdevicebootstrapsessioninfo.NewHandler, devicecheckpoint2.NewService, usercachebootstrap.NewService, wire.Bind(new(usercachebootstrap.UserCacheBootstrapService), new(*usercachebootstrap.Service)), userdevicequery.NewService, wire.Bind(new(userdevicequery.UserDeviceQueryService), new(*userdevicequery.Service)), useronlinedevices.NewService, wire.Bind(new(useronlinedevices.UserOnlineDevicesService), new(*useronlinedevices.Service)), adminonlinedevice.NewService, wire.Bind(new(adminonlinedevice.AdminOnlineDeviceService), new(*adminonlinedevice.Service)), push.NewProvider, wire.Bind(new(port.NotificationProvider), new(*push.Provider)), notificationdispatcher.NewService, notificationhandler.NewService, notificationpublisher.NewService, socketsession.NewSocketSessionStore, socketsession.NewSocketAuthValidator, disconnect.NewService, wire.Bind(new(disconnect.Handler), new(*disconnect.Service)), provideIdentifyAckConfig, identify.NewHandler)
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

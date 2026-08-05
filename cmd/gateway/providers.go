@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	deviceeventstorehandler "socket-gateway-service/internal/application/messaging/deviceeventstore"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
@@ -284,7 +283,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		event.UserPresenceContacts:      read, // batch ResolveMany — treated as an expensive read
 		event.Heartbeat:                 signal,
 
-		// Expensive reads (cache + gRPC / Cassandra).
+		// Expensive reads (cache + gRPC).
 		event.GetMyDevices:     read,
 		event.GetUserDevices:   read,
 		event.GetMyFullDevices: read,
@@ -368,14 +367,13 @@ func provideTopicHandlers(
 	uc *usercontactsupdatedhandler.Handler,
 	ub *userblockingeventshandler.Handler,
 	uas *useraccountsettingshandler.Handler,
-	des *deviceeventstorehandler.Handler,
 	kbol *keybundleopklowhandler.Handler,
 	udc *userdeviceschangedhandler.Handler,
 	uslr *usersessionslogoutrequestedhandler.Handler,
 	sn *sendnotificationconsumer.Consumer,
 	uppe *userprofilepictureeventshandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, des, kbol, udc, uslr, sn, uppe}
+	return []port.TopicHandler{uc, ub, uas, kbol, udc, uslr, sn, uppe}
 }
 
 // provideSubjectHandlers collects every NATS subject handler so the

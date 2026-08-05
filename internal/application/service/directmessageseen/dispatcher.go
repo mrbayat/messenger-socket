@@ -15,7 +15,7 @@
 //   - Per-device device_seq via Redis INCR pipeline (one round-trip
 //     for N devices).
 //   - Kafka publish to device-event-store (key=deviceID) for
-//     Cassandra persistence — source of truth for offline replay.
+//     external DeviceEventStore persistence — source of truth for offline replay.
 //   - Per-device emit to deviceevent.DeviceRoom(deviceID).
 //
 // DEVICE RESOLUTION: GetOtherUserDeviceIDs(senderID, receiverDeviceID).

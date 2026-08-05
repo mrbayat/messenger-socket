@@ -5,8 +5,9 @@ package manager
 // here. Adding a new service = one constant + one Register call in
 // the manager constructor + one provider for its ClientConn.
 const (
-	UserPresence    = "user_presence"
-	UserAccount     = "user_account"
-	Media           = "media"
-	UserDeviceCache = "user_device_cache"
+	UserPresence     = "user_presence"
+	UserAccount      = "user_account"
+	Media            = "media"
+	UserDeviceCache  = "user_device_cache"
+	DeviceEventStore = "device_event_store"
 )

@@ -9,7 +9,7 @@
 //     call eventdispatcher.Service, does NOT allocate a device_seq
 //     via devicesequence, does NOT publish to the device-event-store
 //     persistence pipeline. None of that.
-//   - NO Cassandra write. NO device_event row. NO replay-pipeline
+//   - NO DeviceEventStore write. NO device_event row. NO replay-pipeline
 //     entry.
 //   - JUST port.Emitter.EmitToRoom — the project's thin
 //     io.to(room).emit equivalent.

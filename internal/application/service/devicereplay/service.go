@@ -1,6 +1,6 @@
-// Package devicereplay loads pages of stored device events from
-// Cassandra and projects them onto the realtime wire shape for
-// Phase 3 sync replay.
+// Package devicereplay loads pages of stored device events via the
+// device-event-store gRPC service and projects them onto the realtime
+// wire shape for Phase 3 sync replay.
 //
 // One method (LoadBatch); the heavy lifting is in the registry-
 // driven payload deserialization + transformer invocation that
@@ -24,20 +24,19 @@
 //
 // PAGINATION: clients drive pagination by sending DEVICE_SYNC_NEXT
 // with their lastDeviceEventSeq. The server is stateless on
-// cursor — no checkpoint table, no in-memory page index. The
-// limit+1 trick (request batchSize+1; report hasMore based on
-// returned count > batchSize) avoids a second query for the
-// hasMore probe.
+// cursor — no checkpoint table, no in-memory page index. Page size
+// and HasMore are owned by the upstream DeviceEventStore LoadBatch
+// RPC (limit+1 pagination on the store side).
 package devicereplay
 
 import (
 	"context"
 	"fmt"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/wiretransformerregistry"
 	"socket-gateway-service/internal/domain/deviceevent"
 	"socket-gateway-service/internal/domain/deviceeventstore"
-	"socket-gateway-service/internal/infrastructure/config"
 )
 
 // Batch is one page of replay events plus the client-facing
@@ -54,12 +53,12 @@ type Batch struct {
 	// sends this as `lastDeviceEventSeq` on the next
 	// DEVICE_SYNC_NEXT request. When the batch is empty, NextSeq
 	// echoes the caller's afterSeq (so the client's bookkeeping
-	// stays sane on the empty-tail case).
+	// stays sane on the empty-tail case) unless the upstream
+	// store already returned a cursor.
 	NextSeq int64
 
 	// HasMore is true when more events exist beyond this batch
-	// (the limit+1 trick: the repo returned > s.batchSize rows;
-	// we trimmed to s.batchSize and set this flag). False signals
+	// (reported by the upstream LoadBatch RPC). False signals
 	// sync completion — the caller flushes the buffer and
 	// transitions to NORMAL.
 	HasMore bool
@@ -67,50 +66,42 @@ type Batch struct {
 
 // Service loads + projects replay batches.
 type Service struct {
-	repo      deviceeventstore.Repository
-	registry  *wiretransformerregistry.Registry
-	batchSize int
+	store    port.DeviceEventStoreClient
+	registry *wiretransformerregistry.Registry
 }
 
-// NewService wires the replay service. batchSize comes from
-// config.DeviceReplayConfig (default 100 applied at config-load
-// time when DEVICE_REPLAY_BATCH_SIZE is unset).
+// NewService wires the replay service from the DeviceEventStore
+// gRPC client and the wire-transformer registry.
 func NewService(
-	repo deviceeventstore.Repository,
+	store port.DeviceEventStoreClient,
 	registry *wiretransformerregistry.Registry,
-	cfg config.DeviceReplayConfig,
 ) *Service {
-	return &Service{repo: repo, registry: registry, batchSize: cfg.BatchSize}
+	return &Service{store: store, registry: registry}
 }
 
-// LoadBatch fetches one page of events for the device + returns
-// the wire-shape projection.
+// LoadBatch fetches one page of events for the device via the
+// DeviceEventStore gRPC LoadBatch RPC and returns the wire-shape
+// projection.
 //
-// Cassandra error: surfaced as-is (caller — DeviceSyncService —
-// translates to INTERNAL_SERVER_ERROR + keeps the device in
-// SYNCING).
+// gRPC / transport error: surfaced as-is (caller — DeviceSyncService
+// — translates to INTERNAL_SERVER_ERROR + keeps the device in
+// SYNCING). Retry + circuit-breaker run on the connection
+// interceptors installed by the gRPC manager.
 //
 // Registry miss for any row: surfaced as a fail-fast error. This
 // is a programmer / deploy error (a code-vs-data mismatch where
-// an event_type lives in Cassandra without a matching wire
+// an event_type lives in storage without a matching wire
 // transformer in the deployed binary). Replaying past such a row
 // would silently drop a delivery; better to surface and let the
 // operator triage.
 func (s *Service) LoadBatch(ctx context.Context, deviceID string, afterSeq int64) (Batch, error) {
-	// limit+1 trick: request one extra row to detect hasMore
-	// without a second query.
-	rows, err := s.repo.GetEventsAfterSeq(ctx, deviceID, afterSeq, s.batchSize+1)
+	result, err := s.store.LoadBatch(ctx, deviceID, afterSeq)
 	if err != nil {
 		return Batch{}, fmt.Errorf("devicereplay: load batch: %w", err)
 	}
 
-	hasMore := len(rows) > s.batchSize
-	if hasMore {
-		rows = rows[:s.batchSize]
-	}
-
-	events := make([]any, 0, len(rows))
-	for _, row := range rows {
+	events := make([]any, 0, len(result.Events))
+	for _, row := range result.Events {
 		wire, err := s.rowToWireEvent(row)
 		if err != nil {
 			// Wrap with deviceID + the offending row's seq for
@@ -123,12 +114,16 @@ func (s *Service) LoadBatch(ctx context.Context, deviceID string, afterSeq int64
 		events = append(events, wire)
 	}
 
-	nextSeq := afterSeq
-	if len(rows) > 0 {
-		nextSeq = rows[len(rows)-1].DeviceSeq
+	nextSeq := result.NextSeq
+	if len(result.Events) == 0 && nextSeq == 0 {
+		// Defensive: empty page with an unset upstream cursor
+		// echoes the caller's afterSeq so client bookkeeping
+		// stays sane (matches the previous durable-store path
+		// empty-tail contract).
+		nextSeq = afterSeq
 	}
 
-	return Batch{Events: events, NextSeq: nextSeq, HasMore: hasMore}, nil
+	return Batch{Events: events, NextSeq: nextSeq, HasMore: result.HasMore}, nil
 }
 
 // rowToWireEvent projects one stored row onto the realtime wire

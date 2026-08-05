@@ -11,10 +11,9 @@
 // PHASE 2 SEMANTICS:
 //
 //   - Every dispatched event is published to Kafka (topic
-//     device-event-store, key=deviceID for partition affinity); a
-//     same-process consumer writes it to the Cassandra device_events
-//     table. Persistence is the source of truth for offline replay
-//     (Phase 3+).
+//     device-event-store, key=deviceID for partition affinity).
+//     Persistence is owned by the external device-event-store
+//     service; offline replay (Phase 3+) loads via gRPC LoadBatch.
 //
 //   - The Kafka publish (publishToStore) is now FIRE-AND-FORGET: it runs
 //     on a detached background goroutine and the dispatcher does NOT wait
@@ -108,7 +107,7 @@ type DispatchOptions struct {
 	Metadata map[string]any
 
 	// DeviceUserIDs maps target deviceID → owning userID. REQUIRED
-	// for Phase 2 persistence: the device_events Cassandra row
+	// for Phase 2 persistence: the device-event-store Kafka message
 	// needs user_id, and the dispatcher pulls it from this map.
 	// Same key set as the payloadBuilders map (one userID per
 	// target device).
@@ -153,13 +152,13 @@ func UniformDeviceUserIDs(deviceIDs []string, userID string) map[string]string {
 
 // Service is the canonical EventDispatcher implementation. THREE
 // dependencies: the device-event emitter, the sequence allocator, and
-// the device-event-store publisher (Phase 2: Kafka → Cassandra).
+// the device-event-store publisher (Phase 2: Kafka publish).
 //
 // Realtime emits are ALWAYS delivered straight to the device's room.
 // (The former Phase-3 emit-vs-buffer path — hold events while a device
 // was replaying, flush at sync-complete — has been removed; offline
-// recovery is handled entirely by the Cassandra-backed replay, which
-// reads persisted events on reconnect.)
+// recovery is handled entirely by DeviceEventStore-backed replay,
+// which re-reads persisted events on reconnect via gRPC LoadBatch.)
 type Service struct {
 	dispatch  dispatcher.Dispatcher
 	seq       *devicesequence.Service
@@ -373,7 +372,7 @@ func (s *Service) DispatchToDevices(
 // deliver routes the wire payload to the device's live sessions via
 // directed routing (RouteToDevice). It runs AFTER Phase 2
 // publishToStoreAsync was spawned, so route failure is best-effort:
-// Cassandra still receives the row asynchronously, and the next
+// Kafka still receives the message asynchronously, and the next
 // reconnect's replay fills any gap.
 //
 // Realtime events are ALWAYS delivered immediately — there is no

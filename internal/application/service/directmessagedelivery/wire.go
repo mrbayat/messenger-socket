@@ -13,7 +13,7 @@ import (
 // — one Mapping per event_type the package owns at the dispatcher
 // layer. Imported by the gateway's wire-transformer-registry
 // bootstrap provider so replay can reconstruct realtime wire
-// shapes from Cassandra-stored payloads.
+// shapes from DeviceEventStore-stored payloads.
 func WireMappings() []wiretransformerregistry.Mapping {
 	return []wiretransformerregistry.Mapping{
 		{

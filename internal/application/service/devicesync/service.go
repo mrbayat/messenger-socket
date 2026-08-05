@@ -11,8 +11,8 @@
 //
 // Realtime events that arrive while a device is replaying are NOT
 // buffered — the substrate's dispatcher delivers them directly. Offline
-// recovery is the Cassandra-backed replay alone; persisted events are
-// re-read on reconnect.
+// recovery is DeviceEventStore-backed replay alone; persisted events
+// are re-read on reconnect via gRPC LoadBatch.
 package devicesync
 
 import (
@@ -110,9 +110,9 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 	return nil
 }
 
-// EmitNextBatch loads the next page from Cassandra, emits it via
-// the originating socket, and (on hasMore=false) logs replay
-// completion.
+// EmitNextBatch loads the next page via DeviceEventStore gRPC,
+// emits it via the originating socket, and (on hasMore=false) logs
+// replay completion.
 //
 // Called from:
 //   - OnIdentify (for the first batch).
@@ -152,8 +152,9 @@ func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, 
 			"hasMore", batch.HasMore,
 			"error", err.Error(),
 		)
-		// Emit-failure is best-effort; persistence on Cassandra
-		// is intact; the client retries via reconnect.
+		// Emit-failure is best-effort; persisted events remain
+		// available via DeviceEventStore; the client retries via
+		// reconnect.
 		return
 	}
 

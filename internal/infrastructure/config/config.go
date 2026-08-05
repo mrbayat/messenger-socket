@@ -19,7 +19,6 @@ type Config struct {
 	SocketIO     SocketIOConfig
 	GRPC         GRPCConfig
 	AsyncRunner  AsyncRunnerConfig
-	Cassandra    CassandraConfig
 	DeviceReplay DeviceReplayConfig
 	Bootstrap    BootstrapConfig
 	Identify     IdentifyConfig
@@ -55,9 +54,6 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.DeviceReplay.Validate(); err != nil {
-		return err
-	}
-	if err := c.Cassandra.Validate(); err != nil {
 		return err
 	}
 	if err := c.Routing.Validate(); err != nil {
@@ -116,6 +112,13 @@ var envKeys = []string{
 	"USER_DEVICE_CACHE_GRPC_KEEPALIVE_TIME", "USER_DEVICE_CACHE_GRPC_KEEPALIVE_TIMEOUT",
 	"USER_DEVICE_CACHE_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM",
 	"USER_DEVICE_CACHE_GRPC_INSECURE",
+
+	"DEVICE_EVENT_STORE_GRPC_HOST", "DEVICE_EVENT_STORE_GRPC_PORT",
+	"DEVICE_EVENT_STORE_GRPC_API_KEY", "DEVICE_EVENT_STORE_GRPC_TIMEOUT",
+	"DEVICE_EVENT_STORE_GRPC_KEEPALIVE_TIME", "DEVICE_EVENT_STORE_GRPC_KEEPALIVE_TIMEOUT",
+	"DEVICE_EVENT_STORE_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM",
+	"DEVICE_EVENT_STORE_GRPC_INSECURE",
+
 	"ASYNC_RUNNER_TASK_TIMEOUT", "ASYNC_RUNNER_SHUTDOWN_GRACE",
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
 	"DEVICE_REPLAY_BATCH_SIZE",
@@ -146,18 +149,6 @@ var envKeys = []string{
 	"RATELIMIT_CALL_INIT_CAPACITY", "RATELIMIT_CALL_INIT_REFILL_PER_SEC",
 	"RATELIMIT_CALL_SIGNAL_CAPACITY", "RATELIMIT_CALL_SIGNAL_REFILL_PER_SEC",
 	"RATELIMIT_DEFAULT_CAPACITY", "RATELIMIT_DEFAULT_REFILL_PER_SEC",
-	"CASSANDRA_HOSTS", "CASSANDRA_PORT",
-	"CASSANDRA_KEYSPACE", "CASSANDRA_DATACENTER",
-	"CASSANDRA_USERNAME", "CASSANDRA_PASSWORD",
-	"CASSANDRA_TLS_ENABLED", "CASSANDRA_TLS_CA_PATH",
-	"CASSANDRA_TLS_CERT_PATH", "CASSANDRA_TLS_KEY_PATH",
-	"CASSANDRA_TLS_INSECURE_SKIP_VERIFY",
-	"CASSANDRA_CONSISTENCY", "CASSANDRA_SERIAL_CONSISTENCY",
-	"CASSANDRA_CONNECT_TIMEOUT", "CASSANDRA_TIMEOUT", "CASSANDRA_WRITE_TIMEOUT",
-	"CASSANDRA_NUM_CONNS",
-	"CASSANDRA_REPLICATION_FACTOR",
-	"CASSANDRA_RETRY_NUM_RETRIES",
-	"CASSANDRA_RETRY_MIN_INTERVAL", "CASSANDRA_RETRY_MAX_INTERVAL",
 	"ROUTING_NODE_ID",
 	"ROUTING_INBOX_SHARDS", "ROUTING_INBOX_QUEUE_SIZE",
 	"ROUTING_LEASE_TTL", "ROUTING_LEASE_RENEW",
@@ -341,9 +332,6 @@ func Load() (*Config, error) {
 	if err := v.Unmarshal(&cfg.DeviceReplay, decode); err != nil {
 		return nil, fmt.Errorf("config: decode device-replay: %w", err)
 	}
-	if err := v.Unmarshal(&cfg.Cassandra, decode); err != nil {
-		return nil, fmt.Errorf("config: decode cassandra: %w", err)
-	}
 	if err := v.Unmarshal(&cfg.Bootstrap, decode); err != nil {
 		return nil, fmt.Errorf("config: decode bootstrap: %w", err)
 	}
@@ -374,11 +362,11 @@ func Load() (*Config, error) {
 	cfg.GRPC.UserAccount = loadGRPCService(v, "USER_ACCOUNT_GRPC", globalRetry, globalBreaker)
 	cfg.GRPC.Media = loadGRPCService(v, "MEDIA_GRPC", globalRetry, globalBreaker)
 	cfg.GRPC.UserDeviceCache = loadGRPCService(v, "USER_DEVICE_CACHE_GRPC", globalRetry, globalBreaker)
+	cfg.GRPC.DeviceEventStore = loadGRPCService(v, "DEVICE_EVENT_STORE_GRPC", globalRetry, globalBreaker)
 
 	cfg.Kafka.Brokers = trimAll(cfg.Kafka.Brokers)
 	cfg.NATS.URL = trimAll(cfg.NATS.URL)
 	cfg.SocketIO.CORSAllowedOrigins = trimAll(cfg.SocketIO.CORSAllowedOrigins)
-	cfg.Cassandra.Hosts = trimAll(cfg.Cassandra.Hosts)
 
 	if err := cfg.Validate(); err != nil {
 		return nil, err
@@ -408,7 +396,6 @@ func SocketIOCfg(c *Config) SocketIOConfig         { return c.SocketIO }
 func GRPCCfg(c *Config) GRPCConfig                 { return c.GRPC }
 func AsyncRunnerCfg(c *Config) AsyncRunnerConfig   { return c.AsyncRunner }
 func DeviceReplayCfg(c *Config) DeviceReplayConfig { return c.DeviceReplay }
-func CassandraCfg(c *Config) CassandraConfig       { return c.Cassandra }
 func BootstrapCfg(c *Config) BootstrapConfig       { return c.Bootstrap }
 func IdentifyCfg(c *Config) IdentifyConfig         { return c.Identify }
 func AuthCfg(c *Config) AuthConfig                 { return c.Auth }

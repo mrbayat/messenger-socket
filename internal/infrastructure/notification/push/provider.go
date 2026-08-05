@@ -19,7 +19,7 @@
 //     account JSON path for FCM, .p8 key + key ID + team ID for
 //     APNS); add to config.GRPCConfig-equivalent at the right
 //     place.
-//  2. Add device-token lookup (Redis or per-user Cassandra row,
+//  2. Add device-token lookup (Redis or a durable device-token store,
 //     populated at device-registration time — coordinate with the
 //     team that owns device registration).
 //  3. Send becomes: lookup tokens for userID → batch by channel

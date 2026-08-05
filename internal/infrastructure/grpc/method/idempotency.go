@@ -18,6 +18,7 @@
 package method
 
 import (
+	deviceeventstorev1 "socket-gateway-service/internal/infrastructure/grpc/gen/device_event_store/v1"
 	mediav1 "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	useraccountv1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_account/v1"
 	userdevicecachev1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_device_cache/v1"
@@ -40,6 +41,9 @@ var idempotent = map[string]struct{}{
 
 	// user_device_cache — populate-cache is idempotent by userID.
 	userdevicecachev1.UserDeviceCacheService_CacheUserDevices_FullMethodName: {},
+
+	// device_event_store — LoadBatch is a pure read (cursor pagination).
+	deviceeventstorev1.DeviceEventStoreService_LoadBatch_FullMethodName: {},
 
 	// media — reads and idempotent mutations.
 	mediav1.MediaService_GetProducers_FullMethodName:   {},

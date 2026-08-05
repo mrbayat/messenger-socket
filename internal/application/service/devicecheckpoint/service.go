@@ -1,17 +1,18 @@
 // Package devicecheckpoint is the application-layer orchestrator
-// for the device_seq_checkpoint write path.
+// for the device sequence checkpoint write path.
 //
 // One method (Checkpoint) — reads the substrate's allocated seq
-// for the device (Redis), writes the checkpoint row (Cassandra).
-// Lives between the disconnect handler and the two persistence
-// layers so the handler depends on ONE collaborator instead of
-// two (DeviceSequenceService + the repository).
+// for the device (Redis), publishes a checkpoint message to Kafka
+// topic device-check-point (key = deviceId). Lives between the
+// disconnect handler and the two collaborators so the handler
+// depends on ONE service instead of two (DeviceSequenceService +
+// the Kafka publisher).
 //
-// Best-effort semantics: a checkpoint failure (Redis OR Cassandra)
-// is logged + swallowed. Losing a checkpoint is recoverable — the
-// next disconnect re-writes — and must not block the rest of
+// Best-effort semantics: a checkpoint failure (Redis OR Kafka) is
+// logged + swallowed. Losing a checkpoint is recoverable — the
+// next disconnect re-publishes — and must not block the rest of
 // disconnect cleanup. The disconnect handler runs this on the
-// AsyncRunner so even a slow Cassandra path doesn't delay the
+// AsyncRunner so even a slow publish path doesn't delay the
 // in-process socket teardown.
 package devicecheckpoint
 
@@ -20,36 +21,35 @@ import (
 	"log/slog"
 	"time"
 
+	"socket-gateway-service/internal/application/service/devicecheckpointpublisher"
 	"socket-gateway-service/internal/application/service/devicesequence"
 	"socket-gateway-service/internal/domain/devicecheckpoint"
 )
 
-// Service orchestrates the read-current-seq + upsert-checkpoint
+// Service orchestrates the read-current-seq + publish-checkpoint
 // pair.
 type Service struct {
-	seq  *devicesequence.Service
-	repo devicecheckpoint.Repository
+	seq       *devicesequence.Service
+	publisher *devicecheckpointpublisher.Service
 }
 
 // NewService wires the orchestrator from its two collaborators.
-func NewService(seq *devicesequence.Service, repo devicecheckpoint.Repository) *Service {
-	return &Service{seq: seq, repo: repo}
+func NewService(seq *devicesequence.Service, publisher *devicecheckpointpublisher.Service) *Service {
+	return &Service{seq: seq, publisher: publisher}
 }
 
-// Checkpoint writes the device's current seq + the wall-clock
-// timestamp as a checkpoint row.
+// Checkpoint publishes the device's current seq + the wall-clock
+// timestamp as a checkpoint message on device-check-point.
 //
 // The seq comes from DeviceSequenceService.GetCurrentSeq — a
 // Redis GET (NOT INCR), so this method does not perturb the
 // substrate's sequence cursor. A device that never allocated a
-// seq returns 0; the checkpoint row will record 0, which
-// correctly says "this device has seen no events".
+// seq returns 0; the message will record 0, which correctly says
+// "this device has seen no events".
 //
-// Fire-and-forget at the call-site contract: returns nil for
-// every handled outcome (Redis read failure, Cassandra upsert
-// failure). Both failure paths log + continue. Non-nil is
-// reserved for empty-deviceID (defensive — the caller's contract
-// is to pass a real deviceID).
+// Fire-and-forget at the call-site contract: every handled
+// outcome (Redis read failure, Kafka publish failure) logs +
+// continues. Empty deviceID is logged + skipped.
 func (s *Service) Checkpoint(ctx context.Context, deviceID string) {
 	if deviceID == "" {
 		// Defensive: log + skip. The disconnect handler resolves
@@ -65,7 +65,7 @@ func (s *Service) Checkpoint(ctx context.Context, deviceID string) {
 	if err != nil {
 		// Redis read failure — log + skip. The next disconnect
 		// retries; until then the checkpoint is stale.
-		slog.Warn("device-checkpoint: read current seq failed; skipping upsert",
+		slog.Warn("device-checkpoint: read current seq failed; skipping publish",
 			"category", "DEVICE_CHECKPOINT",
 			"deviceId", deviceID,
 			"error", err.Error(),
@@ -73,19 +73,19 @@ func (s *Service) Checkpoint(ctx context.Context, deviceID string) {
 		return
 	}
 
-	cp := devicecheckpoint.Checkpoint{
+	msg := devicecheckpoint.Message{
 		DeviceID:       deviceID,
 		LastDeviceSeq:  currentSeq,
-		CheckpointedAt: time.Now().UTC(),
+		CheckpointedAt: time.Now().UTC().Format(time.RFC3339Nano),
 	}
 
-	if err := s.repo.Upsert(ctx, cp); err != nil {
-		// Repository already logged with full context; nothing
+	if err := s.publisher.Publish(ctx, msg); err != nil {
+		// Publisher already logged with full context; nothing
 		// else to do here. Best-effort by contract.
 		return
 	}
 
-	slog.Debug("device-checkpoint: upserted",
+	slog.Debug("device-checkpoint: published",
 		"category", "DEVICE_CHECKPOINT",
 		"deviceId", deviceID,
 		"lastDeviceSeq", currentSeq,

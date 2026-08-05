@@ -1,11 +1,12 @@
 // Package wiretransformerregistry is the per-event-type lookup
 // table the Phase 3 replay path uses to reconstruct realtime wire
-// payloads from Cassandra-stored internal payloads.
+// payloads from persisted internal payloads (DeviceEventStore
+// LoadBatch rows).
 //
 // At realtime dispatch time, the dispatcher has the typed internal
 // payload in hand (e.g., a DirectMessageDeliveredPayload struct)
 // and calls the per-event transformer directly. At replay time,
-// the dispatcher only has the stored JSON bytes from Cassandra +
+// the dispatcher only has the stored JSON bytes from persistence +
 // the event_type discriminator; it needs to:
 //
 //  1. Type-erased deserialize the bytes back into the right
@@ -40,8 +41,8 @@ import (
 	"socket-gateway-service/internal/domain/deviceevent"
 )
 
-// PayloadDecoder maps stored JSON bytes (from the Cassandra
-// device_events.payload BLOB) to the concrete internal payload
+// PayloadDecoder maps stored JSON bytes (from DeviceEventStore
+// LoadBatch payload) to the concrete internal payload
 // struct realtime dispatch uses (e.g.,
 // deviceevent.DirectMessageDeliveredPayload). Returns the typed
 // value as `any` so the dispatcher's existing WireTransformer

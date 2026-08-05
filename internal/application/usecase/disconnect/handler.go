@@ -83,10 +83,10 @@ type SessionDeregistrar interface {
 // parameter: the AsyncRunner provides the per-task budget centrally
 // via the taskCtx it hands to the submitted closure (checkpoint only).
 //
-// checkpoint writes the device's currently-allocated device_seq
-// to Cassandra (device_seq_checkpoint table) on every disconnect.
-// Submitted to the AsyncRunner so Cassandra latency doesn't slow
-// down the in-process disconnect path.
+// checkpoint publishes the device's currently-allocated device_seq
+// to Kafka topic device-check-point (key = deviceId) on every
+// disconnect. Submitted to the AsyncRunner so publish latency
+// doesn't slow down the in-process disconnect path.
 //
 // onlineDevices is the gateway's Redis-backed currently-connected
 // devices SET (mirror of the IDENTIFY-side AddDevice). Pruned
@@ -122,7 +122,7 @@ func NewService(
 //
 // Synchronous work: session lookup, local captures, online-device prune,
 // admin untrack, DeregisterConnection, NATS device-offline publish.
-// Checkpoint upsert stays on the AsyncRunner (Cassandra latency).
+// Checkpoint publish stays on the AsyncRunner (Kafka latency).
 //
 // Empty socketID is a defensive no-op; the installer always passes
 // the real socket id, but if a future caller forgets, the result
@@ -189,9 +189,11 @@ func (s *Service) Handle(socketID string) {
 	// the safety net. Replaces the old RoomJoiner.Leave calls.
 	s.deregister.Handle(ctx, routing.SocketID(socketID))
 
-	// Submit the device_seq checkpoint upsert to the bounded async
-	// pool. Best-effort: failures are logged inside the service +
-	// swallowed. Independent from the NATS offline publish below.
+	// Submit the device_seq checkpoint publish to the bounded async
+	// runner so Kafka SyncProducer latency cannot stall the
+	// disconnect path. Best-effort: failures are logged inside the
+	// service + swallowed. Independent from the NATS offline publish
+	// below.
 	checkpoint := s.checkpoint
 	s.async.Run(func(taskCtx context.Context) {
 		checkpoint.Checkpoint(taskCtx, deviceID)

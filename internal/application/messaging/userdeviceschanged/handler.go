@@ -8,7 +8,7 @@
 //
 //   - NO device-event substrate involvement. No EventDispatcher
 //     call, no device_seq, no Kafka publish to device-event-store,
-//     no Cassandra row, no SYNCING-state buffer interaction.
+//     no DeviceEventStore row, no SYNCING-state buffer interaction.
 //   - NO DB read, NO Redis read. Consume → validate → emit. The
 //     payload is intentionally empty — receivers refresh their
 //     device list by calling GET_MY_DEVICES after the nudge.
