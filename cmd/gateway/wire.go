@@ -30,6 +30,7 @@ import (
 	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
 	callmutevalidatorsvc "socket-gateway-service/internal/application/service/callmutevalidator"
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
+	callreconnectedvalidatorsvc "socket-gateway-service/internal/application/service/callreconnectedvalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
 	callendednotificationsvc "socket-gateway-service/internal/application/service/callendednotification"
 	callincomingnotificationsvc "socket-gateway-service/internal/application/service/callincomingnotification"
@@ -129,6 +130,7 @@ import (
 	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
+	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
 	callringingacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callringingaccepted"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
@@ -523,6 +525,15 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(call.MuteProducerValidator), new(*callmutevalidatorsvc.Service)),
 
 	callmutehandler.NewHandler,
+
+	// CALL_RECONNECTED (inbound) — a participant announces mid-call
+	// reconnection. RequireCall + AllowsAccept, then fan-out
+	// call:reconnected { callRoomId } to other call members
+	// (sender device excluded via ListCallMembers).
+	callreconnectedvalidatorsvc.NewService,
+	wire.Bind(new(call.ReconnectedCallValidator), new(*callreconnectedvalidatorsvc.Service)),
+
+	callreconnectedhandler.NewHandler,
 
 	// CALL_LEAVED (inbound) — a participant leaves. chatType-
 	// conditional: DIRECT ends the call (evict all sockets); GROUP

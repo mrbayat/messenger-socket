@@ -958,6 +958,13 @@ const (
 	// on a media-service failure).
 	CallMute = "call:mute"
 
+	// CallReconnected is sent (client → server) by a participant whose
+	// media/signaling path recovered mid-call. The handler verifies the
+	// call still exists and is accept-able (pending|inprogress), then
+	// fans out the same event name with { callRoomId } to every other
+	// call member (sender's device excluded).
+	CallReconnected = "call:reconnected"
+
 	// CallLeaved is sent (client → server) by a participant leaving the
 	// call. (Spelled "leaved" per the wire spec, not "left".) For a
 	// DIRECT call the leave ends the call for both parties; for a GROUP

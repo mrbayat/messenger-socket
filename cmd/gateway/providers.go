@@ -54,6 +54,7 @@ import (
 	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
 	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
+	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
 	callringingacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callringingaccepted"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
@@ -123,6 +124,7 @@ func provideRegistrars(
 	ccon *callconsumehandler.Handler,
 	cgp *callgetproducershandler.Handler,
 	cm *callmutehandler.Handler,
+	crc *callreconnectedhandler.Handler,
 	clv *callleavedhandler.Handler,
 	dms *directmessagesendhandler.Handler,
 	dmda *directmessagedeliveredackhandler.Handler,
@@ -150,7 +152,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, sdbsi, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, sdbsi, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -317,6 +319,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		event.CallProduce:       callSignal,
 		event.CallConsume:       callSignal,
 		event.CallGetProducers:  callSignal,
+		event.CallReconnected:   callSignal,
 	}
 
 	defaultRule := rule(cfg.DefaultCapacity, cfg.DefaultRefillPerSec, 1)

@@ -337,6 +337,14 @@ type EndCallPayload struct {
 	CallRoomID string `json:"callRoomId"`
 }
 
+// ReconnectedCallPayload is the inbound wire shape for CALL_RECONNECTED
+// — a participant announcing mid-call reconnection. Only callRoomId is
+// required; the reconnecting user/device come from the authenticated
+// session, and fan-out targets come from call:members.
+type ReconnectedCallPayload struct {
+	CallRoomID string `json:"callRoomId"`
+}
+
 // CallEndedData is the `data` payload of the CALL_ENDED event,
 // broadcast to the whole call room (INCLUDING the leaver, whose client
 // needs it to tear down its call UI). Carries the room and the user who
