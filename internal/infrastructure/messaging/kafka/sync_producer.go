@@ -57,6 +57,14 @@ func NewSyncProducer(cfg config.KafkaConfig) (*SyncProducer, func(), error) {
 	return p, func() { _ = p.Close() }, nil
 }
 
+// BatchMessage is one entry for PublishBatch. Topic + AggregateID +
+// Payload mirror the single-message Publish arguments.
+type BatchMessage struct {
+	Topic       string
+	AggregateID string
+	Payload     []byte
+}
+
 // Publish implements port.KafkaPublisher.
 //
 // The Kafka message key is aggregateID — that pins per-aggregate
@@ -94,6 +102,48 @@ func (p *SyncProducer) Publish(ctx context.Context, topic, aggregateID string, p
 	case err := <-errc:
 		if err != nil {
 			return fmt.Errorf("kafka sync publish: %w", err)
+		}
+		return nil
+	}
+}
+
+// PublishBatch sends msgs in one SyncProducer.SendMessages call and
+// blocks until the broker has acknowledged the whole batch (or
+// errored after configured retries). Empty msgs is a no-op.
+//
+// Used by the notification buffer to amortize Kafka round-trips.
+// On failure Sarama may have delivered a prefix of the batch; the
+// caller decides whether that is acceptable (notifications: yes).
+func (p *SyncProducer) PublishBatch(ctx context.Context, msgs []BatchMessage) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(msgs) == 0 {
+		return nil
+	}
+	if p == nil || p.inner == nil {
+		return ErrProducerClosed
+	}
+
+	out := make([]*sarama.ProducerMessage, len(msgs))
+	for i, m := range msgs {
+		out[i] = &sarama.ProducerMessage{
+			Topic: m.Topic,
+			Key:   sarama.StringEncoder(m.AggregateID),
+			Value: sarama.ByteEncoder(m.Payload),
+		}
+	}
+
+	errc := make(chan error, 1)
+	go func() {
+		errc <- p.inner.SendMessages(out)
+	}()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case err := <-errc:
+		if err != nil {
+			return fmt.Errorf("kafka sync publish batch (%d): %w", len(msgs), err)
 		}
 		return nil
 	}

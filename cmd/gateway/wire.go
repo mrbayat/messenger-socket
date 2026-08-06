@@ -88,6 +88,7 @@ import (
 	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/pinchat"
+	domainnotification "socket-gateway-service/internal/domain/notification"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	pushprovider "socket-gateway-service/internal/infrastructure/notification/push"
 
@@ -170,6 +171,7 @@ var configSet = wire.NewSet(
 	config.SocketIOCfg,
 	config.GRPCCfg,
 	config.AsyncRunnerCfg,
+	config.NotificationBufferCfg,
 	config.DeviceReplayCfg,
 	config.BootstrapCfg,
 	config.IdentifyCfg,
@@ -202,6 +204,9 @@ var infraSet = wire.NewSet(
 
 	kafka.NewSyncProducer,
 	wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)),
+
+	provideNotificationBuffer,
+	wire.Bind(new(domainnotification.NotificationBuffer), new(*kafka.NotificationBuffer)),
 
 	natsinfra.New,
 	wire.Bind(new(port.Publisher), new(*natsinfra.Client)),

@@ -12,21 +12,22 @@ import (
 // Config is the top-level configuration object aggregating one struct per
 // concern. Use Load to build it from env / .env.
 type Config struct {
-	App          AppConfig
-	Redis        RedisConfig
-	Kafka        KafkaConfig
-	NATS         NATSConfig
-	SocketIO     SocketIOConfig
-	GRPC         GRPCConfig
-	AsyncRunner  AsyncRunnerConfig
-	DeviceReplay DeviceReplayConfig
-	Bootstrap    BootstrapConfig
-	Identify     IdentifyConfig
-	Auth         AuthConfig
-	JWT          JWTConfig
-	RateLimit    RateLimitConfig
-	Routing      RoutingConfig
-	OTEL         OTELConfig
+	App                 AppConfig
+	Redis               RedisConfig
+	Kafka               KafkaConfig
+	NATS                NATSConfig
+	SocketIO            SocketIOConfig
+	GRPC                GRPCConfig
+	AsyncRunner         AsyncRunnerConfig
+	NotificationBuffer  NotificationBufferConfig
+	DeviceReplay        DeviceReplayConfig
+	Bootstrap           BootstrapConfig
+	Identify            IdentifyConfig
+	Auth                AuthConfig
+	JWT                 JWTConfig
+	RateLimit           RateLimitConfig
+	Routing             RoutingConfig
+	OTEL                OTELConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -51,6 +52,9 @@ func (c Config) Validate() error {
 		return err
 	}
 	if err := c.AsyncRunner.Validate(); err != nil {
+		return err
+	}
+	if err := c.NotificationBuffer.Validate(); err != nil {
 		return err
 	}
 	if err := c.DeviceReplay.Validate(); err != nil {
@@ -121,6 +125,8 @@ var envKeys = []string{
 
 	"ASYNC_RUNNER_TASK_TIMEOUT", "ASYNC_RUNNER_SHUTDOWN_GRACE",
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
+	"NOTIFICATION_BUFFER_SIZE", "NOTIFICATION_BUFFER_FLUSH_INTERVAL",
+	"NOTIFICATION_BUFFER_SHUTDOWN_TIMEOUT",
 	"DEVICE_REPLAY_BATCH_SIZE",
 	"BOOTSTRAP_SCOPE_LAST_MESSAGE_COUNT",
 	"CHATS_BATCH_SIZE",
@@ -303,6 +309,11 @@ func Load() (*Config, error) {
 	v.SetDefault("OTEL_EXPORTER_OTLP_INSECURE", true)
 	v.SetDefault("OTEL_TRACES_SAMPLER_ARG", 1.0)
 
+	// Notification batch buffer defaults (see NotificationBufferConfig).
+	v.SetDefault("NOTIFICATION_BUFFER_SIZE", 100)
+	v.SetDefault("NOTIFICATION_BUFFER_FLUSH_INTERVAL", 200)
+	v.SetDefault("NOTIFICATION_BUFFER_SHUTDOWN_TIMEOUT", 5)
+
 	cfg := &Config{}
 	decode := func(c *mapstructure.DecoderConfig) {
 		c.DecodeHook = mapstructure.ComposeDecodeHookFunc(
@@ -328,6 +339,9 @@ func Load() (*Config, error) {
 	}
 	if err := v.Unmarshal(&cfg.AsyncRunner, decode); err != nil {
 		return nil, fmt.Errorf("config: decode async-runner: %w", err)
+	}
+	if err := v.Unmarshal(&cfg.NotificationBuffer, decode); err != nil {
+		return nil, fmt.Errorf("config: decode notification-buffer: %w", err)
 	}
 	if err := v.Unmarshal(&cfg.DeviceReplay, decode); err != nil {
 		return nil, fmt.Errorf("config: decode device-replay: %w", err)
@@ -394,7 +408,10 @@ func KafkaCfg(c *Config) KafkaConfig               { return c.Kafka }
 func NatsCfg(c *Config) NATSConfig                 { return c.NATS }
 func SocketIOCfg(c *Config) SocketIOConfig         { return c.SocketIO }
 func GRPCCfg(c *Config) GRPCConfig                 { return c.GRPC }
-func AsyncRunnerCfg(c *Config) AsyncRunnerConfig   { return c.AsyncRunner }
+func AsyncRunnerCfg(c *Config) AsyncRunnerConfig { return c.AsyncRunner }
+func NotificationBufferCfg(c *Config) NotificationBufferConfig {
+	return c.NotificationBuffer
+}
 func DeviceReplayCfg(c *Config) DeviceReplayConfig { return c.DeviceReplay }
 func BootstrapCfg(c *Config) BootstrapConfig       { return c.Bootstrap }
 func IdentifyCfg(c *Config) IdentifyConfig         { return c.Identify }

@@ -106,6 +106,7 @@ import (
 	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/pinchat"
+	"socket-gateway-service/internal/domain/notification"
 	socketio2 "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/infrastructure/async"
 	"socket-gateway-service/internal/infrastructure/cache/redis"
@@ -200,6 +201,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
+	notificationBufferConfig := config.NotificationBufferCfg(configConfig)
+	notificationBuffer := provideNotificationBuffer(syncProducer, notificationBufferConfig)
 	natsConfig := config.NatsCfg(configConfig)
 	natsClient, cleanup5, err := natsinfra.New(natsConfig)
 	if err != nil {
@@ -365,7 +368,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	chattypingendHandler := chattypingend2.NewHandler(chattypingendService)
 	callstartvalidatorService := callstartvalidator.NewService()
 	callstateService := callstate.NewService(client)
-	notificationpublisherService := notificationpublisher.NewService(syncProducer)
+	notificationpublisherService := notificationpublisher.NewService(notificationBuffer)
 	adminonlinedeviceService := adminonlinedevice.NewService(client)
 	callincomingnotificationService := callincomingnotification.NewService(adminonlinedeviceService, notificationpublisherService, runner)
 	callstartHandler := callstart.NewHandler(callstartvalidatorService, socketSessionStore, userblockService, uuiDv7Generator, callstateService, routingDispatcher, callincomingnotificationService, socketerrorService)
@@ -502,6 +505,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		Publisher:             producer,
 		Consumer:              consumer,
 		SyncPublisher:         syncProducer,
+		NotificationBuffer:    notificationBuffer,
 		NATSClient:            natsClient,
 		SocketIO:              server,
 		GRPCManager:           connectionManager,
@@ -548,10 +552,10 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 
 // configSet provides the root Config and pulls each sub-config out so
 // individual adapters depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.RedisCfg, config.KafkaCfg, config.NatsCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.DeviceReplayCfg, config.BootstrapCfg, config.IdentifyCfg)
+var configSet = wire.NewSet(config.Load, config.AppCfg, config.RedisCfg, config.KafkaCfg, config.NatsCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.NotificationBufferCfg, config.DeviceReplayCfg, config.BootstrapCfg, config.IdentifyCfg)
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
-var infraSet = wire.NewSet(redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)), kafka.NewSyncProducer, wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)), natsinfra.New, wire.Bind(new(port.Publisher), new(*natsinfra.Client)))
+var infraSet = wire.NewSet(redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)), kafka.NewSyncProducer, wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)), provideNotificationBuffer, wire.Bind(new(notification.NotificationBuffer), new(*kafka.NotificationBuffer)), natsinfra.New, wire.Bind(new(port.Publisher), new(*natsinfra.Client)))
 
 // gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
 // the Emitter port, and the RoomJoiner port that use cases depend on.

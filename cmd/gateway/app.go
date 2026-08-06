@@ -42,10 +42,14 @@ type app struct {
 	Publisher port.EventPublisher
 	Consumer  port.EventConsumer
 	// SyncPublisher is the synchronous, publish-confirmed Kafka
-	// producer used by IDENTIFY cache-bootstrap. Held on the app
-	// struct so its lifecycle (HealthCheck, Close) is reachable
-	// from healthCheckAll / shutdown.
+	// producer used by IDENTIFY cache-bootstrap and the notification
+	// buffer. Held on the app struct so its lifecycle (HealthCheck,
+	// Close) is reachable from healthCheckAll / shutdown.
 	SyncPublisher *kafkainfra.SyncProducer
+
+	// NotificationBuffer batches send-notification Kafka publishes.
+	// Stopped after async-runner drain and before SyncProducer Close.
+	NotificationBuffer *kafkainfra.NotificationBuffer
 
 	// NATSClient owns the NATS connection used by port.Publisher
 	// (device online / offline / heartbeat subjects) and by
@@ -188,6 +192,7 @@ func (a *app) shutdown() error {
 	}
 	closeStep("socketio-server", a.SocketIO.Close)
 	closeStep("async-runner", a.AsyncRunner.Close)
+	closeStep("notification-buffer", a.NotificationBuffer.Stop)
 	closeStep("grpc-manager", a.GRPCManager.Close)
 	closeStep("kafka-consumer", a.Consumer.Close)
 	closeStep("kafka-producer", a.Publisher.Close)

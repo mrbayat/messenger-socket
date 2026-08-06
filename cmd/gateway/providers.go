@@ -36,6 +36,7 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	ratelimitdomain "socket-gateway-service/internal/domain/ratelimit"
 	"socket-gateway-service/internal/infrastructure/config"
+	kafkainfra "socket-gateway-service/internal/infrastructure/messaging/kafka"
 	"socket-gateway-service/internal/infrastructure/routing/localdispatch"
 	"socket-gateway-service/internal/infrastructure/routing/missreporter"
 	routingmodule "socket-gateway-service/internal/infrastructure/routing/module"
@@ -450,3 +451,16 @@ func provideRoutingHeartbeat(m *routingmodule.Module) routingport.HeartbeatManag
 func provideRoutingDeregister(m *routingmodule.Module) disconnectuc.SessionDeregistrar {
 	return m.Deregister
 }
+
+// provideNotificationBuffer constructs the send-notification batch
+// buffer and starts its owner goroutine. Stop is invoked from
+// app.shutdown after the async runner drains.
+func provideNotificationBuffer(
+	producer *kafkainfra.SyncProducer,
+	cfg config.NotificationBufferConfig,
+) *kafkainfra.NotificationBuffer {
+	b := kafkainfra.NewNotificationBuffer(producer, cfg)
+	b.Start()
+	return b
+}
+
