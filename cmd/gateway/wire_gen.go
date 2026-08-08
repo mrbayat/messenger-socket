@@ -34,19 +34,20 @@ import (
 	"socket-gateway-service/internal/application/service/callconnectwebrtcvalidator"
 	"socket-gateway-service/internal/application/service/callconsumevalidator"
 	"socket-gateway-service/internal/application/service/callcreatewebrtcvalidator"
-	"socket-gateway-service/internal/application/service/callgetproducersvalidator"
 	"socket-gateway-service/internal/application/service/callendednotification"
+	"socket-gateway-service/internal/application/service/callgetproducersvalidator"
 	"socket-gateway-service/internal/application/service/callincomingnotification"
 	"socket-gateway-service/internal/application/service/calljoinvalidator"
 	"socket-gateway-service/internal/application/service/callleavedvalidator"
 	"socket-gateway-service/internal/application/service/callmutevalidator"
 	"socket-gateway-service/internal/application/service/callproducevalidator"
-	"socket-gateway-service/internal/application/service/callunmutevalidator"
 	"socket-gateway-service/internal/application/service/callreconnectedvalidator"
 	"socket-gateway-service/internal/application/service/callrejectvalidator"
 	"socket-gateway-service/internal/application/service/callringingacceptedvalidator"
 	"socket-gateway-service/internal/application/service/callstartvalidator"
 	"socket-gateway-service/internal/application/service/callstate"
+	"socket-gateway-service/internal/application/service/callstatusvalidator"
+	"socket-gateway-service/internal/application/service/callunmutevalidator"
 	"socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/service/devicechat"
 	devicecheckpoint2 "socket-gateway-service/internal/application/service/devicecheckpoint"
@@ -113,9 +114,9 @@ import (
 	"socket-gateway-service/internal/infrastructure/async"
 	"socket-gateway-service/internal/infrastructure/cache/redis"
 	"socket-gateway-service/internal/infrastructure/config"
+	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
 	"socket-gateway-service/internal/infrastructure/grpc/client/media"
 	useraccount "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
-	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
 	userdevicecache "socket-gateway-service/internal/infrastructure/grpc/client/user_device_cache"
 	userpresence "socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
 	"socket-gateway-service/internal/infrastructure/grpc/manager"
@@ -139,11 +140,12 @@ import (
 	"socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
 	"socket-gateway-service/internal/interfaces/socketio/handler/callmute"
 	"socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
-	"socket-gateway-service/internal/interfaces/socketio/handler/callunmute"
 	"socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
 	"socket-gateway-service/internal/interfaces/socketio/handler/callreject"
 	"socket-gateway-service/internal/interfaces/socketio/handler/callringingaccepted"
 	"socket-gateway-service/internal/interfaces/socketio/handler/callstart"
+	"socket-gateway-service/internal/interfaces/socketio/handler/callstatus"
+	"socket-gateway-service/internal/interfaces/socketio/handler/callunmute"
 	chatjoin2 "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
 	chatleave2 "socket-gateway-service/internal/interfaces/socketio/handler/chatleave"
 	chattypingend2 "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
@@ -398,6 +400,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	callmuteHandler := callmute.NewHandler(callmutevalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
 	callunmutevalidatorService := callunmutevalidator.NewService()
 	callunmuteHandler := callunmute.NewHandler(callunmutevalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
+	callstatusvalidatorService := callstatusvalidator.NewService()
+	callstatusHandler := callstatus.NewHandler(callstatusvalidatorService, socketSessionStore, callstateService, routingDispatcher, socketerrorService)
 	callreconnectedvalidatorService := callreconnectedvalidator.NewService()
 	callreconnectedHandler := callreconnected.NewHandler(callreconnectedvalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
 	callleavedvalidatorService := callleavedvalidator.NewService()
@@ -481,7 +485,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	mobileAccessVerifier := jwtinfra.NewMobileAccessVerifier(jwtConfig.MobileAccessSecret)
 	resumeAccessTokenUseCase := resumeaccesstokenuc.NewUseCase(mobileAccessVerifier, socketSessionStore)
 	resumeAccessTokenHandler := resumeaccesstokenhandler.NewHandler(resumeAccessTokenUseCase, socketerrorService)
-	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinHandler, callcreatewebrtcHandler, callconnectwebrtcHandler, callproduceHandler, callconsumeHandler, callgetproducersHandler, callmuteHandler, callunmuteHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatsyncHandler, archivechatsyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapdataackHandler, syncdevicebootstrapsessioninfoHandler, identifyHandler, resumeAccessTokenHandler)
+	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinHandler, callcreatewebrtcHandler, callconnectwebrtcHandler, callproduceHandler, callconsumeHandler, callgetproducersHandler, callmuteHandler, callunmuteHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatsyncHandler, archivechatsyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapdataackHandler, syncdevicebootstrapsessioninfoHandler, identifyHandler, resumeAccessTokenHandler)
 	authConfig := config.AuthCfg(configConfig)
 	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, authConfig.AccessTokenExpiryGracePeriod)
 	devicecheckpointpublisherService := devicecheckpointpublisher.NewService(syncProducer)
@@ -602,7 +606,6 @@ var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockinge
 // Kafka; adding a new NATS consumer = append constructor here AND a
 // parameter to provideSubjectHandlers.
 var natsConsumerSet = wire.NewSet(provideUserPresenceSubject, userpresence2.NewHandler, provideSubjectHandlers, natsinfra.NewConsumerRunner)
-
 
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers

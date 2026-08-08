@@ -25,19 +25,20 @@ import (
 	callconnectwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callconnectwebrtcvalidator"
 	callconsumevalidatorsvc "socket-gateway-service/internal/application/service/callconsumevalidator"
 	callcreatewebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callcreatewebrtcvalidator"
+	callendednotificationsvc "socket-gateway-service/internal/application/service/callendednotification"
 	callgetproducersvalidatorsvc "socket-gateway-service/internal/application/service/callgetproducersvalidator"
+	callincomingnotificationsvc "socket-gateway-service/internal/application/service/callincomingnotification"
 	calljoinvalidatorsvc "socket-gateway-service/internal/application/service/calljoinvalidator"
 	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
 	callmutevalidatorsvc "socket-gateway-service/internal/application/service/callmutevalidator"
-	callunmutevalidatorsvc "socket-gateway-service/internal/application/service/callunmutevalidator"
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
 	callreconnectedvalidatorsvc "socket-gateway-service/internal/application/service/callreconnectedvalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
-	callendednotificationsvc "socket-gateway-service/internal/application/service/callendednotification"
-	callincomingnotificationsvc "socket-gateway-service/internal/application/service/callincomingnotification"
 	callringingacceptedvalidatorsvc "socket-gateway-service/internal/application/service/callringingacceptedvalidator"
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
+	callstatusvalidatorsvc "socket-gateway-service/internal/application/service/callstatusvalidator"
+	callunmutevalidatorsvc "socket-gateway-service/internal/application/service/callunmutevalidator"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
@@ -106,8 +107,8 @@ import (
 	"socket-gateway-service/internal/infrastructure/async"
 	cacheredis "socket-gateway-service/internal/infrastructure/cache/redis"
 	"socket-gateway-service/internal/infrastructure/config"
-	mediaclient "socket-gateway-service/internal/infrastructure/grpc/client/media"
 	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
+	mediaclient "socket-gateway-service/internal/infrastructure/grpc/client/media"
 	useraccountclient "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
 	userdevicecacheclient "socket-gateway-service/internal/infrastructure/grpc/client/user_device_cache"
 	userpresenceclient "socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
@@ -129,12 +130,13 @@ import (
 	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
 	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
 	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
-	callunmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callunmute"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
-	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
 	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
+	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
 	callringingacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callringingaccepted"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
+	callstatushandler "socket-gateway-service/internal/interfaces/socketio/handler/callstatus"
+	callunmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callunmute"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chatleave"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
@@ -534,6 +536,14 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(call.UnmuteProducerValidator), new(*callunmutevalidatorsvc.Service)),
 
 	callunmutehandler.NewHandler,
+
+	// CALL_STATUS (inbound) — read a call room's current state. Pure
+	// gateway read (no media RPC): RequireCall + caller-OR-callee, then
+	// a projection of the stored record back to the asking socket.
+	callstatusvalidatorsvc.NewService,
+	wire.Bind(new(call.CallStatusValidator), new(*callstatusvalidatorsvc.Service)),
+
+	callstatushandler.NewHandler,
 
 	// CALL_RECONNECTED (inbound) — a participant announces mid-call
 	// reconnection. RequireCall + AllowsAccept, then fan-out

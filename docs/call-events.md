@@ -56,7 +56,7 @@ No call handler broadcasts to a Socket.IO room. Fan-out is always an explicit
 
 ## 2. Event catalog
 
-Fourteen inbound events (each with a registered handler) and fifteen outbound
+Fifteen inbound events (each with a registered handler) and sixteen outbound
 events. Three names appear in both directions — `call:rejected`,
 `call:ringing:accepted`, and `call:reconnected`.
 
@@ -76,6 +76,7 @@ events. Three names appear in both directions — `call:rejected`,
 | `call:get:producers` | `callgetproducers` | `GetProducersPayload` |
 | `call:mute` | `callmute` | `MuteProducerPayload` |
 | `call:unmute` | `callunmute` | `UnmuteProducerPayload` |
+| `call:status` | `callstatus` | `CallStatusPayload` |
 | `call:reconnected` | `callreconnected` | `ReconnectedCallPayload` |
 | `call:leaved` | `callleaved` | `EndCallPayload` |
 
@@ -95,6 +96,7 @@ events. Three names appear in both directions — `call:rejected`,
 | `call:new:producer` | `CallNewProducerData` | Every other call member device |
 | `call:consume:ack` | `CallConsumeAckData` | Requesting socket |
 | `call:get:producers:ack` | `CallGetProducersAckData` | Requesting socket |
+| `call:status:ack` | `CallStatusAckData` | Requesting socket |
 | `call:reconnected` | `CallRoomRef` | Every other call member device |
 | `call:ended` | `CallEndedData` | Remaining members, or the ringing callee devices |
 | `call:notfound` | `CallRoomRef` | Sender's socket |
@@ -221,7 +223,7 @@ the single most important thing to get right when adding a call event:
 
 | Guard | Assertion | Used by |
 | --- | --- | --- |
-| `RequireCall` | Room exists | `call:ringing:accepted`, `call:rejected`, `call:accept`, `call:join`, `call:reconnected` |
+| `RequireCall` | Room exists | `call:ringing:accepted`, `call:rejected`, `call:accept`, `call:join`, `call:status`, `call:reconnected` |
 | `RequireCallMember` | Room exists **and** the sender's `deviceId` is in `call:members` | `call:create:webrtc`, `call:connect:webrtc`, `call:produce`, `call:consume`, `call:get:producers`, `call:mute`, `call:unmute`, `call:leaved` |
 
 The split follows the membership timeline: pre-accept events cannot require
@@ -711,6 +713,53 @@ guard, same fire-and-forget contract (**nothing is emitted on success**), same
 `INTERNAL_SERVER_ERROR` via the recovery wrapper, and a successful RPC reporting
 `success: false` (including the proto3 zero value) logs and emits
 `INTERNAL_SERVER_ERROR` without forwarding the bool.
+
+### 6.11b `call:status` — read a call room's current state
+
+Package `callstatus`. A pure gateway read: no media RPC, no Redis write, no
+broadcast. Its purpose is recovery — a client that was backgrounded, killed, or
+offline asks whether the call it remembers is still alive, and what phase it is
+in, before deciding to restore the call UI, keep ringing, or tear down.
+
+**Payload** `{ "callRoomId": "..." }` — required.
+
+**Guards** `RequireCall` → `IsParticipant()` (caller **or** callee).
+
+> **Why not `RequireCallMember`?** Membership is only written on `call:accept`
+> (§4), so a member guard would lock out precisely the client that needs this
+> event most: a callee device that is still ringing and wants to know whether the
+> invite is even alive. The broader caller-OR-callee tier is used instead.
+>
+> The participant check is not optional, though. Without it any authenticated user
+> could walk arbitrary room ids and read back who is calling whom, so a
+> non-participant gets the same `call:notfound` as a missing room.
+
+**Flow** Read the record, project it, emit `call:status:ack` to the requesting
+socket:
+
+```json
+{
+  "callType": "VOICE",
+  "chatType": "DIRECT",
+  "status": "inprogress",
+  "callerId": "...",
+  "calleeId": "..."
+}
+```
+
+`callerDeviceId` and `envelopes` are deliberately **withheld** — the envelopes are
+per-device E2EE blobs the asker may have no claim to, and the device id is routing
+detail no client needs to read back.
+
+**Failure branches** A missing/expired/ended-and-swept room and a non-participant
+requester both collapse to `call:notfound` `{ callRoomId }`. A cache transport
+failure surfaces as `INTERNAL_SERVER_ERROR` via the recovery wrapper.
+
+> **A terminal status is still readable.** `UpdateCallStatus` re-applies the TTL
+> rather than deleting the record (§4), so a `rejected` / `ended` call stays
+> queryable until it ages out. That is the point: a client that missed the live
+> `call:ended` broadcast learns *why* the call is gone instead of getting a bare
+> `call:notfound`.
 
 ### 6.12 `call:reconnected` — announce mid-call reconnection
 

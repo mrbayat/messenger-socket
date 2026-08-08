@@ -397,6 +397,27 @@ type UnmuteProducerPayload struct {
 	CallRoomID string `json:"callRoomId"`
 }
 
+// CallStatusPayload is the inbound wire shape for CALL_STATUS — a
+// party of the call reads the room's current state. callRoomId is the
+// only input; the asking user comes from the authenticated session.
+type CallStatusPayload struct {
+	CallRoomID string `json:"callRoomId"`
+}
+
+// CallStatusAckData is the `data` payload of the CALL_STATUS_ACK
+// event, emitted to the requesting socket only. It is a projection of
+// the persisted CallSignalingData, deliberately narrower than the
+// stored record: CallerDeviceID and Envelopes are withheld because the
+// envelopes are per-device E2EE blobs the asker may have no claim to,
+// and the device id is routing detail no client needs to read back.
+type CallStatusAckData struct {
+	CallType CallType   `json:"callType"`
+	ChatType ChatType   `json:"chatType"`
+	Status   CallStatus `json:"status"`
+	CallerID string     `json:"callerId"`
+	CalleeID string     `json:"calleeId"`
+}
+
 // GetProducersPayload is the inbound wire shape for CALL_GET_PRODUCERS
 // — a participant (typically a mid-call joiner) polls for the producers
 // already published in the call room.

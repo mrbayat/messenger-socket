@@ -985,4 +985,18 @@ const (
 	// leaver's client needs it to tear down its own call UI, so — unlike
 	// CALL_NEW_PRODUCER — the sender is NOT excluded.
 	CallEnded = "call:ended"
+
+	// CallStatus is sent (client → server) by a party of a call to read
+	// the current state of a call room — the typical use is a client
+	// that was backgrounded / offline and must decide whether to restore
+	// its call UI, keep ringing, or drop the call. Pure read: it touches
+	// no media service and mutates nothing.
+	CallStatus = "call:status"
+
+	// CallStatusAck is emitted (server → the requesting socket only)
+	// with { callType, chatType, status, callerId, calleeId } read from
+	// the persisted call record. A missing room, or a requester who is
+	// neither the caller nor the callee, yields CALL_NOTFOUND instead —
+	// the two cases are indistinguishable on the wire.
+	CallStatusAck = "call:status:ack"
 )
