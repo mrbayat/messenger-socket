@@ -700,14 +700,18 @@ guard, same fire-and-forget contract (**nothing is emitted on success**), same
 
 **Guards** `RequireCallMember`.
 
-**Flow** `media.UnmuteProducer(userId, producerId)`.
+**Flow** `media.UnmuteProducer(roomId, userId, producerId)` — the same three fields
+`call:mute` sends.
 
-> **`callRoomId` is not forwarded.** `UnmuteProducerRequest` carries only
-> `{ producer_id, user_id }` — there is no `room_id` field, unlike
-> `MuteProducerRequest`. The room id therefore stops at the gateway: it is what the
-> membership guard resolves against, and nothing more. It stays required in the wire
-> payload regardless, since removing it would leave the guard with no handle and
-> turn the event into an unscoped "unmute any producer you know the id of".
+> **Proto note.** `UnmuteProducerRequest` used to carry only
+> `{ producer_id, user_id }`; it now mirrors `MuteProducerRequest` with
+> `{ roomId, userId, producerId }`. Its field names are camelCase in
+> `proto/media/v1/media.proto` — unlike every other message there — because they are
+> transcribed verbatim from the media service's own schema. Nothing downstream
+> notices: protoc derives the same Go identifiers and JSON names either way, and the
+> binary encoding keys off field numbers. The renumbering *is* breaking, though
+> (`producer_id` moved from field 1 to 3), so gateway and media service must ship
+> together.
 
 **Failure branches** Identical to `call:mute`: an RPC error surfaces as
 `INTERNAL_SERVER_ERROR` via the recovery wrapper, and a successful RPC reporting

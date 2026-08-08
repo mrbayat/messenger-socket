@@ -20,14 +20,9 @@
 //     lookup); the media service may enforce stricter ownership
 //     internally, and a rejection surfaces as success=false below.
 //
-//  5. Call the media service UnmuteProducer RPC.
-//
-//     ASYMMETRY WITH CALL_MUTE: UnmuteProducerRequest carries only
-//     { producer_id, user_id } — there is NO room_id field, unlike
-//     MuteProducerRequest. callRoomId therefore stops at the gateway:
-//     it is what the membership guard above is resolved against, but it
-//     is never forwarded. Keep the field in the wire payload anyway —
-//     dropping it would remove the only handle the guard has.
+//  5. Call the media service UnmuteProducer RPC, forwarding the room
+//     id, the authenticated user, and the producer — the same three
+//     fields CALL_MUTE sends.
 //
 //  6. Failure handling:
 //     - UNEXPECTED: the RPC errors → return it (recovery wrapper →
@@ -153,11 +148,10 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Single gRPC call. Unlike MuteProducer there is NO room_id field on
-	// the request — callRoomId stops at the membership guard above. An
-	// RPC error is UNEXPECTED → return it so the recovery wrapper emits
-	// INTERNAL_SERVER_ERROR.
+	// Single gRPC call. An RPC error is UNEXPECTED → return it so the
+	// recovery wrapper emits INTERNAL_SERVER_ERROR.
 	resp, err := h.media.UnmuteProducer(ctx, &mediapb.UnmuteProducerRequest{
+		RoomId:     callRoomID,
 		UserId:     userID,
 		ProducerId: payload.ProducerID,
 	})

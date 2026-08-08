@@ -388,10 +388,9 @@ type MuteProducerPayload struct {
 // a participant unmutes a producer in the call. Field-identical to
 // MuteProducerPayload, and like it there is NO ack: success is silent.
 //
-// CallRoomID is required even though the media service's
-// UnmuteProducer RPC does not take a room id: the gateway needs it to
-// resolve the call and assert the sender is a member before forwarding
-// anything.
+// CallRoomID does double duty: the gateway resolves the call with it
+// to assert the sender is a member, then forwards it to the media
+// service as the RPC's room id.
 type UnmuteProducerPayload struct {
 	ProducerID string `json:"producerId"`
 	CallRoomID string `json:"callRoomId"`

@@ -1125,10 +1125,25 @@ func (x *MuteProducerResponse) GetSuccess() bool {
 	return false
 }
 
+// UnmuteProducerRequest mirrors MuteProducerRequest field-for-field.
+//
+// The field NAMES are camelCase here, unlike every other message in
+// this file, because they are copied verbatim from the media service's
+// own schema — this file is the gateway's transcription of that
+// contract, not its owner. It changes nothing on either side: protoc
+// derives the same Go identifiers (RoomId/UserId/ProducerId) and the
+// same JSON names from snake_case or camelCase alike, and the binary
+// encoding keys off the field numbers regardless.
+//
+// BREAKING vs the previous shape: producer_id moved from field 1 to 3
+// and room_id was introduced at field 1. Gateway and media service must
+// ship together — a stale peer would read the room id as the producer
+// id.
 type UnmuteProducerRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProducerId    string                 `protobuf:"bytes,1,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	RoomId        string                 `protobuf:"bytes,1,opt,name=roomId,proto3" json:"roomId,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=userId,proto3" json:"userId,omitempty"` // caller (the media service may enforce producer ownership)
+	ProducerId    string                 `protobuf:"bytes,3,opt,name=producerId,proto3" json:"producerId,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1163,9 +1178,9 @@ func (*UnmuteProducerRequest) Descriptor() ([]byte, []int) {
 	return file_media_v1_media_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *UnmuteProducerRequest) GetProducerId() string {
+func (x *UnmuteProducerRequest) GetRoomId() string {
 	if x != nil {
-		return x.ProducerId
+		return x.RoomId
 	}
 	return ""
 }
@@ -1173,6 +1188,13 @@ func (x *UnmuteProducerRequest) GetProducerId() string {
 func (x *UnmuteProducerRequest) GetUserId() string {
 	if x != nil {
 		return x.UserId
+	}
+	return ""
+}
+
+func (x *UnmuteProducerRequest) GetProducerId() string {
+	if x != nil {
+		return x.ProducerId
 	}
 	return ""
 }
@@ -1409,11 +1431,13 @@ const file_media_v1_media_proto_rawDesc = "" +
 	"\vproducer_id\x18\x03 \x01(\tR\n" +
 	"producerId\"0\n" +
 	"\x14MuteProducerResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"Q\n" +
-	"\x15UnmuteProducerRequest\x12\x1f\n" +
-	"\vproducer_id\x18\x01 \x01(\tR\n" +
-	"producerId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"2\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\"g\n" +
+	"\x15UnmuteProducerRequest\x12\x16\n" +
+	"\x06roomId\x18\x01 \x01(\tR\x06roomId\x12\x16\n" +
+	"\x06userId\x18\x02 \x01(\tR\x06userId\x12\x1e\n" +
+	"\n" +
+	"producerId\x18\x03 \x01(\tR\n" +
+	"producerId\"2\n" +
 	"\x16UnmuteProducerResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\".\n" +
 	"\x13CoturnConfigRequest\x12\x17\n" +

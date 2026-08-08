@@ -177,9 +177,24 @@ message MuteProducerResponse {
   bool success = 1;
 }
 
+// UnmuteProducerRequest mirrors MuteProducerRequest field-for-field.
+//
+// The field NAMES are camelCase here, unlike every other message in
+// this file, because they are copied verbatim from the media service's
+// own schema — this file is the gateway's transcription of that
+// contract, not its owner. It changes nothing on either side: protoc
+// derives the same Go identifiers (RoomId/UserId/ProducerId) and the
+// same JSON names from snake_case or camelCase alike, and the binary
+// encoding keys off the field numbers regardless.
+//
+// BREAKING vs the previous shape: producer_id moved from field 1 to 3
+// and room_id was introduced at field 1. Gateway and media service must
+// ship together — a stale peer would read the room id as the producer
+// id.
 message UnmuteProducerRequest {
-  string producer_id = 1;
-  string user_id = 2;
+  string roomId = 1;
+  string userId = 2; // caller (the media service may enforce producer ownership)
+  string producerId = 3;
 }
 
 message UnmuteProducerResponse {
