@@ -18,14 +18,33 @@
 //     B. the call exists but status is not pending|inprogress
 //     (e.g. ended).
 //
-//  5. List call members EXCLUDING the reconnecting session's deviceId,
-//     then fan out CALL_RECONNECTED with { callRoomId } to each member
-//     via directed routing (RouteToDevice). A per-target routing
-//     failure is logged and does NOT abort the fan-out to the others.
+//  5. Run two INDEPENDENT I/O operations concurrently (errgroup):
+//     - the media gRPC LeaveRoom RPC, which drops the reconnecting
+//     user's stale mediasoup peer so the client can re-run the
+//     join / transport / produce sequence against a clean slate, and
+//     - listing the call members EXCLUDING the reconnecting session's
+//     deviceId (the fan-out targets).
+//     If EITHER errors at the transport level the whole flow aborts (→
+//     INTERNAL_SERVER_ERROR via the recovery wrapper); no fan-out
+//     happens.
+//
+//     The reconnecting device is deliberately NOT removed from
+//     call:members — it stays a participant across the reconnect, so
+//     the member-gated media events it fires next still pass.
+//
+//  6. The gRPC bool-success result is the proto's anti-pattern. On
+//     success=false we LOG and PROCEED anyway (the peer is being torn
+//     down for a re-join regardless; partial media-service state is
+//     acceptable) — same choice as CALL_LEAVED, the opposite of
+//     CALL_MUTE.
+//
+//  7. Fan out CALL_RECONNECTED with { callRoomId } to each member via
+//     directed routing (RouteToDevice). A per-target routing failure is
+//     logged and does NOT abort the fan-out to the others.
 //
 // Handler-recovery contract: handle() returns nil for ALL handled
 // outcomes (success, decode/validation rejection, not-found). Non-nil
-// is reserved for genuinely unexpected failures (cache transport
+// is reserved for genuinely unexpected failures (gRPC / cache transport
 // errors) which the WithErrorRecovery wrapper translates into a generic
 // INTERNAL_SERVER_ERROR.
 package callreconnected
@@ -37,13 +56,16 @@ import (
 
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
+	"golang.org/x/sync/errgroup"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	mediapb "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
 
@@ -53,12 +75,14 @@ import (
 //   - validator — structural payload validation (fail → BAD_REQUEST)
 //   - sessions  — per-socket authenticated identity
 //   - callState — Redis call-room read + ListCallMembers
+//   - media     — media gRPC client (LeaveRoom drops the stale peer)
 //   - dispatch  — directed routing to other call members
 //   - errors    — centralised SocketErrorResponder
 type Handler struct {
 	validator call.ReconnectedCallValidator
 	sessions  socketsession.SocketSessionStore
 	callState call.CallStateStore
+	media     port.MediaClient
 	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 }
@@ -68,6 +92,7 @@ func NewHandler(
 	validator call.ReconnectedCallValidator,
 	sessions socketsession.SocketSessionStore,
 	callState call.CallStateStore,
+	media port.MediaClient,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
@@ -75,6 +100,7 @@ func NewHandler(
 		validator: validator,
 		sessions:  sessions,
 		callState: callState,
+		media:     media,
 		dispatch:  dispatch,
 		errors:    errors,
 	}
@@ -148,14 +174,54 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Fan out CALL_RECONNECTED to the other call members via directed
-	// routing. The reconnecting device is excluded — it already knows.
-	// A per-target routing failure is logged and does NOT abort the
-	// fan-out to the others.
-	members, err := h.callState.ListCallMembers(ctx, callRoomID, session.DeviceID)
-	if err != nil {
+	// Independent I/O in parallel: tear down the reconnecting user's
+	// stale media peer AND resolve the fan-out targets. The members
+	// list EXCLUDES the reconnecting device — it already knows. A
+	// transport error in either aborts (→ INTERNAL_SERVER_ERROR via the
+	// wrapper) before any fan-out.
+	//
+	// The reconnecting device stays in call:members: it is still a
+	// participant, and the member-gated media events it fires next
+	// (CALL_CREATE_WEBRTC, CALL_PRODUCE, ...) must still pass.
+	var (
+		leaveResp *mediapb.LeaveRoomResponse
+		members   []call.CallMember
+	)
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		resp, lErr := h.media.LeaveRoom(gctx, &mediapb.LeaveRoomRequest{RoomId: callRoomID, UserId: userID})
+		if lErr != nil {
+			return lErr
+		}
+		leaveResp = resp
+		return nil
+	})
+	g.Go(func() error {
+		list, lErr := h.callState.ListCallMembers(gctx, callRoomID, session.DeviceID)
+		if lErr != nil {
+			return lErr
+		}
+		members = list
+		return nil
+	})
+	if err := g.Wait(); err != nil {
 		return err
 	}
+
+	// bool-success anti-pattern: on false we LOG and PROCEED (the peer
+	// is torn down for a re-join regardless; partial media-service state
+	// is acceptable).
+	if !leaveResp.GetSuccess() {
+		slog.Warn("call:reconnected: media LeaveRoom returned success=false; proceeding",
+			"socket_id", socketID,
+			"user_id", userID,
+			"call_room_id", callRoomID,
+		)
+	}
+
+	// Fan out CALL_RECONNECTED to the other call members via directed
+	// routing. A per-target routing failure is logged and does NOT abort
+	// the fan-out to the others.
 	msg := response.Success(event.CallReconnected, call.CallRoomRef{CallRoomID: callRoomID})
 	for _, m := range members {
 		if err := h.dispatch.RouteToDevice(ctx, m.UserID, m.DeviceID, msg); err != nil {

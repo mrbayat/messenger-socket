@@ -395,7 +395,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	callmutevalidatorService := callmutevalidator.NewService()
 	callmuteHandler := callmute.NewHandler(callmutevalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
 	callreconnectedvalidatorService := callreconnectedvalidator.NewService()
-	callreconnectedHandler := callreconnected.NewHandler(callreconnectedvalidatorService, socketSessionStore, callstateService, routingDispatcher, socketerrorService)
+	callreconnectedHandler := callreconnected.NewHandler(callreconnectedvalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
 	callleavedvalidatorService := callleavedvalidator.NewService()
 	callendednotificationService := callendednotification.NewService(adminonlinedeviceService, notificationpublisherService, runner)
 	callleavedHandler := callleaved.NewHandler(callleavedvalidatorService, socketSessionStore, callstateService, mediaClient, deferredNoopRoomJoiner, deferredNoopEmitter, routingDispatcher, callendednotificationService, socketerrorService)
