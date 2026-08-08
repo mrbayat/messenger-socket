@@ -53,6 +53,7 @@ import (
 	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
 	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
 	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
+	callunmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callunmute"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
@@ -124,6 +125,7 @@ func provideRegistrars(
 	ccon *callconsumehandler.Handler,
 	cgp *callgetproducershandler.Handler,
 	cm *callmutehandler.Handler,
+	cmu *callunmutehandler.Handler,
 	crc *callreconnectedhandler.Handler,
 	clv *callleavedhandler.Handler,
 	dms *directmessagesendhandler.Handler,
@@ -152,7 +154,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, sdbsi, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, ccw, ccnw, cp, ccon, cgp, cm, cmu, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, sdbsi, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side

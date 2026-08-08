@@ -29,6 +29,7 @@ import (
 	calljoinvalidatorsvc "socket-gateway-service/internal/application/service/calljoinvalidator"
 	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
 	callmutevalidatorsvc "socket-gateway-service/internal/application/service/callmutevalidator"
+	callunmutevalidatorsvc "socket-gateway-service/internal/application/service/callunmutevalidator"
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
 	callreconnectedvalidatorsvc "socket-gateway-service/internal/application/service/callreconnectedvalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
@@ -128,6 +129,7 @@ import (
 	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
 	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
 	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
+	callunmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callunmute"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
 	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
@@ -525,6 +527,13 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(call.MuteProducerValidator), new(*callmutevalidatorsvc.Service)),
 
 	callmutehandler.NewHandler,
+
+	// CALL_UNMUTE (inbound) — unmute a producer. Mirror of CALL_MUTE,
+	// same fire-and-forget contract; only the media RPC differs.
+	callunmutevalidatorsvc.NewService,
+	wire.Bind(new(call.UnmuteProducerValidator), new(*callunmutevalidatorsvc.Service)),
+
+	callunmutehandler.NewHandler,
 
 	// CALL_RECONNECTED (inbound) — a participant announces mid-call
 	// reconnection. RequireCall + AllowsAccept, then fan-out

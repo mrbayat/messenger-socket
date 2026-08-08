@@ -56,7 +56,7 @@ No call handler broadcasts to a Socket.IO room. Fan-out is always an explicit
 
 ## 2. Event catalog
 
-Thirteen inbound events (each with a registered handler) and fifteen outbound
+Fourteen inbound events (each with a registered handler) and fifteen outbound
 events. Three names appear in both directions — `call:rejected`,
 `call:ringing:accepted`, and `call:reconnected`.
 
@@ -75,6 +75,7 @@ events. Three names appear in both directions — `call:rejected`,
 | `call:consume` | `callconsume` | `ConsumePayload` |
 | `call:get:producers` | `callgetproducers` | `GetProducersPayload` |
 | `call:mute` | `callmute` | `MuteProducerPayload` |
+| `call:unmute` | `callunmute` | `UnmuteProducerPayload` |
 | `call:reconnected` | `callreconnected` | `ReconnectedCallPayload` |
 | `call:leaved` | `callleaved` | `EndCallPayload` |
 
@@ -98,7 +99,8 @@ events. Three names appear in both directions — `call:rejected`,
 | `call:ended` | `CallEndedData` | Remaining members, or the ringing callee devices |
 | `call:notfound` | `CallRoomRef` | Sender's socket |
 
-`call:mute` is the only inbound event with no success response at all.
+`call:mute` and `call:unmute` are the only inbound events with no success
+response at all.
 
 ---
 
@@ -220,7 +222,7 @@ the single most important thing to get right when adding a call event:
 | Guard | Assertion | Used by |
 | --- | --- | --- |
 | `RequireCall` | Room exists | `call:ringing:accepted`, `call:rejected`, `call:accept`, `call:join`, `call:reconnected` |
-| `RequireCallMember` | Room exists **and** the sender's `deviceId` is in `call:members` | `call:create:webrtc`, `call:connect:webrtc`, `call:produce`, `call:consume`, `call:get:producers`, `call:mute`, `call:leaved` |
+| `RequireCallMember` | Room exists **and** the sender's `deviceId` is in `call:members` | `call:create:webrtc`, `call:connect:webrtc`, `call:produce`, `call:consume`, `call:get:producers`, `call:mute`, `call:unmute`, `call:leaved` |
 
 The split follows the membership timeline: pre-accept events cannot require
 membership because the callee is not a member yet; every media event happens after
@@ -685,6 +687,30 @@ bool is never forwarded to the client.
 
 Contrast this with `call:leaved`, which faces the same `success: false` signal and
 deliberately proceeds anyway (§6.13).
+
+### 6.11a `call:unmute` — unmute a producer
+
+Package `callunmute`. The exact mirror of `call:mute`: same payload shape, same
+guard, same fire-and-forget contract (**nothing is emitted on success**), same
+`success: false` handling. Only the media RPC differs.
+
+**Payload** `{ "producerId": "...", "callRoomId": "..." }` — both required.
+
+**Guards** `RequireCallMember`.
+
+**Flow** `media.UnmuteProducer(userId, producerId)`.
+
+> **`callRoomId` is not forwarded.** `UnmuteProducerRequest` carries only
+> `{ producer_id, user_id }` — there is no `room_id` field, unlike
+> `MuteProducerRequest`. The room id therefore stops at the gateway: it is what the
+> membership guard resolves against, and nothing more. It stays required in the wire
+> payload regardless, since removing it would leave the guard with no handle and
+> turn the event into an unscoped "unmute any producer you know the id of".
+
+**Failure branches** Identical to `call:mute`: an RPC error surfaces as
+`INTERNAL_SERVER_ERROR` via the recovery wrapper, and a successful RPC reporting
+`success: false` (including the proto3 zero value) logs and emits
+`INTERNAL_SERVER_ERROR` without forwarding the bool.
 
 ### 6.12 `call:reconnected` — announce mid-call reconnection
 

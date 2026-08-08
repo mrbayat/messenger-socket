@@ -384,6 +384,19 @@ type MuteProducerPayload struct {
 	CallRoomID string `json:"callRoomId"`
 }
 
+// UnmuteProducerPayload is the inbound wire shape for CALL_UNMUTE —
+// a participant unmutes a producer in the call. Field-identical to
+// MuteProducerPayload, and like it there is NO ack: success is silent.
+//
+// CallRoomID is required even though the media service's
+// UnmuteProducer RPC does not take a room id: the gateway needs it to
+// resolve the call and assert the sender is a member before forwarding
+// anything.
+type UnmuteProducerPayload struct {
+	ProducerID string `json:"producerId"`
+	CallRoomID string `json:"callRoomId"`
+}
+
 // GetProducersPayload is the inbound wire shape for CALL_GET_PRODUCERS
 // — a participant (typically a mid-call joiner) polls for the producers
 // already published in the call room.

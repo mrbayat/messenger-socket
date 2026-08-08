@@ -77,6 +77,13 @@ type MuteProducerValidator interface {
 	Validate(p MuteProducerPayload) error
 }
 
+// UnmuteProducerValidator is the structural validator for the
+// CALL_UNMUTE inbound payload. Same contract as the other call
+// validators.
+type UnmuteProducerValidator interface {
+	Validate(p UnmuteProducerPayload) error
+}
+
 // ReconnectedCallValidator is the structural validator for the
 // CALL_RECONNECTED inbound payload. Same contract as the other call
 // validators.

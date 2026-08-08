@@ -958,6 +958,15 @@ const (
 	// on a media-service failure).
 	CallMute = "call:mute"
 
+	// CallUnmute is sent (client → server) by a participant to unmute a
+	// producer in the call — the exact mirror of CallMute, differing
+	// only in the media RPC it drives (UnmuteProducer). Same
+	// fire-and-forget contract: on success the server emits NOTHING, so
+	// there is deliberately no CallUnmuteAck constant. Failures still
+	// surface (call:notfound on access failure, INTERNAL_SERVER_ERROR
+	// on a media-service failure).
+	CallUnmute = "call:unmute"
+
 	// CallReconnected is sent (client → server) by a participant whose
 	// media/signaling path recovered mid-call. The handler verifies the
 	// call still exists and is accept-able (pending|inprogress), then
