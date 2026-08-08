@@ -16,14 +16,19 @@
 //     B. the user is NEITHER the caller NOR the callee.
 //     Broader ownership (caller OR callee).
 //
-//  5. Run two INDEPENDENT I/O operations concurrently (errgroup):
-//     - the media gRPC LeaveRoom RPC, and
+//  5. Run three INDEPENDENT I/O operations concurrently (errgroup):
+//     - the media gRPC LeaveRoom RPC,
 //     - removing the leaver's device from the call:members Hash (HDEL,
-//     no TTL change).
-//     If EITHER errors at the transport level the whole flow aborts (→
+//     no TTL change), and
+//     - transitioning call:room's status to ended.
+//     If ANY errors at the transport level the whole flow aborts (→
 //     INTERNAL_SERVER_ERROR via the recovery wrapper); no fan-out
 //     happens. A non-empty partial state (e.g. HDEL done but gRPC
 //     failed) is acceptable — the members TTL cleans it up.
+//
+//     The status write is what makes a leave STICK: every follow-up
+//     event gated on AllowsAccept() (CALL_ACCEPT, CALL_RECONNECTED)
+//     now collapses to CALL_NOTFOUND instead of resurrecting the call.
 //
 //  6. The gRPC bool-success result is the proto's anti-pattern. On
 //     success=false we LOG and PROCEED anyway (the user is leaving
@@ -180,10 +185,17 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Independent I/O in parallel: tell the media service the user left
-	// AND drop their device from the members Hash. A transport error in
-	// either aborts (→ INTERNAL_SERVER_ERROR via the wrapper) before any
+	// Independent I/O in parallel: tell the media service the user left,
+	// drop their device from the members Hash, and mark the call ended.
+	// The three touch different backends / keys (gRPC, call:members,
+	// call:room) so they cannot interfere. A transport error in any of
+	// them aborts (→ INTERNAL_SERVER_ERROR via the wrapper) before any
 	// broadcast/eviction.
+	//
+	// The status write does NOT affect the fan-out below: callData is
+	// the snapshot taken by RequireCallMember above, so the pending-based
+	// target resolution and notification gate still see the call's state
+	// as it was on arrival.
 	var leaveResp *mediapb.LeaveRoomResponse
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
@@ -196,6 +208,9 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	})
 	g.Go(func() error {
 		return h.callState.RemoveCallMember(gctx, callRoomID, session.DeviceID)
+	})
+	g.Go(func() error {
+		return h.callState.UpdateCallStatus(gctx, callRoomID, call.CallStatusEnded)
 	})
 	if err := g.Wait(); err != nil {
 		return err

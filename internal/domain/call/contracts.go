@@ -122,6 +122,21 @@ type CallStateStore interface {
 	// non-nil error is a cache transport failure.
 	RequireCall(ctx context.Context, callRoomID string) (CallSignalingData, error)
 
+	// UpdateCallStatus transitions the call at call:room:{callRoomId} to
+	// status, leaving every other field of the stored CallSignalingData
+	// untouched. Used by the lifecycle events to record WHY a call
+	// finished (CALL_LEAVED → ended; CALL_REJECTED → rejected).
+	//
+	// A missing / expired / corrupt room surfaces ErrCallNotFound, same
+	// as RequireCall — callers branch on it with errors.Is. An invalid
+	// status value is rejected before any write. Setting the status a
+	// call already has is a no-op.
+	//
+	// NOT atomic: implementations read-modify-write the whole record, so
+	// concurrent writers race and the last write wins. Callers that need
+	// a genuine compare-and-set must not use this method.
+	UpdateCallStatus(ctx context.Context, callRoomID string, status CallStatus) error
+
 	// RequireCallMember is RequireCall PLUS a membership assertion: the
 	// call room must exist (ErrCallNotFound otherwise) AND deviceID must
 	// be recorded in the call:members:{callRoomID} Hash

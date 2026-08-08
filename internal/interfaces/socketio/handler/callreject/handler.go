@@ -15,12 +15,19 @@
 //     one CALL_NOTFOUND response (same { callRoomId } data) so call
 //     existence / participant identity cannot be probed:
 //     A. the call is missing (expired/ended/never created), OR
-//     B. the call exists but the sender is NOT its callee.
+//     B. the call exists but status is not pending — a decline answers
+//     a RINGING call, so an already-accepted or already-terminal
+//     call is no longer declinable.
 //     Neither branch reveals which case occurred.
 //
-//  5. The sender IS the callee → emit the server→caller CALL_REJECTED
-//     to the original caller's initiating device so they learn the
-//     call was declined.
+//  5. Transition call:room's status to rejected, BEFORE notifying the
+//     caller. On a write failure the flow aborts and the caller is told
+//     nothing, so the call keeps ringing and the callee's retry re-runs
+//     everything; the retry is idempotent because UpdateCallStatus
+//     no-ops once the status is already rejected.
+//
+//  6. Emit the server→caller CALL_REJECTED to the original caller's
+//     initiating device so they learn the call was declined.
 //
 // Naming note: CALL_REJECTED is the same wire event name in both
 // directions. This handler LISTENS for the client→server variant
@@ -141,6 +148,35 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		slog.Warn("call:rejected not found", "socket_id", socketID, "user_id", senderUserID, "call_room_id", callRoomID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
+	}
+
+	// Status gate: a decline answers a RINGING call, so only pending
+	// qualifies. A call that was already accepted (inprogress) or has
+	// reached a terminal status collapses to the same CALL_NOTFOUND as a
+	// missing room — no distinct lifecycle signal, and no chance for a
+	// late or duplicate reject to overwrite the newer state.
+	if !callData.Status.AllowsReject() {
+		slog.Warn("call:rejected rejected; status not reject-able",
+			"socket_id", socketID,
+			"user_id", senderUserID,
+			"call_room_id", callRoomID,
+			"status", string(callData.Status),
+		)
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+		return nil
+	}
+
+	// Record the decline BEFORE notifying the caller. Ordering matters
+	// on the failure path: if the status write fails we abort without
+	// telling the caller anything, leaving the call ringing so the
+	// callee's retry re-runs the whole flow. Doing it the other way
+	// round could tell the caller "declined" while the server still
+	// believed the call was pending.
+	//
+	// The retry is idempotent: RequireCall still finds the room, and
+	// UpdateCallStatus no-ops once the status is already rejected.
+	if err := h.callState.UpdateCallStatus(ctx, callRoomID, call.CallStatusRejected); err != nil {
+		return err
 	}
 
 	// Notify the caller's initiating device only. NOT the callee (who

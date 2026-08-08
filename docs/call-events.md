@@ -193,7 +193,7 @@ type CallSignalingData struct {
     CalleeID       string
     CallType       CallType            // VOICE | VIDEO
     ChatType       ChatType            // DIRECT | GROUP
-    Status         CallStatus          // pending | inprogress | ended
+    Status         CallStatus          // pending | inprogress | rejected | ended
     Envelopes      []CallStartEnvelope // per-callee-device E2EE ciphertext
 }
 ```
@@ -231,13 +231,22 @@ Some handlers layer a **status gate** on top:
 | Gate | Passes when | Used by |
 | --- | --- | --- |
 | `AllowsRingingAccepted()` | `pending` | `call:ringing:accepted` |
+| `AllowsReject()` | `pending` | `call:rejected` |
 | `AllowsAccept()` | `pending` or `inprogress` | `call:accept`, `call:reconnected` |
 
-> **Status is never mutated.** Nothing in the codebase writes a status other than
-> the `pending` set at `call:start` — there is no `inprogress` or `ended`
-> transition. Both status gates therefore always pass in practice today. Treat them
-> as forward-looking scaffolding, not as live protection, and note that
-> `call:accept` is consequently replayable for the room's whole TTL.
+Status transitions go through `CallStateStore.UpdateCallStatus`, which
+read-modify-writes the record and re-applies `DefaultCallTTL`. It rejects an
+invalid enum value before any I/O, surfaces `ErrCallNotFound` for a missing room,
+and no-ops when the call already has the target status. It is **not** atomic — two
+concurrent writers race and the last one wins, so it is not a compare-and-set.
+
+Every status is now reachable: `call:accept` writes `inprogress`, `call:rejected`
+writes `rejected`, and `call:leaved` writes `ended`. The only status a call cannot
+leave is `pending` by expiry — an unanswered call just ages out on the TTL.
+
+This is also what gives the pending-only gates teeth. A `call:ringing:accepted` or
+`call:rejected` arriving after the callee already accepted now collapses to
+`call:notfound` instead of overwriting the newer state.
 
 ### The `call:notfound` collapse
 
@@ -385,7 +394,17 @@ Package `callreject`.
 
 **Payload** `{ "callRoomId": "..." }` — required.
 
-**Guards** `RequireCall` only.
+**Guards** `RequireCall` → `AllowsReject()` (pending only). A decline answers a
+*ringing* call, so a call that was already accepted (`inprogress`) or is already
+terminal is no longer declinable and collapses to `call:notfound`.
+
+**Flow** `UpdateCallStatus(callRoomId, rejected)` runs **before** the notification.
+The ordering is what matters on the failure path: if the status write fails the flow
+aborts and the caller is told nothing, so the call keeps ringing and the callee's
+retry re-runs everything. The reverse order could tell the caller "declined" while
+the server still believed the call was pending. The retry is idempotent —
+`RequireCall` still finds the room and `UpdateCallStatus` no-ops once the status is
+already `rejected`.
 
 **Emits** `call:rejected` with `{ callRoomId }` to the caller's initiating device.
 
@@ -412,9 +431,21 @@ leave the gateway.
 > §6.3 on practical reachability, and the same recommendation: this gap should be
 > closed with an `IsCallee` check matching `callringingaccepted`.
 
-**Flow** After the guards: `media.CoturnConfig(userId)` → build the config →
-`AddCallMember(callRoomId, session.DeviceID, userId)` → dual emit. A `CoturnConfig`
-failure aborts before any member record or emit.
+**Flow** After the guards, two independent I/O operations run **concurrently** under
+an `errgroup`:
+
+- `media.CoturnConfig(userId)` — the accepting user's TURN credentials.
+- `UpdateCallStatus(callRoomId, inprogress)` — the call is now live.
+
+Either failure aborts before any member record or emit. Then, sequentially: build
+the config → `AddCallMember(callRoomId, session.DeviceID, userId)` → dual emit.
+`AddCallMember` deliberately stays *after* the group so a Coturn failure never
+leaves a member record behind.
+
+The status write is not similarly ordered, so a Coturn failure can leave the call
+marked `inprogress` even though the accept did not complete. That partial state is
+benign by construction: `AllowsAccept()` admits `inprogress`, so the client's
+`call:accept` retry still passes the gate.
 
 **Credential construction**
 
@@ -700,10 +731,17 @@ lifecycle-teardown event and the only one whose behaviour depends on call status
 
 **Flow**
 
-1. Two independent I/O operations run **concurrently** under an `errgroup`:
-   `media.LeaveRoom(roomId, userId)` and `RemoveCallMember(callRoomId, deviceId)`.
-   A transport error in either aborts the whole flow before any fan-out. A partial
-   state (HDEL succeeded, gRPC failed) is acceptable — the members TTL cleans up.
+1. Three independent I/O operations run **concurrently** under an `errgroup`:
+   `media.LeaveRoom(roomId, userId)`, `RemoveCallMember(callRoomId, deviceId)`, and
+   `UpdateCallStatus(callRoomId, ended)`. They touch different backends and keys
+   (gRPC, `call:members`, `call:room`) so they cannot interfere. A transport error
+   in any of them aborts the whole flow before any fan-out. A partial state (HDEL
+   succeeded, gRPC failed) is acceptable — the members TTL cleans up.
+
+   The status write is what makes a leave stick: every follow-up event gated on
+   `AllowsAccept()` — `call:accept` and `call:reconnected` — now collapses to
+   `call:notfound` rather than resurrecting the call. It does not affect this
+   handler's own fan-out, which reads the `callData` snapshot taken by the guard.
 2. `LeaveRoom` returning `success: false` is **logged and ignored**; the flow
    proceeds. The user is leaving regardless, and partial media-service state is
    acceptable. This is the deliberate opposite of `call:mute`, which aborts on the
@@ -829,9 +867,9 @@ Collected from the sections above for anyone picking up work on this surface.
 `call:accept` gap is the most significant, since it hands out TURN credentials.
 `callringingaccepted` has the correct `IsCallee` pattern to copy.
 
-**Status is inert.** No code transitions a call out of `pending` (§4), so both
-status gates always pass and `call:accept` stays replayable for the full one-hour
-TTL. Any real use of `inprogress` / `ended` needs the transitions written first.
+**No terminal cleanup.** Call state is only ever removed by TTL expiry, so a
+`rejected` or `ended` room lingers in Redis for up to an hour, and
+`UpdateCallStatus` refreshes that hour on every write (§4).
 
 **Stale documentation and dead dependencies in `calljoin`.** The package doc
 describes a Socket.IO room join that does not happen; `rooms` and `emit` are wired

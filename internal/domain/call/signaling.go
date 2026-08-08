@@ -35,32 +35,53 @@ func (c ChatType) IsValid() bool {
 }
 
 // CallStatus is the lifecycle phase of a call room. Closed enum:
-// pending | inprogress | ended.
+// pending | inprogress | rejected | ended.
+//
+// rejected and ended are both TERMINAL, and the split records WHY the
+// call finished: rejected means the callee actively declined it via
+// CALL_REJECTED (the call never carried media), ended means it ran its
+// course and a participant left via CALL_LEAVED. Neither permits any
+// further signaling — the gates below treat them identically.
 type CallStatus string
 
 const (
 	CallStatusPending    CallStatus = "pending"
 	CallStatusInProgress CallStatus = "inprogress"
+	CallStatusRejected   CallStatus = "rejected"
 	CallStatusEnded      CallStatus = "ended"
 )
 
 // IsValid reports whether s is one of the known call statuses.
 func (s CallStatus) IsValid() bool {
-	return s == CallStatusPending || s == CallStatusInProgress || s == CallStatusEnded
+	return s == CallStatusPending ||
+		s == CallStatusInProgress ||
+		s == CallStatusRejected ||
+		s == CallStatusEnded
 }
 
 // AllowsAccept reports whether a call in status s may still be
-// accepted. Only pending and inprogress calls are acceptable;
-// ended (and any unknown/empty value) are not.
+// accepted. Only pending and inprogress calls are acceptable; the
+// terminal statuses (rejected, ended) and any unknown/empty value are
+// not.
 func (s CallStatus) AllowsAccept() bool {
 	return s == CallStatusPending || s == CallStatusInProgress
 }
 
 // AllowsRingingAccepted reports whether a call in status s may still
 // receive CALL_RINGING_ACCEPTED. Only pending calls qualify; once the
-// call has progressed (inprogress/ended) or the status is unknown,
-// the ring-accept signal is no longer valid.
+// call has progressed (inprogress) or reached a terminal status
+// (rejected/ended), or the status is unknown, the ring-accept signal is
+// no longer valid.
 func (s CallStatus) AllowsRingingAccepted() bool {
+	return s == CallStatusPending
+}
+
+// AllowsReject reports whether a call in status s may still be
+// declined. Only pending calls qualify: a decline is the answer to a
+// RINGING call, so once the call has been accepted (inprogress) or has
+// already reached a terminal status (rejected/ended), a late or
+// duplicate CALL_REJECTED must not overwrite the newer state.
+func (s CallStatus) AllowsReject() bool {
 	return s == CallStatusPending
 }
 

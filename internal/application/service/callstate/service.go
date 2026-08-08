@@ -94,6 +94,39 @@ func (s *Service) RequireCall(ctx context.Context, callRoomID string) (call.Call
 	return data, nil
 }
 
+// UpdateCallStatus transitions the call at call:room:{callRoomID} to
+// status, leaving every other field of CallSignalingData untouched. A
+// missing / expired / corrupt room surfaces call.ErrCallNotFound via
+// RequireCall. Writing the status the call already has is a no-op — it
+// skips the round-trip entirely, which also makes a double CALL_LEAVED
+// cheap.
+//
+// TTL: the rewrite re-applies DefaultCallTTL rather than preserving the
+// key's remaining lifetime, because the cache port exposes no TTL read.
+// That matches AddCallMember's sliding-window policy, and a terminal
+// room lingering up to one extra hour is harmless — every status gate
+// already rejects it.
+//
+// NOT atomic: this is a read-modify-write over the whole record, so two
+// concurrent writers race and the last one wins. The only caller today
+// (CALL_LEAVED) writes a terminal status that any racing leaver agrees
+// on, so the outcome converges. A future caller that needs a real
+// compare-and-set has to go through cache.Eval with a Lua script.
+func (s *Service) UpdateCallStatus(ctx context.Context, callRoomID string, status call.CallStatus) error {
+	if !status.IsValid() {
+		return fmt.Errorf("callstate: update call %s: invalid status %q", callRoomID, string(status))
+	}
+	data, err := s.RequireCall(ctx, callRoomID)
+	if err != nil {
+		return err
+	}
+	if data.Status == status {
+		return nil
+	}
+	data.Status = status
+	return s.CreateCall(ctx, callRoomID, data)
+}
+
 // RequireCallMember asserts the call room exists (via RequireCall) AND
 // that deviceID is recorded as a member in the call:members:{callRoomID}
 // Hash. Membership is checked with a single HEXISTS round-trip. A

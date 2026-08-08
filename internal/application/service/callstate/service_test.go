@@ -240,6 +240,62 @@ func TestRequireCallMember_RoomMissing(t *testing.T) {
 	assert.Empty(t, c.hexKeys, "membership check skipped when the room is absent")
 }
 
+func TestUpdateCallStatus_RewritesOnlyStatusWithTTL(t *testing.T) {
+	raw, _ := json.Marshal(sampleCall())
+	c := &fakeCache{getValue: raw, getFound: true}
+	svc := NewService(c)
+
+	require.NoError(t, svc.UpdateCallStatus(context.Background(), "room-1", call.CallStatusEnded))
+
+	require.Len(t, c.sets, 1)
+	assert.Equal(t, keys.CallRoom("room-1"), c.sets[0].key)
+	assert.Equal(t, DefaultCallTTL, c.sets[0].ttl)
+
+	var got call.CallSignalingData
+	require.NoError(t, json.Unmarshal(c.sets[0].value, &got))
+
+	want := sampleCall()
+	want.Status = call.CallStatusEnded
+	assert.Equal(t, want, got, "only Status changes; every other field survives")
+}
+
+func TestUpdateCallStatus_SameStatusIsNoop(t *testing.T) {
+	raw, _ := json.Marshal(sampleCall())
+	c := &fakeCache{getValue: raw, getFound: true}
+	svc := NewService(c)
+
+	require.NoError(t, svc.UpdateCallStatus(context.Background(), "room-1", call.CallStatusPending))
+	assert.Empty(t, c.sets, "no write when the call already has that status")
+}
+
+func TestUpdateCallStatus_MissReturnsNotFound(t *testing.T) {
+	c := &fakeCache{getFound: false}
+	svc := NewService(c)
+
+	err := svc.UpdateCallStatus(context.Background(), "room-1", call.CallStatusEnded)
+	assert.ErrorIs(t, err, call.ErrCallNotFound)
+	assert.Empty(t, c.sets, "a missing room is never resurrected by an update")
+}
+
+func TestUpdateCallStatus_InvalidStatusRejectedBeforeRead(t *testing.T) {
+	c := &fakeCache{getValue: []byte("{}"), getFound: true}
+	svc := NewService(c)
+
+	err := svc.UpdateCallStatus(context.Background(), "room-1", call.CallStatus("bogus"))
+	assert.Error(t, err)
+	assert.NotErrorIs(t, err, call.ErrCallNotFound)
+	assert.Empty(t, c.getKeys, "the enum guard short-circuits before any I/O")
+	assert.Empty(t, c.sets)
+}
+
+func TestUpdateCallStatus_SetErrorWrapped(t *testing.T) {
+	raw, _ := json.Marshal(sampleCall())
+	c := &fakeCache{getValue: raw, getFound: true, setErr: errors.New("redis down")}
+	svc := NewService(c)
+
+	assert.Error(t, svc.UpdateCallStatus(context.Background(), "room-1", call.CallStatusEnded))
+}
+
 func TestAddCallMember_WritesFieldWithTTL(t *testing.T) {
 	c := &fakeCache{}
 	svc := NewService(c)

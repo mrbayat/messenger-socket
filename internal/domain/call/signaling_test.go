@@ -51,6 +51,7 @@ func TestCallStatusIsValid(t *testing.T) {
 	}{
 		{name: "pending", in: CallStatusPending, want: true},
 		{name: "inprogress", in: CallStatusInProgress, want: true},
+		{name: "rejected", in: CallStatusRejected, want: true},
 		{name: "ended", in: CallStatusEnded, want: true},
 		{name: "empty", in: CallStatus(""), want: false},
 		{name: "unknown", in: CallStatus("ringing"), want: false},
@@ -70,6 +71,7 @@ func TestCallStatusAllowsAccept(t *testing.T) {
 	}{
 		{name: "pending_accepts", in: CallStatusPending, want: true},
 		{name: "inprogress_accepts", in: CallStatusInProgress, want: true},
+		{name: "rejected_rejects", in: CallStatusRejected, want: false},
 		{name: "ended_rejects", in: CallStatusEnded, want: false},
 		{name: "empty_rejects", in: CallStatus(""), want: false},
 		{name: "unknown_rejects", in: CallStatus("bogus"), want: false},
@@ -89,6 +91,7 @@ func TestCallStatusAllowsRingingAccepted(t *testing.T) {
 	}{
 		{name: "pending_accepts", in: CallStatusPending, want: true},
 		{name: "inprogress_rejects", in: CallStatusInProgress, want: false},
+		{name: "rejected_rejects", in: CallStatusRejected, want: false},
 		{name: "ended_rejects", in: CallStatusEnded, want: false},
 		{name: "empty_rejects", in: CallStatus(""), want: false},
 		{name: "unknown_rejects", in: CallStatus("bogus"), want: false},
@@ -96,6 +99,26 @@ func TestCallStatusAllowsRingingAccepted(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, tt.in.AllowsRingingAccepted())
+		})
+	}
+}
+
+func TestCallStatusAllowsReject(t *testing.T) {
+	tests := []struct {
+		name string
+		in   CallStatus
+		want bool
+	}{
+		{name: "pending_accepts", in: CallStatusPending, want: true},
+		{name: "inprogress_rejects", in: CallStatusInProgress, want: false},
+		{name: "rejected_rejects", in: CallStatusRejected, want: false},
+		{name: "ended_rejects", in: CallStatusEnded, want: false},
+		{name: "empty_rejects", in: CallStatus(""), want: false},
+		{name: "unknown_rejects", in: CallStatus("bogus"), want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.in.AllowsReject())
 		})
 	}
 }
@@ -227,6 +250,7 @@ func TestCallEnumWireConstants(t *testing.T) {
 	assert.Equal(t, ChatType("GROUP"), ChatTypeGroup)
 	assert.Equal(t, CallStatus("pending"), CallStatusPending)
 	assert.Equal(t, CallStatus("inprogress"), CallStatusInProgress)
+	assert.Equal(t, CallStatus("rejected"), CallStatusRejected)
 	assert.Equal(t, CallStatus("ended"), CallStatusEnded)
 	assert.Equal(t, CallDirection("send"), CallDirectionSend)
 	assert.Equal(t, CallDirection("recv"), CallDirectionRecv)

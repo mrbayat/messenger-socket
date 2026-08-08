@@ -20,8 +20,14 @@
 //     (e.g. ended), OR
 //     C. the call exists but the sender is NOT its callee.
 //
-//  5. Fetch the accepting user's TURN credentials via the media gRPC
-//     CoturnConfig RPC.
+//  5. Run two INDEPENDENT I/O operations concurrently (errgroup):
+//     - the media gRPC CoturnConfig RPC (the accepting user's TURN
+//     credentials), and
+//     - transitioning call:room's status to inprogress.
+//     If EITHER errors the whole flow aborts before any member record
+//     or emit. A Coturn failure may still leave the status written —
+//     benign, because AllowsAccept() admits inprogress and the
+//     client's retry therefore still passes the gate.
 //
 //  6. Build the call config (parse the opaque urls string; base64 the
 //     "username|password" credential), record the accepting callee in
@@ -52,6 +58,7 @@ import (
 
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
+	"golang.org/x/sync/errgroup"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
@@ -172,11 +179,31 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Fetch the accepting user's TURN credentials. Failure aborts
-	// (→ INTERNAL_SERVER_ERROR via the recovery wrapper) BEFORE any
-	// member record or emit.
-	coturn, err := h.media.CoturnConfig(ctx, &mediapb.CoturnConfigRequest{UserId: userID})
-	if err != nil {
+	// Independent I/O in parallel: fetch the accepting user's TURN
+	// credentials AND transition the call to inprogress. The two touch
+	// different backends (media gRPC, call:room) so they cannot
+	// interfere. Either failure aborts (→ INTERNAL_SERVER_ERROR via the
+	// recovery wrapper) BEFORE any member record or emit.
+	//
+	// Running the status write alongside — rather than after — the RPC
+	// means a Coturn failure can leave the call marked inprogress even
+	// though the accept did not complete. That partial state is
+	// deliberately benign: AllowsAccept() admits inprogress, so the
+	// client's CALL_ACCEPT retry still passes the gate.
+	var coturn *mediapb.CoturnConfigResponse
+	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error {
+		resp, cErr := h.media.CoturnConfig(gctx, &mediapb.CoturnConfigRequest{UserId: userID})
+		if cErr != nil {
+			return cErr
+		}
+		coturn = resp
+		return nil
+	})
+	g.Go(func() error {
+		return h.callState.UpdateCallStatus(gctx, callRoomID, call.CallStatusInProgress)
+	})
+	if err := g.Wait(); err != nil {
 		return err
 	}
 
