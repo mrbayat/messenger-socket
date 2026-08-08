@@ -1,8 +1,8 @@
 // Package callunmute contains the Socket.IO event handler for the
 // inbound CALL_UNMUTE event — a participant unmutes a producer in the
-// call. It is the exact mirror of CALL_MUTE and shares its
-// fire-and-forget contract: on success the server emits NOTHING back.
-// The orchestration:
+// call. It is the exact mirror of CALL_MUTE and shares its contract: no
+// ack to the unmuting socket, a CALL_UNMUTED fan-out to the other call
+// members. The orchestration:
 //
 //  1. Decode → BAD_REQUEST on failure.
 //
@@ -32,11 +32,15 @@
 //     INTERNAL_SERVER_ERROR. A proto3 bool defaults to false, so a
 //     zero/absent value is treated as failure too.
 //
-//  7. SUCCESS — emit NOTHING. The unmuting client already updated its
-//     own UI optimistically; there is no data to return.
+//  7. SUCCESS — nothing is emitted to the unmuting socket (it already
+//     updated its own UI optimistically), then CALL_UNMUTED with
+//     { callRoomId } is fanned out to the call members EXCLUDING the
+//     unmuting device, via directed routing (RouteToDevice). A
+//     per-target routing failure is logged and does NOT abort the
+//     fan-out to the others; a failure to LIST the members aborts
+//     before any fan-out.
 //
-// No room broadcast, no Redis writes, no socket-room change, no status
-// update.
+// No Redis writes, no socket-room change, no status update.
 package callunmute
 
 import (
@@ -63,9 +67,10 @@ import (
 //
 //   - validator — structural payload validation (fail → BAD_REQUEST)
 //   - sessions  — per-socket authenticated identity (caller OR callee)
-//   - callState — Redis call-room read + membership assertion
+//   - callState — Redis call-room read + membership assertion, then
+//     ListCallMembers for the fan-out targets
 //   - media     — media gRPC client (UnmuteProducer)
-//   - dispatch  — single-socket emit (call:notfound only; no success ack)
+//   - dispatch  — call:notfound emit + CALL_UNMUTED directed fan-out
 //   - errors    — centralised SocketErrorResponder
 type Handler struct {
 	validator call.UnmuteProducerValidator
@@ -169,8 +174,33 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// SUCCESS — fire-and-forget: emit NOTHING to the client.
-	slog.Info("call:unmute success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID)
+	// SUCCESS — the unmuting socket gets no ack, but the other call
+	// members are notified. Listing the members EXCLUDES the unmuting
+	// session's deviceId (it already updated its own UI); a transport
+	// error aborts (→ INTERNAL_SERVER_ERROR via the wrapper) before any
+	// fan-out.
+	members, err := h.callState.ListCallMembers(ctx, callRoomID, session.DeviceID)
+	if err != nil {
+		return err
+	}
+
+	// Fan out CALL_UNMUTED to the other call members via directed
+	// routing. A per-target routing failure is logged and does NOT abort
+	// the fan-out to the others.
+	msg := response.Success(event.CallUnmuted, call.CallRoomRef{CallRoomID: callRoomID})
+	for _, m := range members {
+		if err := h.dispatch.RouteToDevice(ctx, m.UserID, m.DeviceID, msg); err != nil {
+			slog.Warn("call:unmute: route CALL_UNMUTED to member failed; continuing",
+				"socket_id", socketID,
+				"call_room_id", callRoomID,
+				"member_user_id", m.UserID,
+				"member_device_id", m.DeviceID,
+				"error", err.Error(),
+			)
+		}
+	}
+
+	slog.Info("call:unmute success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID, "member_count", len(members))
 	return nil
 }
 

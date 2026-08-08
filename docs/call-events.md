@@ -56,7 +56,7 @@ No call handler broadcasts to a Socket.IO room. Fan-out is always an explicit
 
 ## 2. Event catalog
 
-Fifteen inbound events (each with a registered handler) and sixteen outbound
+Fifteen inbound events (each with a registered handler) and eighteen outbound
 events. Three names appear in both directions — `call:rejected`,
 `call:ringing:accepted`, and `call:reconnected`.
 
@@ -97,12 +97,14 @@ events. Three names appear in both directions — `call:rejected`,
 | `call:consume:ack` | `CallConsumeAckData` | Requesting socket |
 | `call:get:producers:ack` | `CallGetProducersAckData` | Requesting socket |
 | `call:status:ack` | `CallStatusAckData` | Requesting socket |
+| `call:muted` | `CallRoomRef` | Every other call member device |
+| `call:unmuted` | `CallRoomRef` | Every other call member device |
 | `call:reconnected` | `CallRoomRef` | Every other call member device |
 | `call:ended` | `CallEndedData` | Remaining members, or the ringing callee devices |
 | `call:notfound` | `CallRoomRef` | Sender's socket |
 
-`call:mute` and `call:unmute` are the only inbound events with no success
-response at all.
+`call:mute` and `call:unmute` are the only inbound events that send nothing back to
+the sender on success — they notify the other members instead.
 
 ---
 
@@ -672,20 +674,27 @@ server-streaming push of producer-added/closed events.
 
 ### 6.11 `call:mute` — mute a producer
 
-Package `callmute`. The only fire-and-forget event: **on success the server emits
-nothing at all.** There is intentionally no `CallMuteAck` constant, because the
-muting client has already updated its own UI.
+Package `callmute`. **The muting socket gets no ack** — there is intentionally no
+`CallMuteAck` constant, because that client has already updated its own UI. The
+other participants are told instead.
 
 **Payload** `{ "producerId": "...", "callRoomId": "..." }` — both required.
 
 **Guards** `RequireCallMember`.
 
-**Flow** `media.MuteProducer(roomId, userId, producerId)`.
+**Flow** `media.MuteProducer(roomId, userId, producerId)`, then
+`ListCallMembers(callRoomId, session.deviceId)` to resolve the fan-out targets. A
+listing error aborts before any fan-out.
+
+**Emits** `call:muted` with `{ callRoomId }` to every member returned by the
+listing, via directed routing. The muting device is excluded — it already knows.
+Per-target routing failures are logged and the fan-out continues, exactly like
+`call:reconnected` (§6.12).
 
 **Failure branches** RPC error → `INTERNAL_SERVER_ERROR` via the wrapper. A
-successful RPC reporting `success: false` also emits `INTERNAL_SERVER_ERROR`; since
-a proto3 bool defaults to `false`, `!GetSuccess()` covers an absent value too. The
-bool is never forwarded to the client.
+successful RPC reporting `success: false` also emits `INTERNAL_SERVER_ERROR` and
+skips the fan-out; since a proto3 bool defaults to `false`, `!GetSuccess()` covers
+an absent value too. The bool is never forwarded to the client.
 
 Contrast this with `call:leaved`, which faces the same `success: false` signal and
 deliberately proceeds anyway (§6.13).
@@ -693,15 +702,17 @@ deliberately proceeds anyway (§6.13).
 ### 6.11a `call:unmute` — unmute a producer
 
 Package `callunmute`. The exact mirror of `call:mute`: same payload shape, same
-guard, same fire-and-forget contract (**nothing is emitted on success**), same
-`success: false` handling. Only the media RPC differs.
+guard, same no-ack-to-the-sender contract, same `success: false` handling. Only the
+media RPC and the fanned-out event name differ.
 
 **Payload** `{ "producerId": "...", "callRoomId": "..." }` — both required.
 
 **Guards** `RequireCallMember`.
 
 **Flow** `media.UnmuteProducer(roomId, userId, producerId)` — the same three fields
-`call:mute` sends.
+`call:mute` sends — then the same `ListCallMembers` fan-out.
+
+**Emits** `call:unmuted` with `{ callRoomId }` to every other call member device.
 
 > **Proto note.** `UnmuteProducerRequest` used to carry only
 > `{ producer_id, user_id }`; it now mirrors `MuteProducerRequest` with

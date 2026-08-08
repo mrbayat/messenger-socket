@@ -951,21 +951,31 @@ const (
 	CallGetProducersAck = "call:get:producers:ack"
 
 	// CallMute is sent (client → server) by a participant to mute a
-	// producer in the call. Fire-and-forget: on success the server
-	// emits NOTHING back (the muting client already updated its own UI).
-	// There is intentionally no CallMuteAck constant. Failures still
-	// surface (call:notfound on access failure, INTERNAL_SERVER_ERROR
-	// on a media-service failure).
+	// producer in the call. There is no ack to the muting client (it
+	// already updated its own UI), so there is intentionally no
+	// CallMuteAck constant; on success the other call members are
+	// notified with CallMuted. Failures still surface (call:notfound on
+	// access failure, INTERNAL_SERVER_ERROR on a media-service failure).
 	CallMute = "call:mute"
+
+	// CallMuted is emitted (server → every OTHER call member device,
+	// the muting device excluded) with { callRoomId } after a successful
+	// CallMute, so the remaining participants can refresh their UI.
+	CallMuted = "call:muted"
 
 	// CallUnmute is sent (client → server) by a participant to unmute a
 	// producer in the call — the exact mirror of CallMute, differing
-	// only in the media RPC it drives (UnmuteProducer). Same
-	// fire-and-forget contract: on success the server emits NOTHING, so
-	// there is deliberately no CallUnmuteAck constant. Failures still
-	// surface (call:notfound on access failure, INTERNAL_SERVER_ERROR
-	// on a media-service failure).
+	// only in the media RPC it drives (UnmuteProducer). Same contract:
+	// no ack to the unmuting client (hence no CallUnmuteAck constant),
+	// a CallUnmuted fan-out to the other members on success. Failures
+	// still surface (call:notfound on access failure,
+	// INTERNAL_SERVER_ERROR on a media-service failure).
 	CallUnmute = "call:unmute"
+
+	// CallUnmuted is emitted (server → every OTHER call member device,
+	// the unmuting device excluded) with { callRoomId } after a
+	// successful CallUnmute — the mirror of CallMuted.
+	CallUnmuted = "call:unmuted"
 
 	// CallReconnected is sent (client → server) by a participant whose
 	// media/signaling path recovered mid-call. The handler verifies the

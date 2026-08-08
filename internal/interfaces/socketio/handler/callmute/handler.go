@@ -1,7 +1,7 @@
 // Package callmute contains the Socket.IO event handler for the
 // inbound CALL_MUTE event — a participant mutes a producer in the call.
-// This is the FIRST fire-and-forget call event: on success the server
-// emits NOTHING back. The orchestration:
+// The muting socket itself gets NO ack; the other call members are
+// notified with CALL_MUTED. The orchestration:
 //
 //  1. Decode → BAD_REQUEST on failure.
 //
@@ -31,13 +31,15 @@
 //     INTERNAL_SERVER_ERROR. A proto3 bool defaults to false, so a
 //     zero/absent value is treated as failure too.
 //
-//  7. SUCCESS — emit NOTHING. The muting client already updated its own
-//     UI optimistically; there is no data to return. (A future product
-//     UX may want a CALL_PRODUCER_MUTED broadcast to other participants;
-//     the spec does not require it and it is deferred.)
+//  7. SUCCESS — nothing is emitted to the muting socket (it already
+//     updated its own UI optimistically), then CALL_MUTED with
+//     { callRoomId } is fanned out to the call members EXCLUDING the
+//     muting device, via directed routing (RouteToDevice). A per-target
+//     routing failure is logged and does NOT abort the fan-out to the
+//     others; a failure to LIST the members aborts before any fan-out.
 //
-// No room broadcast, no Redis writes, no socket-room change, no status
-// update. Unmute is a separate event.
+// No Redis writes, no socket-room change, no status update. Unmute is a
+// separate event.
 package callmute
 
 import (
@@ -64,9 +66,9 @@ import (
 //
 //   - validator — structural payload validation (fail → BAD_REQUEST)
 //   - sessions  — per-socket authenticated identity (caller OR callee)
-//   - callState — Redis call-room read (GetCall)
+//   - callState — Redis call-room read + ListCallMembers
 //   - media     — media gRPC client (MuteProducer)
-//   - emit      — single-socket emit (call:notfound only; no success ack)
+//   - dispatch  — call:notfound emit + CALL_MUTED directed fan-out
 //   - errors    — centralised SocketErrorResponder
 type Handler struct {
 	validator call.MuteProducerValidator
@@ -171,8 +173,33 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// SUCCESS — fire-and-forget: emit NOTHING to the client.
-	slog.Info("call:mute success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID)
+	// SUCCESS — the muting socket gets no ack, but the other call
+	// members are notified. Listing the members EXCLUDES the muting
+	// session's deviceId (it already updated its own UI); a transport
+	// error aborts (→ INTERNAL_SERVER_ERROR via the wrapper) before any
+	// fan-out.
+	members, err := h.callState.ListCallMembers(ctx, callRoomID, session.DeviceID)
+	if err != nil {
+		return err
+	}
+
+	// Fan out CALL_MUTED to the other call members via directed
+	// routing. A per-target routing failure is logged and does NOT abort
+	// the fan-out to the others.
+	msg := response.Success(event.CallMuted, call.CallRoomRef{CallRoomID: callRoomID})
+	for _, m := range members {
+		if err := h.dispatch.RouteToDevice(ctx, m.UserID, m.DeviceID, msg); err != nil {
+			slog.Warn("call:mute: route CALL_MUTED to member failed; continuing",
+				"socket_id", socketID,
+				"call_room_id", callRoomID,
+				"member_user_id", m.UserID,
+				"member_device_id", m.DeviceID,
+				"error", err.Error(),
+			)
+		}
+	}
+
+	slog.Info("call:mute success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID, "member_count", len(members))
 	return nil
 }
 
