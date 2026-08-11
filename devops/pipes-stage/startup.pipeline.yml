@@ -3,7 +3,7 @@ startup-stage:
   tags:
     - matfa-software-project
   script:
-    - exec &>/dev/null
+  #  - exec &>/dev/null
     - |
       if [ -z "$PRIVATE_DOCKER_REGISTRY" ]; then
         echo "❌ PRIVATE_DOCKER_REGISTRY is empty!"
