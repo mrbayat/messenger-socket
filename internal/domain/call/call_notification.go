@@ -45,7 +45,9 @@ type CallIncomingNotificationProcessor interface {
 	//     the notification payload (callRoomId).
 	//   - callType — VOICE | VIDEO; reaches the payload (callType).
 	//   - chatType — DIRECT | GROUP; reaches the payload (chatType).
-	Process(ctx context.Context, receiverUserID, senderUserID, senderDeviceID, callRoomID, callType, chatType string)
+	//   - callerDisplayName — authenticated caller's display name
+	//     from UserSessionData; reaches the payload (callerDisplayName).
+	Process(ctx context.Context, receiverUserID, senderUserID, senderDeviceID, callRoomID, callType, chatType, callerDisplayName string)
 }
 
 // CallEndedNotificationProcessor is the application-side

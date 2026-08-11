@@ -840,7 +840,8 @@ const (
 
 	// CallIncoming is emitted to each callee device listed in
 	// CALL_START's envelopes — announces an inbound call with
-	// callRoomId, callerId, callType, and the per-device ciphertext.
+	// callRoomId, callerId, callerDeviceId, callerDisplayName,
+	// callType, and the per-device ciphertext.
 	CallIncoming = "call:incoming"
 
 	// CallRejected is dual-direction:

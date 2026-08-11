@@ -364,8 +364,9 @@ chars.
 the caller already knows every other detail of their own call.
 
 **Outbound to each callee device** — `call:incoming` with
-`{ callRoomId, callerId, callerDeviceId, callType, ciphertext }`. Deliberately
-absent: `chatType`, caller display name (PII, resolved client-side), timestamp.
+`{ callRoomId, callerId, callerDeviceId, callerDisplayName, callType, ciphertext }`.
+`callerDisplayName` is sourced from the authenticated caller's
+`UserSessionData.DisplayName`. Deliberately absent: `chatType`, timestamp.
 
 **Failure branches**
 
@@ -944,8 +945,9 @@ is even queued.
 
 ```json
 // call:incoming
-{ "senderUserId": "...", "callerDeviceID": "...", "callRoomId": "...",
-  "callType": "VOICE", "chatType": "DIRECT", "notificationType": "call:incoming" }
+{ "senderUserId": "...", "callerDeviceID": "...", "callerDisplayName": "...",
+  "callRoomId": "...", "callType": "VOICE", "chatType": "DIRECT",
+  "notificationType": "call:incoming" }
 
 // call:ended
 { "callerUserId": "...", "callRoomId": "...", "notificationType": "call:ended" }

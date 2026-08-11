@@ -88,10 +88,10 @@ func (s CallStatus) AllowsReject() bool {
 // Envelope-count bounds for CALL_START. One ciphertext per callee
 // device; at most three target devices per outgoing call.
 const (
-	MinEnvelopesPerCallStart          = 1
-	MaxEnvelopesPerCallStart          = 3
-	MaxCallStartReceiverDeviceIDLen   = 200
-	MaxCallStartCiphertextLen         = 600
+	MinEnvelopesPerCallStart        = 1
+	MaxEnvelopesPerCallStart        = 3
+	MaxCallStartReceiverDeviceIDLen = 200
+	MaxCallStartCiphertextLen       = 600
 )
 
 // CallStartEnvelope is a per-callee-device E2EE blob carried in
@@ -158,16 +158,17 @@ type StartCallRingingData struct {
 
 // StartCallIncomingData is the `data` payload of the CALL_INCOMING
 // event emitted to one callee device via directed routing. Carries
-// the server-assigned room id, caller identity (user + device), call
-// medium, and the per-device ciphertext from CALL_START's envelopes
-// entry for that device — no chatType, no caller display name (PII;
-// resolved client-side), no timestamp.
+// the server-assigned room id, caller identity (user + device +
+// display name from the authenticated session), call medium, and the
+// per-device ciphertext from CALL_START's envelopes entry for that
+// device — no chatType, no timestamp.
 type StartCallIncomingData struct {
-	CallRoomID     string   `json:"callRoomId"`
-	CallerID       string   `json:"callerId"`
-	CallerDeviceID string   `json:"callerDeviceId"`
-	CallType       CallType `json:"callType"`
-	Ciphertext     string   `json:"ciphertext"`
+	CallRoomID        string   `json:"callRoomId"`
+	CallerID          string   `json:"callerId"`
+	CallerDeviceID    string   `json:"callerDeviceId"`
+	CallerDisplayName string   `json:"callerDisplayName"`
+	CallType          CallType `json:"callType"`
+	Ciphertext        string   `json:"ciphertext"`
 }
 
 // RejectCallPayload is the inbound wire shape for CALL_REJECTED sent

@@ -87,7 +87,7 @@ func NewService(
 // the worker goroutine.
 func (s *Service) Process(
 	_ context.Context,
-	receiverUserID, senderUserID, senderDeviceID, callRoomID, callType, chatType string,
+	receiverUserID, senderUserID, senderDeviceID, callRoomID, callType, chatType, callerDisplayName string,
 ) {
 	// Defensive guards on inputs. The callstart handler passes these
 	// from a validated payload + a server-generated room id + the
@@ -143,12 +143,13 @@ func (s *Service) Process(
 			UserIDs:          []string{receiverUserID},
 			NotificationType: notification.TypeCallIncoming,
 			Payload: map[string]interface{}{
-				"senderUserId":     senderUserID,
-				"callerDeviceID":   senderDeviceID,
-				"callRoomId":       callRoomID,
-				"callType":         callType,
-				"chatType":         chatType,
-				"notificationType": notification.TypeCallIncoming,
+				"senderUserId":      senderUserID,
+				"callerDeviceID":    senderDeviceID,
+				"callerDisplayName": callerDisplayName,
+				"callRoomId":        callRoomID,
+				"callType":          callType,
+				"chatType":          chatType,
+				"notificationType":  notification.TypeCallIncoming,
 			},
 		}
 
