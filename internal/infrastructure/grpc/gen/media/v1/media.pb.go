@@ -43,8 +43,11 @@ type CreateRoomRequest struct {
 	// is idempotent on it: the same room_id always resolves to the same
 	// media room, so the gateway calls it safely on every participant
 	// join.
-	RoomId        string `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	UserId        string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	RoomId string `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	// device_id is the joining participant's device (the media service
+	// keys peers by device, not by user, so a second device of the same
+	// user is a distinct peer).
+	DeviceId      string `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -86,9 +89,9 @@ func (x *CreateRoomRequest) GetRoomId() string {
 	return ""
 }
 
-func (x *CreateRoomRequest) GetUserId() string {
+func (x *CreateRoomRequest) GetDeviceId() string {
 	if x != nil {
-		return x.UserId
+		return x.DeviceId
 	}
 	return ""
 }
@@ -142,7 +145,7 @@ func (x *CreateRoomResponse) GetRouterRtpCapabilities() string {
 type LeaveRoomRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -184,9 +187,9 @@ func (x *LeaveRoomRequest) GetRoomId() string {
 	return ""
 }
 
-func (x *LeaveRoomRequest) GetUserId() string {
+func (x *LeaveRoomRequest) GetDeviceId() string {
 	if x != nil {
-		return x.UserId
+		return x.DeviceId
 	}
 	return ""
 }
@@ -238,7 +241,7 @@ func (x *LeaveRoomResponse) GetSuccess() bool {
 type EndRoomRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // caller (room owner / authorized end-er)
+	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"` // caller's device (room owner / authorized end-er)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -280,9 +283,9 @@ func (x *EndRoomRequest) GetRoomId() string {
 	return ""
 }
 
-func (x *EndRoomRequest) GetUserId() string {
+func (x *EndRoomRequest) GetDeviceId() string {
 	if x != nil {
-		return x.UserId
+		return x.DeviceId
 	}
 	return ""
 }
@@ -334,7 +337,7 @@ func (x *EndRoomResponse) GetSuccess() bool {
 type CreateWebRtcTransportRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	Direction     string                 `protobuf:"bytes,3,opt,name=direction,proto3" json:"direction,omitempty"` // "send" or "recv"
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -377,9 +380,9 @@ func (x *CreateWebRtcTransportRequest) GetRoomId() string {
 	return ""
 }
 
-func (x *CreateWebRtcTransportRequest) GetUserId() string {
+func (x *CreateWebRtcTransportRequest) GetDeviceId() string {
 	if x != nil {
-		return x.UserId
+		return x.DeviceId
 	}
 	return ""
 }
@@ -472,7 +475,7 @@ func (x *CreateWebRtcTransportResponse) GetDtlsParameters() string {
 type ConnectWebRtcTransportRequest struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	RoomId      string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	UserId      string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	DeviceId    string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	TransportId string                 `protobuf:"bytes,3,opt,name=transport_id,json=transportId,proto3" json:"transport_id,omitempty"`
 	// DTLS parameters chosen by the client (opaque JSON), forwarded to
 	// the media service unchanged.
@@ -518,9 +521,9 @@ func (x *ConnectWebRtcTransportRequest) GetRoomId() string {
 	return ""
 }
 
-func (x *ConnectWebRtcTransportRequest) GetUserId() string {
+func (x *ConnectWebRtcTransportRequest) GetDeviceId() string {
 	if x != nil {
-		return x.UserId
+		return x.DeviceId
 	}
 	return ""
 }
@@ -586,7 +589,7 @@ func (x *ConnectWebRtcTransportResponse) GetConnected() bool {
 type ProduceRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	TransportId   string                 `protobuf:"bytes,3,opt,name=transport_id,json=transportId,proto3" json:"transport_id,omitempty"`
 	Kind          string                 `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`                                        // "audio" or "video"
 	RtpParameters string                 `protobuf:"bytes,5,opt,name=rtp_parameters,json=rtpParameters,proto3" json:"rtp_parameters,omitempty"` // opaque JSON, forwarded unchanged
@@ -631,9 +634,9 @@ func (x *ProduceRequest) GetRoomId() string {
 	return ""
 }
 
-func (x *ProduceRequest) GetUserId() string {
+func (x *ProduceRequest) GetDeviceId() string {
 	if x != nil {
-		return x.UserId
+		return x.DeviceId
 	}
 	return ""
 }
@@ -718,7 +721,7 @@ func (x *ProduceResponse) GetError() string {
 type ConsumeRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	RoomId          string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	UserId          string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	DeviceId        string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	ProducerId      string                 `protobuf:"bytes,3,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
 	RtpCapabilities string                 `protobuf:"bytes,4,opt,name=rtp_capabilities,json=rtpCapabilities,proto3" json:"rtp_capabilities,omitempty"` // consumer's RTP capabilities, opaque JSON
 	unknownFields   protoimpl.UnknownFields
@@ -762,9 +765,9 @@ func (x *ConsumeRequest) GetRoomId() string {
 	return ""
 }
 
-func (x *ConsumeRequest) GetUserId() string {
+func (x *ConsumeRequest) GetDeviceId() string {
 	if x != nil {
-		return x.UserId
+		return x.DeviceId
 	}
 	return ""
 }
@@ -865,7 +868,7 @@ func (x *ConsumeResponse) GetError() string {
 type GetProducersRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -907,9 +910,9 @@ func (x *GetProducersRequest) GetRoomId() string {
 	return ""
 }
 
-func (x *GetProducersRequest) GetUserId() string {
+func (x *GetProducersRequest) GetDeviceId() string {
 	if x != nil {
-		return x.UserId
+		return x.DeviceId
 	}
 	return ""
 }
@@ -1024,7 +1027,7 @@ func (x *GetProducersResponse) GetProducers() []*ProducerInfo {
 type MuteProducerRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // caller (the media service may enforce producer ownership)
+	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"` // caller's device (the media service may enforce producer ownership)
 	ProducerId    string                 `protobuf:"bytes,3,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1067,9 +1070,9 @@ func (x *MuteProducerRequest) GetRoomId() string {
 	return ""
 }
 
-func (x *MuteProducerRequest) GetUserId() string {
+func (x *MuteProducerRequest) GetDeviceId() string {
 	if x != nil {
-		return x.UserId
+		return x.DeviceId
 	}
 	return ""
 }
@@ -1131,7 +1134,7 @@ func (x *MuteProducerResponse) GetSuccess() bool {
 // this file, because they are copied verbatim from the media service's
 // own schema — this file is the gateway's transcription of that
 // contract, not its owner. It changes nothing on either side: protoc
-// derives the same Go identifiers (RoomId/UserId/ProducerId) and the
+// derives the same Go identifiers (RoomId/DeviceId/ProducerId) and the
 // same JSON names from snake_case or camelCase alike, and the binary
 // encoding keys off the field numbers regardless.
 //
@@ -1142,7 +1145,7 @@ func (x *MuteProducerResponse) GetSuccess() bool {
 type UnmuteProducerRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=roomId,proto3" json:"roomId,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=userId,proto3" json:"userId,omitempty"` // caller (the media service may enforce producer ownership)
+	DeviceId      string                 `protobuf:"bytes,2,opt,name=deviceId,proto3" json:"deviceId,omitempty"` // caller's device (the media service may enforce producer ownership)
 	ProducerId    string                 `protobuf:"bytes,3,opt,name=producerId,proto3" json:"producerId,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1185,9 +1188,9 @@ func (x *UnmuteProducerRequest) GetRoomId() string {
 	return ""
 }
 
-func (x *UnmuteProducerRequest) GetUserId() string {
+func (x *UnmuteProducerRequest) GetDeviceId() string {
 	if x != nil {
-		return x.UserId
+		return x.DeviceId
 	}
 	return ""
 }
@@ -1245,7 +1248,7 @@ func (x *UnmuteProducerResponse) GetSuccess() bool {
 
 type CoturnConfigRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1280,9 +1283,9 @@ func (*CoturnConfigRequest) Descriptor() ([]byte, []int) {
 	return file_media_v1_media_proto_rawDescGZIP(), []int{21}
 }
 
-func (x *CoturnConfigRequest) GetUserId() string {
+func (x *CoturnConfigRequest) GetDeviceId() string {
 	if x != nil {
-		return x.UserId
+		return x.DeviceId
 	}
 	return ""
 }
@@ -1359,52 +1362,52 @@ var File_media_v1_media_proto protoreflect.FileDescriptor
 
 const file_media_v1_media_proto_rawDesc = "" +
 	"\n" +
-	"\x14media/v1/media.proto\x12\x05media\"E\n" +
+	"\x14media/v1/media.proto\x12\x05media\"I\n" +
 	"\x11CreateRoomRequest\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"L\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"L\n" +
 	"\x12CreateRoomResponse\x126\n" +
-	"\x17router_rtp_capabilities\x18\x01 \x01(\tR\x15routerRtpCapabilities\"D\n" +
+	"\x17router_rtp_capabilities\x18\x01 \x01(\tR\x15routerRtpCapabilities\"H\n" +
 	"\x10LeaveRoomRequest\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"-\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"-\n" +
 	"\x11LeaveRoomResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"B\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\"F\n" +
 	"\x0eEndRoomRequest\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"+\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"+\n" +
 	"\x0fEndRoomResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"n\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\"r\n" +
 	"\x1cCreateWebRtcTransportRequest\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1c\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1c\n" +
 	"\tdirection\x18\x03 \x01(\tR\tdirection\"\xc4\x01\n" +
 	"\x1dCreateWebRtcTransportResponse\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1c\n" +
 	"\tdirection\x18\x02 \x01(\tR\tdirection\x12%\n" +
 	"\x0eice_parameters\x18\x03 \x01(\tR\riceParameters\x12%\n" +
 	"\x0eice_candidates\x18\x04 \x01(\tR\riceCandidates\x12'\n" +
-	"\x0fdtls_parameters\x18\x05 \x01(\tR\x0edtlsParameters\"\x9d\x01\n" +
+	"\x0fdtls_parameters\x18\x05 \x01(\tR\x0edtlsParameters\"\xa1\x01\n" +
 	"\x1dConnectWebRtcTransportRequest\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12!\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12!\n" +
 	"\ftransport_id\x18\x03 \x01(\tR\vtransportId\x12'\n" +
 	"\x0fdtls_parameters\x18\x04 \x01(\tR\x0edtlsParameters\">\n" +
 	"\x1eConnectWebRtcTransportResponse\x12\x1c\n" +
-	"\tconnected\x18\x01 \x01(\bR\tconnected\"\xa0\x01\n" +
+	"\tconnected\x18\x01 \x01(\bR\tconnected\"\xa4\x01\n" +
 	"\x0eProduceRequest\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12!\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12!\n" +
 	"\ftransport_id\x18\x03 \x01(\tR\vtransportId\x12\x12\n" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12%\n" +
 	"\x0ertp_parameters\x18\x05 \x01(\tR\rrtpParameters\"H\n" +
 	"\x0fProduceResponse\x12\x1f\n" +
 	"\vproducer_id\x18\x01 \x01(\tR\n" +
 	"producerId\x12\x14\n" +
-	"\x05error\x18\x02 \x01(\tR\x05error\"\x8e\x01\n" +
+	"\x05error\x18\x02 \x01(\tR\x05error\"\x92\x01\n" +
 	"\x0eConsumeRequest\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1f\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vproducer_id\x18\x03 \x01(\tR\n" +
 	"producerId\x12)\n" +
 	"\x10rtp_capabilities\x18\x04 \x01(\tR\x0frtpCapabilities\"\x93\x01\n" +
@@ -1414,34 +1417,34 @@ const file_media_v1_media_proto_rawDesc = "" +
 	"producerId\x12\x12\n" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\x12%\n" +
 	"\x0ertp_parameters\x18\x04 \x01(\tR\rrtpParameters\x12\x14\n" +
-	"\x05error\x18\x05 \x01(\tR\x05error\"G\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\"K\n" +
 	"\x13GetProducersRequest\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"\\\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"\\\n" +
 	"\fProducerInfo\x12\x1f\n" +
 	"\vproducer_id\x18\x01 \x01(\tR\n" +
 	"producerId\x12\x17\n" +
 	"\apeer_id\x18\x02 \x01(\tR\x06peerId\x12\x12\n" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\"I\n" +
 	"\x14GetProducersResponse\x121\n" +
-	"\tproducers\x18\x01 \x03(\v2\x13.media.ProducerInfoR\tproducers\"h\n" +
+	"\tproducers\x18\x01 \x03(\v2\x13.media.ProducerInfoR\tproducers\"l\n" +
 	"\x13MuteProducerRequest\x12\x17\n" +
-	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1f\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vproducer_id\x18\x03 \x01(\tR\n" +
 	"producerId\"0\n" +
 	"\x14MuteProducerResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"g\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\"k\n" +
 	"\x15UnmuteProducerRequest\x12\x16\n" +
-	"\x06roomId\x18\x01 \x01(\tR\x06roomId\x12\x16\n" +
-	"\x06userId\x18\x02 \x01(\tR\x06userId\x12\x1e\n" +
+	"\x06roomId\x18\x01 \x01(\tR\x06roomId\x12\x1a\n" +
+	"\bdeviceId\x18\x02 \x01(\tR\bdeviceId\x12\x1e\n" +
 	"\n" +
 	"producerId\x18\x03 \x01(\tR\n" +
 	"producerId\"2\n" +
 	"\x16UnmuteProducerResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\".\n" +
-	"\x13CoturnConfigRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"b\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\"2\n" +
+	"\x13CoturnConfigRequest\x12\x1b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"b\n" +
 	"\x14CoturnConfigResponse\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x12\n" +

@@ -16,6 +16,7 @@ package main
 import (
 	"context"
 	"socket-gateway-service/internal/application/messaging/keybundleopklow"
+	"socket-gateway-service/internal/application/messaging/mediaevent"
 	"socket-gateway-service/internal/application/messaging/sendnotification"
 	"socket-gateway-service/internal/application/messaging/useraccountsettings"
 	"socket-gateway-service/internal/application/messaging/userblockingevents"
@@ -312,6 +313,8 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	presencesubscriberService := presencesubscriber.NewService(client)
 	userPresenceSubject := provideUserPresenceSubject(natsConfig)
 	userpresenceHandler := userpresence2.NewHandler(routingDispatcher, presencesubscriberService, userPresenceSubject)
+	mediaEventSubject := provideMediaEventSubject(natsConfig)
+	mediaeventHandler := mediaevent.NewHandler(mediaEventSubject)
 	keybundleopklowHandler := keybundleopklow.NewHandler(routingDispatcher)
 	userdeviceschangedHandler := userdeviceschanged.NewHandler(routingDispatcher)
 	usersessionslogoutrequestedHandler := usersessionslogoutrequested.NewHandler(routingDispatcher)
@@ -327,7 +330,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	userprofilepictureeventsHandler := userprofilepictureevents.NewHandler(syncHandler)
 	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer, userprofilepictureeventsHandler)
 	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
-	v3 := provideSubjectHandlers(userpresenceHandler)
+	v3 := provideSubjectHandlers(userpresenceHandler, mediaeventHandler)
 	natsConsumerRunner := natsinfra.NewConsumerRunner(natsClient, natsConfig, v3)
 	userpresenceService := userpresence3.NewService(client, userpresenceClient)
 	privacypolicyService := privacypolicy.NewService(accountService, userblockService, usercontactService)
@@ -605,7 +608,7 @@ var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockinge
 // under NATS_CONSUMER_QUEUE_GROUP). Presence fan-out moved here from
 // Kafka; adding a new NATS consumer = append constructor here AND a
 // parameter to provideSubjectHandlers.
-var natsConsumerSet = wire.NewSet(provideUserPresenceSubject, userpresence2.NewHandler, provideSubjectHandlers, natsinfra.NewConsumerRunner)
+var natsConsumerSet = wire.NewSet(provideUserPresenceSubject, userpresence2.NewHandler, provideMediaEventSubject, mediaevent.NewHandler, provideSubjectHandlers, natsinfra.NewConsumerRunner)
 
 // applicationServicesSet wires the reusable application-layer services
 // (cache-first orchestrators that compose ports). Future consumers

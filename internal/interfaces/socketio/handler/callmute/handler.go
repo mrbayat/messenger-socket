@@ -21,7 +21,8 @@
 //     INTERNAL_SERVER_ERROR below).
 //
 //  5. Call the media service MuteProducer RPC, mapping the DTO's
-//     callRoomId to the proto's room_id field.
+//     callRoomId to the proto's room_id field and the session's
+//     deviceId to device_id (media peers are keyed by device).
 //
 //  6. Failure handling:
 //     - UNEXPECTED: the RPC errors → return it (recovery wrapper →
@@ -152,11 +153,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	// Single gRPC call. Map the DTO's callRoomId to the proto's room_id
-	// field. An RPC error is UNEXPECTED → return it so the recovery
-	// wrapper emits INTERNAL_SERVER_ERROR.
+	// and the session's deviceId to device_id. An RPC error is
+	// UNEXPECTED → return it so the recovery wrapper emits
+	// INTERNAL_SERVER_ERROR.
 	resp, err := h.media.MuteProducer(ctx, &mediapb.MuteProducerRequest{
 		RoomId:     callRoomID,
-		UserId:     userID,
+		DeviceId:   session.DeviceID,
 		ProducerId: payload.ProducerID,
 	})
 	if err != nil {

@@ -17,9 +17,10 @@ type SubjectHandler interface {
 	// handler per subject; the runner routes by subject name.
 	Subject() string
 
-	// Handle processes a single NATS message's payload. Errors are
+	// Handle processes a single NATS message. subject is the concrete
+	// published subject (not the subscription wildcard). Errors are
 	// surfaced to the runner, which (per phase-current policy) logs
-	// and continues — presence traffic is advisory; a poison message
-	// must not tear down the subscription.
-	Handle(ctx context.Context, value []byte) error
+	// and continues — a poison message must not tear down the
+	// subscription.
+	Handle(ctx context.Context, subject string, value []byte) error
 }

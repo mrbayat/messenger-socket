@@ -12,22 +12,22 @@ import (
 // Config is the top-level configuration object aggregating one struct per
 // concern. Use Load to build it from env / .env.
 type Config struct {
-	App                 AppConfig
-	Redis               RedisConfig
-	Kafka               KafkaConfig
-	NATS                NATSConfig
-	SocketIO            SocketIOConfig
-	GRPC                GRPCConfig
-	AsyncRunner         AsyncRunnerConfig
-	NotificationBuffer  NotificationBufferConfig
-	DeviceReplay        DeviceReplayConfig
-	Bootstrap           BootstrapConfig
-	Identify            IdentifyConfig
-	Auth                AuthConfig
-	JWT                 JWTConfig
-	RateLimit           RateLimitConfig
-	Routing             RoutingConfig
-	OTEL                OTELConfig
+	App                AppConfig
+	Redis              RedisConfig
+	Kafka              KafkaConfig
+	NATS               NATSConfig
+	SocketIO           SocketIOConfig
+	GRPC               GRPCConfig
+	AsyncRunner        AsyncRunnerConfig
+	NotificationBuffer NotificationBufferConfig
+	DeviceReplay       DeviceReplayConfig
+	Bootstrap          BootstrapConfig
+	Identify           IdentifyConfig
+	Auth               AuthConfig
+	JWT                JWTConfig
+	RateLimit          RateLimitConfig
+	Routing            RoutingConfig
+	OTEL               OTELConfig
 }
 
 // Validate runs Validate on every sub-config and returns the first failure.
@@ -91,6 +91,7 @@ var envKeys = []string{
 	"NATS_MAX_RECONNECTS", "NATS_PING_INTERVAL_SEC",
 	"NATS_SUBJECT_DEVICE_HEARTBEAT", "NATS_SUBJECT_DEVICE_ONLINE",
 	"NATS_SUBJECT_DEVICE_OFFLINE", "NATS_SUBJECT_USER_PRESENCE",
+	"NATS_MEDIA_EVENT_SUBJECT",
 	"NATS_CONSUMER_QUEUE_GROUP",
 	"SOCKETIO_PATH", "SOCKETIO_PING_INTERVAL", "SOCKETIO_PING_TIMEOUT",
 	"SOCKETIO_MAX_HTTP_BUFFER_SIZE", "SOCKETIO_TRANSPORT_WEBSOCKET_ONLY",
@@ -293,6 +294,7 @@ func Load() (*Config, error) {
 	v.SetDefault("NATS_SUBJECT_DEVICE_ONLINE", "presence.device.online")
 	v.SetDefault("NATS_SUBJECT_DEVICE_OFFLINE", "presence.device.offline")
 	v.SetDefault("NATS_SUBJECT_USER_PRESENCE", "presence.user")
+	v.SetDefault("NATS_MEDIA_EVENT_SUBJECT", "media.events.>")
 	v.SetDefault("NATS_CONSUMER_QUEUE_GROUP", "socket-gateway")
 
 	// Directed-routing defaults — see DefaultRoutingConfig() for sources
@@ -402,12 +404,12 @@ func trimAll(in []string) []string {
 // AppCfg, RedisCfg, KafkaCfg, SocketIOCfg are accessors used by Wire
 // to bind sub-configs without forcing every adapter to depend on the
 // whole Config struct.
-func AppCfg(c *Config) AppConfig                   { return c.App }
-func RedisCfg(c *Config) RedisConfig               { return c.Redis }
-func KafkaCfg(c *Config) KafkaConfig               { return c.Kafka }
-func NatsCfg(c *Config) NATSConfig                 { return c.NATS }
-func SocketIOCfg(c *Config) SocketIOConfig         { return c.SocketIO }
-func GRPCCfg(c *Config) GRPCConfig                 { return c.GRPC }
+func AppCfg(c *Config) AppConfig                 { return c.App }
+func RedisCfg(c *Config) RedisConfig             { return c.Redis }
+func KafkaCfg(c *Config) KafkaConfig             { return c.Kafka }
+func NatsCfg(c *Config) NATSConfig               { return c.NATS }
+func SocketIOCfg(c *Config) SocketIOConfig       { return c.SocketIO }
+func GRPCCfg(c *Config) GRPCConfig               { return c.GRPC }
 func AsyncRunnerCfg(c *Config) AsyncRunnerConfig { return c.AsyncRunner }
 func NotificationBufferCfg(c *Config) NotificationBufferConfig {
 	return c.NotificationBuffer

@@ -21,7 +21,7 @@
 //     internally, and a rejection surfaces as success=false below.
 //
 //  5. Call the media service UnmuteProducer RPC, forwarding the room
-//     id, the authenticated user, and the producer — the same three
+//     id, the authenticated device, and the producer — the same three
 //     fields CALL_MUTE sends.
 //
 //  6. Failure handling:
@@ -157,7 +157,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// recovery wrapper emits INTERNAL_SERVER_ERROR.
 	resp, err := h.media.UnmuteProducer(ctx, &mediapb.UnmuteProducerRequest{
 		RoomId:     callRoomID,
-		UserId:     userID,
+		DeviceId:   session.DeviceID,
 		ProducerId: payload.ProducerID,
 	})
 	if err != nil {

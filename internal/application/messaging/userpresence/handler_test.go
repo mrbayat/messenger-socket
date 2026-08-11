@@ -70,21 +70,21 @@ func TestHandler_Subject(t *testing.T) {
 
 func TestHandler_Handle_MalformedJSON_ReturnsError(t *testing.T) {
 	h := userpresence.NewHandler(&stubDispatch{}, &stubPresence{}, "presence.user")
-	err := h.Handle(context.Background(), []byte("not-json"))
+	err := h.Handle(context.Background(), "presence.user", []byte("not-json"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode envelope")
 }
 
 func TestHandler_Handle_EmptyUserID_ReturnsError(t *testing.T) {
 	h := userpresence.NewHandler(&stubDispatch{}, &stubPresence{}, "presence.user")
-	err := h.Handle(context.Background(), presenceEnvelope("", "ONLINE", 0))
+	err := h.Handle(context.Background(), "presence.user", presenceEnvelope("", "ONLINE", 0))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "userId is required")
 }
 
 func TestHandler_Handle_UnknownStatus_ReturnsError(t *testing.T) {
 	h := userpresence.NewHandler(&stubDispatch{}, &stubPresence{}, "presence.user")
-	err := h.Handle(context.Background(), presenceEnvelope("u1", "AWAY", 0))
+	err := h.Handle(context.Background(), "presence.user", presenceEnvelope("u1", "AWAY", 0))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown status")
 }
@@ -96,7 +96,7 @@ func TestHandler_Handle_NoSubscribers_ReturnsNil(t *testing.T) {
 		return nil, nil
 	}}
 	h := userpresence.NewHandler(dispatch, presence, "presence.user")
-	require.NoError(t, h.Handle(context.Background(), presenceEnvelope("u1", "ONLINE", 0)))
+	require.NoError(t, h.Handle(context.Background(), "presence.user", presenceEnvelope("u1", "ONLINE", 0)))
 	assert.Empty(t, dispatch.calls)
 }
 
@@ -106,7 +106,7 @@ func TestHandler_Handle_SubscribersLookupError_ReturnsNil(t *testing.T) {
 		return nil, errors.New("redis down")
 	}}
 	h := userpresence.NewHandler(dispatch, presence, "presence.user")
-	require.NoError(t, h.Handle(context.Background(), presenceEnvelope("u1", "OFFLINE", 123)))
+	require.NoError(t, h.Handle(context.Background(), "presence.user", presenceEnvelope("u1", "OFFLINE", 123)))
 	assert.Empty(t, dispatch.calls)
 }
 
@@ -124,6 +124,6 @@ func TestHandler_Handle_FansOutToEachSubscriber_ContinuesOnRouteError(t *testing
 		}, nil
 	}}
 	h := userpresence.NewHandler(dispatch, presence, "presence.user")
-	require.NoError(t, h.Handle(context.Background(), presenceEnvelope("u1", "ONLINE", 99)))
+	require.NoError(t, h.Handle(context.Background(), "presence.user", presenceEnvelope("u1", "ONLINE", 99)))
 	assert.Equal(t, [][2]string{{"s1", "d1"}, {"s2", "d2"}}, dispatch.calls)
 }

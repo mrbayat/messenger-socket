@@ -179,7 +179,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Independent I/O in parallel: fetch the accepting user's TURN
+	// Independent I/O in parallel: fetch the accepting device's TURN
 	// credentials AND transition the call to inprogress. The two touch
 	// different backends (media gRPC, call:room) so they cannot
 	// interfere. Either failure aborts (→ INTERNAL_SERVER_ERROR via the
@@ -193,7 +193,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	var coturn *mediapb.CoturnConfigResponse
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
-		resp, cErr := h.media.CoturnConfig(gctx, &mediapb.CoturnConfigRequest{UserId: userID})
+		resp, cErr := h.media.CoturnConfig(gctx, &mediapb.CoturnConfigRequest{DeviceId: session.DeviceID})
 		if cErr != nil {
 			return cErr
 		}

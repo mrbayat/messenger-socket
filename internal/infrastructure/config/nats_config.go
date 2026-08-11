@@ -6,8 +6,8 @@ import (
 )
 
 // NATSConfig describes the NATS cluster endpoints, client identity,
-// optional credentials, reconnect/ping knobs, presence subjects, and
-// the shared consumer queue group for inbound SubjectHandlers.
+// optional credentials, reconnect/ping knobs, presence/media subjects,
+// and the shared consumer queue group for inbound SubjectHandlers.
 // URLs are accepted as a comma-separated string in env and decoded by
 // Viper into a slice (same pattern as KAFKA_BROKERS).
 type NATSConfig struct {
@@ -44,6 +44,11 @@ type NATSConfig struct {
 	// transitions (ONLINE / OFFLINE) consumed by the userpresence
 	// SubjectHandler. Default presence.user.
 	UserPresenceSubject string `mapstructure:"NATS_SUBJECT_USER_PRESENCE"`
+
+	// MediaEventSubject is the NATS subject (typically a wildcard) for
+	// Media Service lifecycle events consumed by the mediaevent
+	// SubjectHandler. Default media.events.>
+	MediaEventSubject string `mapstructure:"NATS_MEDIA_EVENT_SUBJECT"`
 }
 
 // Validate enforces field presence and ranges. Server reachability is
@@ -87,6 +92,9 @@ func (c NATSConfig) Validate() error {
 	}
 	if strings.TrimSpace(c.UserPresenceSubject) == "" {
 		return missingField("NATS_SUBJECT_USER_PRESENCE")
+	}
+	if strings.TrimSpace(c.MediaEventSubject) == "" {
+		return missingField("NATS_MEDIA_EVENT_SUBJECT")
 	}
 	// User/password are optional as a pair: both empty (no auth) or both set.
 	// Token is an alternative auth mode; mixing token with user/password is

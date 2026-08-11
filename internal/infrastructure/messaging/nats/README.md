@@ -22,6 +22,7 @@ config (`NATS_SUBJECT_*`).
 | `NATS_SUBJECT_DEVICE_ONLINE` | yes | `presence.device.online` | IDENTIFY → presence |
 | `NATS_SUBJECT_DEVICE_OFFLINE` | yes | `presence.device.offline` | disconnect → presence |
 | `NATS_SUBJECT_USER_PRESENCE` | yes | `presence.user` | presence service → PRESENCE_UPDATE fan-out |
+| `NATS_MEDIA_EVENT_SUBJECT` | yes | `media.events.>` | Media Service lifecycle events → log |
 
 Copy the NATS block from `.env.example` into your local `.env`.
 
@@ -41,4 +42,4 @@ err := publisher.Publish(ctx, subject, payload)
 
 Current publishers: HEARTBEAT, IDENTIFY (device-online), disconnect (device-offline).
 
-Current consumers (SubjectHandler via ConsumerRunner): user-presence (`presence.user`).
+Current consumers (SubjectHandler via ConsumerRunner): user-presence (`presence.user`), media events (`media.events.>`).

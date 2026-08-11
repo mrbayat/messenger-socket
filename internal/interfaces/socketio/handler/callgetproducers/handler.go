@@ -147,11 +147,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	// Single gRPC call. Map the DTO's callRoomId to the proto's room_id
-	// field. An RPC error is the only failure mode → return it so the
-	// recovery wrapper emits INTERNAL_SERVER_ERROR.
+	// and the session's deviceId to device_id. An RPC error is the only
+	// failure mode → return it so the recovery wrapper emits
+	// INTERNAL_SERVER_ERROR.
 	resp, err := h.media.GetProducers(ctx, &mediapb.GetProducersRequest{
-		RoomId: callRoomID,
-		UserId: userID,
+		RoomId:   callRoomID,
+		DeviceId: session.DeviceID,
 	})
 	if err != nil {
 		return err

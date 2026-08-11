@@ -164,7 +164,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// Ensure the media room exists (and get its RTP capabilities).
 	// Failure aborts (→ INTERNAL_SERVER_ERROR via the recovery wrapper)
 	// BEFORE the room join or the ack.
-	createResp, err := h.media.CreateRoom(ctx, &mediapb.CreateRoomRequest{RoomId: callRoomID, UserId: userID})
+	createResp, err := h.media.CreateRoom(ctx, &mediapb.CreateRoomRequest{RoomId: callRoomID, DeviceId: session.DeviceID})
 	if err != nil {
 		return err
 	}

@@ -54,7 +54,10 @@ message CreateRoomRequest {
   // media room, so the gateway calls it safely on every participant
   // join.
   string room_id = 1;
-  string user_id = 2;
+  // device_id is the joining participant's device (the media service
+  // keys peers by device, not by user, so a second device of the same
+  // user is a distinct peer).
+  string device_id = 2;
 }
 
 message CreateRoomResponse {
@@ -65,7 +68,7 @@ message CreateRoomResponse {
 
 message LeaveRoomRequest {
   string room_id = 1;
-  string user_id = 2;
+  string device_id = 2;
 }
 
 message LeaveRoomResponse {
@@ -74,7 +77,7 @@ message LeaveRoomResponse {
 
 message EndRoomRequest {
   string room_id = 1;
-  string user_id = 2; // caller (room owner / authorized end-er)
+  string device_id = 2; // caller's device (room owner / authorized end-er)
 }
 
 message EndRoomResponse {
@@ -85,7 +88,7 @@ message EndRoomResponse {
 
 message CreateWebRtcTransportRequest {
   string room_id = 1;
-  string user_id = 2;
+  string device_id = 2;
   string direction = 3; // "send" or "recv"
 }
 
@@ -101,7 +104,7 @@ message CreateWebRtcTransportResponse {
 
 message ConnectWebRtcTransportRequest {
   string room_id = 1;
-  string user_id = 2;
+  string device_id = 2;
   string transport_id = 3;
   // DTLS parameters chosen by the client (opaque JSON), forwarded to
   // the media service unchanged.
@@ -116,7 +119,7 @@ message ConnectWebRtcTransportResponse {
 
 message ProduceRequest {
   string room_id = 1;
-  string user_id = 2;
+  string device_id = 2;
   string transport_id = 3;
   string kind = 4;            // "audio" or "video"
   string rtp_parameters = 5;  // opaque JSON, forwarded unchanged
@@ -133,7 +136,7 @@ message ProduceResponse {
 
 message ConsumeRequest {
   string room_id = 1;
-  string user_id = 2;
+  string device_id = 2;
   string producer_id = 3;
   string rtp_capabilities = 4;  // consumer's RTP capabilities, opaque JSON
 }
@@ -151,7 +154,7 @@ message ConsumeResponse {
 
 message GetProducersRequest {
   string room_id = 1;
-  string user_id = 2;
+  string device_id = 2;
 }
 
 message ProducerInfo {
@@ -169,7 +172,7 @@ message GetProducersResponse {
 
 message MuteProducerRequest {
   string room_id = 1;
-  string user_id = 2; // caller (the media service may enforce producer ownership)
+  string device_id = 2; // caller's device (the media service may enforce producer ownership)
   string producer_id = 3;
 }
 
@@ -183,7 +186,7 @@ message MuteProducerResponse {
 // this file, because they are copied verbatim from the media service's
 // own schema — this file is the gateway's transcription of that
 // contract, not its owner. It changes nothing on either side: protoc
-// derives the same Go identifiers (RoomId/UserId/ProducerId) and the
+// derives the same Go identifiers (RoomId/DeviceId/ProducerId) and the
 // same JSON names from snake_case or camelCase alike, and the binary
 // encoding keys off the field numbers regardless.
 //
@@ -193,7 +196,7 @@ message MuteProducerResponse {
 // id.
 message UnmuteProducerRequest {
   string roomId = 1;
-  string userId = 2; // caller (the media service may enforce producer ownership)
+  string deviceId = 2; // caller's device (the media service may enforce producer ownership)
   string producerId = 3;
 }
 
@@ -204,7 +207,7 @@ message UnmuteProducerResponse {
 // ─── ICE / TURN ─────────────────────────────────────────────────
 
 message CoturnConfigRequest {
-  string user_id = 1;
+  string device_id = 1;
 }
 
 // CoturnConfigResponse carries the TURN/STUN credentials handed to a

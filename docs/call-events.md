@@ -310,6 +310,9 @@ translates into a generic `INTERNAL_SERVER_ERROR`. The same wrapper catches pani
 **Identity always comes from the session.** No handler trusts a client-supplied
 `userId`, `callerId`, or `deviceId`. `session.UserID` and `session.DeviceID` are the
 only identity inputs; the call's parties are read back from `CallSignalingData`.
+Media-service gRPC calls identify the peer with `session.DeviceID` (`device_id` /
+`deviceId` on the wire) — never `userId` — so a second device of the same user is a
+distinct mediasoup peer.
 
 ---
 
@@ -440,7 +443,7 @@ leave the gateway.
 **Flow** After the guards, two independent I/O operations run **concurrently** under
 an `errgroup`:
 
-- `media.CoturnConfig(userId)` — the accepting user's TURN credentials.
+- `media.CoturnConfig(deviceId)` — the accepting device's TURN credentials.
 - `UpdateCallStatus(callRoomId, inprogress)` — the call is now live.
 
 Either failure aborts before any member record or emit. Then, sequentially: build
@@ -499,7 +502,7 @@ Package `calljoin`. First contact with the mediasoup router.
 
 **Guards** `RequireCall` only.
 
-**Flow** `media.CreateRoom(roomId: callRoomId, userId)` — idempotent on the room id
+**Flow** `media.CreateRoom(roomId: callRoomId, deviceId)` — idempotent on the room id
 — then emit the ack. Re-joins are safe.
 
 **Emits** `call:join:ack` with `{ callRoomId, routerRtpCapabilities }` to the joining
@@ -535,7 +538,7 @@ Package `callcreatewebrtc`. First of the two-step WebRTC handshake.
 
 **Guards** `RequireCallMember`.
 
-**Flow** `media.CreateWebRtcTransport(roomId, userId, direction)`.
+**Flow** `media.CreateWebRtcTransport(roomId, deviceId, direction)`.
 
 **Emits** `call:create:webrtc:ack` to the requesting socket with the media service's
 response forwarded verbatim:
@@ -573,6 +576,8 @@ gateway is a forwarder and DTLS structure is the media service's concern.
 
 **Guards** `RequireCallMember`.
 
+**Flow** `media.ConnectWebRtcTransport(roomId, deviceId, transportId, dtlsParameters)`.
+
 **Emits** `call:connect:webrtc:ack` with `{ connected }` to the requesting socket.
 
 `connected: false` is **forwarded verbatim, not translated into an error**. The
@@ -594,7 +599,7 @@ parsed, **never logged**.
 
 **Guards** `RequireCallMember`.
 
-**Flow** `media.Produce(roomId, userId, transportId, kind, rtpParameters)` → dual
+**Flow** `media.Produce(roomId, deviceId, transportId, kind, rtpParameters)` → dual
 emit.
 
 **Dual emit, and the order matters.** The ack goes to the producer **first**, so the
@@ -637,6 +642,8 @@ determines the consumer's kind.
 
 **Guards** `RequireCallMember`.
 
+**Flow** `media.Consume(roomId, deviceId, producerId, rtpCapabilities)`.
+
 **Emits** `call:consume:ack` to the requesting socket only:
 
 ```json
@@ -658,6 +665,8 @@ Package `callgetproducers`. Mainly for mid-call joiners who missed the live
 **Payload** `{ "callRoomId": "..." }` — required.
 
 **Guards** `RequireCallMember`.
+
+**Flow** `media.GetProducers(roomId, deviceId)`.
 
 **Emits** `call:get:producers:ack` to the requesting socket:
 
@@ -682,7 +691,7 @@ other participants are told instead.
 
 **Guards** `RequireCallMember`.
 
-**Flow** `media.MuteProducer(roomId, userId, producerId)`, then
+**Flow** `media.MuteProducer(roomId, deviceId, producerId)`, then
 `ListCallMembers(callRoomId, session.deviceId)` to resolve the fan-out targets. A
 listing error aborts before any fan-out.
 
@@ -709,14 +718,14 @@ media RPC and the fanned-out event name differ.
 
 **Guards** `RequireCallMember`.
 
-**Flow** `media.UnmuteProducer(roomId, userId, producerId)` — the same three fields
+**Flow** `media.UnmuteProducer(roomId, deviceId, producerId)` — the same three fields
 `call:mute` sends — then the same `ListCallMembers` fan-out.
 
 **Emits** `call:unmuted` with `{ callRoomId }` to every other call member device.
 
 > **Proto note.** `UnmuteProducerRequest` used to carry only
 > `{ producer_id, user_id }`; it now mirrors `MuteProducerRequest` with
-> `{ roomId, userId, producerId }`. Its field names are camelCase in
+> `{ roomId, deviceId, producerId }`. Its field names are camelCase in
 > `proto/media/v1/media.proto` — unlike every other message there — because they are
 > transcribed verbatim from the media service's own schema. Nothing downstream
 > notices: protoc derives the same Go identifiers and JSON names either way, and the
@@ -788,7 +797,7 @@ Package `callreconnected`. Same wire name in both directions, like
 **Flow** After the guards, two independent I/O operations run **concurrently** under
 an `errgroup`:
 
-- `media.LeaveRoom(roomId, userId)` — drops the reconnecting user's stale mediasoup
+- `media.LeaveRoom(roomId, deviceId)` — drops the reconnecting device's stale mediasoup
   peer so the client can re-run the join / transport / produce sequence against a
   clean slate.
 - `ListCallMembers(callRoomId, exclude: session.DeviceID)` — resolves the fan-out
@@ -822,7 +831,7 @@ lifecycle-teardown event and the only one whose behaviour depends on call status
 **Flow**
 
 1. Three independent I/O operations run **concurrently** under an `errgroup`:
-   `media.LeaveRoom(roomId, userId)`, `RemoveCallMember(callRoomId, deviceId)`, and
+   `media.LeaveRoom(roomId, deviceId)`, `RemoveCallMember(callRoomId, deviceId)`, and
    `UpdateCallStatus(callRoomId, ended)`. They touch different backends and keys
    (gRPC, `call:members`, `call:room`) so they cannot interfere. A transport error
    in any of them aborts the whole flow before any fan-out. A partial state (HDEL

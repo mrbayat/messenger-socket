@@ -53,7 +53,8 @@ type app struct {
 
 	// NATSClient owns the NATS connection used by port.Publisher
 	// (device online / offline / heartbeat subjects) and by
-	// NATSConsumerRunner (inbound SubjectHandlers such as presence.user).
+	// NATSConsumerRunner (inbound SubjectHandlers such as presence.user
+	// and media.events.>).
 	NATSClient *natsinfra.Client
 
 	SocketIO *socketio.Server

@@ -20,7 +20,7 @@
 //
 //  5. Run two INDEPENDENT I/O operations concurrently (errgroup):
 //     - the media gRPC LeaveRoom RPC, which drops the reconnecting
-//     user's stale mediasoup peer so the client can re-run the
+//     device's stale mediasoup peer so the client can re-run the
 //     join / transport / produce sequence against a clean slate, and
 //     - listing the call members EXCLUDING the reconnecting session's
 //     deviceId (the fan-out targets).
@@ -189,7 +189,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	)
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
-		resp, lErr := h.media.LeaveRoom(gctx, &mediapb.LeaveRoomRequest{RoomId: callRoomID, UserId: userID})
+		resp, lErr := h.media.LeaveRoom(gctx, &mediapb.LeaveRoomRequest{RoomId: callRoomID, DeviceId: session.DeviceID})
 		if lErr != nil {
 			return lErr
 		}

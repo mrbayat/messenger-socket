@@ -110,7 +110,7 @@ func safeHandle(ctx context.Context, h port.SubjectHandler, msg *natsc.Msg) {
 	if msg == nil {
 		return
 	}
-	if err := h.Handle(ctx, msg.Data); err != nil {
+	if err := h.Handle(ctx, subject, msg.Data); err != nil {
 		slog.WarnContext(ctx, "nats runner: handler error",
 			slog.String("subject", subject),
 			slog.String("error", err.Error()),

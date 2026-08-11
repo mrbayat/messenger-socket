@@ -150,12 +150,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	// Single gRPC call. Map the DTO's callRoomId to the proto's room_id
-	// field. An RPC error is UNEXPECTED → return it so the recovery
-	// wrapper emits INTERNAL_SERVER_ERROR (distinct log signature from
-	// the empty-id anomaly below).
+	// and the session's deviceId to device_id. An RPC error is
+	// UNEXPECTED → return it so the recovery wrapper emits
+	// INTERNAL_SERVER_ERROR (distinct log signature from the empty-id
+	// anomaly below).
 	resp, err := h.media.CreateWebRtcTransport(ctx, &mediapb.CreateWebRtcTransportRequest{
 		RoomId:    callRoomID,
-		UserId:    userID,
+		DeviceId:  session.DeviceID,
 		Direction: string(payload.Direction),
 	})
 	if err != nil {

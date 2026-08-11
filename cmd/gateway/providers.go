@@ -6,6 +6,7 @@ import (
 	"time"
 
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
+	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
@@ -391,14 +392,21 @@ func provideTopicHandlers(
 // consumer = add a parameter and append it to the slice.
 func provideSubjectHandlers(
 	up *userpresencehandler.Handler,
+	me *mediaeventhandler.Handler,
 ) []port.SubjectHandler {
-	return []port.SubjectHandler{up}
+	return []port.SubjectHandler{up, me}
 }
 
 // provideUserPresenceSubject maps NATS config onto the user-presence
 // handler's typed subject so the package never imports config.
 func provideUserPresenceSubject(cfg config.NATSConfig) userpresencehandler.UserPresenceSubject {
 	return userpresencehandler.UserPresenceSubject(cfg.UserPresenceSubject)
+}
+
+// provideMediaEventSubject maps NATS config onto the media-event
+// handler's typed subject so the package never imports config.
+func provideMediaEventSubject(cfg config.NATSConfig) mediaeventhandler.Subject {
+	return mediaeventhandler.Subject(cfg.MediaEventSubject)
 }
 
 // routingLifecycle is the wire-facing bundle for directed routing

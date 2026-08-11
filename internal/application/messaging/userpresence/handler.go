@@ -111,7 +111,7 @@ type presenceUpdateData struct {
 // service already encodes this rule for the CHAT_JOIN_ACK and
 // user:presence:update flows; integrate when the privacy-gated
 // broadcast becomes a product requirement.
-func (h *Handler) Handle(ctx context.Context, value []byte) error {
+func (h *Handler) Handle(ctx context.Context, _ string, value []byte) error {
 	env, err := messaging.DecodeEnvelope[messaging.UserPresenceEventData](value)
 	if err != nil {
 		return fmt.Errorf("user-presence: decode envelope: %w", err)

@@ -199,7 +199,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	var leaveResp *mediapb.LeaveRoomResponse
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
-		resp, lErr := h.media.LeaveRoom(gctx, &mediapb.LeaveRoomRequest{RoomId: callRoomID, UserId: userID})
+		resp, lErr := h.media.LeaveRoom(gctx, &mediapb.LeaveRoomRequest{RoomId: callRoomID, DeviceId: session.DeviceID})
 		if lErr != nil {
 			return lErr
 		}

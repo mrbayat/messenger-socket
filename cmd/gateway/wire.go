@@ -8,6 +8,7 @@ import (
 	"github.com/google/wire"
 
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
+	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
@@ -676,6 +677,8 @@ var kafkaConsumerSet = wire.NewSet(
 var natsConsumerSet = wire.NewSet(
 	provideUserPresenceSubject,
 	userpresencehandler.NewHandler,
+	provideMediaEventSubject,
+	mediaeventhandler.NewHandler,
 	provideSubjectHandlers,
 	natsinfra.NewConsumerRunner,
 )
