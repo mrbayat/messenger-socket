@@ -243,6 +243,13 @@ type JoinCallPayload struct {
 	CallRoomID string `json:"callRoomId"`
 }
 
+// JoinWithWebRTCPayload is the inbound wire shape for
+// CALL_JOIN_WITH_WEBRTC. Same field as JoinCallPayload — no direction;
+// the handler always creates both send and recv transports.
+type JoinWithWebRTCPayload struct {
+	CallRoomID string `json:"callRoomId"`
+}
+
 // CallDirection is the WebRTC transport direction. Closed enum, LOWER
 // case on the wire: send | recv (NOT the uppercase convention used by
 // CallType).
@@ -466,4 +473,29 @@ type CallConsumeAckData struct {
 type CallJoinAckData struct {
 	CallRoomID            string `json:"callRoomId"`
 	RouterRtpCapabilities string `json:"routerRtpCapabilities"`
+}
+
+// CallWebRtcTransportInfo is one transport descriptor nested under
+// JoinWithWebRTCAckData.sendTransport / recvTransport. Field names and
+// JSON tags match CallCreateWebRtcAckData minus direction (the parent
+// already distinguishes send vs recv).
+type CallWebRtcTransportInfo struct {
+	ID             string `json:"id"`
+	IceParameters  string `json:"iceParameters"`
+	IceCandidates  string `json:"iceCandidates"`
+	DtlsParameters string `json:"dtlsParameters"`
+}
+
+// JoinWithWebRTCAckData is the `data` payload of the
+// CALL_JOIN_WITH_WEBRTC_ACK event, emitted to the joining socket only.
+// ExistingProducers reuses CallProducerInfo (producerId, peerId, kind)
+// — the same shape as CALL_GET_PRODUCERS_ACK — so a reconnecting
+// client can CALL_CONSUME without a separate poll. An empty slice
+// serialises as `[]`, never null.
+type JoinWithWebRTCAckData struct {
+	CallRoomID            string                  `json:"callRoomId"`
+	RouterRtpCapabilities string                  `json:"routerRtpCapabilities"`
+	SendTransport         CallWebRtcTransportInfo `json:"sendTransport"`
+	RecvTransport         CallWebRtcTransportInfo `json:"recvTransport"`
+	ExistingProducers     []CallProducerInfo      `json:"existingProducers"`
 }

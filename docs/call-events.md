@@ -87,7 +87,7 @@ Opaque strings the gateway **forwards and never parses or logs**:
 
 ## 3. Event catalog
 
-**15 inbound** events (each has a registered handler) and **18 outbound**
+**16 inbound** events (each has a registered handler) and **19 outbound**
 events. Three names are dual-direction: `call:rejected`,
 `call:ringing:accepted`, `call:reconnected`.
 
@@ -101,6 +101,7 @@ events. Three names are dual-direction: `call:rejected`,
 | `call:rejected` | `{ callRoomId }` | `call:rejected` `{ callRoomId }` | Caller's initiating device |
 | `call:accept` | `{ callRoomId }` | `call:accepted` | Caller's initiating device **and** accepting socket (asymmetric data) |
 | `call:join` | `{ callRoomId }` | `call:join:ack` | Joining socket |
+| `call:join:with-webrtc` | `{ callRoomId }` | `call:join:with-webrtc:ack` | Joining socket |
 | `call:create:webrtc` | `{ callRoomId, direction }` | `call:create:webrtc:ack` | Requesting socket |
 | `call:connect:webrtc` | `{ transportId, callRoomId, dtlsParameters }` | `call:connect:webrtc:ack` | Requesting socket |
 | `call:produce` | `{ transportId, callRoomId, kind, rtpParameters }` | `call:produce:ack` | Producing socket |
@@ -147,8 +148,15 @@ same media steps**.
                ← call:join:ack        { callRoomId, routerRtpCapabilities }
                  (feed routerRtpCapabilities to mediasoup device.load())
 
+   **or (1 round-trip, preferred for new clients)**
+   Each party → call:join:with-webrtc { callRoomId }
+              ← call:join:with-webrtc:ack
+                { callRoomId, routerRtpCapabilities,
+                  sendTransport, recvTransport, existingProducers }
+
 5.  Each party → call:create:webrtc   { callRoomId, direction: "send" | "recv" }
                ← call:create:webrtc:ack  { id, direction, iceParameters, iceCandidates, dtlsParameters }
+                 (skip this step if the client used call:join:with-webrtc)
 
 6.  Each party → call:connect:webrtc  { transportId, callRoomId, dtlsParameters }
                ← call:connect:webrtc:ack { connected }
@@ -173,7 +181,7 @@ same media steps**.
 | --- | --- |
 | Client was backgrounded and must know if the call still exists | `call:status` → `call:status:ack` |
 | Media path dropped mid-call; client will re-join / re-produce | `call:reconnected` → others get `call:reconnected` |
-| Mid-call joiner missed `call:new:producer` | `call:get:producers` → `call:get:producers:ack` |
+| Mid-call joiner missed `call:new:producer` | `call:get:producers` → `call:get:producers:ack` (also returned on `call:join:with-webrtc:ack.existingProducers`) |
 | Callee declines while still ringing | `call:rejected` → caller gets `call:rejected` `{ callRoomId }` |
 | Caller hangs up while still ringing | `call:leaved` → callee devices get `call:ended` (from envelopes) |
 
@@ -297,7 +305,7 @@ Every handler after `call:start` uses one of these. Failures all become
 
 | Guard | Assertion | Used by |
 | --- | --- | --- |
-| `RequireCall` | Room exists | `call:ringing:accepted`, `call:rejected`, `call:accept`, `call:join`, `call:status`, `call:reconnected` |
+| `RequireCall` | Room exists | `call:ringing:accepted`, `call:rejected`, `call:accept`, `call:join`, `call:join:with-webrtc`, `call:status`, `call:reconnected` |
 | `RequireCallMember` | Room exists **and** sender `deviceId` is in `call:members` | `call:create:webrtc`, `call:connect:webrtc`, `call:produce`, `call:consume`, `call:get:producers`, `call:mute`, `call:unmute`, `call:leaved` |
 
 Status gates on top of `RequireCall`:
@@ -544,6 +552,60 @@ Only byte length of capabilities is logged.
 
 > Package comments still mention a Socket.IO room join and a participant
 > check. Neither runs. Fan-out is `RouteToDevice`, not rooms.
+
+---
+
+### 8.5a `call:join:with-webrtc` — join + both transports (additive)
+
+Package `calljoinwithwebrtc`. **Does not replace** `call:join` or
+`call:create:webrtc`. Old clients keep the three-event path.
+
+**Inbound** `{ "callRoomId": "..." }` — no `direction`; both send and recv
+are always created.
+
+**Guards** `RequireCall` (same as `call:join`, not `RequireCallMember`).
+
+**Flow**
+
+1. `media.CreateRoom(roomId, deviceId)` — must finish first (Router).
+2. Concurrent `errgroup`: `CreateWebRtcTransport(..., send)` and
+   `(..., recv)`.
+3. `GetProducers` — **non-fatal**. Failure → `existingProducers: []`.
+4. Ack to the joining socket only.
+
+On any transport failure (RPC error or empty id): `LeaveRoom` cleanup,
+then `INTERNAL_SERVER_ERROR`. CreateRoom failure does **not** call
+LeaveRoom.
+
+**Emits** `call:join:with-webrtc:ack`
+
+```json
+{
+  "callRoomId": "...",
+  "routerRtpCapabilities": "{...}",
+  "sendTransport": {
+    "id": "...",
+    "iceParameters": "{...}",
+    "iceCandidates": "[...]",
+    "dtlsParameters": "{...}"
+  },
+  "recvTransport": { "id": "...", "iceParameters": "{...}", "iceCandidates": "[...]", "dtlsParameters": "{...}" },
+  "existingProducers": [{ "producerId": "...", "peerId": "...", "kind": "audio" }]
+}
+```
+
+`existingProducers` is the same item shape as `call:get:producers:ack`
+(`peerId` from media proto, never null — empty room is `[]`). ICE/DTLS/RTP
+blobs are never logged.
+
+**Idempotency.** CreateRoom is idempotent. CreateWebRtcTransport is not —
+retry creates extra transports (same as calling `call:create:webrtc`
+twice). Media `MAX_TRANSPORTS_PER_PEER` + periodic cleanup bound growth.
+
+**Reconnect.** Client still sends `call:reconnected` first (LeaveRoom stale
+peer). Then `call:join:with-webrtc` returns a fresh peer, both transports,
+and other peers' producers so the client can skip `call:get:producers`.
+`call:connect:webrtc` / `call:produce` / `call:consume` stay separate.
 
 ---
 
@@ -900,6 +962,7 @@ and swallowed.
 | `call:rejected` | `{ callRoomId }` |
 | `call:accept` | `{ callRoomId }` |
 | `call:join` | `{ callRoomId }` |
+| `call:join:with-webrtc` | `{ callRoomId }` |
 | `call:create:webrtc` | `{ callRoomId, direction }` |
 | `call:connect:webrtc` | `{ transportId, callRoomId, dtlsParameters }` |
 | `call:produce` | `{ transportId, callRoomId, kind, rtpParameters }` |
@@ -923,6 +986,7 @@ and swallowed.
 | `call:accepted` (caller) | `{ callRoomId, config: { urls, credential } }` |
 | `call:accepted` (callee) | same + `ciphertext`, `callerDeviceId` |
 | `call:join:ack` | `{ callRoomId, routerRtpCapabilities }` |
+| `call:join:with-webrtc:ack` | `{ callRoomId, routerRtpCapabilities, sendTransport, recvTransport, existingProducers }` |
 | `call:create:webrtc:ack` | `{ id, direction, iceParameters, iceCandidates, dtlsParameters }` |
 | `call:connect:webrtc:ack` | `{ connected }` |
 | `call:produce:ack` | `{ producerId }` |
@@ -960,7 +1024,11 @@ The media service publishes lifecycle messages on NATS subject
 - **`chatType` GROUP** is validated on start but leave/end does not treat
   GROUP differently from DIRECT.
 - **`call:get:producers` is polling**; a producer-added/closed push would
-  replace it.
+  replace it. `call:join:with-webrtc:ack.existingProducers` covers the
+  reconnect poll for new clients.
+- **`call:join:with-webrtc` retries create extra transports**
+  (`CreateWebRtcTransport` is not idempotent). Same as the old
+  `call:create:webrtc` path. True request-id dedup is Phase 2.
 
 These do not change the wire catalog above; they are implementation caveats
 when extending the surface.

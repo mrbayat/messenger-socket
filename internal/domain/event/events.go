@@ -890,6 +890,18 @@ const (
 	// capabilities the client feeds to mediasoup device.load().
 	CallJoinAck = "call:join:ack"
 
+	// CallJoinWithWebRTC is sent (client → server) by a participant
+	// (caller OR callee) as a combined join + dual-transport create.
+	// Additive: CallJoin and CallCreateWebRtc remain for older clients.
+	// The handler CreateRoom's first, then CreateWebRtcTransport(send)
+	// and CreateWebRtcTransport(recv) concurrently.
+	CallJoinWithWebRTC = "call:join:with-webrtc"
+
+	// CallJoinWithWebRTCAck is emitted (server → the joining socket
+	// only) with router RTP capabilities, both transport descriptors,
+	// and any producers already in the room (empty array when none).
+	CallJoinWithWebRTCAck = "call:join:with-webrtc:ack"
+
 	// CallCreateWebRtc is sent (client → server) by a participant
 	// (caller OR callee) to obtain a WebRTC transport (send or recv
 	// direction) from the media service.

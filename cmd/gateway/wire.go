@@ -30,6 +30,7 @@ import (
 	callgetproducersvalidatorsvc "socket-gateway-service/internal/application/service/callgetproducersvalidator"
 	callincomingnotificationsvc "socket-gateway-service/internal/application/service/callincomingnotification"
 	calljoinvalidatorsvc "socket-gateway-service/internal/application/service/calljoinvalidator"
+	calljoinwithwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/calljoinwithwebrtcvalidator"
 	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
 	callmutevalidatorsvc "socket-gateway-service/internal/application/service/callmutevalidator"
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
@@ -129,6 +130,7 @@ import (
 	callcreatewebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callcreatewebrtc"
 	callgetproducershandler "socket-gateway-service/internal/interfaces/socketio/handler/callgetproducers"
 	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
+	calljoinwithwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoinwithwebrtc"
 	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
 	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
@@ -482,6 +484,13 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(call.JoinCallValidator), new(*calljoinvalidatorsvc.Service)),
 
 	calljoinhandler.NewHandler,
+
+	// CALL_JOIN_WITH_WEBRTC (inbound) — combined join + send/recv
+	// transport create. Additive; CALL_JOIN and CALL_CREATE_WEBRTC stay.
+	calljoinwithwebrtcvalidatorsvc.NewService,
+	wire.Bind(new(call.JoinWithWebRTCValidator), new(*calljoinwithwebrtcvalidatorsvc.Service)),
+
+	calljoinwithwebrtchandler.NewHandler,
 
 	// CALL_CREATE_WEBRTC (inbound) — a participant (caller OR callee)
 	// requests a WebRTC transport (send/recv) from the media service.
