@@ -36,6 +36,9 @@ package socketerror
 
 import (
 	"context"
+	"log/slog"
+
+	"github.com/matfagroup/otelkit/logkit"
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
@@ -59,7 +62,17 @@ func NewService(dispatch dispatcher.Dispatcher) *Service {
 // ErrBadRequest payload. Used by every "client did something wrong"
 // path — decode failure, validation failure, unsupported chat type,
 // self-lookup attempt on GET_USER_DEVICES, etc.
+//
+// Always records a Warn into the process OpenTelemetry slog pipeline
+// (socket_id only — never field-level validation text on the wire;
+// callers that hold a validation err SHOULD log it themselves before
+// calling this so the reason is searchable server-side).
 func (s *Service) EmitBadRequest(ctx context.Context, socketID string) error {
+	slog.WarnContext(ctx, "socket BAD_REQUEST",
+		slog.String("event", event.BadRequest),
+		slog.String("socket_id", socketID),
+		logkit.Component("socketerror"),
+	)
 	return s.emit(ctx, socketID, event.BadRequest, domainresponse.ErrBadRequest)
 }
 

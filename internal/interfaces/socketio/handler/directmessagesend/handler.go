@@ -43,9 +43,12 @@
 package directmessagesend
 
 import (
+	"log/slog"
+
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/matfagroup/otelkit/logkit"
 	"time"
 
 	"github.com/matfagroup/otelkit/metrickit"
@@ -174,14 +177,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 	if err := h.validator.Validate(payload); err != nil {
-		// Validator's err carries per-field detail for server-side
-		// diagnostics. NEVER forwarded to the wire — the client
-		// receives the categorical BAD_REQUEST with data: {}.
-		//
-		// TODO(observability): log err here (event, socket, err)
-		// at INFO so the field-level reasoning is searchable in
-		// logs without ever appearing on the wire.
-		_ = err
+		slog.WarnContext(ctx, "bad request: validation failed",
+			slog.String("event", h.Event()),
+			slog.String("socket_id", socketID),
+			slog.Any("error", err),
+			logkit.Component("socketio"),
+		)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}

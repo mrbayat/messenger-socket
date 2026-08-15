@@ -23,6 +23,8 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/matfagroup/otelkit/logkit"
+
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
@@ -105,16 +107,24 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// validator's err carries the per-field reason for server-side
 	// observability but never reaches the wire.
 	//
-	// TODO(observability): log err at INFO with the event name and
-	// socket id; the wire response stays minimal.
 	if err := req.Validate(); err != nil {
-
-		_ = err
+		slog.WarnContext(ctx, "bad request: validation failed",
+			slog.String("event", event.ChatJoin),
+			slog.String("socket_id", socketID),
+			slog.Any("error", err),
+			logkit.Component("chatjoin"),
+		)
 		return s.errors.EmitBadRequest(ctx, socketID)
 	}
 	// Unsupported chat type is also a CLIENT-side bug — they sent a
 	// chat type this gateway does not handle → BAD_REQUEST.
 	if req.ChatType != chat.ChatTypeDirect {
+		slog.WarnContext(ctx, "bad request: unsupported chat type",
+			slog.String("event", event.ChatJoin),
+			slog.String("socket_id", socketID),
+			slog.String("chat_type", string(req.ChatType)),
+			logkit.Component("chatjoin"),
+		)
 		return s.errors.EmitBadRequest(ctx, socketID)
 	}
 

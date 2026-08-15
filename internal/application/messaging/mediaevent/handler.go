@@ -57,8 +57,6 @@ func (h *Handler) Subject() string { return string(h.subject) }
 // an error so the runner records them; empty type is a warning and
 // still returns nil (the message is otherwise well-formed JSON).
 func (h *Handler) Handle(ctx context.Context, subject string, value []byte) error {
-	fmt.Println("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", subject)
-
 	var evt Event
 	if err := json.Unmarshal(value, &evt); err != nil {
 		logkit.Error(ctx, "failed to decode NATS media event", err,

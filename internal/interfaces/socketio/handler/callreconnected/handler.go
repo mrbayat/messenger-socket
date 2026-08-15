@@ -54,6 +54,8 @@ import (
 	"encoding/json"
 	"log/slog"
 
+	"github.com/matfagroup/otelkit/logkit"
+
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 	"golang.org/x/sync/errgroup"
@@ -145,7 +147,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	userID := session.UserID
 
 	if err := h.validator.Validate(payload); err != nil {
-		_ = err
+		slog.WarnContext(ctx, "bad request: validation failed",
+			slog.String("event", h.Event()),
+			slog.String("socket_id", socketID),
+			slog.Any("error", err),
+			logkit.Component("socketio"),
+		)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}

@@ -118,10 +118,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	if err := h.validator.Validate(payload); err != nil {
-		// Validator's err carries per-field detail for server-side
-		// diagnostics; NEVER forwarded to the wire.
-		// TODO(observability): log err with event + socket id.
-		_ = err
+		slog.WarnContext(ctx, "bad request: validation failed",
+			slog.String("event", h.Event()),
+			slog.String("socket_id", socketID),
+			slog.Any("error", err),
+			logkit.Component("socketio"),
+		)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
