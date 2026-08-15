@@ -71,7 +71,7 @@
 │   │       └── hello/            #   HELLO connect hook
 ├── pkg/logger/                   # Reusable structured logger
 ├── proto/                        # .proto definitions for 5 downstream gRPC services
-├── devops/                       # Dockerfile.stage, docker-compose-stage.yml, GitLab CI pipelines
+├── devops/                       # Dockerfile.stage, docker-compose.yml, GitLab CI pipelines
 ├── docs/                         # Supplementary docs
 ├── Makefile, go.mod, .env.example, README.md
 ```
@@ -372,7 +372,7 @@ flowchart TD
 - Multi-stage: `golang:1.25.0` builder → statically-linked binary (`CGO_ENABLED=0`, `-w -s`, static) → `alpine:3.20-tools` runtime with CA certs + tzdata.
 - `EXPOSE 80`; `CMD ["./socket-gateway-service"]`. Config injected via mounted `.env`.
 
-**Deployment (`devops/docker-compose-stage.yml`):**
+**Deployment (`devops/docker-compose.yml`):**
 - Single service `socket-gateway-service` on external `shared_network`, `restart: always`, mounts `.env` and `./logs`; an `extra_hosts` entry pins `media-service`. No compose-level healthcheck or published ports declared.
 
 **CI/CD (GitLab — `devops/.gitlab-ci.yml` + `pipes-stage/`):**
@@ -385,7 +385,7 @@ flowchart TD
 
 ## 11. Open Questions / TODO
 
-- **Port mismatch:** the binary binds `APP_PORT` (default `8080`), but `Dockerfile.stage` declares `EXPOSE 80` and `docker-compose-stage.yml` publishes no ports. The effective external port depends on the deployed `.env` `APP_PORT` and the (external) reverse proxy / network config, which are not in this repo.
+- **Port mismatch:** the binary binds `APP_PORT` (default `8080`), but `Dockerfile.stage` declares `EXPOSE 80` and `docker-compose.yml` publishes no ports. The effective external port depends on the deployed `.env` `APP_PORT` and the (external) reverse proxy / network config, which are not in this repo.
 - **No HTTP health/readiness endpoint:** health checks are startup-only; there is no liveness/readiness HTTP route for the orchestrator (the Socket.IO server exposes a `Mux()` hook, but no routes are registered). Container/compose has no healthcheck.
 - **Push notifications are a placeholder:** `internal/infrastructure/notification/push/` only logs intent; FCM/APNS integration (credentials, device-token lookup, channel routing) is an explicit TODO.
 - **`send-notification` topology:** this gateway both publishes to and consumes `send-notification`; whether other services also participate in this topic (and the full notification contract) is not determinable from this repo alone.

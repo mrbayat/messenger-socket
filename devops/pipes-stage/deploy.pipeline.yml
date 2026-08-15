@@ -34,10 +34,10 @@ publish-to-server-stage:
     - echo "$SSH_SERVER_PASSPHRASE" | ssh-add ~/.ssh/id_rsa
   script:
     - mv app.env .env
-    - sed -i 's|APPLICATION_IMAGE|'"$PRIVATE_DOCKER_REGISTRY_URL"'\/'"$BASE_IMAGE_STAGE"':'"$CI_PIPELINE_ID"'|g' ./devops/docker-compose-stage.yml
-    - scp -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -P $SSH_SERVER_PORT -r ./devops/docker-compose-stage.yml .env $SSH_SERVER_HOST:"$APP_DIR_STAGE"
+    - sed -i 's|APPLICATION_IMAGE|'"$PRIVATE_DOCKER_REGISTRY_URL"'\/'"$BASE_IMAGE_STAGE"':'"$CI_PIPELINE_ID"'|g' ./devops/docker-compose.yml
+    - scp -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -P $SSH_SERVER_PORT -r ./devops/docker-compose.yml .env $SSH_SERVER_HOST:"$APP_DIR_STAGE"
     - ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no $SSH_SERVER_HOST -p $SSH_SERVER_PORT  \
-      'cd /opt/messenger/backend/socket-gateway-service && docker compose -f docker-compose-stage.yml up -d'
+      'cd /opt/messenger/backend/socket-gateway-service && docker compose -f docker-compose.yml up -d'
   only:
     - stage
     - feature-test
