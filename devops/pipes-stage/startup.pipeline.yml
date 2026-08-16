@@ -46,4 +46,3 @@ startup-stage:
     expire_in: 1h
   only:
     - stage
-    - feature-test

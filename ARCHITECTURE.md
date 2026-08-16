@@ -379,7 +379,7 @@ flowchart TD
 - Two stages: **startup-stage** (decode base64 secrets: docker registry, app config, SSH server credentials → artifacts) and **deploy-stage-pipeline**:
   - `build-and-push-stage`: `docker build` with `Dockerfile.stage`, tag = `$CI_PIPELINE_ID`, push to the private registry.
   - `publish-to-server-stage`: SCP the compose file + `.env` to the stage server over SSH and `docker compose … up -d`.
-- Triggers on branches `stage` and `feature-test`; runner tag `matfa-software-project`.
+- Triggers on branches `stage`; runner tag `matfa-software-project`.
 
 ---
 

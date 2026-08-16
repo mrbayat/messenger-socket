@@ -12,7 +12,6 @@ build-and-push-stage:
       artifacts: true
   only:
     - stage
-    - feature-test
   retry: 1
 
 #########################################################################
@@ -20,7 +19,6 @@ build-and-push-stage:
 publish-to-server-stage:
   stage: deploy-stage-pipeline
   before_script:
-    - exec &>/dev/null
     - set -o allexport
     - source server.env
     - source app.env
@@ -40,7 +38,6 @@ publish-to-server-stage:
       'cd /opt/messenger/backend/socket-gateway-service && docker compose -f docker-compose.yml up -d'
   only:
     - stage
-    - feature-test
   tags:
     - matfa-software-project
   needs:
