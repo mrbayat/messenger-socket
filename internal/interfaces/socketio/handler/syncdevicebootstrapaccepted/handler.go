@@ -27,6 +27,7 @@ package syncdevicebootstrapaccepted
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 
 	"github.com/matfagroup/otelkit/wskit"
@@ -160,6 +161,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// never the payload — the service enforces caller == primaryDeviceId.
 	// chatsCount is validated non-nil + non-negative above, so the deref
 	// is safe.
+	fmt.Println("syncdevicebootstrapaccepted 11111")
 	sess, authorized, err := h.bootstrap.AcceptBootstrap(ctx, payload.SessionID, payload.TargetDeviceID, session.DeviceID, *payload.ChatsCount)
 	if err != nil {
 		// Infra failures are logged, never emitted.
@@ -171,6 +173,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// Unauthorized / no session / sessionId mismatch — stay silent.
 		return nil
 	}
+	fmt.Println("syncdevicebootstrapaccepted 2222")
 
 	// Tell the accepting (primary) device to begin the batch transfer.
 	// Best-effort: a dropped socket is logged, not surfaced.

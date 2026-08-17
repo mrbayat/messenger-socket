@@ -159,6 +159,7 @@ func (h *Handler) Bind(s *socket.Socket) {
 // caller == primaryDeviceId. Returns nil for every HANDLED outcome; non-nil
 // only for genuinely unexpected infra failures.
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
+	fmt.Println("syncdevicebootstrapbatch 111111")
 	session, ok := h.sessions.Get(socketID)
 	if !ok {
 		// Auth middleware should have gated this; defensive silent return.
@@ -199,14 +200,15 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// and the LAST batch is batchIndex == totalBatches. The TotalBatches > 0
 	// guard keeps isLast false when there are no batches (chatsCount == 0).
 	isLast := sess.TotalBatches > 0 && *payload.BatchIndex == sess.TotalBatches
-
+	fmt.Println("syncdevicebootstrapbatch 22222")
 	// Relay to web ONLY for a freshly-applied batch. A DUPLICATE was already
 	// persisted + relayed on its first processing, so re-relaying would
 	// double-send to web — skip it (the service also left state untouched).
 	if outcome == devicebootstrapsvc.BatchApplied {
+		fmt.Println("syncdevicebootstrapbatch 3333")
 		h.relayToWeb(ctx, sess, *payload.BatchIndex, isLast, payload.Conversations)
 	}
-
+	fmt.Println("syncdevicebootstrapbatch 4444")
 	// ALWAYS ack the SENDER (mobile) socket — for a duplicate too, re-emitting
 	// the SAME ack (same payload, rebuilt from the unchanged session) so the
 	// client can continue safely. sess.NextBatchIndex is the session cursor
