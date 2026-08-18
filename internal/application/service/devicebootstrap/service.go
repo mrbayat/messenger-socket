@@ -845,13 +845,10 @@ func (s *Service) AckDataDelivered(ctx context.Context, deviceID, sessionID stri
 // SessionInfo implements BootstrapService.SessionInfo — a read-only,
 // access-checked session lookup. See the interface doc for the contract.
 func (s *Service) SessionInfo(ctx context.Context, deviceID, callerUserID, callerDeviceID string, isAdmin bool) (Session, bool, error) {
-	fmt.Println("SessionInfo 1111", deviceID, callerDeviceID, callerUserID, isAdmin)
 	if deviceID == "" || callerUserID == "" {
 		return Session{}, false, nil
 	}
 	session, found, err := s.readSession(ctx, keys.BootstrapSession(deviceID))
-	fmt.Println("SessionInfo 222", session)
-	fmt.Println("SessionInfo 222", session.DeviceID)
 	if err != nil {
 		return Session{}, false, err
 	}
