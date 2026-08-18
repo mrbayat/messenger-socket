@@ -26,6 +26,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/matfagroup/otelkit/logkit"
@@ -37,6 +38,7 @@ import (
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
+	messagestatequerysvc "socket-gateway-service/internal/application/service/messagestatequery"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/service/useronlinedevices"
@@ -132,6 +134,12 @@ type IdentifyAckConfig struct {
 	Socket IdentifyAckSocketConfig `json:"socket"`
 }
 
+type IdentifyAckMessageState struct {
+	ChatID             string `json:"chatId"`
+	LastSeenMsgID      string `json:"lastSeenMsgId"`
+	LastDeliveredMsgID string `json:"lastDeliveredMsgId"`
+}
+
 // IdentifyAckData is the data block of the IDENTIFY_ACK envelope.
 // The full wire shape (matching every other server→client frame
 // in this gateway) is response.Success(EventIdentifyAck, IdentifyAckData):
@@ -158,9 +166,10 @@ type IdentifyAckConfig struct {
 // back here (and a sibling type) at that point with real key
 // material; do NOT re-introduce empty placeholders.
 type IdentifyAckData struct {
-	Profile IdentifyAckProfile `json:"profile"`
-	Config  IdentifyAckConfig  `json:"config"`
-	Devices []string           `json:"devices"`
+	Profile       IdentifyAckProfile        `json:"profile"`
+	Config        IdentifyAckConfig         `json:"config"`
+	Devices       []string                  `json:"devices"`
+	MessageStates []IdentifyAckMessageState `json:"messageStates"`
 }
 
 // Handler implements handler.Registrar for the IDENTIFY event.
@@ -175,18 +184,19 @@ type IdentifyAckData struct {
 //   - errors    — centralised SocketErrorResponder (BAD_REQUEST /
 //     INTERNAL_SERVER_ERROR paths).
 type Handler struct {
-	store           socketsession.SocketSessionStore
-	dispatch        dispatcher.Dispatcher
-	errors          domainsocketio.SocketErrorResponder
-	publisher       port.Publisher
-	onlineSubject   DeviceOnlineSubject
-	async           port.AsyncRunner
-	bootstrap       usercachebootstrap.UserCacheBootstrapService
-	userDeviceQuery userdevicequery.UserDeviceQueryService
-	onlineDevices   useronlinedevices.UserOnlineDevicesService
-	adminDevices    adminonlinedevice.AdminOnlineDeviceService
-	sync            *devicesyncsvc.Service
-	ackCfg          AckConfig
+	store             socketsession.SocketSessionStore
+	dispatch          dispatcher.Dispatcher
+	errors            domainsocketio.SocketErrorResponder
+	publisher         port.Publisher
+	onlineSubject     DeviceOnlineSubject
+	async             port.AsyncRunner
+	bootstrap         usercachebootstrap.UserCacheBootstrapService
+	userDeviceQuery   userdevicequery.UserDeviceQueryService
+	messageStateQuery messagestatequerysvc.MessageStateQueryService
+	onlineDevices     useronlinedevices.UserOnlineDevicesService
+	adminDevices      adminonlinedevice.AdminOnlineDeviceService
+	sync              *devicesyncsvc.Service
+	ackCfg            AckConfig
 }
 
 // DeviceOnlineSubject is the NATS subject used to publish device-online
@@ -211,24 +221,26 @@ func NewHandler(
 	async port.AsyncRunner,
 	bootstrap usercachebootstrap.UserCacheBootstrapService,
 	userDeviceQuery userdevicequery.UserDeviceQueryService,
+	messageStateQuery messagestatequerysvc.MessageStateQueryService,
 	onlineDevices useronlinedevices.UserOnlineDevicesService,
 	adminDevices adminonlinedevice.AdminOnlineDeviceService,
 	sync *devicesyncsvc.Service,
 	ackCfg AckConfig,
 ) *Handler {
 	return &Handler{
-		store:           store,
-		dispatch:        dispatch,
-		errors:          errors,
-		publisher:       publisher,
-		onlineSubject:   onlineSubject,
-		async:           async,
-		bootstrap:       bootstrap,
-		userDeviceQuery: userDeviceQuery,
-		onlineDevices:   onlineDevices,
-		adminDevices:    adminDevices,
-		sync:            sync,
-		ackCfg:          ackCfg,
+		store:             store,
+		dispatch:          dispatch,
+		errors:            errors,
+		publisher:         publisher,
+		onlineSubject:     onlineSubject,
+		async:             async,
+		bootstrap:         bootstrap,
+		userDeviceQuery:   userDeviceQuery,
+		messageStateQuery: messageStateQuery,
+		onlineDevices:     onlineDevices,
+		adminDevices:      adminDevices,
+		sync:              sync,
+		ackCfg:            ackCfg,
 	}
 }
 
@@ -383,15 +395,55 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		// failing IDENTIFY — the device list is informational, not
 		// auth-critical, and a session that already loaded
 		// successfully in Step 2 deserves to complete.
-		otherDevices, err := h.userDeviceQuery.GetOtherUserDeviceIDs(ctx, session.UserID, session.DeviceID)
-		if err != nil {
-			slog.Warn("identify: device list fetch failed; degrading IDENTIFY_ACK to empty devices",
-				"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
-			otherDevices = []string{}
-		}
-		if otherDevices == nil {
-			otherDevices = []string{}
-		}
+		var (
+			otherDevices  []string
+			messageStates []IdentifyAckMessageState
+		)
+
+		var wg sync.WaitGroup
+		wg.Add(2)
+
+		go func() {
+			defer wg.Done()
+			v, err := h.userDeviceQuery.GetOtherUserDeviceIDs(ctx, session.UserID, session.DeviceID)
+			if err != nil {
+				slog.Warn("identify: device list fetch failed; degrading IDENTIFY_ACK to empty devices",
+					"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
+				otherDevices = []string{}
+				return
+			}
+			if v == nil {
+				v = []string{}
+			}
+			otherDevices = v
+		}()
+
+		go func() {
+			defer wg.Done()
+			states, err := h.messageStateQuery.GetMessageStates(ctx, session.UserID)
+			if err != nil {
+				slog.Warn("identify: message states fetch failed; degrading IDENTIFY_ACK to empty messageStates",
+					"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
+				messageStates = []IdentifyAckMessageState{}
+				return
+			}
+			if len(states) == 0 {
+				messageStates = []IdentifyAckMessageState{}
+				return
+			}
+			out := make([]IdentifyAckMessageState, 0, len(states))
+			for _, s := range states {
+				out = append(out, IdentifyAckMessageState{
+					ChatID:             s.ChatID,
+					LastSeenMsgID:      s.LastSeenMsgID,
+					LastDeliveredMsgID: s.LastDeliveredMsgID,
+				})
+			}
+			messageStates = out
+		}()
+
+		wg.Wait()
+
 		// Step 5 — emit IDENTIFY_ACK LAST. Wire shape matches every
 		// other server→client frame: emit via port.Emitter on the
 		// fixed event.MessageChannel ("message") with a
@@ -411,7 +463,8 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 					MaxAttempts:                   h.ackCfg.MaxAttempts,
 				},
 			},
-			Devices: otherDevices,
+			Devices:       otherDevices,
+			MessageStates: messageStates,
 		}
 
 		if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(EventIdentifyAck, ack)); err != nil {

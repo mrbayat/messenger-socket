@@ -46,6 +46,12 @@ func TestUserDeviceKeys(t *testing.T) {
 	assert.Equal(t, "user:u1:online-devices", UserOnlineDevices("u1"))
 }
 
+func TestMessageStateKeys(t *testing.T) {
+	assert.Equal(t, "message_state:u1", MessageState("u1"))
+	assert.Equal(t, "delivered:chat-1", MessageStateDeliveredField("chat-1"))
+	assert.Equal(t, "seen:chat-1", MessageStateSeenField("chat-1"))
+}
+
 func TestSyncKeys(t *testing.T) {
 	assert.Equal(t, "sync:device:bootstrap:session:d1", BootstrapSession("d1"))
 	assert.Equal(t, "sync:device:bootstrap:allow:d1", BootstrapAllow("d1"))

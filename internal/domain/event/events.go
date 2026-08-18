@@ -191,10 +191,10 @@ const (
 	// acked so the sender's UI can render "✓✓ delivered" with
 	// per-device granularity if it cares.
 	//
-	// Idempotency: only the FIRST device of a given user to ack
-	// triggers this broadcast (gated by MessageAckTracker.MarkFirst).
-	// Subsequent acks from the same user's other devices get the
-	// local echo but do NOT re-broadcast.
+	// Idempotency: fanout and Kafka publish only when the receiver's
+	// delivered cursor advances (gated by messagestatecursor).
+	// Subsequent acks with the same or older cursor get the local
+	// echo but do NOT re-broadcast.
 	DirectMessageDeliveredConfirm = "DIRECT_MESSAGE_DELIVERED_CONFIRM"
 
 	// DirectMessageSeenAck is the receiver-side read-receipt event.

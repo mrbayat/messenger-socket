@@ -1,0 +1,33 @@
+// message-state service contract — gateway/client RPC contract.
+//
+// Versioned at v1 — schema-breaking changes go to v2 alongside this
+// file rather than mutating the existing one, so peer services can
+// roll out independently. The Go output stays under
+// internal/infrastructure/grpc/gen/ via `option go_package`.
+//
+// Generated Go code lands at:
+//   internal/infrastructure/grpc/gen/messagestate/v1/
+syntax = "proto3";
+
+package messagestate.v1;
+
+option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/message_state/v1;messagestatev1";
+
+service MessageStateService {
+  rpc GetMessageStates(GetMessageStatesRequest) returns (GetMessageStatesResponse);
+}
+
+message GetMessageStatesRequest {
+  string user_id = 1;
+}
+
+message GetMessageStatesResponse {
+  repeated ChatMessageState states = 1;
+}
+
+message ChatMessageState {
+  string chat_id = 1;
+  string last_seen_msg_id = 2;
+  string last_delivered_msg_id = 3;
+}
+

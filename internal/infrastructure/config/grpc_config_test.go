@@ -72,6 +72,7 @@ func TestGRPCConfig_Validate_AggregatesSubConfigs(t *testing.T) {
 		Media:            valid,
 		UserDeviceCache:  valid,
 		DeviceEventStore: valid,
+		MessageState:     valid,
 	}
 	require.NoError(t, c.Validate())
 

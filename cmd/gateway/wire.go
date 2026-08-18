@@ -70,7 +70,9 @@ import (
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	editdirectmessagevalidatorsvc "socket-gateway-service/internal/application/service/editdirectmessagevalidator"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
-	messageacktrackersvc "socket-gateway-service/internal/application/service/messageacktracker"
+	messagestatecursorsvc "socket-gateway-service/internal/application/service/messagestatecursor"
+	messagestatepublishersvc "socket-gateway-service/internal/application/service/messagestatepublisher"
+	messagestatequerysvc "socket-gateway-service/internal/application/service/messagestatequery"
 	notificationdispatchersvc "socket-gateway-service/internal/application/service/notificationdispatcher"
 	notificationhandlersvc "socket-gateway-service/internal/application/service/notificationhandler"
 	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
@@ -110,6 +112,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/config"
 	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
 	mediaclient "socket-gateway-service/internal/infrastructure/grpc/client/media"
+	messagestateclient "socket-gateway-service/internal/infrastructure/grpc/client/message_state"
 	useraccountclient "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
 	userdevicecacheclient "socket-gateway-service/internal/infrastructure/grpc/client/user_device_cache"
 	userpresenceclient "socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
@@ -302,10 +305,13 @@ var handlersSet = wire.NewSet(
 	directmessagedeliveredackvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageDeliveredAckValidator), new(*directmessagedeliveredackvalidatorsvc.Service)),
 
-	messageacktrackersvc.NewService,
-	wire.Bind(new(directmessage.MessageAckTracker), new(*messageacktrackersvc.Service)),
+	messagestatecursorsvc.NewService,
+	wire.Bind(new(messagestatecursorsvc.CursorChecker), new(*messagestatecursorsvc.Service)),
 
-	// DIRECT_MESSAGE_DELIVERED_CONFIRM — first-delivery confirm to
+	messagestatepublishersvc.NewService,
+	wire.Bind(new(port.MessageStatePublisher), new(*messagestatepublishersvc.Service)),
+
+	// DIRECT_MESSAGE_DELIVERED_CONFIRM
 	// the SENDER's devices via the substrate (replaces the legacy
 	// inline UserPersonal broadcast). Same migration shape as
 	// every other state-sync event (delete-for-me / clear / pin /
@@ -607,6 +613,11 @@ var grpcSet = wire.NewSet(
 	// Used by Phase 3 device replay (devicereplay.LoadBatch).
 	deviceeventstoreclient.New,
 	wire.Bind(new(port.DeviceEventStoreClient), new(*deviceeventstoreclient.Client)),
+
+	// MessageStateClient — gateway → message-state-service.
+	// Used by IDENTIFY to inline per-chat cursors from cache-first.
+	messagestateclient.New,
+	wire.Bind(new(port.MessageStateClient), new(*messagestateclient.Client)),
 )
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner
@@ -794,6 +805,11 @@ var applicationServicesSet = wire.NewSet(
 	// rather than re-implementing the orchestration.
 	userdevicequerysvc.NewService,
 	wire.Bind(new(userdevicequerysvc.UserDeviceQueryService), new(*userdevicequerysvc.Service)),
+
+	// MessageStateQueryService — cache-first orchestration for
+	// per-chat persisted cursors stored in Redis.
+	messagestatequerysvc.NewService,
+	wire.Bind(new(messagestatequerysvc.MessageStateQueryService), new(*messagestatequerysvc.Service)),
 
 	// UserOnlineDevicesService — gateway-owned Redis SET tracking
 	// CURRENTLY-CONNECTED devices per user. Populated on
