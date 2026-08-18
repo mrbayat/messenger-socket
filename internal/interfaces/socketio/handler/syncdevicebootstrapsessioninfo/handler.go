@@ -36,7 +36,8 @@ import (
 )
 
 // codeInvalidPayload is the sync:error code emitted on every client-fault path.
-const codeInvalidPayload = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo"
+const codeInvalidPayload1 = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo"
+const codeInvalidPayload2 = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo"
 
 // sessionInfoPayload is the inbound wire shape.
 type sessionInfoPayload struct {
@@ -113,7 +114,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	payload, ok := decode(args)
 	if !ok || payload.DeviceID == "" {
-		h.emitError(ctx, socketID, codeInvalidPayload)
+		h.emitError(ctx, socketID, codeInvalidPayload1)
 		return nil
 	}
 
@@ -123,7 +124,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return fmt.Errorf("sync bootstrap:session:info: %w", err)
 	}
 	if !valid {
-		h.emitError(ctx, socketID, codeInvalidPayload)
+		h.emitError(ctx, socketID, codeInvalidPayload2)
 		return nil
 	}
 
