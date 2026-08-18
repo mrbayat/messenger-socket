@@ -53,7 +53,7 @@ func (uc *DeliverMessage) Route(ctx context.Context, m routing.OutboundMessage) 
 
 	outcome.Targets = res.Table.Len()
 	for _, b := range res.Table.Buckets() {
-		fmt.Println("11111111111111 > ", b)
+		fmt.Println("11111111111111 > ", b.NodeID, b.Shard, b.SocketIDs)
 		targets := make([]port.InboxTarget, 0, len(b.SocketIDs))
 		for _, sid := range b.SocketIDs {
 			rcpt := res.Identity[sid]
