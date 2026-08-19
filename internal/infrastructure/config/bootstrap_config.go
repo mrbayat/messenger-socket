@@ -23,4 +23,26 @@ type BootstrapConfig struct {
 	// mirroring LastMessageCount — so a misconfigured knob degrades
 	// gracefully instead of failing startup or dividing by zero.
 	ChatsBatchSize int `mapstructure:"CHATS_BATCH_SIZE"`
+
+	// EstimatedSecondsPerBatch is the advisory seconds-per-batch
+	// multiplier used to compute estimatedDuration for the web
+	// device's sync:device:bootstrap:accepted frame
+	// (estimatedDuration = min(TotalBatches * EstimatedSecondsPerBatch,
+	// EstimatedDurationMax)). Fractional values are allowed (e.g. 1.5).
+	// Default 1.2 when the env var is unset. A non-positive value is
+	// soft-corrected to the default by the composition-root provider.
+	EstimatedSecondsPerBatch float64 `mapstructure:"BOOTSTRAP_ESTIMATED_SECONDS_PER_BATCH"`
+
+	// EstimatedDurationMax is the ceiling (seconds) applied to
+	// estimatedDuration. Default 10 when the env var is unset. A
+	// non-positive value is soft-corrected to the default by the
+	// composition-root provider.
+	EstimatedDurationMax float64 `mapstructure:"BOOTSTRAP_ESTIMATED_DURATION_MAX"`
+
+	// TimeoutSeconds is the advisory wait window (seconds) advertised
+	// to the web client in sync:device:bootstrap:started as
+	// bootstrapTimeout. Default 5 when the env var is unset. A
+	// non-positive value is soft-corrected to the default by the
+	// composition-root provider.
+	TimeoutSeconds int `mapstructure:"BOOTSTRAP_TIMEOUT"`
 }

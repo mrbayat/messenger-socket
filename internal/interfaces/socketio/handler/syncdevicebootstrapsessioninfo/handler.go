@@ -4,9 +4,8 @@
 //
 // Access: the requesting user's userId must own the session; non-admins may
 // only read their OWN device's session, admins may read any of the user's
-// device sessions. For non-admins the response also carries the acked-batch
-// indices from the BootstrapDataAcked set. ALL session/Redis logic lives in
-// the service; this handler is transport-only and mutates nothing.
+// device sessions. ALL session/Redis logic lives in the service; this
+// handler is transport-only and mutates nothing.
 //
 // Error policy (mirrors the sibling bootstrap handlers):
 //   - Client-fault (bad shape, missing session, user/device mismatch) → emit
@@ -44,18 +43,14 @@ type sessionInfoPayload struct {
 	DeviceID string `json:"deviceId"`
 }
 
-// sessionInfoData is the outbound response data block. AckedBatches is a
-// *[]int so it is OMITTED for admins (nil) but emitted as [] for non-admins
-// with an empty set (a non-nil empty slice marshals to []).
+// sessionInfoData is the outbound response data block.
 type sessionInfoData struct {
-	PrimaryDeviceID    string `json:"primaryDeviceId"`
-	NextBatchIndex     int    `json:"nextBatchIndex"`
-	TotalBatches       int    `json:"totalBatches"`
-	ChatsBatchSize     int    `json:"chatsBatchSize"`
-	LastDeliveredBatch int    `json:"lastDeliveredBatch"`
-	TargetDeviceID     string `json:"targetDeviceId"`
-	Status             string `json:"status"`
-	AckedBatches       *[]int `json:"ackedBatches,omitempty"`
+	PrimaryDeviceID string `json:"primaryDeviceId"`
+	NextBatchIndex  int    `json:"nextBatchIndex"`
+	TotalBatches    int    `json:"totalBatches"`
+	ChatsBatchSize  int    `json:"chatsBatchSize"`
+	TargetDeviceID  string `json:"targetDeviceId"`
+	Status          string `json:"status"`
 }
 
 // syncErrorData is the data block of a sync:error frame.
@@ -129,22 +124,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	data := sessionInfoData{
-		PrimaryDeviceID:    sess.PrimaryDeviceID,
-		NextBatchIndex:     sess.NextBatchIndex,
-		TotalBatches:       sess.TotalBatches,
-		ChatsBatchSize:     sess.ChatsBatchSize,
-		LastDeliveredBatch: sess.LastDeliveredBatch,
-		TargetDeviceID:     payload.DeviceID,
-		Status:             sess.Status, // e.g. pending / in_progress / completed
-	}
-	// Non-admins additionally get the acked-batch list ([] when none); admins
-	// omit it.
-	if !isAdmin {
-		acked, err := h.bootstrap.AckedBatches(ctx, sess.SessionID)
-		if err != nil {
-			return fmt.Errorf("sync bootstrap:session:info: %w", err)
-		}
-		data.AckedBatches = &acked
+		PrimaryDeviceID: sess.PrimaryDeviceID,
+		NextBatchIndex:  sess.NextBatchIndex,
+		TotalBatches:    sess.TotalBatches,
+		ChatsBatchSize:  sess.ChatsBatchSize,
+		TargetDeviceID:  payload.DeviceID,
+		Status:          sess.Status,
 	}
 
 	frame := response.Success(event.SyncDeviceBootstrapSessionInfo, data)

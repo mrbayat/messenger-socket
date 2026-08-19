@@ -161,7 +161,8 @@ import (
 	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/resumeaccesstoken"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapbatch"
-	syncdevicebootstrapdataackhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapdataack"
+	syncdevicebootstrapcompletedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapcompleted"
+	syncdevicebootstrapgetconversionshandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapgetconversions"
 	syncdevicebootstrapsessioninfohandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapsessioninfo"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresencecontacts"
@@ -760,6 +761,9 @@ var applicationServicesSet = wire.NewSet(
 	wire.Bind(new(devicebootstrapsvc.BootstrapService), new(*devicebootstrapsvc.Service)),
 	provideBootstrapScopeLastMessageCount,
 	provideChatsBatchSize,
+	provideBootstrapEstimatedSecondsPerBatch,
+	provideBootstrapEstimatedDurationMax,
+	provideBootstrapTimeout,
 	syncdevicerequestbootstraphandler.NewHandler,
 	// Phase 4 — the primary device's silent acceptance
 	// (sync:device:bootstrap:accepted), advancing the session
@@ -769,11 +773,10 @@ var applicationServicesSet = wire.NewSet(
 	// same BootstrapService (persist-first + atomic CAS advance), relays
 	// to the targetDeviceId web device via sync:device:bootstrap:data.
 	syncdevicebootstrapbatchhandler.NewHandler,
-	// Phase 2 — web data-ack (sync:device:bootstrap:data:ack). Records the
-	// web-delivered batch index in a per-session SADD set and acks back.
-	syncdevicebootstrapdataackhandler.NewHandler,
 	// Read-only session-info query (sync:device:bootstrap:session:info).
 	syncdevicebootstrapsessioninfohandler.NewHandler,
+	syncdevicebootstrapgetconversionshandler.NewHandler,
+	syncdevicebootstrapcompletedhandler.NewHandler,
 
 	// Disconnect-time checkpoint publish. Reads the substrate's
 	// current device_seq from Redis and publishes one message to

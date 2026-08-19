@@ -137,6 +137,9 @@ var envKeys = []string{
 	"DEVICE_REPLAY_BATCH_SIZE",
 	"BOOTSTRAP_SCOPE_LAST_MESSAGE_COUNT",
 	"CHATS_BATCH_SIZE",
+	"BOOTSTRAP_ESTIMATED_SECONDS_PER_BATCH",
+	"BOOTSTRAP_ESTIMATED_DURATION_MAX",
+	"BOOTSTRAP_TIMEOUT",
 	"IDENTIFY_HEARTBEAT_INTERVAL_MS",
 	"IDENTIFY_INITIAL_DELAY_MS",
 	"IDENTIFY_MAX_DELAY_MS",
@@ -238,6 +241,11 @@ func Load() (*Config, error) {
 	// Chats-per-batch default — 5 when the env var is unset (see
 	// BootstrapConfig.ChatsBatchSize). Drives totalBatches on accept.
 	v.SetDefault("CHATS_BATCH_SIZE", 5)
+	// Advisory seconds-per-batch for the web accepted frame's
+	// estimatedDuration (see BootstrapConfig.EstimatedSecondsPerBatch).
+	v.SetDefault("BOOTSTRAP_ESTIMATED_SECONDS_PER_BATCH", 1.2)
+	v.SetDefault("BOOTSTRAP_ESTIMATED_DURATION_MAX", 10)
+	v.SetDefault("BOOTSTRAP_TIMEOUT", 5)
 	// IDENTIFY_ACK config defaults (see IdentifyConfig). Base heartbeat
 	// + the client's reconnect backoff policy. MaxAttempts default 0 =
 	// unlimited.

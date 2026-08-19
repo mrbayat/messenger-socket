@@ -55,15 +55,21 @@ const scopeModeRecentPerChat = "recent_per_chat"
 // composition root's provideBootstrapScopeLastMessageCount.
 type ScopeLastMessageCount int
 
+// BootstrapTimeout is the env-sourced wait window (seconds) advertised
+// to the web client as bootstrapTimeout. A distinct type so Wire
+// injects the configured value unambiguously.
+type BootstrapTimeout int
+
 // bootstrapStartedData is the data block of the
 // sync:device:bootstrap:started frame (rides inside the standard
 // {event, status, data} envelope).
 type bootstrapStartedData struct {
-	SessionID       string `json:"sessionId"`
-	Status          string `json:"status"`
-	PrimaryDeviceID string `json:"primaryDeviceId"`
-	PrimaryStatus   string `json:"primaryStatus"`
-	NextBatchIndex  int    `json:"nextBatchIndex"`
+	SessionID        string `json:"sessionId"`
+	Status           string `json:"status"`
+	PrimaryDeviceID  string `json:"primaryDeviceId"`
+	PrimaryStatus    string `json:"primaryStatus"`
+	NextBatchIndex   int    `json:"nextBatchIndex"`
+	BootstrapTimeout int    `json:"bootstrapTimeout"`
 }
 
 // syncErrorData is the data block of a sync:error frame: a single
@@ -100,6 +106,7 @@ type Handler struct {
 	sessions         socketsession.SocketSessionStore
 	bootstrap        devicebootstrapsvc.BootstrapService
 	lastMessageCount ScopeLastMessageCount
+	timeout          BootstrapTimeout
 }
 
 // NewHandler wires the handler.
@@ -109,8 +116,16 @@ func NewHandler(
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 	lastMessageCount ScopeLastMessageCount,
+	timeout BootstrapTimeout,
 ) *Handler {
-	return &Handler{bootstrap: bootstrap, dispatch: dispatch, errors: errors, sessions: sessions, lastMessageCount: lastMessageCount}
+	return &Handler{
+		bootstrap:        bootstrap,
+		dispatch:         dispatch,
+		errors:           errors,
+		sessions:         sessions,
+		lastMessageCount: lastMessageCount,
+		timeout:          timeout,
+	}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -139,7 +154,7 @@ func (h *Handler) Bind(s *socket.Socket) {
 //  1. Session lookup (defensive — auth middleware already gated it).
 //  2. Reject admin devices — this flow is for normal user devices only.
 //  3. Delegate to BootstrapService (primary-device lookup + idempotent
-//     create-or-reuse of the Redis session + requesting-devices set).
+//     create-or-reuse of the Redis session).
 //  4. Notify the ONLINE primary (mobile) device (Phase 3, best-effort).
 //  5. Emit sync:device:bootstrap:started.
 //
@@ -186,11 +201,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 
 	// (5) Acknowledge with the initial bootstrap state.
 	started := response.Success(event.SyncDeviceBootstrapStarted, bootstrapStartedData{
-		SessionID:       sess.SessionID,
-		Status:          sess.Status,
-		PrimaryDeviceID: sess.PrimaryDeviceID,
-		PrimaryStatus:   sess.PrimaryStatus,
-		NextBatchIndex:  sess.NextBatchIndex,
+		SessionID:        sess.SessionID,
+		Status:           sess.Status,
+		PrimaryDeviceID:  sess.PrimaryDeviceID,
+		PrimaryStatus:    sess.PrimaryStatus,
+		NextBatchIndex:   sess.NextBatchIndex,
+		BootstrapTimeout: int(h.timeout),
 	})
 	if err := h.dispatch.EmitLocal(ctx, socketID, started); err != nil {
 		// Socket dropped mid-flow — the session is already persisted;
@@ -214,7 +230,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 //   - Best-effort: a notify failure is logged and swallowed; it must
 //     not affect the web client's started ack.
 func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstrapsvc.Session) {
-	if sess.PrimaryStatus != devicebootstrapsvc.PrimaryOnline || sess.PrimaryDeviceID == "" {
+	if sess.PrimaryDeviceID == "" {
 		return
 	}
 
@@ -229,6 +245,7 @@ func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstraps
 			LastMessageCount: int(h.lastMessageCount),
 		},
 	})
+
 	if err := h.dispatch.RouteToDevice(ctx, sess.UserID, sess.PrimaryDeviceID, frame); err != nil {
 		slog.Warn("sync request_bootstrap: notify primary device failed (best-effort)",
 			"session_id", sess.SessionID,

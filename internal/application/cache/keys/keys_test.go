@@ -55,10 +55,8 @@ func TestMessageStateKeys(t *testing.T) {
 func TestSyncKeys(t *testing.T) {
 	assert.Equal(t, "sync:device:bootstrap:session:d1", BootstrapSession("d1"))
 	assert.Equal(t, "sync:device:bootstrap:allow:d1", BootstrapAllow("d1"))
-	assert.Equal(t, "sync:device:bootstrap:requested_devices:u1", BootstrapRequestedDevices("u1"))
 	assert.Equal(t, "sync:device:bootstrap:batches:s1:0", BootstrapBatch("s1", 0))
 	assert.Equal(t, "sync:device:bootstrap:batches:s1:42", BootstrapBatch("s1", 42))
-	assert.Equal(t, "sync:device:bootstrap:data:acked:s1", BootstrapDataAcked("s1"))
 }
 
 func TestMessageAckHash(t *testing.T) {
