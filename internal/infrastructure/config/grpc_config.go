@@ -94,6 +94,7 @@ type GRPCConfig struct {
 	Media            GRPCServiceConfig
 	UserDeviceCache  GRPCServiceConfig
 	DeviceEventStore GRPCServiceConfig
+	MessageState     GRPCServiceConfig
 }
 
 // Validate runs each sub-config's Validate.
@@ -111,6 +112,9 @@ func (c GRPCConfig) Validate() error {
 		return err
 	}
 	if err := c.DeviceEventStore.Validate("DEVICE_EVENT_STORE_GRPC"); err != nil {
+		return err
+	}
+	if err := c.MessageState.Validate("MESSAGE_STATE_GRPC"); err != nil {
 		return err
 	}
 	return nil

@@ -39,8 +39,8 @@
 //     members via directed routing (RouteToDevice per member). Member
 //     resolution is status-aware:
 //     - pending + leaver is the caller → notify every
-//       receiverDeviceID from CallSignalingData.Envelopes (the
-//       ringing callee devices; they are not yet in call:members).
+//     receiverDeviceID from CallSignalingData.Envelopes (the
+//     ringing callee devices; they are not yet in call:members).
 //     - otherwise → ListCallMembers from the call:members Hash.
 //     The leaver's own device is excluded (already removed from the
 //     Hash when using ListCallMembers; envelopes never include the
@@ -59,6 +59,8 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+
+	"github.com/matfagroup/otelkit/logkit"
 
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
@@ -169,7 +171,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	userID := session.UserID
 
 	if err := h.validator.Validate(payload); err != nil {
-		_ = err
+		slog.WarnContext(ctx, "bad request: validation failed",
+			slog.String("event", h.Event()),
+			slog.String("socket_id", socketID),
+			slog.Any("error", err),
+			logkit.Component("socketio"),
+		)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}

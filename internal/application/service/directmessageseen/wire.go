@@ -49,7 +49,7 @@ const WireEventDirectMessageSeen = "DIRECT_MESSAGE_SEEN"
 //
 // Wire fields:
 //   - chatId
-//   - messageIds  (the batch of first-seen message ids)
+//   - lastSeenMsgId  (receiver's seen cursor)
 //
 // ADDED by the substrate migration:
 //   - deviceEventSeq — the per-device monotonic sequence allocated
@@ -71,14 +71,14 @@ const WireEventDirectMessageSeen = "DIRECT_MESSAGE_SEEN"
 //	  "status": "success",
 //	  "data": {
 //	    "deviceEventSeq": 156,
-//	    "chatId":         "chat_1",
-//	    "messageIds":     ["msg_1", "msg_2"]
+//	    "chatId":        "chat_1",
+//	    "lastSeenMsgId": "msg_10"
 //	  }
 //	}
 type DirectMessageSeenWirePayload struct {
-	DeviceEventSeq int64    `json:"deviceEventSeq"`
-	ChatID         string   `json:"chatId"`
-	MessageIDs     []string `json:"messageIds"`
+	DeviceEventSeq int64  `json:"deviceEventSeq"`
+	ChatID         string `json:"chatId"`
+	LastSeenMsgID  string `json:"lastSeenMsgId"`
 }
 
 // toDirectMessageSeenWirePayload is the substrate-to-wire
@@ -88,7 +88,7 @@ type DirectMessageSeenWirePayload struct {
 // FIELD MAPPINGS:
 //   - envelope.DeviceSeq           → data.deviceEventSeq  (rename)
 //   - envelope.Payload.ChatID      → data.chatId          (verbatim)
-//   - envelope.Payload.MessageIDs  → data.messageIds      (verbatim)
+//   - envelope.Payload.LastSeenMsgID → data.lastSeenMsgId (verbatim)
 //
 // DROPPED (internal-only, never leak to clients):
 //   - envelope.EventType
@@ -109,7 +109,7 @@ func toDirectMessageSeenWirePayload(envelope deviceevent.DeviceEvent) any {
 		DirectMessageSeenWirePayload{
 			DeviceEventSeq: envelope.DeviceSeq,
 			ChatID:         payload.ChatID,
-			MessageIDs:     payload.MessageIDs,
+			LastSeenMsgID:  payload.LastSeenMsgID,
 		},
 	)
 }

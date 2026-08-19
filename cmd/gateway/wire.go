@@ -71,7 +71,9 @@ import (
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	editdirectmessagevalidatorsvc "socket-gateway-service/internal/application/service/editdirectmessagevalidator"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
-	messageacktrackersvc "socket-gateway-service/internal/application/service/messageacktracker"
+	messagestatecursorsvc "socket-gateway-service/internal/application/service/messagestatecursor"
+	messagestatepublishersvc "socket-gateway-service/internal/application/service/messagestatepublisher"
+	messagestatequerysvc "socket-gateway-service/internal/application/service/messagestatequery"
 	notificationdispatchersvc "socket-gateway-service/internal/application/service/notificationdispatcher"
 	notificationhandlersvc "socket-gateway-service/internal/application/service/notificationhandler"
 	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
@@ -111,6 +113,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/config"
 	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
 	mediaclient "socket-gateway-service/internal/infrastructure/grpc/client/media"
+	messagestateclient "socket-gateway-service/internal/infrastructure/grpc/client/message_state"
 	useraccountclient "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
 	userdevicecacheclient "socket-gateway-service/internal/infrastructure/grpc/client/user_device_cache"
 	userpresenceclient "socket-gateway-service/internal/infrastructure/grpc/client/user_presence"
@@ -160,7 +163,8 @@ import (
 	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/resumeaccesstoken"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapbatch"
-	syncdevicebootstrapdataackhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapdataack"
+	syncdevicebootstrapcompletedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapcompleted"
+	syncdevicebootstrapgetconversionshandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapgetconversions"
 	syncdevicebootstrapsessioninfohandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapsessioninfo"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresencecontacts"
@@ -304,10 +308,13 @@ var handlersSet = wire.NewSet(
 	directmessagedeliveredackvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageDeliveredAckValidator), new(*directmessagedeliveredackvalidatorsvc.Service)),
 
-	messageacktrackersvc.NewService,
-	wire.Bind(new(directmessage.MessageAckTracker), new(*messageacktrackersvc.Service)),
+	messagestatecursorsvc.NewService,
+	wire.Bind(new(messagestatecursorsvc.CursorChecker), new(*messagestatecursorsvc.Service)),
 
-	// DIRECT_MESSAGE_DELIVERED_CONFIRM — first-delivery confirm to
+	messagestatepublishersvc.NewService,
+	wire.Bind(new(port.MessageStatePublisher), new(*messagestatepublishersvc.Service)),
+
+	// DIRECT_MESSAGE_DELIVERED_CONFIRM
 	// the SENDER's devices via the substrate (replaces the legacy
 	// inline UserPersonal broadcast). Same migration shape as
 	// every other state-sync event (delete-for-me / clear / pin /
@@ -616,6 +623,11 @@ var grpcSet = wire.NewSet(
 	// Used by Phase 3 device replay (devicereplay.LoadBatch).
 	deviceeventstoreclient.New,
 	wire.Bind(new(port.DeviceEventStoreClient), new(*deviceeventstoreclient.Client)),
+
+	// MessageStateClient — gateway → message-state-service.
+	// Used by IDENTIFY to inline per-chat cursors from cache-first.
+	messagestateclient.New,
+	wire.Bind(new(port.MessageStateClient), new(*messagestateclient.Client)),
 )
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner
@@ -758,6 +770,9 @@ var applicationServicesSet = wire.NewSet(
 	wire.Bind(new(devicebootstrapsvc.BootstrapService), new(*devicebootstrapsvc.Service)),
 	provideBootstrapScopeLastMessageCount,
 	provideChatsBatchSize,
+	provideBootstrapEstimatedSecondsPerBatch,
+	provideBootstrapEstimatedDurationMax,
+	provideBootstrapTimeout,
 	syncdevicerequestbootstraphandler.NewHandler,
 	// Phase 4 — the primary device's silent acceptance
 	// (sync:device:bootstrap:accepted), advancing the session
@@ -767,11 +782,10 @@ var applicationServicesSet = wire.NewSet(
 	// same BootstrapService (persist-first + atomic CAS advance), relays
 	// to the targetDeviceId web device via sync:device:bootstrap:data.
 	syncdevicebootstrapbatchhandler.NewHandler,
-	// Phase 2 — web data-ack (sync:device:bootstrap:data:ack). Records the
-	// web-delivered batch index in a per-session SADD set and acks back.
-	syncdevicebootstrapdataackhandler.NewHandler,
 	// Read-only session-info query (sync:device:bootstrap:session:info).
 	syncdevicebootstrapsessioninfohandler.NewHandler,
+	syncdevicebootstrapgetconversionshandler.NewHandler,
+	syncdevicebootstrapcompletedhandler.NewHandler,
 
 	// Disconnect-time checkpoint publish. Reads the substrate's
 	// current device_seq from Redis and publishes one message to
@@ -803,6 +817,11 @@ var applicationServicesSet = wire.NewSet(
 	// rather than re-implementing the orchestration.
 	userdevicequerysvc.NewService,
 	wire.Bind(new(userdevicequerysvc.UserDeviceQueryService), new(*userdevicequerysvc.Service)),
+
+	// MessageStateQueryService — cache-first orchestration for
+	// per-chat persisted cursors stored in Redis.
+	messagestatequerysvc.NewService,
+	wire.Bind(new(messagestatequerysvc.MessageStateQueryService), new(*messagestatequerysvc.Service)),
 
 	// UserOnlineDevicesService — gateway-owned Redis SET tracking
 	// CURRENTLY-CONNECTED devices per user. Populated on

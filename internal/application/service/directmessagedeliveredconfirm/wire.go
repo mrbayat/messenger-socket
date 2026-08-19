@@ -46,13 +46,12 @@ const WireEventDirectMessageDeliveredConfirm = "DIRECT_MESSAGE_DELIVERED_CONFIRM
 // facing `data` shape for the DIRECT_MESSAGE_DELIVERED_CONFIRM
 // event.
 //
-// PRESERVED from the pre-substrate wire contract — ALL FIVE legacy
-// fields kept verbatim:
+// Wire fields:
 //   - chatId
-//   - messageId
-//   - userId      (the receiver-user whose device acked)
-//   - deviceId    (the receiver-device that acked)
-//   - status      (AckType — "DELIVERED" today)
+//   - lastDeliveredMsgId  (receiver's delivered cursor)
+//   - userId              (the receiver-user whose device acked)
+//   - deviceId            (the receiver-device that acked)
+//   - status              (AckType — "DELIVERED" today)
 //
 // ADDED by the substrate migration:
 //   - deviceEventSeq — the per-device monotonic sequence allocated
@@ -69,20 +68,20 @@ const WireEventDirectMessageDeliveredConfirm = "DIRECT_MESSAGE_DELIVERED_CONFIRM
 //	  "status": "success",
 //	  "data": {
 //	    "deviceEventSeq": 155,
-//	    "chatId":         "chat_1",
-//	    "messageId":      "msg_1",
-//	    "userId":         "user_receiver_42",
+//	    "chatId":             "chat_1",
+//	    "lastDeliveredMsgId": "msg_10",
+//	    "userId":             "user_receiver_42",
 //	    "deviceId":       "device_recv_001",
 //	    "status":         "DELIVERED"
 //	  }
 //	}
 type DirectMessageDeliveredConfirmWirePayload struct {
-	DeviceEventSeq int64    `json:"deviceEventSeq"`
-	ChatID         string   `json:"chatId"`
-	MessageIDs     []string `json:"messageIds"`
-	UserID         string   `json:"userId"`
-	DeviceID       string   `json:"deviceId"`
-	Status         string   `json:"status"`
+	DeviceEventSeq     int64  `json:"deviceEventSeq"`
+	ChatID             string `json:"chatId"`
+	LastDeliveredMsgID string `json:"lastDeliveredMsgId"`
+	UserID             string `json:"userId"`
+	DeviceID           string `json:"deviceId"`
+	Status             string `json:"status"`
 }
 
 // toDirectMessageDeliveredConfirmWirePayload is the substrate-to-
@@ -92,7 +91,7 @@ type DirectMessageDeliveredConfirmWirePayload struct {
 // FIELD MAPPINGS:
 //   - envelope.DeviceSeq              → data.deviceEventSeq  (rename)
 //   - envelope.Payload.ChatID         → data.chatId          (verbatim)
-//   - envelope.Payload.MessageIDs     → data.messageIds      (verbatim)
+//   - envelope.Payload.LastDeliveredMsgID → data.lastDeliveredMsgId (verbatim)
 //   - envelope.Payload.UserID         → data.userId          (verbatim)
 //   - envelope.Payload.DeviceID       → data.deviceId        (verbatim)
 //   - envelope.Payload.Status         → data.status          (verbatim)
@@ -115,12 +114,12 @@ func toDirectMessageDeliveredConfirmWirePayload(envelope deviceevent.DeviceEvent
 	return response.Success(
 		WireEventDirectMessageDeliveredConfirm,
 		DirectMessageDeliveredConfirmWirePayload{
-			DeviceEventSeq: envelope.DeviceSeq,
-			ChatID:         payload.ChatID,
-			MessageIDs:     payload.MessageIDs,
-			UserID:         payload.UserID,
-			DeviceID:       payload.DeviceID,
-			Status:         payload.Status,
+			DeviceEventSeq:     envelope.DeviceSeq,
+			ChatID:             payload.ChatID,
+			LastDeliveredMsgID: payload.LastDeliveredMsgID,
+			UserID:             payload.UserID,
+			DeviceID:           payload.DeviceID,
+			Status:             payload.Status,
 		},
 	)
 }

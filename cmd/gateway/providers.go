@@ -82,7 +82,8 @@ import (
 	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/resumeaccesstoken"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapbatch"
-	syncdevicebootstrapdataackhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapdataack"
+	syncdevicebootstrapcompletedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapcompleted"
+	syncdevicebootstrapgetconversionshandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapgetconversions"
 	syncdevicebootstrapsessioninfohandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicebootstrapsessioninfo"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/userpresencecontacts"
@@ -152,14 +153,15 @@ func provideRegistrars(
 	sdrb *syncdevicerequestbootstraphandler.Handler,
 	sdba *syncdevicebootstrapacceptedhandler.Handler,
 	sdbb *syncdevicebootstrapbatchhandler.Handler,
-	sdbda *syncdevicebootstrapdataackhandler.Handler,
 	sdbsi *syncdevicebootstrapsessioninfohandler.Handler,
+	sdbgc *syncdevicebootstrapgetconversionshandler.Handler,
+	sdbc *syncdevicebootstrapcompletedhandler.Handler,
 	// TODO(cleanup): temporary IDENTIFY handler — remove when the
 	// identify package is deleted.
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, cjw, ccw, ccnw, cp, ccon, cgp, cm, cmu, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbda, sdbsi, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, cjw, ccw, ccnw, cp, ccon, cgp, cm, cmu, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -188,6 +190,30 @@ func provideChatsBatchSize(cfg config.BootstrapConfig) devicebootstrapsvc.ChatsB
 		return devicebootstrapsvc.ChatsBatchSize(defaultChatsBatchSize)
 	}
 	return devicebootstrapsvc.ChatsBatchSize(cfg.ChatsBatchSize)
+}
+
+func provideBootstrapEstimatedSecondsPerBatch(cfg config.BootstrapConfig) syncdevicebootstrapacceptedhandler.EstimatedSecondsPerBatch {
+	const defaultSecondsPerBatch = 1.2
+	if cfg.EstimatedSecondsPerBatch <= 0 {
+		return syncdevicebootstrapacceptedhandler.EstimatedSecondsPerBatch(defaultSecondsPerBatch)
+	}
+	return syncdevicebootstrapacceptedhandler.EstimatedSecondsPerBatch(cfg.EstimatedSecondsPerBatch)
+}
+
+func provideBootstrapEstimatedDurationMax(cfg config.BootstrapConfig) syncdevicebootstrapacceptedhandler.EstimatedDurationMax {
+	const defaultMax = 10
+	if cfg.EstimatedDurationMax <= 0 {
+		return syncdevicebootstrapacceptedhandler.EstimatedDurationMax(defaultMax)
+	}
+	return syncdevicebootstrapacceptedhandler.EstimatedDurationMax(cfg.EstimatedDurationMax)
+}
+
+func provideBootstrapTimeout(cfg config.BootstrapConfig) syncdevicerequestbootstraphandler.BootstrapTimeout {
+	const defaultTimeoutSeconds = 5
+	if cfg.TimeoutSeconds <= 0 {
+		return syncdevicerequestbootstraphandler.BootstrapTimeout(defaultTimeoutSeconds)
+	}
+	return syncdevicerequestbootstraphandler.BootstrapTimeout(cfg.TimeoutSeconds)
 }
 
 // provideDeviceHeartbeatSubject maps NATS config onto the heartbeat
@@ -308,11 +334,12 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		event.AccessTokenResume: auth,
 
 		// Device bootstrap / sync.
-		event.SyncDeviceRequestBootstrap:     withCost(bootstrap, 2),
-		event.SyncDeviceBootstrapAccepted:    bootstrap,
-		event.SyncDeviceBootstrapSessionInfo: room,
-		event.SyncDeviceBootstrapBatch:       bootstrapXfer,
-		event.SyncDeviceBootstrapDataAck:     signal, // per-batch ack — chatty
+		event.SyncDeviceRequestBootstrap:        withCost(bootstrap, 2),
+		event.SyncDeviceBootstrapAccepted:       bootstrap,
+		event.SyncDeviceBootstrapSessionInfo:    room,
+		event.SyncDeviceBootstrapGetConversions: room,
+		event.SyncDeviceBootstrapCompleted:      bootstrap,
+		event.SyncDeviceBootstrapBatch:          bootstrapXfer,
 
 		// Call / WebRTC signaling.
 		event.CallStart:         callInit,

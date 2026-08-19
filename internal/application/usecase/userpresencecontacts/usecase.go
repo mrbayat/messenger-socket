@@ -7,6 +7,9 @@ package userpresencecontacts
 
 import (
 	"context"
+	"log/slog"
+
+	"github.com/matfagroup/otelkit/logkit"
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
@@ -54,11 +57,13 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	}
 	requesterID := session.UserID
 
-	// Validation failure is a CLIENT-side bug → BAD_REQUEST. The
-	// validator's err is observability-only; never reaches the wire.
 	if err := req.Validate(); err != nil {
-		// TODO(observability): log err with event + socket id.
-		_ = err
+		slog.WarnContext(ctx, "bad request: validation failed",
+			slog.String("event", event.UserPresenceContacts),
+			slog.String("socket_id", socketID),
+			slog.Any("error", err),
+			logkit.Component("userpresencecontacts"),
+		)
 		return s.errors.EmitBadRequest(ctx, socketID)
 	}
 

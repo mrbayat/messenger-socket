@@ -5,8 +5,8 @@
 // Pipeline (Mobile → Server → Web): validate the payload + the session
 // state, delegate to BootstrapService.AppendBatch (which persists the batch
 // to Redis FIRST, then atomically advances nextBatchIndex/lastDeliveredBatch),
-// and relay the batch to the targetDeviceId WEB device via
-// sync:device:bootstrap:data. ALL session-state + Redis logic lives in the
+// and relay a batch:ack (without conversations) to the targetDeviceId WEB
+// device via sync:device:bootstrap:batch:ack. ALL session-state + Redis logic lives in the
 // service; this handler is transport-only.
 //
 // The session is resolved directly by targetDeviceId (the web device — the
@@ -45,7 +45,7 @@ import (
 // codeInvalidPayload is the sync:error code emitted on every client-fault
 // path (bad shape AND failed session-state validation). The client's job is
 // to correct/abort the batch; the server never leaks WHY beyond the code.
-const codeInvalidPayload = "INVALID_PAYLOAD"
+const codeInvalidPayload = "INVALID_PAYLOAD syncdevicebootstrapbatch"
 
 // batchPayload is the inbound wire shape.
 //
@@ -58,8 +58,7 @@ type batchPayload struct {
 	Conversations  []conversation `json:"conversations"`
 }
 
-// conversation / batchMessage mirror the nested payload shape and are reused
-// verbatim in the outbound sync:device:bootstrap:data relay.
+// conversation / batchMessage mirror the nested inbound payload shape.
 //
 // ReceiverDisplayName is optional: missing / empty is accepted by
 // validPayload, omitempty keeps it off the wire when unset, and because
@@ -89,13 +88,14 @@ type batchMessage struct {
 	Timestamp        *int64  `json:"timestamp"`
 }
 
-// dataFrame is the data block of the sync:device:bootstrap:data frame relayed
-// to the web client (rides inside the standard {event, status, data} envelope).
+// dataFrame is the data block of the sync:device:bootstrap:batch:ack
+// frame relayed to the web client (rides inside the standard
+// {event, status, data} envelope). Conversations stay server-side
+// (persisted on the batch key); they are not forwarded to web.
 type dataFrame struct {
-	SessionID     string         `json:"sessionId"`
-	BatchIndex    int            `json:"batchIndex"`
-	IsLastBatch   bool           `json:"isLastBatch"`
-	Conversations []conversation `json:"conversations"`
+	SessionID   string `json:"sessionId"`
+	BatchIndex  int    `json:"batchIndex"`
+	IsLastBatch bool   `json:"isLastBatch"`
 }
 
 // batchAckData is the data block of the sync:device:bootstrap:batch:ack
@@ -170,13 +170,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		h.emitError(ctx, socketID, codeInvalidPayload)
 		return nil
 	}
-	// Normalise nil → [] so the persisted blob AND the relayed frame both
-	// carry an empty array (never "null") for an empty batch.
+	// Normalise nil → [] so the persisted blob carries an empty array
+	// (never "null") for an empty batch.
 	if payload.Conversations == nil {
 		payload.Conversations = []conversation{}
 	}
-	// Serialize the conversations once for persistence (opaque blob to the
-	// service); the typed slice is reused for the web relay.
+	// Serialize the conversations once for persistence (opaque blob).
 	convBlob, err := json.Marshal(payload.Conversations)
 	if err != nil {
 		return fmt.Errorf("sync bootstrap:batch: marshal conversations: %w", err)
@@ -199,14 +198,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// and the LAST batch is batchIndex == totalBatches. The TotalBatches > 0
 	// guard keeps isLast false when there are no batches (chatsCount == 0).
 	isLast := sess.TotalBatches > 0 && *payload.BatchIndex == sess.TotalBatches
-
-	// Relay to web ONLY for a freshly-applied batch. A DUPLICATE was already
-	// persisted + relayed on its first processing, so re-relaying would
-	// double-send to web — skip it (the service also left state untouched).
-	if outcome == devicebootstrapsvc.BatchApplied {
-		h.relayToWeb(ctx, sess, *payload.BatchIndex, isLast, payload.Conversations)
-	}
-
+	h.relayToWeb(ctx, sess, *payload.BatchIndex, isLast)
 	// ALWAYS ack the SENDER (mobile) socket — for a duplicate too, re-emitting
 	// the SAME ack (same payload, rebuilt from the unchanged session) so the
 	// client can continue safely. sess.NextBatchIndex is the session cursor
@@ -216,17 +208,16 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	return nil
 }
 
-// relayToWeb emits sync:device:bootstrap:data to the targetDeviceId WEB
-// device's UserDevice room (sess.DeviceID is that device). isLast is computed
-// once by the caller and shared with the sender ack. Best-effort: a relay
-// failure is logged, not surfaced — the batch is already persisted and a
-// re-send re-relays.
-func (h *Handler) relayToWeb(ctx context.Context, sess devicebootstrapsvc.Session, batchIndex int, isLast bool, conversations []conversation) {
-	frame := response.Success(event.SyncDeviceBootstrapData, dataFrame{
-		SessionID:     sess.SessionID,
-		BatchIndex:    batchIndex,
-		IsLastBatch:   isLast,
-		Conversations: conversations,
+// relayToWeb emits sync:device:bootstrap:batch:ack to the targetDeviceId
+// WEB device (sess.DeviceID is that device). Conversations are not
+// included. isLast is computed once by the caller and shared with the
+// sender ack. Best-effort: a relay failure is logged, not surfaced —
+// the batch is already persisted.
+func (h *Handler) relayToWeb(ctx context.Context, sess devicebootstrapsvc.Session, batchIndex int, isLast bool) {
+	frame := response.Success(event.SyncDeviceBootstrapBatchAck, dataFrame{
+		SessionID:   sess.SessionID,
+		BatchIndex:  batchIndex,
+		IsLastBatch: isLast,
 	})
 	if err := h.dispatch.RouteToDevice(ctx, sess.UserID, sess.DeviceID, frame); err != nil {
 		slog.Warn("sync bootstrap:batch: relay to web failed (best-effort)",

@@ -124,6 +124,12 @@ var envKeys = []string{
 	"DEVICE_EVENT_STORE_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM",
 	"DEVICE_EVENT_STORE_GRPC_INSECURE",
 
+	"MESSAGE_STATE_GRPC_HOST", "MESSAGE_STATE_GRPC_PORT",
+	"MESSAGE_STATE_GRPC_API_KEY", "MESSAGE_STATE_GRPC_TIMEOUT",
+	"MESSAGE_STATE_GRPC_KEEPALIVE_TIME", "MESSAGE_STATE_GRPC_KEEPALIVE_TIMEOUT",
+	"MESSAGE_STATE_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM",
+	"MESSAGE_STATE_GRPC_INSECURE",
+
 	"ASYNC_RUNNER_TASK_TIMEOUT", "ASYNC_RUNNER_SHUTDOWN_GRACE",
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
 	"NOTIFICATION_BUFFER_SIZE", "NOTIFICATION_BUFFER_FLUSH_INTERVAL",
@@ -131,6 +137,9 @@ var envKeys = []string{
 	"DEVICE_REPLAY_BATCH_SIZE",
 	"BOOTSTRAP_SCOPE_LAST_MESSAGE_COUNT",
 	"CHATS_BATCH_SIZE",
+	"BOOTSTRAP_ESTIMATED_SECONDS_PER_BATCH",
+	"BOOTSTRAP_ESTIMATED_DURATION_MAX",
+	"BOOTSTRAP_TIMEOUT",
 	"IDENTIFY_HEARTBEAT_INTERVAL_MS",
 	"IDENTIFY_INITIAL_DELAY_MS",
 	"IDENTIFY_MAX_DELAY_MS",
@@ -232,6 +241,11 @@ func Load() (*Config, error) {
 	// Chats-per-batch default — 5 when the env var is unset (see
 	// BootstrapConfig.ChatsBatchSize). Drives totalBatches on accept.
 	v.SetDefault("CHATS_BATCH_SIZE", 5)
+	// Advisory seconds-per-batch for the web accepted frame's
+	// estimatedDuration (see BootstrapConfig.EstimatedSecondsPerBatch).
+	v.SetDefault("BOOTSTRAP_ESTIMATED_SECONDS_PER_BATCH", 1.2)
+	v.SetDefault("BOOTSTRAP_ESTIMATED_DURATION_MAX", 10)
+	v.SetDefault("BOOTSTRAP_TIMEOUT", 5)
 	// IDENTIFY_ACK config defaults (see IdentifyConfig). Base heartbeat
 	// + the client's reconnect backoff policy. MaxAttempts default 0 =
 	// unlimited.
@@ -379,6 +393,7 @@ func Load() (*Config, error) {
 	cfg.GRPC.Media = loadGRPCService(v, "MEDIA_GRPC", globalRetry, globalBreaker)
 	cfg.GRPC.UserDeviceCache = loadGRPCService(v, "USER_DEVICE_CACHE_GRPC", globalRetry, globalBreaker)
 	cfg.GRPC.DeviceEventStore = loadGRPCService(v, "DEVICE_EVENT_STORE_GRPC", globalRetry, globalBreaker)
+	cfg.GRPC.MessageState = loadGRPCService(v, "MESSAGE_STATE_GRPC", globalRetry, globalBreaker)
 
 	cfg.Kafka.Brokers = trimAll(cfg.Kafka.Brokers)
 	cfg.NATS.URL = trimAll(cfg.NATS.URL)

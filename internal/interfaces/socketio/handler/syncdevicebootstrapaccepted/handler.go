@@ -3,11 +3,13 @@
 // acceptance of a bootstrap request (Bootstrap Sync — Phase 4).
 //
 // It advances the bootstrap session pending → in_progress via the
-// BootstrapService and, on every AUTHORIZED accept, emits
-// sync:device:bootstrap:start_transfer back to the accepting socket
-// (the sender) instructing it to begin the batch transfer. That frame
-// carries the session's persisted totalBatches and chatsBatchSize so the
-// client knows how many batches to expect and how to split its chats.
+// BootstrapService and, on every AUTHORIZED accept:
+//   - emits sync:device:bootstrap:start_transfer back to the accepting
+//     socket (the primary) instructing it to begin the batch transfer
+//   - emits sync:device:bootstrap:accepted to the requesting web device
+//     so it can render accepted state (sessionId, primaryDeviceId,
+//     nextBatchIndex, totalBatches)
+//
 // Rejection paths (invalid payload, missing session, sessionId mismatch,
 // non-primary caller, infra failure) stay SILENT — logged, no emit.
 //
@@ -79,6 +81,26 @@ type startTransferData struct {
 	Scope          bootstrapScope `json:"scope"`
 }
 
+// acceptedNotifyData is the data block of the
+// sync:device:bootstrap:accepted frame sent to the requesting web
+// device after the primary accepts.
+type acceptedNotifyData struct {
+	SessionID         string  `json:"sessionId"`
+	PrimaryDeviceID   string  `json:"primaryDeviceId"`
+	NextBatchIndex    int     `json:"nextBatchIndex"`
+	TotalBatches      int     `json:"totalBatches"`
+	EstimatedDuration float64 `json:"estimatedDuration"`
+}
+
+// EstimatedSecondsPerBatch is the env-sourced seconds-per-batch
+// multiplier used to compute estimatedDuration. A distinct type so
+// Wire injects the configured value unambiguously.
+type EstimatedSecondsPerBatch float64
+
+// EstimatedDurationMax is the env-sourced upper bound (seconds) for
+// estimatedDuration. A distinct type so Wire injects it unambiguously.
+type EstimatedDurationMax float64
+
 // bootstrapScope describes the sync scope advertised to the primary
 // device: a fixed mode and an env-configured last-message count.
 type bootstrapScope struct {
@@ -88,11 +110,13 @@ type bootstrapScope struct {
 
 // Handler implements handler.Registrar for sync:device:bootstrap:accepted.
 type Handler struct {
-	bootstrap        devicebootstrapsvc.BootstrapService
-	dispatch         dispatcher.Dispatcher
-	errors           domainsocketio.SocketErrorResponder
-	sessions         socketsession.SocketSessionStore
-	lastMessageCount syncdevicerequestbootstrap.ScopeLastMessageCount
+	bootstrap            devicebootstrapsvc.BootstrapService
+	dispatch             dispatcher.Dispatcher
+	errors               domainsocketio.SocketErrorResponder
+	sessions             socketsession.SocketSessionStore
+	lastMessageCount     syncdevicerequestbootstrap.ScopeLastMessageCount
+	secondsPerBatch      EstimatedSecondsPerBatch
+	estimatedDurationMax EstimatedDurationMax
 }
 
 // NewHandler wires the handler. errors is used by the WithErrorRecovery
@@ -107,16 +131,26 @@ func NewHandler(
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 	lastMessageCount syncdevicerequestbootstrap.ScopeLastMessageCount,
+	secondsPerBatch EstimatedSecondsPerBatch,
+	estimatedDurationMax EstimatedDurationMax,
 ) *Handler {
-	return &Handler{bootstrap: bootstrap, dispatch: dispatch, errors: errors, sessions: sessions, lastMessageCount: lastMessageCount}
+	return &Handler{
+		bootstrap:            bootstrap,
+		dispatch:             dispatch,
+		errors:               errors,
+		sessions:             sessions,
+		lastMessageCount:     lastMessageCount,
+		secondsPerBatch:      secondsPerBatch,
+		estimatedDurationMax: estimatedDurationMax,
+	}
 }
 
 // Event returns the event-name constant this handler binds to.
 func (Handler) Event() string { return event.SyncDeviceBootstrapAccepted }
 
 // Bind installs the listener on s. WithErrorRecovery is kept for panic
-// safety / consistency with every other handler; the normal paths all
-// return nil so no frame is ever emitted on this silent flow.
+// safety / consistency with every other handler; unauthorized and
+// invalid-payload paths still return nil (no error frame).
 func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
@@ -171,7 +205,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// Unauthorized / no session / sessionId mismatch — stay silent.
 		return nil
 	}
-
 	// Tell the accepting (primary) device to begin the batch transfer.
 	// Best-effort: a dropped socket is logged, not surfaced.
 	frame := response.Success(event.SyncDeviceBootstrapStartTransfer, startTransferData{
@@ -194,7 +227,37 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		slog.Warn("sync bootstrap:accepted: start_transfer emit failed",
 			"socket_id", socketID, "session_id", sess.SessionID, "err", err)
 	}
+
+	h.notifyWebDevice(ctx, sess)
 	return nil
+}
+
+// notifyWebDevice emits sync:device:bootstrap:accepted to the
+// requesting web device (sess.DeviceID) so it knows the primary
+// accepted. Best-effort: a notify failure is logged and swallowed.
+func (h *Handler) notifyWebDevice(ctx context.Context, sess devicebootstrapsvc.Session) {
+	frame := response.Success(event.SyncDeviceBootstrapAccepted, acceptedNotifyData{
+		SessionID:         sess.SessionID,
+		PrimaryDeviceID:   sess.PrimaryDeviceID,
+		NextBatchIndex:    sess.NextBatchIndex,
+		TotalBatches:      sess.TotalBatches,
+		EstimatedDuration: h.estimatedDuration(sess.TotalBatches),
+	})
+	if err := h.dispatch.RouteToDevice(ctx, sess.UserID, sess.DeviceID, frame); err != nil {
+		slog.Warn("sync bootstrap:accepted: notify web device failed (best-effort)",
+			"session_id", sess.SessionID,
+			"web_device_id", sess.DeviceID,
+			"err", err)
+	}
+}
+
+func (h *Handler) estimatedDuration(totalBatches int) float64 {
+	d := float64(totalBatches) * float64(h.secondsPerBatch)
+	max := float64(h.estimatedDurationMax)
+	if max > 0 && d > max {
+		return max
+	}
+	return d
 }
 
 // decode pulls args[0] and unmarshals it into the payload. Empty args

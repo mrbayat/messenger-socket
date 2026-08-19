@@ -139,6 +139,13 @@ const (
 	// DeliveryMiss record per unroutable/undeliverable real-time
 	// attempt (store-and-forward + push live elsewhere).
 	TopicMessageDeliveryMiss = "message.delivery.miss"
+
+	// TopicMessageState carries per-chat cursor updates (seen /
+	// delivered) from the gateway to the message-state-service via
+	// Kafka. Key = userID for per-user partition affinity. Two
+	// action variants — see ActionMessageSeen /
+	// ActionMessageDelivered.
+	TopicMessageState = "message-state"
 )
 
 // Consumer-group identifiers are NOT defined here. The gateway uses
@@ -192,5 +199,10 @@ const (
 	// producer's contract bit-for-bit.
 	ActionProfilePictureUploaded = "profile_picture.uploaded"
 	ActionProfilePictureDeleted  = "profile_picture.deleted"
-)
 
+	// ActionMessageSeen / ActionMessageDelivered discriminate the
+	// two variants of TopicMessageState. Values match the
+	// message-state-service's consumer contract.
+	ActionMessageSeen      = "message-seen"
+	ActionMessageDelivered = "message-deliverd"
+)

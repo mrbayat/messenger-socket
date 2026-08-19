@@ -156,8 +156,8 @@ const (
 	// internal discriminator for the first-delivery confirmation
 	// fanout to the ORIGINAL SENDER's devices (every device of the
 	// sender renders "✓✓ delivered"). Triggered on the first
-	// DIRECT_MESSAGE_DELIVERED_ACK from a receiver-user (idempotency
-	// gated by MessageAckTracker.MarkFirst).
+	// DIRECT_MESSAGE_DELIVERED_ACK from a receiver-user (cursor
+	// advanced vs message-state cache; gated by messagestatecursor).
 	//
 	// Wire contract owned by the transformer in
 	// directmessagedeliveredconfirm/wire.go. Same string value as
@@ -177,8 +177,8 @@ const (
 	// discriminator for the first-seen broadcast fanout to the
 	// ORIGINAL SENDER's devices (every device of the sender flips
 	// "delivered" → "seen" for the message). Triggered on the first
-	// DIRECT_MESSAGE_SEEN_ACK from a receiver-user (idempotency
-	// gated by MessageAckTracker.MarkFirst with AckTypeSeen).
+	// DIRECT_MESSAGE_SEEN_ACK from a receiver-user (cursor advanced
+	// vs message-state cache; gated by messagestatecursor).
 	//
 	// NAMING ASYMMETRY with DIRECT_MESSAGE_DELIVERED_CONFIRM: the
 	// wire event is the UNSUFFIXED DIRECT_MESSAGE_SEEN (NOT
@@ -474,22 +474,21 @@ type DirectMessageClearedPayload struct {
 
 // DirectMessageDeliveredConfirmPayload — INTERNAL per-device body
 // for EventTypeDirectMessageDeliveredConfirm. Companion-style
-// fanout to the ORIGINAL SENDER's devices on first-delivery
-// (gated by MessageAckTracker.MarkFirst).
+// fanout to the ORIGINAL SENDER's devices when the receiver's
+// delivered cursor advances (gated by messagestatecursor).
 //
 // SAME payload for every sender device (no per-device variation):
 // the receiver-side ack identifies who acked, the same
-// {chatId, messageId, userId, deviceId, status} reaches every
-// sender device so each can render "✓✓ delivered" with per-device
-// granularity if it cares.
+// {chatId, lastDeliveredMsgId, userId, deviceId, status} reaches
+// every sender device so each can render "✓✓ delivered" with
+// per-device granularity if it cares.
 //
 // FIELD ROLES:
 //
 //   - ChatID: identifies the conversation.
-//   - MessageIDs: the BATCH of first-delivered messages this confirm
-//     covers — wire field "messageIds". One confirm event carries the
-//     whole list (device_seq allocated once per device, not per
-//     message).
+//   - LastDeliveredMsgID: the receiver's delivered cursor — wire
+//     field "lastDeliveredMsgId". Messages at or before this id
+//     are considered delivered by the acking user.
 //   - UserID: the RECEIVER's userId (who acked) — wire field
 //     "userId", semantically "the receiver-user whose device acked".
 //   - DeviceID: the RECEIVER's deviceId (which specific device
@@ -505,21 +504,21 @@ type DirectMessageClearedPayload struct {
 // substrate package free of cross-domain imports — wire-equivalent
 // either way (both serialize as "DELIVERED").
 type DirectMessageDeliveredConfirmPayload struct {
-	ChatID     string   `json:"chatId"`
-	MessageIDs []string `json:"messageIds"`
-	UserID     string   `json:"userId"`
-	DeviceID   string   `json:"deviceId"`
-	Status     string   `json:"status"`
+	ChatID             string `json:"chatId"`
+	LastDeliveredMsgID string `json:"lastDeliveredMsgId"`
+	UserID             string `json:"userId"`
+	DeviceID           string `json:"deviceId"`
+	Status             string `json:"status"`
 }
 
 // DirectMessageSeenPayload — INTERNAL per-device body for
 // EventTypeDirectMessageSeen. Companion-style fanout to the
-// ORIGINAL SENDER's devices on first-seen (gated by
-// MessageAckTracker.MarkFirst with AckTypeSeen).
+// ORIGINAL SENDER's devices when the receiver's seen cursor
+// advances (gated by messagestatecursor).
 //
-// MINIMAL by cross-platform-spec design — just chatId + messageIds
-// (the BATCH of first-seen messages; one event carries the whole
-// list, device_seq allocated once per device). Asymmetric with
+// MINIMAL by cross-platform-spec design — just chatId +
+// lastSeenMsgId (the receiver's seen cursor; messages at or
+// before this id are considered seen). Asymmetric with
 // DirectMessageDeliveredConfirmPayload (which carries
 // user/device/status). Intentional: the sender's UI already knows the
 // chat and messages; the SEEN broadcast just flips icons. Do NOT add
@@ -529,8 +528,8 @@ type DirectMessageDeliveredConfirmPayload struct {
 // Wire contract owned by the transformer in
 // directmessageseen/wire.go: adds deviceEventSeq.
 type DirectMessageSeenPayload struct {
-	ChatID     string   `json:"chatId"`
-	MessageIDs []string `json:"messageIds"`
+	ChatID        string `json:"chatId"`
+	LastSeenMsgID string `json:"lastSeenMsgId"`
 }
 
 // ChatPinnedPayload — INTERNAL per-device body for

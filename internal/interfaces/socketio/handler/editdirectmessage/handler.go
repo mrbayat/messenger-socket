@@ -50,9 +50,12 @@
 package editdirectmessage
 
 import (
+	"log/slog"
+
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/matfagroup/otelkit/logkit"
 
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
@@ -140,10 +143,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 	if err := h.validator.Validate(payload); err != nil {
-		// Validator's err is observability-only — never reaches the
-		// wire. TODO(observability): log err at INFO so field-level
-		// reasoning stays searchable without leaking to the client.
-		_ = err
+		slog.WarnContext(ctx, "bad request: validation failed",
+			slog.String("event", h.Event()),
+			slog.String("socket_id", socketID),
+			slog.Any("error", err),
+			logkit.Component("socketio"),
+		)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}

@@ -27,6 +27,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/matfagroup/otelkit/logkit"
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
@@ -131,9 +132,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// something unusable.
 	dto, decodeOK := decode(args)
 	if !decodeOK || strings.TrimSpace(dto.UserID) == "" {
-		slog.Warn("get-user-devices: invalid payload",
-			"requesting_user_id", requestingUserID,
-			"socket_id", socketID)
+		slog.WarnContext(ctx, "bad request: invalid payload",
+			slog.String("event", h.Event()),
+			slog.String("socket_id", socketID),
+			slog.String("requesting_user_id", requestingUserID),
+			logkit.Component("socketio"),
+		)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
@@ -147,9 +151,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// must use GET_MY_DEVICES. Direct case-sensitive equality —
 	// userIds are opaque.
 	if targetUserID == requestingUserID {
-		slog.Warn("get-user-devices: self-lookup rejected; clients should use GET_MY_DEVICES for self",
-			"requesting_user_id", requestingUserID,
-			"target_user_id", targetUserID)
+		slog.WarnContext(ctx, "bad request: self-lookup rejected",
+			slog.String("event", h.Event()),
+			slog.String("socket_id", socketID),
+			slog.String("requesting_user_id", requestingUserID),
+			slog.String("target_user_id", targetUserID),
+			logkit.Component("socketio"),
+		)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}

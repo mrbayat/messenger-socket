@@ -47,6 +47,8 @@ import (
 	"encoding/json"
 	"log/slog"
 
+	"github.com/matfagroup/otelkit/logkit"
+
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 	"golang.org/x/sync/errgroup"
@@ -155,10 +157,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	callerUserID := session.UserID
 
 	if err := h.validator.Validate(payload); err != nil {
-		// Validator's err carries per-field detail for server-side
-		// diagnostics. NEVER forwarded to the wire — the client
-		// receives the categorical BAD_REQUEST with data: {}.
-		_ = err
+		slog.WarnContext(ctx, "bad request: validation failed",
+			slog.String("event", h.Event()),
+			slog.String("socket_id", socketID),
+			slog.Any("error", err),
+			logkit.Component("socketio"),
+		)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
@@ -167,7 +171,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// deliver both CALL_RINGING and CALL_INCOMING into the same
 	// personal room. Reject as BAD_REQUEST before any block lookup.
 	if payload.CalleeID == callerUserID {
-		slog.Info("call:start self-call rejected", "socket_id", socketID, "caller_id", callerUserID)
+		slog.WarnContext(ctx, "bad request: self-call rejected",
+			slog.String("event", h.Event()),
+			slog.String("socket_id", socketID),
+			slog.String("caller_id", callerUserID),
+			logkit.Component("socketio"),
+		)
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}

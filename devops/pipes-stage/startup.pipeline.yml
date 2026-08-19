@@ -10,8 +10,8 @@ startup-stage:
         exit 1
       fi
 
-      if [ -z "$MESSENGER_STAGE_SERVER" ]; then
-        echo "❌ MESSENGER_STAGE_SERVER is empty!"
+      if [ -z "$MESSENGER_DEVELOP_SERVER" ]; then
+        echo "❌ MESSENGER_DEVELOP_SERVER is empty!"
         exit 1
       fi
 
@@ -26,7 +26,7 @@ startup-stage:
     - echo "$APPLICATION_STAGE_CONFIG" | base64 -d > app.env
     - source app.env
 
-    - echo "$MESSENGER_STAGE_SERVER" | base64 -d > server_credentials.env
+    - echo "$MESSENGER_DEVELOP_SERVER" | base64 -d > server_credentials.env
     - source server_credentials.env
     - export SSH_SERVER_PRIVATE_KEY=$SSH_SERVER_PRIVATE_KEY
     - export SSH_SERVER_PORT=$SSH_SERVER_PORT
@@ -46,4 +46,3 @@ startup-stage:
     expire_in: 1h
   only:
     - stage
-    - feature-test

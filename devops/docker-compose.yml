@@ -6,10 +6,9 @@ services:
     networks:
       - shared_network
     extra_hosts:
-      - 'media-service:192.168.100.12'      
+      - 'media-service:172.19.128.111'      
     volumes:
       - ./.env:/app/.env
-      - ./logs:/app/logs
       
 networks:
   shared_network:
