@@ -351,12 +351,9 @@ func (s *Service) resolveSession(ctx context.Context, userID, deviceID string) (
 		primaryStatus = PrimaryOnline
 	}
 
-	sid := "01a01903-9c24-7e1d-91cc-9921ebd8211d"
-
 	now := time.Now().UnixMilli()
 	session := Session{
-		SessionID: sid,
-		//	SessionID:          s.idgen.NewBootstrapSessionID(), // server-owned; client never supplies it
+		SessionID:          s.idgen.NewBootstrapSessionID(), // server-owned; client never supplies it
 		DeviceID:           deviceID,
 		UserID:             userID,
 		PrimaryDeviceID:    primaryDeviceID,
