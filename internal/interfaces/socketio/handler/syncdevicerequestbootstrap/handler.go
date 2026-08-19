@@ -59,10 +59,11 @@ type ScopeLastMessageCount int
 // sync:device:bootstrap:started frame (rides inside the standard
 // {event, status, data} envelope).
 type bootstrapStartedData struct {
-	SessionID      string `json:"sessionId"`
-	Status         string `json:"status"`
-	PrimaryStatus  string `json:"primaryStatus"`
-	NextBatchIndex int    `json:"nextBatchIndex"`
+	SessionID       string `json:"sessionId"`
+	Status          string `json:"status"`
+	PrimaryDeviceID string `json:"primaryDeviceId"`
+	PrimaryStatus   string `json:"primaryStatus"`
+	NextBatchIndex  int    `json:"nextBatchIndex"`
 }
 
 // syncErrorData is the data block of a sync:error frame: a single
@@ -185,10 +186,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 
 	// (5) Acknowledge with the initial bootstrap state.
 	started := response.Success(event.SyncDeviceBootstrapStarted, bootstrapStartedData{
-		SessionID:      sess.SessionID,
-		Status:         sess.Status,
-		PrimaryStatus:  sess.PrimaryStatus,
-		NextBatchIndex: sess.NextBatchIndex,
+		SessionID:       sess.SessionID,
+		Status:          sess.Status,
+		PrimaryDeviceID: sess.PrimaryDeviceID,
+		PrimaryStatus:   sess.PrimaryStatus,
+		NextBatchIndex:  sess.NextBatchIndex,
 	})
 	if err := h.dispatch.EmitLocal(ctx, socketID, started); err != nil {
 		// Socket dropped mid-flow — the session is already persisted;

@@ -36,8 +36,8 @@ import (
 )
 
 // codeInvalidPayload is the sync:error code emitted on every client-fault path.
-const codeInvalidPayload1 = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo"
-const codeInvalidPayload2 = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo"
+const codeInvalidPayload1 = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo 1"
+const codeInvalidPayload2 = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo 2"
 
 // sessionInfoPayload is the inbound wire shape.
 type sessionInfoPayload struct {
