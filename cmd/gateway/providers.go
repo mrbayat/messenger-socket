@@ -24,9 +24,7 @@ import (
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
-	directmessagedeliveredconfirmsvc "socket-gateway-service/internal/application/service/directmessagedeliveredconfirm"
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
-	directmessageseensvc "socket-gateway-service/internal/application/service/directmessageseen"
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
@@ -378,8 +376,6 @@ func provideWireTransformerRegistry() (*wireregistrysvc.Registry, error) {
 	all := [][]wireregistrysvc.Mapping{
 		directmessagedeliverysvc.WireMappings(),
 		directmessagesendersyncsvc.WireMappings(),
-		directmessagedeliveredconfirmsvc.WireMappings(),
-		directmessageseensvc.WireMappings(),
 		editdirectmessagedeliverysvc.WireMappings(),
 		editdirectmessagesendersyncsvc.WireMappings(),
 		directmessageclearsyncsvc.WireMappings(),

@@ -24,13 +24,12 @@ import (
 )
 
 type Handler struct {
-	validator     directmessage.DirectMessageDeliveredAckValidator
-	dispatch      dispatcher.Dispatcher
-	cursor        messagestatecursor.CursorChecker
-	statePub      port.MessageStatePublisher
-	confirmFanout directmessage.DirectMessageDeliveredConfirmDispatcher
-	errors        domainsocketio.SocketErrorResponder
-	sessions      socketsession.SocketSessionStore
+	validator directmessage.DirectMessageDeliveredAckValidator
+	dispatch  dispatcher.Dispatcher
+	cursor    messagestatecursor.CursorChecker
+	statePub  port.MessageStatePublisher
+	errors    domainsocketio.SocketErrorResponder
+	sessions  socketsession.SocketSessionStore
 }
 
 func NewHandler(
@@ -38,18 +37,16 @@ func NewHandler(
 	dispatch dispatcher.Dispatcher,
 	cursor messagestatecursor.CursorChecker,
 	statePub port.MessageStatePublisher,
-	confirmFanout directmessage.DirectMessageDeliveredConfirmDispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator:     validator,
-		dispatch:      dispatch,
-		cursor:        cursor,
-		statePub:      statePub,
-		confirmFanout: confirmFanout,
-		errors:        errors,
-		sessions:      sessions,
+		validator: validator,
+		dispatch:  dispatch,
+		cursor:    cursor,
+		statePub:  statePub,
+		errors:    errors,
+		sessions:  sessions,
 	}
 }
 
@@ -93,7 +90,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if !ok {
 		return nil
 	}
-	receiverUserID := session.UserID
 	receiverDeviceID := session.DeviceID
 	messageStateUserID := payload.SenderID
 
@@ -139,20 +135,17 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		)
 	}
 
-	if dispatchErr := h.confirmFanout.Dispatch(ctx, directmessage.DeliveredConfirmDispatchInput{
-		SenderID:           payload.SenderID,
-		ReceiverUserID:     receiverUserID,
-		ReceiverDeviceID:   receiverDeviceID,
-		ChatID:             payload.ChatID,
-		LastDeliveredMsgID: payload.LastDeliveredMsgID,
-		Status:             directmessage.AckTypeDelivered,
-	}); dispatchErr != nil {
-		slog.Error("direct-message-delivered-ack: confirm fanout returned error (best-effort; ack flow continues)",
-			"category", "DISPATCH",
-			"subCategory", "DELIVERED_CONFIRM",
+	if err := h.dispatch.RouteToUser(ctx, payload.SenderID, response.Success(
+		event.DirectMessageDeliveredConfirm,
+		directmessage.DirectMessageDeliveredConfirmEvent{
+			ChatID:             payload.ChatID,
+			LastDeliveredMsgID: payload.LastDeliveredMsgID,
+		},
+	)); err != nil {
+		slog.Error("direct-message-delivered-ack: confirm fanout failed (best-effort; ack flow continues)",
 			"sender_id", payload.SenderID,
 			"last_delivered_msg_id", payload.LastDeliveredMsgID,
-			"err", dispatchErr,
+			"err", err,
 		)
 	}
 
