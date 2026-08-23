@@ -59,11 +59,9 @@ import (
 	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	directmessagedeleteformesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
 	directmessagedeliveredackvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
-	directmessagedeliveredconfirmsvc "socket-gateway-service/internal/application/service/directmessagedeliveredconfirm"
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
 	directmessagenotificationsvc "socket-gateway-service/internal/application/service/directmessagenotification"
 	directmessageresponsesvc "socket-gateway-service/internal/application/service/directmessageresponse"
-	directmessageseensvc "socket-gateway-service/internal/application/service/directmessageseen"
 	directmessageseenackvalidatorsvc "socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
 	directmessagevalidatorsvc "socket-gateway-service/internal/application/service/directmessagevalidator"
@@ -314,28 +312,10 @@ var handlersSet = wire.NewSet(
 	messagestatepublishersvc.NewService,
 	wire.Bind(new(port.MessageStatePublisher), new(*messagestatepublishersvc.Service)),
 
-	// DIRECT_MESSAGE_DELIVERED_CONFIRM
-	// the SENDER's devices via the substrate (replaces the legacy
-	// inline UserPersonal broadcast). Same migration shape as
-	// every other state-sync event (delete-for-me / clear / pin /
-	// archive); the dispatcher injects the EventDispatcher + the
-	// UserDeviceQueryService for sender-device resolution.
-	directmessagedeliveredconfirmsvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageDeliveredConfirmDispatcher), new(*directmessagedeliveredconfirmsvc.Service)),
-
 	directmessagedeliveredackhandler.NewHandler,
 
 	directmessageseenackvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageSeenAckValidator), new(*directmessageseenackvalidatorsvc.Service)),
-
-	// DIRECT_MESSAGE_SEEN — first-seen broadcast to the SENDER's
-	// devices via the substrate (replaces the legacy inline
-	// UserPersonal broadcast). Sibling of
-	// DirectMessageDeliveredConfirmDispatcher; differs only in the
-	// minimal wire payload (chatId + messageId, no userId/deviceId/
-	// status — cross-platform spec asymmetry).
-	directmessageseensvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageSeenDispatcher), new(*directmessageseensvc.Service)),
 
 	directmessageseenackhandler.NewHandler,
 

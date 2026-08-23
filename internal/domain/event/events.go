@@ -185,11 +185,9 @@ const (
 	DirectMessageDeliveredAck = "DIRECT_MESSAGE_DELIVERED_ACK"
 
 	// DirectMessageDeliveredConfirm is broadcast to the ORIGINAL
-	// SENDER's personal room (user:room:{senderUserId}) on the
-	// first DIRECT_MESSAGE_DELIVERED_ACK from any of the receiver's
-	// devices. Carries which receiver-userId / receiver-deviceId
-	// acked so the sender's UI can render "✓✓ delivered" with
-	// per-device granularity if it cares.
+	// SENDER's live sessions on the first DIRECT_MESSAGE_DELIVERED_ACK
+	// from any of the receiver's devices. Data: chatId,
+	// lastDeliveredMsgId.
 	//
 	// Idempotency: fanout and Kafka publish only when the receiver's
 	// delivered cursor advances (gated by messagestatecursor).

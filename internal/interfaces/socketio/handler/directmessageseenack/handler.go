@@ -12,6 +12,7 @@ import (
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/messagestatecursor"
 	"socket-gateway-service/internal/application/socketsession"
@@ -23,13 +24,12 @@ import (
 )
 
 type Handler struct {
-	validator  directmessage.DirectMessageSeenAckValidator
-	dispatch   dispatcher.Dispatcher
-	cursor     messagestatecursor.CursorChecker
-	statePub   port.MessageStatePublisher
-	seenFanout directmessage.DirectMessageSeenDispatcher
-	errors     domainsocketio.SocketErrorResponder
-	sessions   socketsession.SocketSessionStore
+	validator directmessage.DirectMessageSeenAckValidator
+	dispatch  dispatcher.Dispatcher
+	cursor    messagestatecursor.CursorChecker
+	statePub  port.MessageStatePublisher
+	errors    domainsocketio.SocketErrorResponder
+	sessions  socketsession.SocketSessionStore
 }
 
 func NewHandler(
@@ -37,18 +37,16 @@ func NewHandler(
 	dispatch dispatcher.Dispatcher,
 	cursor messagestatecursor.CursorChecker,
 	statePub port.MessageStatePublisher,
-	seenFanout directmessage.DirectMessageSeenDispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator:  validator,
-		dispatch:   dispatch,
-		cursor:     cursor,
-		statePub:   statePub,
-		seenFanout: seenFanout,
-		errors:     errors,
-		sessions:   sessions,
+		validator: validator,
+		dispatch:  dispatch,
+		cursor:    cursor,
+		statePub:  statePub,
+		errors:    errors,
+		sessions:  sessions,
 	}
 }
 
@@ -140,18 +138,17 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		)
 	}
 
-	if dispatchErr := h.seenFanout.Dispatch(ctx, directmessage.SeenDispatchInput{
-		SenderID:         payload.SenderID,
-		ReceiverDeviceID: receiverDeviceID,
-		ChatID:           payload.ChatID,
-		LastSeenMsgID:    payload.LastSeenMsgID,
-	}); dispatchErr != nil {
-		slog.Error("direct-message-seen-ack: seen fanout returned error (best-effort; ack flow continues)",
-			"category", "DISPATCH",
-			"subCategory", "SEEN",
+	if err := h.dispatch.RouteToUser(ctx, payload.SenderID, response.Success(
+		event.DirectMessageSeen,
+		directmessage.DirectMessageSeenEvent{
+			ChatID:        payload.ChatID,
+			LastSeenMsgID: payload.LastSeenMsgID,
+		},
+	)); err != nil {
+		slog.Error("direct-message-seen-ack: seen fanout failed (best-effort; ack flow continues)",
 			"sender_id", payload.SenderID,
 			"last_seen_msg_id", payload.LastSeenMsgID,
-			"err", dispatchErr,
+			"err", err,
 		)
 	}
 
