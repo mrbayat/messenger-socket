@@ -41,9 +41,8 @@ func (h *Handler) Bind(s *socket.Socket) {
 		_ = wskit.HandleInbound(context.Background(), h.Event(), func(ctx context.Context) error {
 			req, _ := decode(args)
 			// On a malformed payload we still call Handle with the empty
-			// Request; its Validate() returns ErrEmptyUserID and the use
-			// case emits the standard error response. Keeps malformed-
-			// payload handling in one place.
+			// Request; the validator fails and the use case emits
+			// BAD_REQUEST. Keeps malformed-payload handling in one place.
 			return h.uc.Handle(ctx, socketID, req)
 		}, wskit.WithConnectionID(socketID))
 	})

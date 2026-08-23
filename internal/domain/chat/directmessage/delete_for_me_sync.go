@@ -3,16 +3,10 @@ package directmessage
 import "context"
 
 // Per-device message-count bounds for one DIRECT_MESSAGE_DELETE_FOR_ME_SYNC
-// request. The ceiling mirrors MaxEnvelopesPerMessage (the per-message
-// device cap for DIRECT_MESSAGE_SEND): a user's per-device sync ships
-// one ciphertext per companion device, and six is the project-wide
-// device-cap ceiling. A future phase can promote either constant to
-// config; they stay deliberately co-located in spirit (same ceiling,
-// different concept) so a change to one prompts the operator to
-// consider the other.
+// request.
 const (
 	MinDeleteForMeMessagesPerEvent = 1
-	MaxDeleteForMeMessagesPerEvent = 6
+	MaxDeleteForMeMessagesPerEvent = 2
 )
 
 // DirectMessageDeleteForMeMessage is one per-device tombstone payload.
@@ -34,8 +28,7 @@ type DirectMessageDeleteForMeMessage struct {
 // CONTRACT NOTES:
 //
 //   - The list is constrained to MaxDeleteForMeMessagesPerEvent items
-//     (matches the project-wide device cap; see
-//     MaxEnvelopesPerMessage).
+//     (currently 2).
 //   - Each DeviceID is assumed to belong to the AUTHENTICATED user's
 //     own devices (companion devices). The fanout uses
 //     room.UserDevice(authUserID, claimedDeviceID); a foreign DeviceID

@@ -36,6 +36,7 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
+	syncdevicebootstrapbatchvalidatorsvc "socket-gateway-service/internal/application/service/syncdevicebootstrapbatchvalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -121,6 +122,7 @@ type Handler struct {
 	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
+	validator *syncdevicebootstrapbatchvalidatorsvc.Service
 }
 
 // NewHandler wires the handler.
@@ -130,7 +132,13 @@ func NewHandler(
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
-	return &Handler{bootstrap: bootstrap, dispatch: dispatch, errors: errors, sessions: sessions}
+	return &Handler{
+		bootstrap: bootstrap,
+		dispatch:  dispatch,
+		errors:    errors,
+		sessions:  sessions,
+		validator: syncdevicebootstrapbatchvalidatorsvc.NewService(),
+	}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -166,7 +174,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	payload, ok := decode(args)
-	if !ok || !validPayload(payload) {
+	if !ok {
+		h.emitError(ctx, socketID, codeInvalidPayload)
+		return nil
+	}
+	if err := h.validator.Validate(toValidatorPayload(payload)); err != nil {
+		slog.Warn("sync bootstrap:batch: invalid payload",
+			"socket_id", socketID, "err", err)
 		h.emitError(ctx, socketID, codeInvalidPayload)
 		return nil
 	}
@@ -254,33 +268,35 @@ func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 	}
 }
 
-// validPayload enforces the inbound shape: sessionId + targetDeviceId
-// present, batchIndex present + non-negative, and every conversation/message
-// well-formed. The session-state rules (status, primary caller,
-// targetDeviceId == session.deviceId, ordered index, length bound) are
-// enforced by the service against Redis.
-func validPayload(p batchPayload) bool {
-	if p.SessionID == "" || p.TargetDeviceID == "" || p.BatchIndex == nil || *p.BatchIndex < 0 {
-		return false
-	}
+// toValidatorPayload maps the wire DTO into the validator input shape.
+func toValidatorPayload(p batchPayload) syncdevicebootstrapbatchvalidatorsvc.Payload {
+	conversations := make([]syncdevicebootstrapbatchvalidatorsvc.Conversation, 0, len(p.Conversations))
 	for _, c := range p.Conversations {
-		// receiverDisplayName is optional — only conversationId +
-		// receiverUserId are required at the conversation level.
-		if c.ConversationID == "" || c.ReceiverUserID == "" {
-			return false
-		}
+		messages := make([]syncdevicebootstrapbatchvalidatorsvc.Message, 0, len(c.Messages))
 		for _, m := range c.Messages {
-			// replyToMessageId is optional/nullable — every other field is
-			// required (IsForward / IsOutgoing / Timestamp via non-nil
-			// pointer presence).
-			if m.MessageID == "" || m.MessageType == "" || m.IsForward == nil ||
-				m.IsOutgoing == nil || m.Ciphertext == "" || m.Timestamp == nil {
-
-				return false
-			}
+			messages = append(messages, syncdevicebootstrapbatchvalidatorsvc.Message{
+				MessageID:        m.MessageID,
+				MessageType:      m.MessageType,
+				ReplyToMessageID: m.ReplyToMessageID,
+				IsForward:        m.IsForward,
+				IsOutgoing:       m.IsOutgoing,
+				Ciphertext:       m.Ciphertext,
+				Timestamp:        m.Timestamp,
+			})
 		}
+		conversations = append(conversations, syncdevicebootstrapbatchvalidatorsvc.Conversation{
+			ConversationID:      c.ConversationID,
+			ReceiverUserID:      c.ReceiverUserID,
+			ReceiverDisplayName: c.ReceiverDisplayName,
+			Messages:            messages,
+		})
 	}
-	return true
+	return syncdevicebootstrapbatchvalidatorsvc.Payload{
+		SessionID:      p.SessionID,
+		TargetDeviceID: p.TargetDeviceID,
+		BatchIndex:     p.BatchIndex,
+		Conversations:  conversations,
+	}
 }
 
 // decode pulls args[0] and unmarshals it into the payload. Empty args is a

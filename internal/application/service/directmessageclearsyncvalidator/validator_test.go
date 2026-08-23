@@ -1,6 +1,8 @@
 package directmessageclearsyncvalidator_test
 
 import (
+	"encoding/base64"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,10 +10,13 @@ import (
 
 	"socket-gateway-service/internal/application/service/directmessageclearsyncvalidator"
 	"socket-gateway-service/internal/domain/chat/directmessage"
+	domainciphertext "socket-gateway-service/internal/domain/ciphertext"
 )
 
+const validDeviceID = "018f1234-5678-7890-abcd-ef1234567890"
+
 func item() directmessage.DirectMessageClearSyncDeviceCiphertext {
-	return directmessage.DirectMessageClearSyncDeviceCiphertext{DeviceID: "device-1", Ciphertext: "cipher-1"}
+	return directmessage.DirectMessageClearSyncDeviceCiphertext{DeviceID: validDeviceID, Ciphertext: "YWJj"}
 }
 
 func payload(n int) directmessage.DirectMessageClearSyncPayload {
@@ -25,18 +30,17 @@ func payload(n int) directmessage.DirectMessageClearSyncPayload {
 func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	svc := directmessageclearsyncvalidator.NewService()
 
+	raw := make([]byte, (domainciphertext.MaxLen/4)*3)
+	maxCiphertext := base64.StdEncoding.EncodeToString(raw)
+	require.LessOrEqual(t, len(maxCiphertext), domainciphertext.MaxLen)
+
 	cases := []struct {
 		name    string
 		payload directmessage.DirectMessageClearSyncPayload
 	}{
 		{"single_item_min_boundary", payload(directmessage.MinClearSyncCiphertextsPerEvent)},
 		{"max_items_boundary", payload(directmessage.MaxClearSyncCiphertextsPerEvent)},
-		{
-			name: "unicode_fields",
-			payload: directmessage.DirectMessageClearSyncPayload{
-				{DeviceID: "دستگاه-Ω", Ciphertext: "🔐🔒"},
-			},
-		},
+		{"ciphertext_at_max_length", directmessage.DirectMessageClearSyncPayload{{DeviceID: validDeviceID, Ciphertext: maxCiphertext}}},
 	}
 
 	for _, tc := range cases {
@@ -67,39 +71,28 @@ func TestUnit_EmptyOrNilPayload_ReturnError(t *testing.T) {
 func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 	svc := directmessageclearsyncvalidator.NewService()
 
+	overMaxCiphertext := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", domainciphertext.MaxLen)))
+
 	cases := []struct {
 		name     string
 		payload  directmessage.DirectMessageClearSyncPayload
 		contains []string
 	}{
-		{
-			name:     "over_max_items",
-			payload:  payload(directmessage.MaxClearSyncCiphertextsPerEvent + 1),
-			contains: []string{"payload: count exceeds maximum of 6"},
-		},
-		{
-			name:     "missing_device_id",
-			payload:  directmessage.DirectMessageClearSyncPayload{{Ciphertext: "c"}},
-			contains: []string{"[0].deviceId: required"},
-		},
-		{
-			name:     "missing_ciphertext",
-			payload:  directmessage.DirectMessageClearSyncPayload{{DeviceID: "d"}},
-			contains: []string{"[0].ciphertext: required"},
-		},
-		{
-			name:     "both_missing",
-			payload:  directmessage.DirectMessageClearSyncPayload{{}},
-			contains: []string{"[0].deviceId: required", "[0].ciphertext: required"},
-		},
+		{"over_max_items", payload(directmessage.MaxClearSyncCiphertextsPerEvent + 1), []string{"payload: count exceeds maximum of 2"}},
+		{"missing_device_id", directmessage.DirectMessageClearSyncPayload{{Ciphertext: "YWJj"}}, []string{"[0].deviceId: required"}},
+		{"invalid_device_id", directmessage.DirectMessageClearSyncPayload{{DeviceID: "not-uuid", Ciphertext: "YWJj"}}, []string{"[0].deviceId: must be a valid uuidv7"}},
+		{"missing_ciphertext", directmessage.DirectMessageClearSyncPayload{{DeviceID: validDeviceID}}, []string{"[0].ciphertext: required"}},
+		{"invalid_ciphertext_base64", directmessage.DirectMessageClearSyncPayload{{DeviceID: validDeviceID, Ciphertext: "@@@not-base64@@@"}}, []string{"[0].ciphertext: invalid-base64"}},
+		{"ciphertext_over_max_length", directmessage.DirectMessageClearSyncPayload{{DeviceID: validDeviceID, Ciphertext: overMaxCiphertext}}, []string{"[0].ciphertext: exceeds maximum length of 65536"}},
+		{"both_missing", directmessage.DirectMessageClearSyncPayload{{}}, []string{"[0].deviceId: required", "[0].ciphertext: required"}},
 		{
 			name: "over_cap_and_structural_together",
 			payload: func() directmessage.DirectMessageClearSyncPayload {
 				p := payload(directmessage.MaxClearSyncCiphertextsPerEvent + 1)
-				p[2] = directmessage.DirectMessageClearSyncDeviceCiphertext{}
+				p[1] = directmessage.DirectMessageClearSyncDeviceCiphertext{}
 				return p
 			}(),
-			contains: []string{"payload: count exceeds maximum of 6", "[2].deviceId: required", "[2].ciphertext: required"},
+			contains: []string{"payload: count exceeds maximum of 2", "[1].deviceId: required", "[1].ciphertext: required"},
 		},
 	}
 

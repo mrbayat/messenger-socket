@@ -13,12 +13,11 @@ import "socket-gateway-service/internal/domain/chat"
 // Envelope-count bounds. A direct chat message ships one ciphertext
 // per target device — both receiver devices AND the sender's own
 // companion devices, discriminated per envelope by IsSenderCompanion.
-// Six is the hard total ceiling (the cap is across both kinds, not
-// per-kind). A future phase can promote these to config if product
-// needs different ceilings.
+// Five is the hard total ceiling (the cap is across both kinds, not
+// per-kind).
 const (
 	MinEnvelopesPerMessage = 1
-	MaxEnvelopesPerMessage = 6
+	MaxEnvelopesPerMessage = 5
 )
 
 // MessageEnvelope is a per-device end-to-end-encrypted message blob.

@@ -41,8 +41,17 @@ func (b *stubBroadcaster) BroadcastToOtherActiveUsers(
 const (
 	testSocketID = "sock-1"
 	testUserID   = "user-1"
-	testReceiver = "receiver-9"
+	testReceiver = "018f1234-5678-7890-abcd-ef1234567891"
+	testChatID   = "cccccccccccccccccccc"
 )
+
+func validReq() Request {
+	return Request{
+		ChatID:     testChatID,
+		ChatType:   chat.ChatTypeDirect,
+		ReceiverID: testReceiver,
+	}
+}
 
 func newHarness(t *testing.T) (*Service, socketsession.SocketSessionStore, *stubBroadcaster) {
 	t.Helper()
@@ -69,7 +78,7 @@ func TestTypingStart_InvalidRequestIsSilentNoop(t *testing.T) {
 
 func TestTypingStart_MissingSessionIsNoop(t *testing.T) {
 	svc, _, bc := newHarness(t)
-	err := svc.Handle(context.Background(), testSocketID, Request{ChatID: "c1", ChatType: chat.ChatTypeDirect, ReceiverID: testReceiver})
+	err := svc.Handle(context.Background(), testSocketID, validReq())
 	require.NoError(t, err)
 	assert.Empty(t, bc.calls)
 }
@@ -78,20 +87,20 @@ func TestTypingStart_SuccessBroadcasts(t *testing.T) {
 	svc, sessions, bc := newHarness(t)
 	withSession(sessions)
 
-	err := svc.Handle(context.Background(), testSocketID, Request{
-		ChatID: "c1", ChatType: chat.ChatTypeDirect, ReceiverID: testReceiver, MessageType: chat.MessageTypeImage,
-	})
+	req := validReq()
+	req.MessageType = chat.MessageTypeImage
+	err := svc.Handle(context.Background(), testSocketID, req)
 	require.NoError(t, err)
 
 	require.Len(t, bc.calls, 1)
 	c := bc.calls[0]
-	assert.Equal(t, "c1", c.chatID)
+	assert.Equal(t, testChatID, c.chatID)
 	assert.Equal(t, testUserID, c.senderID)
 	assert.Equal(t, []string{testReceiver}, c.userIds)
 	assert.Equal(t, event.ChatTypingStart, c.eventName)
 
 	payload := c.payload.(chatevent.ChatTypingStartEvent)
-	assert.Equal(t, "c1", payload.ChatID)
+	assert.Equal(t, testChatID, payload.ChatID)
 	assert.Equal(t, testUserID, payload.SenderID)
 	assert.Equal(t, chat.MessageTypeImage, payload.MessageType)
 }
@@ -101,9 +110,7 @@ func TestTypingStart_DefaultsMessageTypeToText(t *testing.T) {
 	withSession(sessions)
 
 	// MessageType omitted -> Validate normalises to text.
-	err := svc.Handle(context.Background(), testSocketID, Request{
-		ChatID: "c1", ChatType: chat.ChatTypeDirect, ReceiverID: testReceiver,
-	})
+	err := svc.Handle(context.Background(), testSocketID, validReq())
 	require.NoError(t, err)
 	require.Len(t, bc.calls, 1)
 	payload := bc.calls[0].payload.(chatevent.ChatTypingStartEvent)
@@ -115,8 +122,6 @@ func TestTypingStart_PropagatesBroadcastError(t *testing.T) {
 	bc.err = errors.New("broadcast boom")
 	withSession(sessions)
 
-	err := svc.Handle(context.Background(), testSocketID, Request{
-		ChatID: "c1", ChatType: chat.ChatTypeDirect, ReceiverID: testReceiver,
-	})
+	err := svc.Handle(context.Background(), testSocketID, validReq())
 	require.ErrorIs(t, err, bc.err)
 }

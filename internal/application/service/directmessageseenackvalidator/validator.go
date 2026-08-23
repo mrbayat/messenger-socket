@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"socket-gateway-service/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/domain/chat/chatid"
 	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
@@ -14,8 +15,9 @@ func NewService() *Service { return &Service{} }
 
 func (s *Service) Validate(p directmessage.DirectChatSeenAckPayload) error {
 	var errs []error
-	if p.ChatID == "" {
-		errs = append(errs, errors.New("chatId: required"))
+
+	if err := chatid.Validate(p.ChatID); err != nil {
+		errs = append(errs, fmt.Errorf("chatId: %s", err.Error()))
 	}
 	if p.SenderID == "" {
 		errs = append(errs, errors.New("senderId: required"))
@@ -27,6 +29,7 @@ func (s *Service) Validate(p directmessage.DirectChatSeenAckPayload) error {
 	} else if !domainuuid.IsValidV7(p.LastSeenMsgID) {
 		errs = append(errs, fmt.Errorf("lastSeenMsgId: must be a valid uuidv7 (got %q)", p.LastSeenMsgID))
 	}
+
 	return errors.Join(errs...)
 }
 

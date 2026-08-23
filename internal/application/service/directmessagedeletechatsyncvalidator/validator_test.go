@@ -1,6 +1,8 @@
 package directmessagedeletechatsyncvalidator_test
 
 import (
+	"encoding/base64"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,10 +10,13 @@ import (
 
 	"socket-gateway-service/internal/application/service/directmessagedeletechatsyncvalidator"
 	"socket-gateway-service/internal/domain/chat/directmessage"
+	domainciphertext "socket-gateway-service/internal/domain/ciphertext"
 )
 
+const validDeviceID = "018f1234-5678-7890-abcd-ef1234567890"
+
 func item() directmessage.DirectMessageDeleteChatSyncDeviceCiphertext {
-	return directmessage.DirectMessageDeleteChatSyncDeviceCiphertext{DeviceID: "device-1", Ciphertext: "cipher-1"}
+	return directmessage.DirectMessageDeleteChatSyncDeviceCiphertext{DeviceID: validDeviceID, Ciphertext: "YWJj"}
 }
 
 func payload(n int) directmessage.DirectMessageDeleteChatSyncPayload {
@@ -25,16 +30,17 @@ func payload(n int) directmessage.DirectMessageDeleteChatSyncPayload {
 func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	svc := directmessagedeletechatsyncvalidator.NewService()
 
+	raw := make([]byte, (domainciphertext.MaxLen/4)*3)
+	maxCiphertext := base64.StdEncoding.EncodeToString(raw)
+	require.LessOrEqual(t, len(maxCiphertext), domainciphertext.MaxLen)
+
 	cases := []struct {
 		name    string
 		payload directmessage.DirectMessageDeleteChatSyncPayload
 	}{
 		{"single_item_min_boundary", payload(directmessage.MinDeleteChatSyncCiphertextsPerEvent)},
 		{"max_items_boundary", payload(directmessage.MaxDeleteChatSyncCiphertextsPerEvent)},
-		{
-			name:    "unicode_fields",
-			payload: directmessage.DirectMessageDeleteChatSyncPayload{{DeviceID: "دستگاه-Ω", Ciphertext: "🔐🔒"}},
-		},
+		{"ciphertext_at_max_length", directmessage.DirectMessageDeleteChatSyncPayload{{DeviceID: validDeviceID, Ciphertext: maxCiphertext}}},
 	}
 
 	for _, tc := range cases {
@@ -65,14 +71,19 @@ func TestUnit_EmptyOrNilPayload_ReturnError(t *testing.T) {
 func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 	svc := directmessagedeletechatsyncvalidator.NewService()
 
+	overMaxCiphertext := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", domainciphertext.MaxLen)))
+
 	cases := []struct {
 		name     string
 		payload  directmessage.DirectMessageDeleteChatSyncPayload
 		contains []string
 	}{
-		{"over_max_items", payload(directmessage.MaxDeleteChatSyncCiphertextsPerEvent + 1), []string{"payload: count exceeds maximum of 6"}},
-		{"missing_device_id", directmessage.DirectMessageDeleteChatSyncPayload{{Ciphertext: "c"}}, []string{"[0].deviceId: required"}},
-		{"missing_ciphertext", directmessage.DirectMessageDeleteChatSyncPayload{{DeviceID: "d"}}, []string{"[0].ciphertext: required"}},
+		{"over_max_items", payload(directmessage.MaxDeleteChatSyncCiphertextsPerEvent + 1), []string{"payload: count exceeds maximum of 2"}},
+		{"missing_device_id", directmessage.DirectMessageDeleteChatSyncPayload{{Ciphertext: "YWJj"}}, []string{"[0].deviceId: required"}},
+		{"invalid_device_id", directmessage.DirectMessageDeleteChatSyncPayload{{DeviceID: "not-uuid", Ciphertext: "YWJj"}}, []string{"[0].deviceId: must be a valid uuidv7"}},
+		{"missing_ciphertext", directmessage.DirectMessageDeleteChatSyncPayload{{DeviceID: validDeviceID}}, []string{"[0].ciphertext: required"}},
+		{"invalid_ciphertext_base64", directmessage.DirectMessageDeleteChatSyncPayload{{DeviceID: validDeviceID, Ciphertext: "@@@not-base64@@@"}}, []string{"[0].ciphertext: invalid-base64"}},
+		{"ciphertext_over_max_length", directmessage.DirectMessageDeleteChatSyncPayload{{DeviceID: validDeviceID, Ciphertext: overMaxCiphertext}}, []string{"[0].ciphertext: exceeds maximum length of 65536"}},
 		{"both_missing", directmessage.DirectMessageDeleteChatSyncPayload{{}}, []string{"[0].deviceId: required", "[0].ciphertext: required"}},
 		{
 			name: "over_cap_and_structural_together",
@@ -81,7 +92,7 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 				p[1] = directmessage.DirectMessageDeleteChatSyncDeviceCiphertext{}
 				return p
 			}(),
-			contains: []string{"payload: count exceeds maximum of 6", "[1].deviceId: required", "[1].ciphertext: required"},
+			contains: []string{"payload: count exceeds maximum of 2", "[1].deviceId: required", "[1].ciphertext: required"},
 		},
 	}
 

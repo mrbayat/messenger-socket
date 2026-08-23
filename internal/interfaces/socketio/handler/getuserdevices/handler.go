@@ -33,6 +33,7 @@ import (
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
+	getuserdevicesvalidatorsvc "socket-gateway-service/internal/application/service/getuserdevicesvalidator"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
@@ -60,10 +61,11 @@ type AckData struct {
 
 // Handler implements socketiohandler.Registrar for GET_USER_DEVICES.
 type Handler struct {
-	query    userdevicequery.UserDeviceQueryService
-	dispatch dispatcher.Dispatcher
-	errors   domainsocketio.SocketErrorResponder
-	sessions socketsession.SocketSessionStore
+	query     userdevicequery.UserDeviceQueryService
+	dispatch  dispatcher.Dispatcher
+	errors    domainsocketio.SocketErrorResponder
+	sessions  socketsession.SocketSessionStore
+	validator *getuserdevicesvalidatorsvc.Service
 }
 
 // NewHandler wires the handler.
@@ -73,7 +75,13 @@ func NewHandler(
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
-	return &Handler{query: query, dispatch: dispatch, errors: errors, sessions: sessions}
+	return &Handler{
+		query:     query,
+		dispatch:  dispatch,
+		errors:    errors,
+		sessions:  sessions,
+		validator: getuserdevicesvalidatorsvc.NewService(),
+	}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -127,15 +135,24 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// (2) Decode + validate. Decode-failure and empty/whitespace
-	// userId both collapse to BAD_REQUEST — the client sent
-	// something unusable.
+	// (2) Decode + validate.
 	dto, decodeOK := decode(args)
-	if !decodeOK || strings.TrimSpace(dto.UserID) == "" {
+	if !decodeOK {
 		slog.WarnContext(ctx, "bad request: invalid payload",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),
 			slog.String("requesting_user_id", requestingUserID),
+			logkit.Component("socketio"),
+		)
+		_ = h.errors.EmitBadRequest(ctx, socketID)
+		return nil
+	}
+	if err := h.validator.Validate(dto.UserID); err != nil {
+		slog.WarnContext(ctx, "bad request: validation failed",
+			slog.String("event", h.Event()),
+			slog.String("socket_id", socketID),
+			slog.String("requesting_user_id", requestingUserID),
+			slog.Any("error", err),
 			logkit.Component("socketio"),
 		)
 		_ = h.errors.EmitBadRequest(ctx, socketID)

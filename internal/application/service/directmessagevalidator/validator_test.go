@@ -1,6 +1,7 @@
 package directmessagevalidator_test
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -9,26 +10,34 @@ import (
 
 	"socket-gateway-service/internal/application/service/directmessagevalidator"
 	"socket-gateway-service/internal/domain/chat"
+	"socket-gateway-service/internal/domain/chat/chatid"
 	"socket-gateway-service/internal/domain/chat/directmessage"
+	domainciphertext "socket-gateway-service/internal/domain/ciphertext"
 )
 
-// validEnvelope returns a structurally valid single envelope.
+const (
+	validChatID        = "cccccccccccccccccccc"
+	validMessageID     = "018f1234-5678-7890-abcd-ef1234567890"
+	validReceiverUser  = "018f1234-5678-7890-abcd-ef1234567891"
+	validDeviceID      = "018f1234-5678-7890-abcd-ef1234567892"
+	validReplyToMsgID  = "018f1234-5678-7890-abcd-ef1234567893"
+)
+
 func validEnvelope() directmessage.MessageEnvelope {
 	return directmessage.MessageEnvelope{
 		IsSenderCompanion: false,
-		DeviceID:          "device-1",
-		Ciphertext:        "cipher-1",
+		DeviceID:          validDeviceID,
+		Ciphertext:        "YWJj",
 	}
 }
 
-// validPayload returns a structurally valid DIRECT_MESSAGE_SEND payload.
 func validPayload() directmessage.DirectChatMessagePayload {
 	return directmessage.DirectChatMessagePayload{
-		MessageID:      "msg-1",
+		MessageID:      validMessageID,
 		MessageType:    chat.MessageTypeText,
-		ChatID:         "chat-1",
+		ChatID:         validChatID,
 		Timestamp:      1_700_000_000,
-		ReceiverUserID: "user-1",
+		ReceiverUserID: validReceiverUser,
 		Envelopes:      []directmessage.MessageEnvelope{validEnvelope()},
 	}
 }
@@ -43,6 +52,10 @@ func repeatEnvelopes(n int) []directmessage.MessageEnvelope {
 
 func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	svc := directmessagevalidator.NewService()
+
+	raw := make([]byte, (domainciphertext.MaxLen/4)*3)
+	maxCiphertext := base64.StdEncoding.EncodeToString(raw)
+	require.LessOrEqual(t, len(maxCiphertext), domainciphertext.MaxLen)
 
 	allTypes := []chat.MessageType{
 		chat.MessageTypeText,
@@ -69,16 +82,10 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 			}(),
 		},
 		{
-			name: "unicode_fields_are_non_empty",
+			name: "ciphertext_at_max_length",
 			payload: func() directmessage.DirectChatMessagePayload {
 				p := validPayload()
-				p.MessageID = "پیام-۱"
-				p.ChatID = "چت-🚀"
-				p.ReceiverUserID = "用户-42"
-				p.Envelopes = []directmessage.MessageEnvelope{{
-					DeviceID:   "دستگاه-Ω",
-					Ciphertext: "🔐🔒",
-				}}
+				p.Envelopes = []directmessage.MessageEnvelope{{DeviceID: validDeviceID, Ciphertext: maxCiphertext}}
 				return p
 			}(),
 		},
@@ -86,7 +93,7 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 			name: "optional_fields_populated",
 			payload: func() directmessage.DirectChatMessagePayload {
 				p := validPayload()
-				p.ReplyToMessageID = "reply-99"
+				p.ReplyToMessageID = validReplyToMsgID
 				p.IsForward = true
 				return p
 			}(),
@@ -97,8 +104,8 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 				p := validPayload()
 				p.Envelopes = []directmessage.MessageEnvelope{{
 					IsSenderCompanion: true,
-					DeviceID:          "companion-1",
-					Ciphertext:        "cipher",
+					DeviceID:          validDeviceID,
+					Ciphertext:        "YWJj",
 				}}
 				return p
 			}(),
@@ -135,6 +142,11 @@ func TestUnit_InvalidCommonFields_ReturnError(t *testing.T) {
 			contains: []string{"messageId: required"},
 		},
 		{
+			name:     "invalid_message_id",
+			mutate:   func(p *directmessage.DirectChatMessagePayload) { p.MessageID = "not-uuid" },
+			contains: []string{"messageId: must be a valid uuidv7"},
+		},
+		{
 			name:     "empty_message_type",
 			mutate:   func(p *directmessage.DirectChatMessagePayload) { p.MessageType = "" },
 			contains: []string{"messageType: required"},
@@ -150,6 +162,11 @@ func TestUnit_InvalidCommonFields_ReturnError(t *testing.T) {
 			contains: []string{"chatId: required"},
 		},
 		{
+			name:     "chat_id_below_min",
+			mutate:   func(p *directmessage.DirectChatMessagePayload) { p.ChatID = strings.Repeat("a", chatid.MinLen-1) },
+			contains: []string{"chatId: below minimum length of 20"},
+		},
+		{
 			name:     "zero_timestamp",
 			mutate:   func(p *directmessage.DirectChatMessagePayload) { p.Timestamp = 0 },
 			contains: []string{"timestamp: required"},
@@ -158,6 +175,16 @@ func TestUnit_InvalidCommonFields_ReturnError(t *testing.T) {
 			name:     "empty_receiver_user_id",
 			mutate:   func(p *directmessage.DirectChatMessagePayload) { p.ReceiverUserID = "" },
 			contains: []string{"receiverUserId: required"},
+		},
+		{
+			name:     "invalid_receiver_user_id",
+			mutate:   func(p *directmessage.DirectChatMessagePayload) { p.ReceiverUserID = "bad" },
+			contains: []string{"receiverUserId: must be a valid uuidv7"},
+		},
+		{
+			name:     "invalid_reply_to_message_id",
+			mutate:   func(p *directmessage.DirectChatMessagePayload) { p.ReplyToMessageID = "bad" },
+			contains: []string{"replyToMessageId: must be a valid uuidv7"},
 		},
 		{
 			name: "all_common_fields_missing",
@@ -194,6 +221,8 @@ func TestUnit_InvalidCommonFields_ReturnError(t *testing.T) {
 func TestUnit_InvalidEnvelopes_ReturnError(t *testing.T) {
 	svc := directmessagevalidator.NewService()
 
+	overMaxCiphertext := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", domainciphertext.MaxLen)))
+
 	cases := []struct {
 		name     string
 		mutate   func(*directmessage.DirectChatMessagePayload)
@@ -214,21 +243,42 @@ func TestUnit_InvalidEnvelopes_ReturnError(t *testing.T) {
 			mutate: func(p *directmessage.DirectChatMessagePayload) {
 				p.Envelopes = repeatEnvelopes(directmessage.MaxEnvelopesPerMessage + 1)
 			},
-			contains: []string{"envelopes: count exceeds maximum of 6"},
+			contains: []string{"envelopes: count exceeds maximum of 5"},
 		},
 		{
 			name: "envelope_missing_device_id",
 			mutate: func(p *directmessage.DirectChatMessagePayload) {
-				p.Envelopes = []directmessage.MessageEnvelope{{Ciphertext: "c"}}
+				p.Envelopes = []directmessage.MessageEnvelope{{Ciphertext: "YWJj"}}
 			},
 			contains: []string{"envelopes[0].deviceId: required"},
 		},
 		{
+			name: "invalid_device_id",
+			mutate: func(p *directmessage.DirectChatMessagePayload) {
+				p.Envelopes = []directmessage.MessageEnvelope{{DeviceID: "bad", Ciphertext: "YWJj"}}
+			},
+			contains: []string{"envelopes[0].deviceId: must be a valid uuidv7"},
+		},
+		{
 			name: "envelope_missing_ciphertext",
 			mutate: func(p *directmessage.DirectChatMessagePayload) {
-				p.Envelopes = []directmessage.MessageEnvelope{{DeviceID: "d"}}
+				p.Envelopes = []directmessage.MessageEnvelope{{DeviceID: validDeviceID}}
 			},
 			contains: []string{"envelopes[0].ciphertext: required"},
+		},
+		{
+			name: "invalid_ciphertext_base64",
+			mutate: func(p *directmessage.DirectChatMessagePayload) {
+				p.Envelopes = []directmessage.MessageEnvelope{{DeviceID: validDeviceID, Ciphertext: "@@@not-base64@@@"}}
+			},
+			contains: []string{"envelopes[0].ciphertext: invalid-base64"},
+		},
+		{
+			name: "ciphertext_over_max_length",
+			mutate: func(p *directmessage.DirectChatMessagePayload) {
+				p.Envelopes = []directmessage.MessageEnvelope{{DeviceID: validDeviceID, Ciphertext: overMaxCiphertext}}
+			},
+			contains: []string{"envelopes[0].ciphertext: exceeds maximum length of 65536"},
 		},
 		{
 			name: "envelope_both_missing",
@@ -241,13 +291,13 @@ func TestUnit_InvalidEnvelopes_ReturnError(t *testing.T) {
 			name: "over_cap_and_structural_surface_together",
 			mutate: func(p *directmessage.DirectChatMessagePayload) {
 				env := repeatEnvelopes(directmessage.MaxEnvelopesPerMessage + 1)
-				env[2] = directmessage.MessageEnvelope{}
+				env[4] = directmessage.MessageEnvelope{}
 				p.Envelopes = env
 			},
 			contains: []string{
-				"envelopes: count exceeds maximum of 6",
-				"envelopes[2].deviceId: required",
-				"envelopes[2].ciphertext: required",
+				"envelopes: count exceeds maximum of 5",
+				"envelopes[4].deviceId: required",
+				"envelopes[4].ciphertext: required",
 			},
 		},
 	}
@@ -268,8 +318,6 @@ func TestUnit_InvalidEnvelopes_ReturnError(t *testing.T) {
 func TestUnit_CommonFailureGatesEnvelopeLayer_ReturnsOnlyCommonError(t *testing.T) {
 	svc := directmessagevalidator.NewService()
 
-	// Both common (missing chatId) and envelope (nil) violations exist,
-	// but layer gating means only the common-layer error surfaces.
 	p := validPayload()
 	p.ChatID = ""
 	p.Envelopes = nil
@@ -296,7 +344,7 @@ func TestUnit_ConcurrentValidate_IsRaceFree(t *testing.T) {
 	for i := 0; i < 8; i++ {
 		<-done
 	}
-	// A failing case interleaved to exercise the error path concurrently.
+
 	bad := validPayload()
 	bad.MessageID = ""
 	assert.True(t, strings.Contains(svc.Validate(bad).Error(), "messageId"))

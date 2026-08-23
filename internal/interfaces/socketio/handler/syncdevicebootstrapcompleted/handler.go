@@ -12,6 +12,7 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
+	syncdevicebootstrapcompletedvalidatorsvc "socket-gateway-service/internal/application/service/syncdevicebootstrapcompletedvalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -36,6 +37,7 @@ type Handler struct {
 	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
+	validator *syncdevicebootstrapcompletedvalidatorsvc.Service
 }
 
 func NewHandler(
@@ -44,7 +46,13 @@ func NewHandler(
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
-	return &Handler{bootstrap: bootstrap, dispatch: dispatch, errors: errors, sessions: sessions}
+	return &Handler{
+		bootstrap: bootstrap,
+		dispatch:  dispatch,
+		errors:    errors,
+		sessions:  sessions,
+		validator: syncdevicebootstrapcompletedvalidatorsvc.NewService(),
+	}
 }
 
 func (Handler) Event() string { return event.SyncDeviceBootstrapCompleted }
@@ -72,7 +80,15 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	payload, ok := decode(args)
-	if !ok || payload.SessionID == "" {
+	if !ok {
+		h.emitError(ctx, socketID, codeInvalidPayload)
+		return nil
+	}
+	if err := h.validator.Validate(syncdevicebootstrapcompletedvalidatorsvc.Payload{
+		SessionID: payload.SessionID,
+	}); err != nil {
+		slog.Warn("sync bootstrap:completed: invalid payload",
+			"socket_id", socketID, "err", err)
 		h.emitError(ctx, socketID, codeInvalidPayload)
 		return nil
 	}

@@ -1,6 +1,8 @@
 package directmessagedeleteformesyncvalidator_test
 
 import (
+	"encoding/base64"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,10 +10,17 @@ import (
 
 	"socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
 	"socket-gateway-service/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/domain/chat/chatid"
+	domainciphertext "socket-gateway-service/internal/domain/ciphertext"
+)
+
+const (
+	validChatID   = "cccccccccccccccccccc"
+	validDeviceID = "018f1234-5678-7890-abcd-ef1234567890"
 )
 
 func msg() directmessage.DirectMessageDeleteForMeMessage {
-	return directmessage.DirectMessageDeleteForMeMessage{DeviceID: "device-1", Ciphertext: "cipher-1"}
+	return directmessage.DirectMessageDeleteForMeMessage{DeviceID: validDeviceID, Ciphertext: "YWJj"}
 }
 
 func msgs(n int) []directmessage.DirectMessageDeleteForMeMessage {
@@ -24,13 +33,17 @@ func msgs(n int) []directmessage.DirectMessageDeleteForMeMessage {
 
 func validPayload() directmessage.DirectMessageDeleteForMeSyncPayload {
 	return directmessage.DirectMessageDeleteForMeSyncPayload{
-		ChatID:   "chat-1",
+		ChatID:   validChatID,
 		Messages: msgs(1),
 	}
 }
 
 func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	svc := directmessagedeleteformesyncvalidator.NewService()
+
+	raw := make([]byte, (domainciphertext.MaxLen/4)*3)
+	maxCiphertext := base64.StdEncoding.EncodeToString(raw)
+	require.LessOrEqual(t, len(maxCiphertext), domainciphertext.MaxLen)
 
 	cases := []struct {
 		name    string
@@ -40,15 +53,15 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 		{
 			name: "max_messages_boundary",
 			payload: directmessage.DirectMessageDeleteForMeSyncPayload{
-				ChatID:   "chat-1",
+				ChatID:   validChatID,
 				Messages: msgs(directmessage.MaxDeleteForMeMessagesPerEvent),
 			},
 		},
 		{
-			name: "unicode_fields",
+			name: "ciphertext_at_max_length",
 			payload: directmessage.DirectMessageDeleteForMeSyncPayload{
-				ChatID:   "چت-🚀",
-				Messages: []directmessage.DirectMessageDeleteForMeMessage{{DeviceID: "دستگاه", Ciphertext: "🔐"}},
+				ChatID:   validChatID,
+				Messages: []directmessage.DirectMessageDeleteForMeMessage{{DeviceID: validDeviceID, Ciphertext: maxCiphertext}},
 			},
 		},
 	}
@@ -63,6 +76,8 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 	svc := directmessagedeleteformesyncvalidator.NewService()
 
+	overMaxCiphertext := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", domainciphertext.MaxLen)))
+
 	cases := []struct {
 		name     string
 		mutate   func(*directmessage.DirectMessageDeleteForMeSyncPayload)
@@ -73,6 +88,11 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 			name:     "empty_chat_id",
 			mutate:   func(p *directmessage.DirectMessageDeleteForMeSyncPayload) { p.ChatID = "" },
 			contains: []string{"chatId: required"},
+		},
+		{
+			name:     "chat_id_below_min",
+			mutate:   func(p *directmessage.DirectMessageDeleteForMeSyncPayload) { p.ChatID = strings.Repeat("a", chatid.MinLen-1) },
+			contains: []string{"chatId: below minimum length of 20"},
 		},
 		{
 			name:     "nil_messages",
@@ -97,30 +117,51 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 			mutate: func(p *directmessage.DirectMessageDeleteForMeSyncPayload) {
 				p.Messages = msgs(directmessage.MaxDeleteForMeMessagesPerEvent + 1)
 			},
-			contains: []string{"messages: count exceeds maximum of 6"},
+			contains: []string{"messages: count exceeds maximum of 2"},
 		},
 		{
 			name: "missing_device_id",
 			mutate: func(p *directmessage.DirectMessageDeleteForMeSyncPayload) {
-				p.Messages = []directmessage.DirectMessageDeleteForMeMessage{{Ciphertext: "c"}}
+				p.Messages = []directmessage.DirectMessageDeleteForMeMessage{{Ciphertext: "YWJj"}}
 			},
 			contains: []string{"messages[0].deviceId: required"},
 		},
 		{
+			name: "invalid_device_id",
+			mutate: func(p *directmessage.DirectMessageDeleteForMeSyncPayload) {
+				p.Messages = []directmessage.DirectMessageDeleteForMeMessage{{DeviceID: "bad", Ciphertext: "YWJj"}}
+			},
+			contains: []string{"messages[0].deviceId: must be a valid uuidv7"},
+		},
+		{
 			name: "missing_ciphertext",
 			mutate: func(p *directmessage.DirectMessageDeleteForMeSyncPayload) {
-				p.Messages = []directmessage.DirectMessageDeleteForMeMessage{{DeviceID: "d"}}
+				p.Messages = []directmessage.DirectMessageDeleteForMeMessage{{DeviceID: validDeviceID}}
 			},
 			contains: []string{"messages[0].ciphertext: required"},
+		},
+		{
+			name: "invalid_ciphertext_base64",
+			mutate: func(p *directmessage.DirectMessageDeleteForMeSyncPayload) {
+				p.Messages = []directmessage.DirectMessageDeleteForMeMessage{{DeviceID: validDeviceID, Ciphertext: "@@@not-base64@@@"}}
+			},
+			contains: []string{"messages[0].ciphertext: invalid-base64"},
+		},
+		{
+			name: "ciphertext_over_max_length",
+			mutate: func(p *directmessage.DirectMessageDeleteForMeSyncPayload) {
+				p.Messages = []directmessage.DirectMessageDeleteForMeMessage{{DeviceID: validDeviceID, Ciphertext: overMaxCiphertext}}
+			},
+			contains: []string{"messages[0].ciphertext: exceeds maximum length of 65536"},
 		},
 		{
 			name: "over_cap_and_structural_together",
 			mutate: func(p *directmessage.DirectMessageDeleteForMeSyncPayload) {
 				m := msgs(directmessage.MaxDeleteForMeMessagesPerEvent + 1)
-				m[3] = directmessage.DirectMessageDeleteForMeMessage{}
+				m[1] = directmessage.DirectMessageDeleteForMeMessage{}
 				p.Messages = m
 			},
-			contains: []string{"messages: count exceeds maximum of 6", "messages[3].deviceId: required", "messages[3].ciphertext: required"},
+			contains: []string{"messages: count exceeds maximum of 2", "messages[1].deviceId: required", "messages[1].ciphertext: required"},
 		},
 		{
 			name: "empty_messages_emits_no_per_item_noise",

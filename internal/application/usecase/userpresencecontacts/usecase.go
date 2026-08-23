@@ -14,6 +14,7 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
+	userpresencecontactsvalidatorsvc "socket-gateway-service/internal/application/service/userpresencecontactsvalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/presence"
@@ -30,10 +31,11 @@ type UseCase interface {
 
 // Service is the canonical implementation.
 type Service struct {
-	resolver presenceresolversvc.PresenceResolver
-	dispatch dispatcher.Dispatcher
-	errors   domainsocketio.SocketErrorResponder
-	sessions socketsession.SocketSessionStore
+	resolver  presenceresolversvc.PresenceResolver
+	dispatch  dispatcher.Dispatcher
+	errors    domainsocketio.SocketErrorResponder
+	sessions  socketsession.SocketSessionStore
+	validator *userpresencecontactsvalidatorsvc.Service
 }
 
 // NewService wires the use case from its four ports.
@@ -43,7 +45,13 @@ func NewService(
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Service {
-	return &Service{resolver: resolver, dispatch: dispatch, errors: errors, sessions: sessions}
+	return &Service{
+		resolver:  resolver,
+		dispatch:  dispatch,
+		errors:    errors,
+		sessions:  sessions,
+		validator: userpresencecontactsvalidatorsvc.NewService(),
+	}
 }
 
 // Handle runs the 3-step flow.
@@ -57,7 +65,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	}
 	requesterID := session.UserID
 
-	if err := req.Validate(); err != nil {
+	if err := s.validator.Validate(userpresencecontactsvalidatorsvc.Payload{UserIDs: req.UserIDs}); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", event.UserPresenceContacts),
 			slog.String("socket_id", socketID),

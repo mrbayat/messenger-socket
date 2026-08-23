@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"socket-gateway-service/internal/application/service/userpresencecontactsvalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/presence"
@@ -161,7 +162,7 @@ func TestPresenceContacts_TooManyEmitsBadRequest(t *testing.T) {
 	h := newHarness(t)
 	h.withSession()
 
-	ids := make([]string, MaxUserIDs+1)
+	ids := make([]string, userpresencecontactsvalidator.MaxUserIDs+1)
 	for i := range ids {
 		ids[i] = uuidv7(t)
 	}

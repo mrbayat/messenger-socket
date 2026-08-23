@@ -14,7 +14,7 @@
 // "messages[N].field". Top-level violations use "payload" as the
 // field name since there is no chatId / outer field to point at.
 //
-// Structural twin of directmessageclearsyncvalidator.
+// Structural twin of archivechatsyncvalidator.
 package pinchatsyncvalidator
 
 import (
@@ -22,6 +22,8 @@ import (
 	"fmt"
 
 	"socket-gateway-service/internal/domain/chat/pinchat"
+	domainciphertext "socket-gateway-service/internal/domain/ciphertext"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
 // Service is the canonical PinChatSyncValidator implementation.
@@ -33,7 +35,7 @@ type Service struct{}
 func NewService() *Service { return &Service{} }
 
 // Validate enforces the structural contract: payload count within
-// [Min, Max], per-item deviceId and ciphertext non-empty.
+// [Min, Max], per-item deviceId (UUIDv7) and ciphertext (base64).
 //
 // When the payload is empty, structural per-item checks are
 // skipped (nothing to iterate). When the payload exceeds the cap,
@@ -54,9 +56,11 @@ func (s *Service) Validate(p pinchat.PinChatSyncPayload) error {
 	for i, item := range p {
 		if item.DeviceID == "" {
 			errs = append(errs, fmt.Errorf("[%d].deviceId: required", i))
+		} else if !domainuuid.IsValidV7(item.DeviceID) {
+			errs = append(errs, fmt.Errorf("[%d].deviceId: must be a valid uuidv7 (got %q)", i, item.DeviceID))
 		}
-		if item.Ciphertext == "" {
-			errs = append(errs, fmt.Errorf("[%d].ciphertext: required", i))
+		if err := domainciphertext.Validate(item.Ciphertext); err != nil {
+			errs = append(errs, fmt.Errorf("[%d].ciphertext: %s", i, err.Error()))
 		}
 	}
 

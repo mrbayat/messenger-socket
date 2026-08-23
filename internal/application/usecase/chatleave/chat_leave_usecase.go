@@ -91,8 +91,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// from presence:subs:{watchedUserID} on the bounded pool — never
 	// blocks CHAT_LEAVE, and the runner's detached context + panic
 	// recovery keep a failure isolated from the main flow (logged
-	// best-effort). Skipped when receiverId is absent (older clients) so
-	// we never issue a HDEL against a malformed key.
+	// best-effort).
 	watchedUserID := req.ReceiverID
 	subscriberDeviceID := session.DeviceID
 	s.async.Run(func(asyncCtx context.Context) {

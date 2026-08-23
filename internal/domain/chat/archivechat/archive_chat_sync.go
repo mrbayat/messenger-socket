@@ -5,7 +5,7 @@
 // Structural twin of internal/domain/chat/pinchat/pin_chat_sync.go:
 // top-level array DTO (no wrapping object, no chatId at the wire
 // level — the chat is encoded inside each device's ciphertext),
-// per-device ciphertext bounds 1-6, companion-only fanout with
+// per-device ciphertext bounds 1-2, companion-only fanout with
 // originating-device exclusion, substrate-driven dispatch + wire
 // transformer.
 //
@@ -16,13 +16,11 @@ import "context"
 
 // Per-device ciphertext count bounds for one ARCHIVE_CHAT_SYNC
 // request. Mirrors pinchat.MinPinChatSyncCiphertextsPerEvent /
-// MaxPinChatSyncCiphertextsPerEvent (the project-wide companion-
-// fanout cap of 6 — one ciphertext per companion device). Keeping
-// the cap uniform across the companion-fanout events means a
-// future config promotion of the device cap covers them together.
+// MaxPinChatSyncCiphertextsPerEvent. Archive chat sync caps at 2
+// companion ciphertexts per request.
 const (
 	MinArchiveChatSyncCiphertextsPerEvent = 1
-	MaxArchiveChatSyncCiphertextsPerEvent = 6
+	MaxArchiveChatSyncCiphertextsPerEvent = 2
 )
 
 // ArchiveChatSyncDeviceCiphertext is one per-device ciphertext in

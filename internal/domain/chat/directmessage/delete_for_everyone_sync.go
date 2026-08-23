@@ -4,17 +4,9 @@ import "context"
 
 // Per-message-item count bounds for one
 // DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC request.
-//
-// The ceiling matches MaxEnvelopesPerMessage (the project-wide
-// per-message device cap for DIRECT_MESSAGE_SEND envelopes, which
-// also spans receiver + sender-companion entries combined). Six is
-// the established hard total across both kinds; keeping the cap
-// consistent across delete-for-me, delete-for-everyone, and the
-// send envelope means a single config knob promotes them together
-// in a future phase if product needs different ceilings.
 const (
 	MinDeleteForEveryoneMessagesPerEvent = 1
-	MaxDeleteForEveryoneMessagesPerEvent = MaxEnvelopesPerMessage
+	MaxDeleteForEveryoneMessagesPerEvent = 5
 )
 
 // DirectMessageDeleteForEveryoneMessage is one per-device tombstone
@@ -48,8 +40,7 @@ type DirectMessageDeleteForEveryoneMessage struct {
 //     it as the target userId for IsSenderCompanion == false
 //     entries.
 //   - The list is constrained to MaxDeleteForEveryoneMessagesPerEvent
-//     items (matches the project-wide device-cap; see
-//     MaxEnvelopesPerMessage).
+//     items (currently 5).
 //   - The validator does NOT enforce the companion/receiver
 //     distribution. Zero receiver entries (rare — receiver has no
 //     devices at the moment of delete) or zero companion entries

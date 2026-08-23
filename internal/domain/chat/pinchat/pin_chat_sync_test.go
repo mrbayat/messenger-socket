@@ -6,8 +6,8 @@ func TestPinChatSyncCiphertextBounds(t *testing.T) {
 	if MinPinChatSyncCiphertextsPerEvent != 1 {
 		t.Fatalf("Min = %d, want 1", MinPinChatSyncCiphertextsPerEvent)
 	}
-	if MaxPinChatSyncCiphertextsPerEvent != 6 {
-		t.Fatalf("Max = %d, want 6", MaxPinChatSyncCiphertextsPerEvent)
+	if MaxPinChatSyncCiphertextsPerEvent != 2 {
+		t.Fatalf("Max = %d, want 2", MaxPinChatSyncCiphertextsPerEvent)
 	}
 	if MinPinChatSyncCiphertextsPerEvent > MaxPinChatSyncCiphertextsPerEvent {
 		t.Fatal("min must be <= max")
