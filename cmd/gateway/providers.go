@@ -53,6 +53,7 @@ import (
 	calljoinwithwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoinwithwebrtc"
 	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
 	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
+	callmutetogglehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmutetoggle"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
@@ -129,6 +130,7 @@ func provideRegistrars(
 	cgp *callgetproducershandler.Handler,
 	cm *callmutehandler.Handler,
 	cmu *callunmutehandler.Handler,
+	cmt *callmutetogglehandler.Handler,
 	cst *callstatushandler.Handler,
 	crc *callreconnectedhandler.Handler,
 	clv *callleavedhandler.Handler,
@@ -159,7 +161,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, cjw, ccw, ccnw, cp, ccon, cgp, cm, cmu, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, cjw, ccw, ccnw, cp, ccon, cgp, cm, cmu, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -349,6 +351,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		event.CallConnectWebRtc: room,
 		event.CallMute:          callSignal,
 		event.CallUnmute:        callSignal,
+		event.CallMuteToggle:    callSignal,
 		event.CallProduce:       callSignal,
 		event.CallConsume:       callSignal,
 		event.CallGetProducers:  callSignal,

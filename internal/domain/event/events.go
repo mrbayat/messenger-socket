@@ -963,6 +963,14 @@ const (
 	// successful CallUnmute — the mirror of CallMuted.
 	CallUnmuted = "call:unmuted"
 
+	// CallMuteToggle is sent (client → server) to mute OR unmute a
+	// producer in one event. Inbound: {producerId, callRoomId, muted}.
+	// muted=true → MuteProducer + CallMuted fan-out; muted=false →
+	// UnmuteProducer + CallUnmuted fan-out. Same fire-and-forget
+	// contract as CallMute / CallUnmute (no ack to the requesting
+	// socket).
+	CallMuteToggle = "call:mute:toggle"
+
 	// CallReconnected is sent (client → server) by a participant whose
 	// media/signaling path recovered mid-call. The handler verifies the
 	// call still exists and is accept-able (pending|inprogress), then

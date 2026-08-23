@@ -817,6 +817,36 @@ snake_case siblings.
 
 ---
 
+### 8.12b `call:mute:toggle` — mute or unmute in one event
+
+Package `callmutetoggle`. Combines `call:mute` and `call:unmute`.
+**No ack to the requesting socket.**
+
+**Inbound**
+
+```json
+{
+  "producerId": "...",
+  "callRoomId": "...",
+  "muted": true
+}
+```
+
+`muted` is required (`true` | `false`). Missing → `BAD_REQUEST`.
+
+**Guards** `RequireCallMember`.
+
+**Flow**
+- `muted: true` → `media.MuteProducer(...)` then fan-out `call:muted`
+- `muted: false` → `media.UnmuteProducer(...)` then fan-out `call:unmuted`
+
+On `success: false` → `INTERNAL_SERVER_ERROR`, no fan-out.
+
+**Emits** `call:muted` or `call:unmuted` `{ "callRoomId": "..." }` to every
+other member (requesting device excluded).
+
+---
+
 ### 8.13 `call:status` — read current room state
 
 Package `callstatus`. Pure gateway read: no media RPC, no Redis write.

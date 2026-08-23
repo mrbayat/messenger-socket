@@ -425,6 +425,19 @@ type UnmuteProducerPayload struct {
 	CallRoomID string `json:"callRoomId"`
 }
 
+// MuteTogglePayload is the inbound wire shape for CALL_MUTE_TOGGLE —
+// a single event that mutes OR unmutes a producer based on Muted.
+// Muted is a pointer so a missing field is distinguishable from
+// false (required; absence → BAD_REQUEST). Like CALL_MUTE /
+// CALL_UNMUTE there is NO ack to the requesting socket: success is
+// silent and other members are notified with CALL_MUTED or
+// CALL_UNMUTED.
+type MuteTogglePayload struct {
+	ProducerID string `json:"producerId"`
+	CallRoomID string `json:"callRoomId"`
+	Muted      *bool  `json:"muted"`
+}
+
 // CallStatusPayload is the inbound wire shape for CALL_STATUS — a
 // party of the call reads the room's current state. callRoomId is the
 // only input; the asking user comes from the authenticated session.

@@ -32,6 +32,7 @@ import (
 	calljoinvalidatorsvc "socket-gateway-service/internal/application/service/calljoinvalidator"
 	calljoinwithwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/calljoinwithwebrtcvalidator"
 	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
+	callmutetogglevalidatorsvc "socket-gateway-service/internal/application/service/callmutetogglevalidator"
 	callmutevalidatorsvc "socket-gateway-service/internal/application/service/callmutevalidator"
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
 	callreconnectedvalidatorsvc "socket-gateway-service/internal/application/service/callreconnectedvalidator"
@@ -134,6 +135,7 @@ import (
 	calljoinwithwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoinwithwebrtc"
 	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
 	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
+	callmutetogglehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmutetoggle"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
@@ -533,6 +535,13 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(call.UnmuteProducerValidator), new(*callunmutevalidatorsvc.Service)),
 
 	callunmutehandler.NewHandler,
+
+	// CALL_MUTE_TOGGLE (inbound) — mute OR unmute via muted bool.
+	// Same fire-and-forget contract as CALL_MUTE / CALL_UNMUTE.
+	callmutetogglevalidatorsvc.NewService,
+	wire.Bind(new(call.MuteToggleValidator), new(*callmutetogglevalidatorsvc.Service)),
+
+	callmutetogglehandler.NewHandler,
 
 	// CALL_STATUS (inbound) — read a call room's current state. Pure
 	// gateway read (no media RPC): RequireCall + caller-OR-callee, then
