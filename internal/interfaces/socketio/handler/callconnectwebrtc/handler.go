@@ -1,34 +1,32 @@
 // Package callconnectwebrtc contains the Socket.IO event handler for
 // the inbound CALL_CONNECT_WEBRTC event — the second WebRTC handshake
-// step. After CALL_CREATE_WEBRTC, the client generates its DTLS
-// parameters locally and returns them here. The orchestration:
+// step. After CALL_CREATE_WEBRTC / CALL_JOIN_WITH_WEBRTC, the client
+// generates DTLS parameters for BOTH send and recv transports and
+// returns them here in one event. The orchestration:
 //
 //  1. Decode → BAD_REQUEST on failure.
 //
 //  2. Resolve the authenticated session (the !ok branch returns nil
 //     silently — the auth middleware already emitted ACCESS_DENIED).
 //
-//  3. Validate the payload (transportId + callRoomId + dtlsParameters)
-//     → BAD_REQUEST.
+//  3. Validate the payload (callRoomId + exactly two transports, each
+//     with transportId + dtlsParameters) → BAD_REQUEST.
 //
 //  4. Fetch the call state. Two access-failure branches COLLAPSE to
 //     one CALL_NOTFOUND response (same { callRoomId } data):
 //     A. the call is missing, OR
-//     B. the user is NEITHER the caller NOR the callee.
-//     Broader ownership (caller OR callee), same as CALL_JOIN /
-//     CALL_CREATE_WEBRTC: both participants connect their transports.
+//     B. the device is not a recorded call member.
 //
-//  5. Call the media service ConnectWebRtcTransport RPC, mapping the
-//     DTO's callRoomId to the proto's room_id field and forwarding the
-//     opaque dtlsParameters verbatim. An RPC error is UNEXPECTED →
+//  5. Call the media service ConnectWebRtcTransport RPC CONCURRENTLY
+//     for every inbound transport (errgroup), mapping the DTO's
+//     callRoomId to the proto's room_id field and forwarding each
+//     opaque dtlsParameters verbatim. Any RPC error is UNEXPECTED →
 //     return it so WithErrorRecovery emits INTERNAL_SERVER_ERROR.
 //
-//  6. Forward the response's `connected` boolean verbatim to the
-//     requesting socket via CALL_CONNECT_WEBRTC_ACK. A false value is
-//     passed through, NOT translated to an error — the proto's bool
-//     result is ambiguous (a known anti-pattern); the client decides
-//     how to handle a false. There is no id-presence check here: the
-//     response carries only a bool, always present.
+//  6. Emit CALL_CONNECT_WEBRTC_ACK with per-transport {transportId,
+//     connected}. A false connected value is passed through, NOT
+//     translated to an error — the proto's bool result is ambiguous;
+//     the client decides how to handle a false.
 //
 // This handler does NOT touch Redis members, the Socket.IO room, or
 // call status — those are owned by earlier phases. The ack goes to the
@@ -39,12 +37,13 @@ package callconnectwebrtc
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 
 	"github.com/matfagroup/otelkit/logkit"
-
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
+	"golang.org/x/sync/errgroup"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
@@ -63,9 +62,9 @@ import (
 //
 //   - validator — structural payload validation (fail → BAD_REQUEST)
 //   - sessions  — per-socket authenticated identity (caller OR callee)
-//   - callState — Redis call-room read (GetCall)
+//   - callState — Redis call-room read (RequireCallMember)
 //   - media     — media gRPC client (ConnectWebRtcTransport)
-//   - emit      — single-socket (ack / notfound) emit
+//   - dispatch  — single-socket (ack / notfound) emit
 //   - errors    — centralised SocketErrorResponder
 type Handler struct {
 	validator call.ConnectWebRtcValidator
@@ -148,34 +147,48 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// member; any RequireCallMember failure emits the categorical
 	// CALL_NOTFOUND.
 	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
-		slog.Warn("call:connect:webrtc not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "error", err.Error())
+		slog.Warn("call:connect:webrtc not found",
+			"socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 
-	// Single gRPC call. Map the DTO's callRoomId to the proto's room_id
-	// and the session's deviceId to device_id; forward dtlsParameters
-	// opaquely. An RPC error is UNEXPECTED → return it so the recovery
-	// wrapper emits INTERNAL_SERVER_ERROR.
-	resp, err := h.media.ConnectWebRtcTransport(ctx, &mediapb.ConnectWebRtcTransportRequest{
-		RoomId:         callRoomID,
-		DeviceId:       session.DeviceID,
-		TransportId:    payload.TransportID,
-		DtlsParameters: payload.DtlsParameters,
-	})
-	if err != nil {
+	results := make([]call.CallConnectWebRtcTransportResult, len(payload.Transports))
+	g, gctx := errgroup.WithContext(ctx)
+	for i, t := range payload.Transports {
+		i, t := i, t
+		g.Go(func() error {
+			resp, err := h.media.ConnectWebRtcTransport(gctx, &mediapb.ConnectWebRtcTransportRequest{
+				RoomId:         callRoomID,
+				DeviceId:       session.DeviceID,
+				TransportId:    t.TransportID,
+				DtlsParameters: t.DtlsParameters,
+			})
+			if err != nil {
+				return fmt.Errorf("transport %s: %w", t.TransportID, err)
+			}
+			results[i] = call.CallConnectWebRtcTransportResult{
+				TransportID: t.TransportID,
+				Connected:   resp.GetConnected(),
+			}
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
 		return err
 	}
 
-	// Forward `connected` verbatim — a false value is NOT translated to
-	// an error (the proto's bool result is ambiguous; the client
-	// decides).
-	data := call.CallConnectWebRtcAckData{Connected: resp.GetConnected()}
+	data := call.CallConnectWebRtcAckData{Transports: results}
 	if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallConnectWebRtcAck, data)); err != nil {
 		return err
 	}
 
-	slog.Info("call:connect:webrtc done", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "connected", resp.GetConnected())
+	slog.Info("call:connect:webrtc done",
+		"socket_id", socketID,
+		"user_id", userID,
+		"call_room_id", callRoomID,
+		"transport_count", len(results),
+	)
 	return nil
 }
 

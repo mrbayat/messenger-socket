@@ -14,6 +14,7 @@ package callconnectwebrtcvalidator
 
 import (
 	"errors"
+	"fmt"
 
 	"socket-gateway-service/internal/domain/call"
 )
@@ -26,16 +27,29 @@ type Service struct{}
 func NewService() *Service { return &Service{} }
 
 // Validate checks the required fields of a CALL_CONNECT_WEBRTC payload.
+// Exactly two transports (send + recv) are required; each must carry a
+// non-empty transportId and dtlsParameters, and the transportIds must
+// be distinct.
 func (*Service) Validate(p call.ConnectWebRtcPayload) error {
 	var errs []error
-	if p.TransportID == "" {
-		errs = append(errs, errors.New("transportId: required"))
-	}
 	if p.CallRoomID == "" {
 		errs = append(errs, errors.New("callRoomId: required"))
 	}
-	if p.DtlsParameters == "" {
-		errs = append(errs, errors.New("dtlsParameters: required"))
+	if len(p.Transports) != call.RequiredConnectWebRtcTransportCount {
+		errs = append(errs, fmt.Errorf("transports: must contain exactly %d items", call.RequiredConnectWebRtcTransportCount))
+	}
+	seen := make(map[string]struct{}, len(p.Transports))
+	for i, t := range p.Transports {
+		if t.TransportID == "" {
+			errs = append(errs, fmt.Errorf("transports[%d].transportId: required", i))
+		} else if _, dup := seen[t.TransportID]; dup {
+			errs = append(errs, fmt.Errorf("transports[%d].transportId: duplicate", i))
+		} else {
+			seen[t.TransportID] = struct{}{}
+		}
+		if t.DtlsParameters == "" {
+			errs = append(errs, fmt.Errorf("transports[%d].dtlsParameters: required", i))
+		}
 	}
 	return errors.Join(errs...)
 }

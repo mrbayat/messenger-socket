@@ -642,18 +642,41 @@ transport id → log a distinct warning, emit `INTERNAL_SERVER_ERROR`, return
 
 Package `callconnectwebrtc`.
 
-**Inbound** `{ "transportId": "...", "callRoomId": "...", "dtlsParameters": "{...}" }`
+**Inbound**
 
-All required. `dtlsParameters` is only checked non-empty.
+```json
+{
+  "callRoomId": "...",
+  "transports": [
+    { "transportId": "send-id", "dtlsParameters": "{...}" },
+    { "transportId": "recv-id", "dtlsParameters": "{...}" }
+  ]
+}
+```
+
+Exactly two transports (send + recv). Each `transportId` and
+`dtlsParameters` required; `dtlsParameters` is only checked non-empty;
+transport ids must be distinct.
 
 **Guards** `RequireCallMember`.
 
-**Flow** `media.ConnectWebRtcTransport(roomId, deviceId, transportId, dtlsParameters)`.
+**Flow** two concurrent
+`media.ConnectWebRtcTransport(roomId, deviceId, transportId, dtlsParameters)`
+RPCs (one per inbound transport).
 
-**Emits** `call:connect:webrtc:ack` `{ "connected": true|false }`
+**Emits** `call:connect:webrtc:ack`
+
+```json
+{
+  "transports": [
+    { "transportId": "send-id", "connected": true },
+    { "transportId": "recv-id", "connected": true }
+  ]
+}
+```
 
 `connected: false` is **forwarded, not turned into an error**. The client
-decides.
+decides. Any RPC failure → `INTERNAL_SERVER_ERROR`.
 
 ---
 

@@ -12,9 +12,11 @@ import (
 
 func validPayload() call.ConnectWebRtcPayload {
 	return call.ConnectWebRtcPayload{
-		TransportID:    "transport-1",
-		CallRoomID:     "room-1",
-		DtlsParameters: "{\"fingerprints\":[]}",
+		CallRoomID: "room-1",
+		Transports: []call.ConnectWebRtcTransportItem{
+			{TransportID: "send-1", DtlsParameters: "{\"fingerprints\":[]}"},
+			{TransportID: "recv-1", DtlsParameters: "{\"fingerprints\":[]}"},
+		},
 	}
 }
 
@@ -26,7 +28,13 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 		payload call.ConnectWebRtcPayload
 	}{
 		{"baseline", validPayload()},
-		{"unicode_ids", call.ConnectWebRtcPayload{TransportID: "حمل", CallRoomID: "اتاق", DtlsParameters: "🔑"}},
+		{"unicode_ids", call.ConnectWebRtcPayload{
+			CallRoomID: "اتاق",
+			Transports: []call.ConnectWebRtcTransportItem{
+				{TransportID: "ارسال", DtlsParameters: "🔑"},
+				{TransportID: "دریافت", DtlsParameters: "🔑"},
+			},
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.NoError(t, svc.Validate(tc.payload))
@@ -42,17 +50,32 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 		mutate   func(*call.ConnectWebRtcPayload)
 		contains []string
 	}{
-		{"empty_transport_id", func(p *call.ConnectWebRtcPayload) { p.TransportID = "" }, []string{"transportId: required"}},
 		{"empty_call_room_id", func(p *call.ConnectWebRtcPayload) { p.CallRoomID = "" }, []string{"callRoomId: required"}},
-		{"empty_dtls_parameters", func(p *call.ConnectWebRtcPayload) { p.DtlsParameters = "" }, []string{"dtlsParameters: required"}},
+		{"empty_transports", func(p *call.ConnectWebRtcPayload) { p.Transports = nil }, []string{"transports: must contain exactly 2 items"}},
+		{"one_transport", func(p *call.ConnectWebRtcPayload) {
+			p.Transports = p.Transports[:1]
+		}, []string{"transports: must contain exactly 2 items"}},
+		{"three_transports", func(p *call.ConnectWebRtcPayload) {
+			p.Transports = append(p.Transports, call.ConnectWebRtcTransportItem{
+				TransportID: "extra", DtlsParameters: "{}",
+			})
+		}, []string{"transports: must contain exactly 2 items"}},
+		{"empty_transport_id", func(p *call.ConnectWebRtcPayload) {
+			p.Transports[0].TransportID = ""
+		}, []string{"transports[0].transportId: required"}},
+		{"empty_dtls_parameters", func(p *call.ConnectWebRtcPayload) {
+			p.Transports[1].DtlsParameters = ""
+		}, []string{"transports[1].dtlsParameters: required"}},
+		{"duplicate_transport_id", func(p *call.ConnectWebRtcPayload) {
+			p.Transports[1].TransportID = p.Transports[0].TransportID
+		}, []string{"transports[1].transportId: duplicate"}},
 		{
 			name: "all_fields_missing",
 			mutate: func(p *call.ConnectWebRtcPayload) {
-				p.TransportID = ""
 				p.CallRoomID = ""
-				p.DtlsParameters = ""
+				p.Transports = nil
 			},
-			contains: []string{"transportId: required", "callRoomId: required", "dtlsParameters: required"},
+			contains: []string{"callRoomId: required", "transports: must contain exactly 2 items"},
 		},
 	}
 

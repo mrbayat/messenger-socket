@@ -885,14 +885,17 @@ const (
 	CallCreateWebRtcAck = "call:create:webrtc:ack"
 
 	// CallConnectWebRtc is sent (client → server) as the second WebRTC
-	// handshake step: the client returns the DTLS parameters it
-	// generated for a transport created via CALL_CREATE_WEBRTC.
+	// handshake step: the client returns DTLS parameters for BOTH send
+	// and recv transports created earlier. Inbound:
+	// {callRoomId, transports:[{transportId, dtlsParameters}, …]}
+	// (exactly two transports). The server connects them concurrently.
 	CallConnectWebRtc = "call:connect:webrtc"
 
 	// CallConnectWebRtcAck is emitted (server → the requesting socket
-	// only) with { connected } — the media service's
-	// ConnectWebRtcTransport result forwarded verbatim (a false value
-	// is passed through, not translated to an error).
+	// only) with {transports:[{transportId, connected}, …]} — one
+	// Connected flag per inbound transport, forwarded verbatim from
+	// each ConnectWebRtcTransport result (a false value is passed
+	// through, not translated to an error).
 	CallConnectWebRtcAck = "call:connect:webrtc:ack"
 
 	// CallProduce is sent (client → server) by a participant to publish

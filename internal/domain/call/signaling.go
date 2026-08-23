@@ -286,24 +286,45 @@ type CallCreateWebRtcAckData struct {
 	DtlsParameters string `json:"dtlsParameters"`
 }
 
-// ConnectWebRtcPayload is the inbound wire shape for
-// CALL_CONNECT_WEBRTC — the second WebRTC handshake step. The client
-// sends back the DTLS parameters it generated locally for an existing
-// transport. DtlsParameters is opaque JSON the gateway forwards to the
-// media service unchanged (never parsed, never logged).
-type ConnectWebRtcPayload struct {
+// ConnectWebRtcTransportItem is one transport entry in a
+// CALL_CONNECT_WEBRTC request. The client connects send and recv in a
+// single event; each item carries the DTLS parameters generated locally
+// for that transport. DtlsParameters is opaque JSON the gateway
+// forwards to the media service unchanged (never parsed, never logged).
+type ConnectWebRtcTransportItem struct {
 	TransportID    string `json:"transportId"`
-	CallRoomID     string `json:"callRoomId"`
 	DtlsParameters string `json:"dtlsParameters"`
 }
 
+// ConnectWebRtcPayload is the inbound wire shape for
+// CALL_CONNECT_WEBRTC — the second WebRTC handshake step. Exactly two
+// transports (send + recv) are expected; the handler connects them
+// concurrently via two ConnectWebRtcTransport RPCs.
+type ConnectWebRtcPayload struct {
+	CallRoomID string                       `json:"callRoomId"`
+	Transports []ConnectWebRtcTransportItem `json:"transports"`
+}
+
+// RequiredConnectWebRtcTransportCount is the fixed number of transports
+// a CALL_CONNECT_WEBRTC payload must carry (send + recv).
+const RequiredConnectWebRtcTransportCount = 2
+
+// CallConnectWebRtcTransportResult is one per-transport outcome in the
+// CALL_CONNECT_WEBRTC_ACK. Connected is forwarded verbatim from that
+// transport's ConnectWebRtcTransport response — a false value is passed
+// through (NOT translated to an error); the client decides how to
+// handle it.
+type CallConnectWebRtcTransportResult struct {
+	TransportID string `json:"transportId"`
+	Connected   bool   `json:"connected"`
+}
+
 // CallConnectWebRtcAckData is the `data` payload of the
-// CALL_CONNECT_WEBRTC_ACK event, emitted to the requesting socket
-// only. Connected is forwarded verbatim from the media service's
-// ConnectWebRtcTransport response — a false value is passed through (NOT
-// translated to an error); the client decides how to handle it.
+// CALL_CONNECT_WEBRTC_ACK event, emitted to the requesting socket only.
+// Transports mirrors the inbound order, one Connected flag per
+// transportId.
 type CallConnectWebRtcAckData struct {
-	Connected bool `json:"connected"`
+	Transports []CallConnectWebRtcTransportResult `json:"transports"`
 }
 
 // MediaKind is the media stream type a participant produces. Closed
