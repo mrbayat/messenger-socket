@@ -1,6 +1,13 @@
 package chattypingstart
 
-import "socket-gateway-service/internal/domain/chat"
+import (
+	"errors"
+	"fmt"
+
+	"socket-gateway-service/internal/domain/chat"
+	"socket-gateway-service/internal/domain/chat/chatid"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
+)
 
 // Request is the CHAT_TYPING_START use case's strongly-typed input.
 // The Socket.IO handler decodes the inbound JSON payload into this
@@ -17,23 +24,31 @@ type Request struct {
 	MessageType chat.MessageType `json:"messageType,omitempty"`
 }
 
-// Validate enforces the inbound shape and applies the MessageType
-// default in place. Returns chat-domain error sentinels so callers
-// branch via errors.Is. Validate mutates the receiver so callers can
-// trust r.MessageType is populated after a nil-return validate.
+// Validate enforces the inbound shape, applies the MessageType
+// default in place, and composes all violations via errors.Join.
+// Validate mutates the receiver so callers can trust r.MessageType is
+// populated after a nil-return validate.
 func (r *Request) Validate() error {
-	if r.ChatID == "" {
-		return chat.ErrEmptyChatID
+	var errs []error
+
+	if err := chatid.Validate(r.ChatID); err != nil {
+		errs = append(errs, fmt.Errorf("chatId: %s", err.Error()))
 	}
 	if !r.ChatType.IsValid() {
-		return chat.ErrInvalidChatType
+		errs = append(errs, chat.ErrInvalidChatType)
 	}
-	if r.ChatType == chat.ChatTypeDirect && r.ReceiverID == "" {
-		return chat.ErrEmptyReceiverID
+	if r.ChatType == chat.ChatTypeDirect {
+		if r.ReceiverID == "" {
+			errs = append(errs, errors.New("receiverId: required"))
+		} else if !domainuuid.IsValidV7(r.ReceiverID) {
+			errs = append(errs, fmt.Errorf("receiverId: must be a valid uuidv7 (got %q)", r.ReceiverID))
+		}
 	}
+
 	r.MessageType = r.MessageType.OrDefault()
 	if !r.MessageType.IsValid() {
-		return chat.ErrInvalidMessageType
+		errs = append(errs, chat.ErrInvalidMessageType)
 	}
-	return nil
+
+	return errors.Join(errs...)
 }

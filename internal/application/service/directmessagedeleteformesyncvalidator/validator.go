@@ -16,6 +16,9 @@ import (
 	"fmt"
 
 	"socket-gateway-service/internal/domain/chat/directmessage"
+	"socket-gateway-service/internal/domain/chat/chatid"
+	domainciphertext "socket-gateway-service/internal/domain/ciphertext"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
 // Service is the canonical DirectMessageDeleteForMeSyncValidator
@@ -26,24 +29,14 @@ type Service struct{}
 // NewService wires the validator. No dependencies.
 func NewService() *Service { return &Service{} }
 
-// Validate enforces the structural contract: chatId non-empty,
-// messages within the [Min, Max] count window, per-item deviceId and
-// ciphertext non-empty. The whole layer runs to completion so
-// server-side diagnostics see every violation at once.
-//
-// When the messages slice is empty, structural per-item checks are
-// skipped (there is nothing to iterate); the count violation is the
-// only error surfaced — no spurious "messages[0].deviceId: required"
-// noise that would imply the slice is non-empty.
-//
-// When the slice exceeds the cap, the over-cap violation is recorded
-// AND the loop still iterates — diagnostics surface count AND
-// per-item issues at once rather than peeling them off across retries.
+// Validate enforces the structural contract: chatId length bounds,
+// messages within [Min, Max], per-item deviceId (UUIDv7) and
+// ciphertext (base64).
 func (s *Service) Validate(p directmessage.DirectMessageDeleteForMeSyncPayload) error {
 	var errs []error
 
-	if p.ChatID == "" {
-		errs = append(errs, errors.New("chatId: required"))
+	if err := chatid.Validate(p.ChatID); err != nil {
+		errs = append(errs, fmt.Errorf("chatId: %s", err.Error()))
 	}
 
 	if len(p.Messages) < directmessage.MinDeleteForMeMessagesPerEvent {
@@ -58,9 +51,11 @@ func (s *Service) Validate(p directmessage.DirectMessageDeleteForMeSyncPayload) 
 	for i, m := range p.Messages {
 		if m.DeviceID == "" {
 			errs = append(errs, fmt.Errorf("messages[%d].deviceId: required", i))
+		} else if !domainuuid.IsValidV7(m.DeviceID) {
+			errs = append(errs, fmt.Errorf("messages[%d].deviceId: must be a valid uuidv7 (got %q)", i, m.DeviceID))
 		}
-		if m.Ciphertext == "" {
-			errs = append(errs, fmt.Errorf("messages[%d].ciphertext: required", i))
+		if err := domainciphertext.Validate(m.Ciphertext); err != nil {
+			errs = append(errs, fmt.Errorf("messages[%d].ciphertext: %s", i, err.Error()))
 		}
 	}
 

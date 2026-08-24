@@ -25,7 +25,10 @@ import (
 	"errors"
 	"fmt"
 
+	"socket-gateway-service/internal/domain/chat/chatid"
 	"socket-gateway-service/internal/domain/chat/directmessage"
+	domainciphertext "socket-gateway-service/internal/domain/ciphertext"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
 // Service is the canonical EditDirectMessageValidator implementation.
@@ -58,41 +61,26 @@ func (s *Service) Validate(p directmessage.EditDirectChatMessagePayload) error {
 	return nil
 }
 
-// validateCommon is Layer 1: required fields. Composes per-field
-// violations via errors.Join. Returns nil on the happy path with
-// no allocations beyond the call.
-//
-// Notably absent vs DIRECT_MESSAGE_SEND's common validator:
-// no messageType (edit doesn't carry one), no timestamp (the
-// gateway never reads inbound edit timestamps — clients embed any
-// edit-time inside the ciphertext if they want one).
 func validateCommon(p directmessage.EditDirectChatMessagePayload) error {
 	var errs []error
 
 	if p.MessageID == "" {
 		errs = append(errs, errors.New("messageId: required"))
+	} else if !domainuuid.IsValidV7(p.MessageID) {
+		errs = append(errs, fmt.Errorf("messageId: must be a valid uuidv7 (got %q)", p.MessageID))
 	}
-	if p.ChatID == "" {
-		errs = append(errs, errors.New("chatId: required"))
+	if err := chatid.Validate(p.ChatID); err != nil {
+		errs = append(errs, fmt.Errorf("chatId: %s", err.Error()))
 	}
 	if p.ReceiverUserID == "" {
 		errs = append(errs, errors.New("receiverUserId: required"))
+	} else if !domainuuid.IsValidV7(p.ReceiverUserID) {
+		errs = append(errs, fmt.Errorf("receiverUserId: must be a valid uuidv7 (got %q)", p.ReceiverUserID))
 	}
 
 	return errors.Join(errs...)
 }
 
-// validateEnvelopes is Layer 2: presence, count cap, per-envelope
-// structure. Identical rules to DIRECT_MESSAGE_SEND's envelope
-// validator — same MessageEnvelope type, same Min/Max bounds, same
-// per-envelope shape (DeviceID + Ciphertext both required; the
-// IsSenderCompanion bool is intrinsically valid regardless of
-// value).
-//
-// Validation does NOT enforce the companion/receiver distribution
-// — zero companion envelopes (sender has only one device) or zero
-// receiver envelopes are structurally valid; the dispatchers
-// handle empty subsets gracefully.
 func validateEnvelopes(envelopes []directmessage.MessageEnvelope) error {
 	if len(envelopes) < directmessage.MinEnvelopesPerMessage {
 		return errors.New("envelopes: required and must be non-empty")
@@ -106,9 +94,11 @@ func validateEnvelopes(envelopes []directmessage.MessageEnvelope) error {
 	for i, e := range envelopes {
 		if e.DeviceID == "" {
 			errs = append(errs, fmt.Errorf("envelopes[%d].deviceId: required", i))
+		} else if !domainuuid.IsValidV7(e.DeviceID) {
+			errs = append(errs, fmt.Errorf("envelopes[%d].deviceId: must be a valid uuidv7 (got %q)", i, e.DeviceID))
 		}
-		if e.Ciphertext == "" {
-			errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: required", i))
+		if err := domainciphertext.Validate(e.Ciphertext); err != nil {
+			errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: %s", i, err.Error()))
 		}
 	}
 

@@ -5,7 +5,7 @@
 // Structural twin of internal/domain/chat/directmessage/clear_sync.go:
 // top-level array DTO (no wrapping object, no chatId at the wire
 // level — the chat is encoded inside each device's ciphertext),
-// per-device ciphertext bounds 1-6, companion-only fanout with
+// per-device ciphertext bounds 1-2, companion-only fanout with
 // originating-device exclusion, substrate-driven dispatch + wire
 // transformer.
 //
@@ -15,14 +15,12 @@ package pinchat
 import "context"
 
 // Per-device ciphertext count bounds for one PIN_CHAT_SYNC
-// request. Mirrors directmessage.MinClearSyncCiphertextsPerEvent /
-// MaxClearSyncCiphertextsPerEvent (the project-wide companion-
-// fanout cap of 6 — one ciphertext per companion device). Keeping
-// the cap uniform across the companion-fanout events means a
-// future config promotion of the device cap covers them together.
+// request. Mirrors archivechat.MinArchiveChatSyncCiphertextsPerEvent /
+// MaxArchiveChatSyncCiphertextsPerEvent. Pin chat sync caps at 2
+// companion ciphertexts per request.
 const (
 	MinPinChatSyncCiphertextsPerEvent = 1
-	MaxPinChatSyncCiphertextsPerEvent = 6
+	MaxPinChatSyncCiphertextsPerEvent = 2
 )
 
 // PinChatSyncDeviceCiphertext is one per-device ciphertext in the

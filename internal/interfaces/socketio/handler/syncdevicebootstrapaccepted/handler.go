@@ -37,6 +37,7 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
+	syncdevicebootstrapacceptedvalidatorsvc "socket-gateway-service/internal/application/service/syncdevicebootstrapacceptedvalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -117,6 +118,7 @@ type Handler struct {
 	lastMessageCount     syncdevicerequestbootstrap.ScopeLastMessageCount
 	secondsPerBatch      EstimatedSecondsPerBatch
 	estimatedDurationMax EstimatedDurationMax
+	validator            *syncdevicebootstrapacceptedvalidatorsvc.Service
 }
 
 // NewHandler wires the handler. errors is used by the WithErrorRecovery
@@ -142,6 +144,7 @@ func NewHandler(
 		lastMessageCount:     lastMessageCount,
 		secondsPerBatch:      secondsPerBatch,
 		estimatedDurationMax: estimatedDurationMax,
+		validator:            syncdevicebootstrapacceptedvalidatorsvc.NewService(),
 	}
 }
 
@@ -174,13 +177,19 @@ func (h *Handler) Bind(s *socket.Socket) {
 // failure are all logged and swallowed (no client emit on those paths).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, ok := decode(args)
-	if !ok || payload.SessionID == "" || payload.TargetDeviceID == "" ||
-		payload.ChatsCount == nil || *payload.ChatsCount < 0 {
-		// Silent flow: malformed / missing required fields (including a
-		// missing, null, negative, or non-integer chatsCount) → log +
-		// return. No sync:error, no ack.
+	if !ok {
 		slog.Warn("sync bootstrap:accepted: invalid payload; ignoring",
 			"socket_id", socketID)
+		return nil
+	}
+	if err := h.validator.Validate(syncdevicebootstrapacceptedvalidatorsvc.Payload{
+		SessionID:      payload.SessionID,
+		TargetDeviceID: payload.TargetDeviceID,
+		ChatsCount:     payload.ChatsCount,
+	}); err != nil {
+		slog.Warn("sync bootstrap:accepted: invalid payload; ignoring",
+			"socket_id", socketID,
+			"err", err)
 		return nil
 	}
 

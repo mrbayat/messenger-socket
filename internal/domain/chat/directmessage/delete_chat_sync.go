@@ -3,13 +3,10 @@ package directmessage
 import "context"
 
 // Per-device ciphertext count bounds for one
-// DIRECT_MESSAGE_DELETE_CHAT_SYNC request. Matches the project-wide
-// companion-fanout cap of 6 (one ciphertext per companion device),
-// kept uniform across the sibling sync events so a future config
-// promotion covers them together.
+// DIRECT_MESSAGE_DELETE_CHAT_SYNC request.
 const (
 	MinDeleteChatSyncCiphertextsPerEvent = 1
-	MaxDeleteChatSyncCiphertextsPerEvent = 6
+	MaxDeleteChatSyncCiphertextsPerEvent = 2
 )
 
 // DirectMessageDeleteChatSyncDeviceCiphertext is one per-device

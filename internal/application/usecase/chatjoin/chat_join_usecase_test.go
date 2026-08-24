@@ -169,7 +169,8 @@ const (
 	testSocketID = "sock-1"
 	testUserID   = "user-1"
 	testDeviceID = "device-1"
-	testReceiver = "receiver-9"
+	testReceiver = "018f1234-5678-7890-abcd-ef1234567891"
+	testChatID   = "cccccccccccccccccccc"
 )
 
 type harness struct {
@@ -200,7 +201,7 @@ func (h *harness) withSession() {
 }
 
 func validReq() Request {
-	return Request{ChatID: "chat-1", ChatType: chat.ChatTypeDirect, ReceiverID: testReceiver}
+	return Request{ChatID: testChatID, ChatType: chat.ChatTypeDirect, ReceiverID: testReceiver}
 }
 
 // ---------------------------------------------------------------------------
@@ -232,7 +233,7 @@ func TestChatJoin_NonDirectChatTypeEmitsBadRequest(t *testing.T) {
 	h := newHarness(t, stubDevices{})
 	h.withSession()
 
-	err := h.svc.Handle(context.Background(), testSocketID, Request{ChatID: "chat-1", ChatType: chat.ChatTypeGroup, ReceiverID: testReceiver})
+	err := h.svc.Handle(context.Background(), testSocketID, Request{ChatID: testChatID, ChatType: chat.ChatTypeGroup, ReceiverID: testReceiver})
 	require.NoError(t, err)
 	assert.Equal(t, 1, h.errs.badRequest)
 	assert.Empty(t, h.dispatch.emitCalls)
@@ -253,7 +254,7 @@ func TestChatJoin_SuccessEmitsAckWithDevices(t *testing.T) {
 	assert.Equal(t, "CHAT_JOIN_ACK", body["event"])
 	assert.Equal(t, "success", body["status"])
 	data := body["data"].(map[string]any)
-	assert.Equal(t, "chat-1", data["chatId"])
+	assert.Equal(t, testChatID, data["chatId"])
 	assert.Equal(t, testReceiver, data["userId"])
 	assert.Equal(t, "DIRECT", data["chatType"])
 	assert.ElementsMatch(t, []any{"da", "db"}, data["devices"])

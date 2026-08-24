@@ -63,8 +63,17 @@ const (
 	testSocketID = "sock-1"
 	testUserID   = "user-1"
 	testDeviceID = "device-1"
-	testReceiver = "receiver-9"
+	testReceiver = "018f1234-5678-7890-abcd-ef1234567891"
+	testChatID   = "cccccccccccccccccccc"
 )
+
+func validReq() Request {
+	return Request{
+		ChatID:     testChatID,
+		ChatType:   chat.ChatTypeDirect,
+		ReceiverID: testReceiver,
+	}
+}
 
 type harness struct {
 	svc      *Service
@@ -98,15 +107,15 @@ func TestChatLeave_InvalidRequestReturnsError(t *testing.T) {
 	h.withSession()
 
 	err := h.svc.Handle(context.Background(), testSocketID, Request{ChatID: ""})
-	require.ErrorIs(t, err, chat.ErrEmptyChatID)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "chatId: required")
 	assert.Equal(t, 0, h.async.count(), "no teardown scheduled on invalid input")
 }
 
 func TestChatLeave_MissingSessionIsNoop(t *testing.T) {
 	h := newHarness(t)
-	// no session
 
-	err := h.svc.Handle(context.Background(), testSocketID, Request{ChatID: "chat-1", ReceiverID: testReceiver})
+	err := h.svc.Handle(context.Background(), testSocketID, validReq())
 	require.NoError(t, err)
 	assert.Equal(t, 0, h.async.count())
 }
@@ -116,7 +125,7 @@ func TestChatLeave_SuccessSchedulesUnsubscribe(t *testing.T) {
 	h.async.runInline = true
 	h.withSession()
 
-	err := h.svc.Handle(context.Background(), testSocketID, Request{ChatID: "chat-1", ReceiverID: testReceiver})
+	err := h.svc.Handle(context.Background(), testSocketID, validReq())
 	require.NoError(t, err)
 	assert.Equal(t, 1, h.async.count())
 
@@ -126,15 +135,16 @@ func TestChatLeave_SuccessSchedulesUnsubscribe(t *testing.T) {
 	assert.Equal(t, testDeviceID, c.subscriberDeviceID)
 }
 
-func TestChatLeave_SchedulesEvenWithoutReceiver(t *testing.T) {
-	// CHAT_LEAVE only requires chatId; the teardown is still handed off.
+func TestChatLeave_MissingReceiverFailsValidation(t *testing.T) {
 	h := newHarness(t)
 	h.async.runInline = true
 	h.withSession()
 
-	err := h.svc.Handle(context.Background(), testSocketID, Request{ChatID: "chat-1"})
-	require.NoError(t, err)
-	require.Len(t, h.presence.unsubscribeCalls, 1)
-	assert.Equal(t, "", h.presence.unsubscribeCalls[0].watchedUserID)
-	assert.Equal(t, testDeviceID, h.presence.unsubscribeCalls[0].subscriberDeviceID)
+	req := validReq()
+	req.ReceiverID = ""
+
+	err := h.svc.Handle(context.Background(), testSocketID, req)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "receiverId: required")
+	assert.Equal(t, 0, h.async.count())
 }

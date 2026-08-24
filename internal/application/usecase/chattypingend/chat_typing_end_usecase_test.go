@@ -41,8 +41,17 @@ func (b *stubBroadcaster) BroadcastToOtherActiveUsers(
 const (
 	testSocketID = "sock-1"
 	testUserID   = "user-1"
-	testReceiver = "receiver-9"
+	testReceiver = "018f1234-5678-7890-abcd-ef1234567891"
+	testChatID   = "cccccccccccccccccccc"
 )
+
+func validReq() Request {
+	return Request{
+		ChatID:     testChatID,
+		ChatType:   chat.ChatTypeDirect,
+		ReceiverID: testReceiver,
+	}
+}
 
 func newHarness(t *testing.T) (*Service, socketsession.SocketSessionStore, *stubBroadcaster) {
 	t.Helper()
@@ -68,7 +77,7 @@ func TestTypingEnd_InvalidRequestIsSilentNoop(t *testing.T) {
 
 func TestTypingEnd_MissingSessionIsNoop(t *testing.T) {
 	svc, _, bc := newHarness(t)
-	err := svc.Handle(context.Background(), testSocketID, Request{ChatID: "c1", ChatType: chat.ChatTypeDirect, ReceiverID: testReceiver})
+	err := svc.Handle(context.Background(), testSocketID, validReq())
 	require.NoError(t, err)
 	assert.Empty(t, bc.calls)
 }
@@ -77,20 +86,18 @@ func TestTypingEnd_SuccessBroadcasts(t *testing.T) {
 	svc, sessions, bc := newHarness(t)
 	withSession(sessions)
 
-	err := svc.Handle(context.Background(), testSocketID, Request{
-		ChatID: "c1", ChatType: chat.ChatTypeDirect, ReceiverID: testReceiver,
-	})
+	err := svc.Handle(context.Background(), testSocketID, validReq())
 	require.NoError(t, err)
 
 	require.Len(t, bc.calls, 1)
 	c := bc.calls[0]
-	assert.Equal(t, "c1", c.chatID)
+	assert.Equal(t, testChatID, c.chatID)
 	assert.Equal(t, testUserID, c.senderID)
 	assert.Equal(t, []string{testReceiver}, c.userIds)
 	assert.Equal(t, event.ChatTypingEnd, c.eventName)
 
 	payload := c.payload.(chatevent.ChatTypingEndEvent)
-	assert.Equal(t, "c1", payload.ChatID)
+	assert.Equal(t, testChatID, payload.ChatID)
 	assert.Equal(t, testUserID, payload.SenderID)
 }
 
@@ -99,8 +106,6 @@ func TestTypingEnd_PropagatesBroadcastError(t *testing.T) {
 	bc.err = errors.New("broadcast boom")
 	withSession(sessions)
 
-	err := svc.Handle(context.Background(), testSocketID, Request{
-		ChatID: "c1", ChatType: chat.ChatTypeDirect, ReceiverID: testReceiver,
-	})
+	err := svc.Handle(context.Background(), testSocketID, validReq())
 	require.ErrorIs(t, err, bc.err)
 }

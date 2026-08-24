@@ -33,7 +33,10 @@ import (
 	"fmt"
 
 	"socket-gateway-service/internal/domain/chat"
+	"socket-gateway-service/internal/domain/chat/chatid"
 	"socket-gateway-service/internal/domain/chat/directmessage"
+	domainciphertext "socket-gateway-service/internal/domain/ciphertext"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
 // Service is the canonical DirectMessageSendValidator
@@ -103,24 +106,27 @@ func validateCommon(p directmessage.DirectChatMessagePayload) error {
 
 	if p.MessageID == "" {
 		errs = append(errs, errors.New("messageId: required"))
+	} else if !domainuuid.IsValidV7(p.MessageID) {
+		errs = append(errs, fmt.Errorf("messageId: must be a valid uuidv7 (got %q)", p.MessageID))
 	}
 	if p.MessageType == "" {
 		errs = append(errs, errors.New("messageType: required"))
 	} else if !p.MessageType.IsValid() {
 		errs = append(errs, errors.New("messageType: invalid-enum"))
 	}
-	if p.ChatID == "" {
-		errs = append(errs, errors.New("chatId: required"))
+	if err := chatid.Validate(p.ChatID); err != nil {
+		errs = append(errs, fmt.Errorf("chatId: %s", err.Error()))
 	}
-	// Zero is treated as "missing" — the alternative is *int64 with
-	// pointer-nil semantics, but a 1970-epoch timestamp from a
-	// messenger client is effectively "not present" and adding
-	// nullable indirection costs more than it earns at this scale.
 	if p.Timestamp == 0 {
 		errs = append(errs, errors.New("timestamp: required"))
 	}
 	if p.ReceiverUserID == "" {
 		errs = append(errs, errors.New("receiverUserId: required"))
+	} else if !domainuuid.IsValidV7(p.ReceiverUserID) {
+		errs = append(errs, fmt.Errorf("receiverUserId: must be a valid uuidv7 (got %q)", p.ReceiverUserID))
+	}
+	if p.ReplyToMessageID != "" && !domainuuid.IsValidV7(p.ReplyToMessageID) {
+		errs = append(errs, fmt.Errorf("replyToMessageId: must be a valid uuidv7 (got %q)", p.ReplyToMessageID))
 	}
 
 	return errors.Join(errs...)
@@ -155,9 +161,11 @@ func validateEnvelopes(envelopes []directmessage.MessageEnvelope) error {
 	for i, e := range envelopes {
 		if e.DeviceID == "" {
 			errs = append(errs, fmt.Errorf("envelopes[%d].deviceId: required", i))
+		} else if !domainuuid.IsValidV7(e.DeviceID) {
+			errs = append(errs, fmt.Errorf("envelopes[%d].deviceId: must be a valid uuidv7 (got %q)", i, e.DeviceID))
 		}
-		if e.Ciphertext == "" {
-			errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: required", i))
+		if err := domainciphertext.Validate(e.Ciphertext); err != nil {
+			errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: %s", i, err.Error()))
 		}
 	}
 

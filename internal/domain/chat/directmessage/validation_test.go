@@ -12,7 +12,7 @@ import (
 
 func TestEnvelopeCountBounds(t *testing.T) {
 	assert.Equal(t, 1, MinEnvelopesPerMessage)
-	assert.Equal(t, 6, MaxEnvelopesPerMessage)
+	assert.Equal(t, 5, MaxEnvelopesPerMessage)
 	assert.Less(t, MinEnvelopesPerMessage, MaxEnvelopesPerMessage)
 	assert.GreaterOrEqual(t, MinEnvelopesPerMessage, 1)
 }

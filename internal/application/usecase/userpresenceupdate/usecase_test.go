@@ -90,8 +90,8 @@ func (e *stubErrors) EmitAccessTokenExpired(context.Context, string) error { ret
 
 const (
 	testSocketID = "sock-1"
-	testUserID   = "requester-1"
-	testTarget   = "target-9"
+	testUserID   = "018f1234-5678-7890-abcd-ef1234567891"
+	testTarget   = "018f1234-5678-7890-abcd-ef1234567892"
 )
 
 type harness struct {
@@ -135,9 +135,11 @@ func TestPresenceUpdate_InvalidRequestEmitsBadRequest(t *testing.T) {
 	h := newHarness(t)
 	h.withSession()
 
-	err := h.svc.Handle(context.Background(), testSocketID, Request{UserID: ""})
-	require.NoError(t, err)
-	assert.Equal(t, 1, h.errs.badRequest)
+	for _, req := range []Request{{UserID: ""}, {UserID: "not-a-uuid"}} {
+		err := h.svc.Handle(context.Background(), testSocketID, req)
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 2, h.errs.badRequest)
 	assert.Empty(t, h.resolver.resolveCalls, "resolver not reached on invalid input")
 	assert.Empty(t, h.dispatch.emitCalls)
 }

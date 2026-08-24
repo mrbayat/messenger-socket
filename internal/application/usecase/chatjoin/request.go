@@ -1,6 +1,13 @@
 package chatjoin
 
-import "socket-gateway-service/internal/domain/chat"
+import (
+	"errors"
+	"fmt"
+
+	"socket-gateway-service/internal/domain/chat"
+	"socket-gateway-service/internal/domain/chat/chatid"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
+)
 
 // Request is the use case's strongly-typed input. The Socket.IO
 // handler decodes the inbound JSON payload into this shape; the use
@@ -18,18 +25,24 @@ type Request struct {
 	ReceiverID string        `json:"receiverId"`
 }
 
-// Validate enforces the inbound shape. Returns chat-domain error
-// sentinels so the handler / use case can branch on them via
-// errors.Is.
+// Validate enforces the inbound shape. Composes all field violations
+// via errors.Join so server-side diagnostics see every issue at once.
 func (r Request) Validate() error {
-	if r.ChatID == "" {
-		return chat.ErrEmptyChatID
+	var errs []error
+
+	if err := chatid.Validate(r.ChatID); err != nil {
+		errs = append(errs, fmt.Errorf("chatId: %s", err.Error()))
 	}
 	if !r.ChatType.IsValid() {
-		return chat.ErrInvalidChatType
+		errs = append(errs, chat.ErrInvalidChatType)
 	}
-	if r.ChatType == chat.ChatTypeDirect && r.ReceiverID == "" {
-		return chat.ErrEmptyReceiverID
+	if r.ChatType == chat.ChatTypeDirect {
+		if r.ReceiverID == "" {
+			errs = append(errs, errors.New("receiverId: required"))
+		} else if !domainuuid.IsValidV7(r.ReceiverID) {
+			errs = append(errs, fmt.Errorf("receiverId: must be a valid uuidv7 (got %q)", r.ReceiverID))
+		}
 	}
-	return nil
+
+	return errors.Join(errs...)
 }
