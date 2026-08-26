@@ -106,6 +106,7 @@ events. Three names are dual-direction: `call:rejected`,
 | `call:produce` | `{ transportId, callRoomId, kind, rtpParameters }` | `call:produce:ack` | Producing socket |
 | | | `call:new:producer` | Every **other** call member device |
 | `call:consume` | `{ producerId, callRoomId, rtpCapabilities }` | `call:consume:ack` | Requesting socket |
+| `call:set:preferred:layers` | `{ callRoomId, consumerId, spatialLayer, temporalLayer? }` | `call:set:preferred:layers:ack` | Requesting socket |
 | `call:get:producers` | `{ callRoomId }` | `call:get:producers:ack` | Requesting socket |
 | `call:mute` | `{ producerId, callRoomId }` | `call:muted` `{ callRoomId }` | Every **other** call member (no ack to sender) |
 | `call:unmute` | `{ producerId, callRoomId }` | `call:unmuted` `{ callRoomId }` | Every **other** call member (no ack to sender) |
@@ -159,6 +160,10 @@ same media steps**.
 
 8.  Listener  → call:consume          { producerId, callRoomId, rtpCapabilities }
               ← call:consume:ack      { id, producerId, kind, rtpParameters }
+
+8b. Listener  → call:set:preferred:layers  { callRoomId, consumerId, spatialLayer, temporalLayer? }
+              ← call:set:preferred:layers:ack  { success, spatialLayer, temporalLayer }
+                (optional; caps adaptive ceiling on media-service — no layers-changed push)
 
 9.  Anyone    → call:mute / call:unmute   { producerId, callRoomId }
     Others    ← call:muted / call:unmuted { callRoomId }
@@ -298,7 +303,7 @@ Every handler after `call:start` uses one of these. Failures all become
 | Guard | Assertion | Used by |
 | --- | --- | --- |
 | `RequireCall` | Room exists | `call:ringing:accepted`, `call:rejected`, `call:accept`, `call:join`, `call:status`, `call:reconnected` |
-| `RequireCallMember` | Room exists **and** sender `deviceId` is in `call:members` | `call:create:webrtc`, `call:connect:webrtc`, `call:produce`, `call:consume`, `call:get:producers`, `call:mute`, `call:unmute`, `call:leaved` |
+| `RequireCallMember` | Room exists **and** sender `deviceId` is in `call:members` | `call:create:webrtc`, `call:connect:webrtc`, `call:produce`, `call:consume`, `call:set:preferred:layers`, `call:get:producers`, `call:mute`, `call:unmute`, `call:leaved` |
 
 Status gates on top of `RequireCall`:
 
@@ -667,7 +672,67 @@ wire (a populated media error short-circuits to `INTERNAL_SERVER_ERROR`).
 
 ---
 
-### 8.10 `call:get:producers` — poll existing producers
+### 8.10 `call:set:preferred:layers` — preferred consumer layers
+
+Package `callsetpreferredlayers`. No fan-out (same as consume: other
+participants do not need this).
+
+**Inbound**
+
+```json
+{
+  "callRoomId": "...",
+  "consumerId": "...",
+  "spatialLayer": 1,
+  "temporalLayer": 0
+}
+```
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `callRoomId` | yes | Same as other call events |
+| `consumerId` | yes | From `call:consume:ack` `id` (not producerId) |
+| `spatialLayer` | yes | Integer; **`0` is valid** (low RID). Missing → `BAD_REQUEST` |
+| `temporalLayer` | no | Integer if present (**`0` is valid**). Omit = do not send proto field |
+
+`userId` / `deviceId` come from the authenticated session, never the payload.
+
+**Guards** `RequireCallMember`.
+
+**Flow** `media.SetConsumerPreferredLayers(roomId, deviceId, consumerId, spatialLayer, temporalLayer?)`.
+This sets the **adaptive ceiling** on media-service; it does **not** disable
+hysteresis. Adaptive switches stay server-side — there is **no**
+`call:consumer:layers:changed` (or any layers push event). Clients inspect
+rid / bitrate / packetsLost / framesDecoded via WebRTC `getStats()`; the
+gateway does not expose a stats socket event.
+
+**Emits** `call:set:preferred:layers:ack` to the requesting socket only:
+
+```json
+{
+  "success": true,
+  "spatialLayer": 1,
+  "temporalLayer": 0
+}
+```
+
+Proto3 ack `temporalLayer` is `0` when the media service omitted temporal
+(same limitation as media-service Phase 2). Clients that omitted
+`temporalLayer` on the request should **not** treat ack `0` as “pinned to
+temporal 0”.
+
+**Failures**
+
+| Condition | Behaviour |
+| --- | --- |
+| Decode / validation | `BAD_REQUEST` |
+| Not a call member | `call:notfound` `{ callRoomId }` |
+| RPC transport error | Return non-nil → recovery wrapper → `INTERNAL_SERVER_ERROR` |
+| RPC ok, `success: false` | Log server-side, `INTERNAL_SERVER_ERROR`, return `nil` |
+
+---
+
+### 8.11 `call:get:producers` — poll existing producers
 
 Package `callgetproducers`. For clients that missed live `call:new:producer`.
 
@@ -693,7 +758,7 @@ with the current proto it is typically the producing **device**).
 
 ---
 
-### 8.11 `call:mute` — mute a producer
+### 8.12 `call:mute` — mute a producer
 
 Package `callmute`. **No ack to the muting socket.**
 
@@ -713,7 +778,7 @@ Opposite of `call:leaved` on `success: false`: mute **aborts**, leave
 
 ---
 
-### 8.12 `call:unmute` — unmute a producer
+### 8.13 `call:unmute` — unmute a producer
 
 Package `callunmute`. Mirror of mute.
 
@@ -732,7 +797,7 @@ snake_case siblings.
 
 ---
 
-### 8.13 `call:status` — read current room state
+### 8.14 `call:status` — read current room state
 
 Package `callstatus`. Pure gateway read: no media RPC, no Redis write.
 
@@ -763,7 +828,7 @@ A `rejected` / `ended` room is still readable until TTL expiry.
 
 ---
 
-### 8.14 `call:reconnected` — media path recovered
+### 8.15 `call:reconnected` — media path recovered
 
 Package `callreconnected`. Same name inbound and outbound.
 
@@ -786,7 +851,7 @@ The client then re-runs join / create-webrtc / produce.
 
 ---
 
-### 8.15 `call:leaved` — leave / end
+### 8.16 `call:leaved` — leave / end
 
 Package `callleaved` (spelled "leaved" on the wire).
 
@@ -904,6 +969,7 @@ and swallowed.
 | `call:connect:webrtc` | `{ transportId, callRoomId, dtlsParameters }` |
 | `call:produce` | `{ transportId, callRoomId, kind, rtpParameters }` |
 | `call:consume` | `{ producerId, callRoomId, rtpCapabilities }` |
+| `call:set:preferred:layers` | `{ callRoomId, consumerId, spatialLayer, temporalLayer? }` |
 | `call:get:producers` | `{ callRoomId }` |
 | `call:mute` | `{ producerId, callRoomId }` |
 | `call:unmute` | `{ producerId, callRoomId }` |
@@ -928,6 +994,7 @@ and swallowed.
 | `call:produce:ack` | `{ producerId }` |
 | `call:new:producer` | `{ producerId, kind }` |
 | `call:consume:ack` | `{ id, producerId, kind, rtpParameters }` |
+| `call:set:preferred:layers:ack` | `{ success, spatialLayer, temporalLayer }` |
 | `call:get:producers:ack` | `{ producers: [{ producerId, peerId, kind }] }` |
 | `call:status:ack` | `{ callType, chatType, status, callerId, calleeId }` |
 | `call:muted` | `{ callRoomId }` |

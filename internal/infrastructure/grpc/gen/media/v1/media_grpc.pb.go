@@ -35,17 +35,18 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	MediaService_CreateRoom_FullMethodName             = "/media.MediaService/CreateRoom"
-	MediaService_LeaveRoom_FullMethodName              = "/media.MediaService/LeaveRoom"
-	MediaService_EndRoom_FullMethodName                = "/media.MediaService/EndRoom"
-	MediaService_CreateWebRtcTransport_FullMethodName  = "/media.MediaService/CreateWebRtcTransport"
-	MediaService_ConnectWebRtcTransport_FullMethodName = "/media.MediaService/ConnectWebRtcTransport"
-	MediaService_Produce_FullMethodName                = "/media.MediaService/Produce"
-	MediaService_Consume_FullMethodName                = "/media.MediaService/Consume"
-	MediaService_GetProducers_FullMethodName           = "/media.MediaService/GetProducers"
-	MediaService_MuteProducer_FullMethodName           = "/media.MediaService/MuteProducer"
-	MediaService_UnmuteProducer_FullMethodName         = "/media.MediaService/UnmuteProducer"
-	MediaService_CoturnConfig_FullMethodName           = "/media.MediaService/CoturnConfig"
+	MediaService_CreateRoom_FullMethodName                 = "/media.MediaService/CreateRoom"
+	MediaService_LeaveRoom_FullMethodName                  = "/media.MediaService/LeaveRoom"
+	MediaService_EndRoom_FullMethodName                    = "/media.MediaService/EndRoom"
+	MediaService_CreateWebRtcTransport_FullMethodName      = "/media.MediaService/CreateWebRtcTransport"
+	MediaService_ConnectWebRtcTransport_FullMethodName     = "/media.MediaService/ConnectWebRtcTransport"
+	MediaService_Produce_FullMethodName                    = "/media.MediaService/Produce"
+	MediaService_Consume_FullMethodName                    = "/media.MediaService/Consume"
+	MediaService_SetConsumerPreferredLayers_FullMethodName = "/media.MediaService/SetConsumerPreferredLayers"
+	MediaService_GetProducers_FullMethodName               = "/media.MediaService/GetProducers"
+	MediaService_MuteProducer_FullMethodName               = "/media.MediaService/MuteProducer"
+	MediaService_UnmuteProducer_FullMethodName             = "/media.MediaService/UnmuteProducer"
+	MediaService_CoturnConfig_FullMethodName               = "/media.MediaService/CoturnConfig"
 )
 
 // MediaServiceClient is the client API for MediaService service.
@@ -69,6 +70,7 @@ type MediaServiceClient interface {
 	// Producer/consumer management.
 	Produce(ctx context.Context, in *ProduceRequest, opts ...grpc.CallOption) (*ProduceResponse, error)
 	Consume(ctx context.Context, in *ConsumeRequest, opts ...grpc.CallOption) (*ConsumeResponse, error)
+	SetConsumerPreferredLayers(ctx context.Context, in *SetConsumerPreferredLayersRequest, opts ...grpc.CallOption) (*SetConsumerPreferredLayersResponse, error)
 	GetProducers(ctx context.Context, in *GetProducersRequest, opts ...grpc.CallOption) (*GetProducersResponse, error)
 	MuteProducer(ctx context.Context, in *MuteProducerRequest, opts ...grpc.CallOption) (*MuteProducerResponse, error)
 	UnmuteProducer(ctx context.Context, in *UnmuteProducerRequest, opts ...grpc.CallOption) (*UnmuteProducerResponse, error)
@@ -154,6 +156,16 @@ func (c *mediaServiceClient) Consume(ctx context.Context, in *ConsumeRequest, op
 	return out, nil
 }
 
+func (c *mediaServiceClient) SetConsumerPreferredLayers(ctx context.Context, in *SetConsumerPreferredLayersRequest, opts ...grpc.CallOption) (*SetConsumerPreferredLayersResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetConsumerPreferredLayersResponse)
+	err := c.cc.Invoke(ctx, MediaService_SetConsumerPreferredLayers_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *mediaServiceClient) GetProducers(ctx context.Context, in *GetProducersRequest, opts ...grpc.CallOption) (*GetProducersResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetProducersResponse)
@@ -215,6 +227,7 @@ type MediaServiceServer interface {
 	// Producer/consumer management.
 	Produce(context.Context, *ProduceRequest) (*ProduceResponse, error)
 	Consume(context.Context, *ConsumeRequest) (*ConsumeResponse, error)
+	SetConsumerPreferredLayers(context.Context, *SetConsumerPreferredLayersRequest) (*SetConsumerPreferredLayersResponse, error)
 	GetProducers(context.Context, *GetProducersRequest) (*GetProducersResponse, error)
 	MuteProducer(context.Context, *MuteProducerRequest) (*MuteProducerResponse, error)
 	UnmuteProducer(context.Context, *UnmuteProducerRequest) (*UnmuteProducerResponse, error)
@@ -250,6 +263,9 @@ func (UnimplementedMediaServiceServer) Produce(context.Context, *ProduceRequest)
 }
 func (UnimplementedMediaServiceServer) Consume(context.Context, *ConsumeRequest) (*ConsumeResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Consume not implemented")
+}
+func (UnimplementedMediaServiceServer) SetConsumerPreferredLayers(context.Context, *SetConsumerPreferredLayersRequest) (*SetConsumerPreferredLayersResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetConsumerPreferredLayers not implemented")
 }
 func (UnimplementedMediaServiceServer) GetProducers(context.Context, *GetProducersRequest) (*GetProducersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetProducers not implemented")
@@ -410,6 +426,24 @@ func _MediaService_Consume_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MediaService_SetConsumerPreferredLayers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetConsumerPreferredLayersRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MediaServiceServer).SetConsumerPreferredLayers(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MediaService_SetConsumerPreferredLayers_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MediaServiceServer).SetConsumerPreferredLayers(ctx, req.(*SetConsumerPreferredLayersRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _MediaService_GetProducers_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetProducersRequest)
 	if err := dec(in); err != nil {
@@ -516,6 +550,10 @@ var MediaService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Consume",
 			Handler:    _MediaService_Consume_Handler,
+		},
+		{
+			MethodName: "SetConsumerPreferredLayers",
+			Handler:    _MediaService_SetConsumerPreferredLayers_Handler,
 		},
 		{
 			MethodName: "GetProducers",

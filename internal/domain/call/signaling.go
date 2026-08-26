@@ -352,6 +352,32 @@ type ConsumePayload struct {
 	RtpCapabilities string `json:"rtpCapabilities"`
 }
 
+// SetPreferredLayersPayload is the inbound wire shape for
+// CALL_SET_PREFERRED_LAYERS — a participant caps preferred spatial
+// (and optional temporal) layer on an existing mediasoup consumer.
+//
+// SpatialLayer is *int32 so a MISSING JSON key is distinguishable from
+// a legitimate 0 (low RID). TemporalLayer is optional: omit means do
+// not send the proto field; 0 is a valid temporal index when present.
+type SetPreferredLayersPayload struct {
+	CallRoomID    string `json:"callRoomId"`
+	ConsumerID    string `json:"consumerId"`
+	SpatialLayer  *int32 `json:"spatialLayer"`
+	TemporalLayer *int32 `json:"temporalLayer,omitempty"`
+}
+
+// CallSetPreferredLayersAckData is the `data` payload of
+// CALL_SET_PREFERRED_LAYERS_ACK, emitted to the requesting socket only.
+// Proto3 ack TemporalLayer is 0 when the media service omitted temporal
+// (same limitation as media-service Phase 2) — clients that omitted
+// temporalLayer on the request should not treat ack 0 as “pinned to
+// temporal 0”.
+type CallSetPreferredLayersAckData struct {
+	Success       bool  `json:"success"`
+	SpatialLayer  int32 `json:"spatialLayer"`
+	TemporalLayer int32 `json:"temporalLayer"`
+}
+
 // EndCallPayload is the inbound wire shape for CALL_LEAVED — a
 // participant leaves the call. (The DTO is named "end" per the wire
 // spec even though the inbound event is "leaved".)
