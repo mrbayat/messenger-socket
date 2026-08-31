@@ -47,6 +47,24 @@ Error envelopes (`BAD_REQUEST`, `INTERNAL_SERVER_ERROR`) look like:
 
 ---
 
+## Direct call: one device may accept
+
+On **DIRECT** calls, only the first of the callee's devices that sends
+`call:accept` is allowed in. **GROUP** is unchanged.
+
+Listen on `message` and switch on `envelope.event`:
+
+| Event | `status` | When | Client action |
+| --- | --- | --- | --- |
+| `call:accepted` | `success` | This device won accept | Continue into join/media |
+| `call:accepted:by:another:device` | `success` | Another of **your** devices accepted while this one was still ringing | Close incoming UI, stop ringing. Do **not** Reject/Cancel. Do **not** join |
+| `call:already:accepted` | `success` | This device sent `call:accept` after another device already accepted | Close incoming UI. Do **not** enter the call |
+| `call:already:accepted:by:this:device` | `success` | This device sent `call:accept` again | Ignore; already in the call. `{ callRoomId }` in `data` |
+
+All four carry `{ callRoomId }` (accept success also has TURN `config`).
+
+---
+
 ## What replaced what
 
 These inbound events have been **removed from the server**. Sending them

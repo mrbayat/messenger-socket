@@ -20,7 +20,17 @@
 //     (e.g. ended), OR
 //     C. the call exists but the sender is NOT its callee.
 //
-//  5. Run two INDEPENDENT I/O operations concurrently (errgroup):
+//  5. DIRECT calls only — single-device accept. ListCallMembers with
+//     excludeDeviceID = CallerDeviceID, then:
+//     - no receiver device → first accept, continue;
+//     - this device already in members → emit
+//       call:already:accepted:by:this:device ({ callRoomId }),
+//       no state change;
+//     - another receiver device already in members → emit
+//     call:already:accepted to this socket, no state change.
+//     GROUP calls skip this gate so multiple receivers may accept.
+//
+//  6. Run two INDEPENDENT I/O operations concurrently (errgroup):
 //     - the media gRPC CoturnConfig RPC (the accepting user's TURN
 //     credentials), and
 //     - transitioning call:room's status to inprogress.
@@ -29,13 +39,16 @@
 //     benign, because AllowsAccept() admits inprogress and the
 //     client's retry therefore still passes the gate.
 //
-//  6. Build the call config (parse the opaque urls string; base64 the
+//  7. Build the call config (parse the opaque urls string; base64 the
 //     "username|password" credential), record the accepting callee in
 //     call:members, then emit CALL_ACCEPTED to BOTH the original
 //     caller's initiating device AND the accepting callee socket.
 //     The callee-side EmitLocal also carries the per-device ciphertext
 //     from CallSignalingData.Envelopes whose receiverDeviceID matches
 //     the accepting session's deviceId, plus the caller's device id.
+//     On a successful DIRECT accept, remaining envelope devices (still
+//     ringing) receive call:accepted:by:another:device so they close
+//     incoming UI without Reject/Cancel.
 //
 // Security: the TURN config is a call-scoped secret. It is emitted ONLY
 // to the caller's initiating device and the accepting socket — NEVER to
@@ -187,6 +200,18 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
+	// Direct calls: only one of the callee's devices may accept.
+	// Group calls skip this — multiple receivers may accept/join.
+	if callData.ChatType == call.ChatTypeDirect {
+		blocked, gErr := h.gateDirectSingleDeviceAccept(ctx, socketID, session.DeviceID, callRoomID, callData)
+		if gErr != nil {
+			return gErr
+		}
+		if blocked {
+			return nil
+		}
+	}
+
 	// Independent I/O in parallel: fetch the accepting device's TURN
 	// credentials AND transition the call to inprogress. The two touch
 	// different backends (media gRPC, call:room) so they cannot
@@ -242,8 +267,76 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
+	if callData.ChatType == call.ChatTypeDirect {
+		h.notifyOtherCalleeDevices(ctx, socketID, callRoomID, session.DeviceID, callData)
+	}
+
 	slog.Info("call:accept both sides notified", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callData.CallerID, "callee_id", userID)
 	return nil
+}
+
+// gateDirectSingleDeviceAccept applies the Direct-call rule that the
+// first callee device to accept wins. ListCallMembers excludes the
+// caller's device so the remaining entries are receiver devices.
+// Returns blocked=true when the accept must not continue (the matching
+// client event has already been emitted). A non-nil error is a cache
+// transport failure.
+func (h *Handler) gateDirectSingleDeviceAccept(
+	ctx context.Context,
+	socketID, sessionDeviceID, callRoomID string,
+	callData call.CallSignalingData,
+) (bool, error) {
+	members, err := h.callState.ListCallMembers(ctx, callRoomID, callData.CallerDeviceID)
+	if err != nil {
+		return false, err
+	}
+	switch classifyDirectAccept(members, sessionDeviceID, callData.CallerDeviceID) {
+	case directAcceptSameDevice:
+		slog.Warn("call:accept rejected; already accepted by this device",
+			"socket_id", socketID,
+			"call_room_id", callRoomID,
+			"device_id", sessionDeviceID,
+		)
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallAlreadyAcceptedByThisDevice, call.CallRoomRef{CallRoomID: callRoomID}))
+		return true, nil
+	case directAcceptOtherDevice:
+		slog.Info("call:accept rejected; already accepted by another device",
+			"socket_id", socketID,
+			"call_room_id", callRoomID,
+			"device_id", sessionDeviceID,
+		)
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallAlreadyAccepted, call.CallRoomRef{CallRoomID: callRoomID}))
+		return true, nil
+	default:
+		return false, nil
+	}
+}
+
+// notifyOtherCalleeDevices tells remaining ringing callee devices that
+// this Direct call was accepted on another of their devices. Per-target
+// routing failures are logged and do not fail the accept. The accepting
+// device and empty receiverDeviceIDs are skipped. Recipients must close
+// incoming UI and must not Reject/Cancel — the call is live.
+func (h *Handler) notifyOtherCalleeDevices(
+	ctx context.Context,
+	socketID, callRoomID, acceptingDeviceID string,
+	callData call.CallSignalingData,
+) {
+	msg := response.Success(event.CallAcceptedByAnotherDevice, call.CallRoomRef{CallRoomID: callRoomID})
+	for _, env := range callData.Envelopes {
+		if env.ReceiverDeviceID == "" || env.ReceiverDeviceID == acceptingDeviceID {
+			continue
+		}
+		if err := h.dispatch.RouteToDevice(ctx, callData.CalleeID, env.ReceiverDeviceID, msg); err != nil {
+			slog.Warn("call:accept: notify other callee device failed; continuing",
+				"socket_id", socketID,
+				"call_room_id", callRoomID,
+				"callee_id", callData.CalleeID,
+				"receiver_device_id", env.ReceiverDeviceID,
+				"error", err.Error(),
+			)
+		}
+	}
 }
 
 // ciphertextForDevice returns the ciphertext from envelopes whose

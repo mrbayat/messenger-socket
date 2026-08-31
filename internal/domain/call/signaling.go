@@ -191,12 +191,14 @@ type RingingAcceptedCallPayload struct {
 }
 
 // CallRoomRef is the minimal `{ callRoomId }` data payload shared by
-// CALL_NOTFOUND, the server→caller CALL_REJECTED notification, and
-// the server→caller CALL_RINGING_ACCEPTED notification. Deliberately
-// a single field: CALL_NOTFOUND carries no reason (access-failure
-// branches collapse to the same shape so callee/call existence cannot
-// be probed), and the reject / ringing-accepted notifications need
-// only the room id for the caller to correlate.
+// CALL_NOTFOUND, the server→caller CALL_REJECTED notification, the
+// server→caller CALL_RINGING_ACCEPTED notification, and the DIRECT
+// multi-device accept outcomes (call:already:accepted,
+// call:accepted:by:another:device, call:already:accepted:by:this:device).
+// Deliberately a single field: CALL_NOTFOUND carries no reason
+// (access-failure branches collapse to the same shape so callee/call
+// existence cannot be probed), and the other notifications need only
+// the room id for the client to correlate.
 type CallRoomRef struct {
 	CallRoomID string `json:"callRoomId"`
 }

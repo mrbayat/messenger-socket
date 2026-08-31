@@ -87,7 +87,7 @@ Opaque strings the gateway **forwards and never parses or logs**:
 
 ## 3. Event catalog
 
-**16 inbound** events (each has a registered handler) and **19 outbound**
+**16 inbound** events (each has a registered handler) and **22 outbound**
 events. Three names are dual-direction: `call:rejected`,
 `call:ringing:accepted`, `call:reconnected`.
 
@@ -100,6 +100,9 @@ events. Three names are dual-direction: `call:rejected`,
 | `call:ringing:accepted` | `{ callRoomId }` | `call:ringing:accepted` | Caller's initiating device |
 | `call:rejected` | `{ callRoomId }` | `call:rejected` `{ callRoomId }` | Caller's initiating device |
 | `call:accept` | `{ callRoomId }` | `call:accepted` | Caller's initiating device **and** accepting socket (asymmetric data) |
+| | | `call:accepted:by:another:device` | **DIRECT only**, after success: other ringing callee devices from `envelopes` |
+| | | `call:already:accepted` | **DIRECT only**, this socket tried accept after another callee device already did |
+| | | `call:already:accepted:by:this:device` | **DIRECT only**, same device retried `call:accept` |
 | `call:join:with-webrtc` | `{ callRoomId }` | `call:join:with-webrtc:ack` | Joining socket |
 | `call:connect:webrtc` | `{ transportId, callRoomId, dtlsParameters }` | `call:connect:webrtc:ack` | Requesting socket |
 | `call:produce` | `{ transportId, callRoomId, kind, rtpParameters }` | `call:produce:ack` | Producing socket |
@@ -119,6 +122,9 @@ events. Three names are dual-direction: `call:rejected`,
 | --- | --- | --- |
 | `call:notfound` | `{ callRoomId }` | Access failure (missing room, wrong party, bad status, not a member). `status: "success"` — not an error envelope. |
 | `call:rejected` with empty `data` | `{}` | `call:start` when the callee has blocked the caller (no room created). |
+| `call:already:accepted` | `{ callRoomId }` | **DIRECT** `call:accept` after another of the callee's devices already accepted. Close incoming UI; do not enter the call. `status: "success"`. |
+| `call:accepted:by:another:device` | `{ callRoomId }` | **DIRECT**, pushed to still-ringing callee devices after a successful accept. Close incoming/ringing UI; do **not** Reject/Cancel. |
+| `call:already:accepted:by:this:device` | `{ callRoomId }` | **DIRECT** same-device `call:accept` retry. `status: "success"`. No state change. |
 
 ---
 
@@ -139,6 +145,8 @@ same media steps**.
 3.  Callee  → call:accept             { callRoomId }
     Caller  ← call:accepted           { callRoomId, config }
     Callee  ← call:accepted           { callRoomId, config, ciphertext, callerDeviceId }
+    (DIRECT, other ringing devices of the same callee)
+    Other   ← call:accepted:by:another:device  { callRoomId }
 
 4.  Each party → call:join:with-webrtc { callRoomId }
               ← call:join:with-webrtc:ack
@@ -476,7 +484,26 @@ Package `callaccept`. This is where TURN leaves the gateway.
 > The handler does **not** verify `IsCallee`. Same practical limit as §8.3;
 > this gap matters more because TURN credentials are handed out.
 
-**Flow** Concurrent under `errgroup`:
+**Direct single-device accept** (`chatType == DIRECT` only). After the
+status gate, `ListCallMembers(callRoomId, excludeDeviceID = CallerDeviceID)`
+and inspect remaining (receiver) devices:
+
+| Receiver members | Outcome |
+| --- | --- |
+| none | First accept — continue the existing Coturn / status / emit path |
+| this session's `deviceId` | `call:already:accepted:by:this:device` `{ callRoomId }`. No Coturn, no status write, no member write, no sibling notify |
+| any other `deviceId` | `call:already:accepted` `{ callRoomId }` to **this** socket. Same no-mutation rule. Client closes incoming UI and must not enter the call |
+
+**GROUP** skips this gate so multiple receivers may accept/join.
+
+After a **successful** DIRECT accept, remaining `envelopes[].receiverDeviceID`
+values (except the accepting device) receive `call:accepted:by:another:device`
+`{ callRoomId }` via `RouteToDevice`. Those devices close incoming/ringing UI
+and must **not** Reject/Cancel — the call is live on another device. A
+per-target routing failure is logged and does not fail the accept. A single
+callee device (one envelope) produces no extra event.
+
+**Flow** Concurrent under `errgroup` (only if the Direct gate did not block):
 
 - `media.CoturnConfig(deviceId)` — accepting **device's** TURN pair
 - `UpdateCallStatus(callRoomId, inprogress)`
@@ -1013,6 +1040,9 @@ and swallowed.
 | `call:rejected` (blocked) | omitted / `{}` |
 | `call:accepted` (caller) | `{ callRoomId, config: { urls, credential } }` |
 | `call:accepted` (callee) | same + `ciphertext`, `callerDeviceId` |
+| `call:already:accepted` | `{ callRoomId }` |
+| `call:accepted:by:another:device` | `{ callRoomId }` |
+| `call:already:accepted:by:this:device` | `{ callRoomId }` |
 | `call:join:with-webrtc:ack` | `{ callRoomId, routerRtpCapabilities, sendTransport, recvTransport, existingProducers }` |
 | `call:connect:webrtc:ack` | `{ connected }` |
 | `call:produce:ack` | `{ producerId }` |
@@ -1049,8 +1079,8 @@ The media service publishes lifecycle messages on NATS subject
 - **No Redis delete** on terminal status — TTL only.
 - **`call:leaved` does not send `call:ended` to the leaver**, despite older
   comments saying it does. The leaver must tear down locally.
-- **`chatType` GROUP** is validated on start but leave/end does not treat
-  GROUP differently from DIRECT.
+- **`chatType` GROUP** is validated on start; `call:accept` now treats GROUP
+  differently (no single-device accept gate). Leave/end still do not.
 - **`call:get:producers` is polling**; a producer-added/closed push would
   replace it. `call:join:with-webrtc:ack.existingProducers` covers the
   reconnect poll for new clients.

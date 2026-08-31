@@ -842,11 +842,31 @@ const (
 	CallAccept = "call:accept"
 
 	// CallAccepted is emitted (server → client) with identical data to
-	// BOTH the original caller's personal room and the accepting callee
-	// socket: { callRoomId, config: { urls, credential } }. The TURN
-	// config goes ONLY to these two targets (call-scoped secret) — never
-	// to the callee's other, non-accepting devices.
+	// BOTH the original caller's initiating device and the accepting
+	// callee socket: { callRoomId, config: { urls, credential } }. The
+	// TURN config goes ONLY to these two targets (call-scoped secret) —
+	// never to the callee's other, non-accepting devices.
 	CallAccepted = "call:accepted"
+
+	// CallAlreadyAccepted is emitted (server → the socket that sent
+	// CALL_ACCEPT) on a DIRECT call when another of the callee's
+	// devices has already accepted. The sender must close incoming UI
+	// and must not enter the call. Payload is { callRoomId }. Group
+	// calls never emit this.
+	CallAlreadyAccepted = "call:already:accepted"
+
+	// CallAcceptedByAnotherDevice is emitted (server → other ringing
+	// callee devices) after a DIRECT call is accepted successfully.
+	// Recipients close incoming/ringing UI and must not Accept, Reject,
+	// or Cancel — the call is live on another of their devices. Payload
+	// is { callRoomId }. Group calls never emit this.
+	CallAcceptedByAnotherDevice = "call:accepted:by:another:device"
+
+	// CallAlreadyAcceptedByThisDevice is emitted (server → the sending
+	// socket) when that same device retries CALL_ACCEPT on a DIRECT
+	// call it already accepted. Payload is { callRoomId }. No call
+	// state is changed. Group calls never emit this.
+	CallAlreadyAcceptedByThisDevice = "call:already:accepted:by:this:device"
 
 	// CallJoinWithWebRTC is sent (client → server) by a participant
 	// (caller OR callee) as a combined join + dual-transport create.
