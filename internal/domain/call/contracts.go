@@ -183,3 +183,16 @@ type CallStateStore interface {
 	// own device so a broadcast does not echo back to the sender).
 	ListCallMembers(ctx context.Context, callRoomID, excludeDeviceID string) ([]CallMember, error)
 }
+
+// PeerConnectionQualityFanOut pushes CALL_PEER_CONNECTION_QUALITY
+// to every other member of a call when a peer's video uplink
+// quality changes. Best-effort and synchronous on the NATS consume
+// path (unlike the async push processors): Redis/route failures are
+// logged and swallowed. Never panics. Never fails the consumer.
+//
+// Used by: mediaevent NATS handler for producer.quality.degraded
+// and producer.quality.recovered. The handler maps those types onto
+// PeerConnectionQuality; this port does not know NATS.
+type PeerConnectionQualityFanOut interface {
+	FanOut(ctx context.Context, callRoomID, deviceID string, status PeerConnectionQuality)
+}

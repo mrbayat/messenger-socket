@@ -31,6 +31,7 @@ import (
 	calljoinwithwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/calljoinwithwebrtcvalidator"
 	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
 	callmutetogglevalidatorsvc "socket-gateway-service/internal/application/service/callmutetogglevalidator"
+	callpeerconnectionqualitysvc "socket-gateway-service/internal/application/service/callpeerconnectionquality"
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
 	callreconnectedvalidatorsvc "socket-gateway-service/internal/application/service/callreconnectedvalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
@@ -428,6 +429,12 @@ var handlersSet = wire.NewSet(
 
 	callstatesvc.NewService,
 	wire.Bind(new(call.CallStateStore), new(*callstatesvc.Service)),
+
+	// PeerConnectionQualityFanOut — NATS producer.quality.* →
+	// CALL_PEER_CONNECTION_QUALITY to other call members. Used by
+	// the mediaevent subject handler; not a socket inbound event.
+	callpeerconnectionqualitysvc.NewService,
+	wire.Bind(new(call.PeerConnectionQualityFanOut), new(*callpeerconnectionqualitysvc.Service)),
 
 	// CallIncomingNotificationProcessor — triggers a call:incoming
 	// push in CALL_START after the CALL_INCOMING realtime fan-out

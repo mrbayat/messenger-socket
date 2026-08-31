@@ -978,6 +978,14 @@ const (
 	// CallMuted.
 	CallUnmuted = "call:unmuted"
 
+	// CallPeerConnectionQuality is emitted (server → every OTHER call
+	// member device) when the media service reports a video uplink
+	// quality change on NATS (producer.quality.degraded / recovered).
+	// Outbound-only; no inbound equivalent. Data:
+	// { callRoomId, deviceId, status } where status is "poor" | "good".
+	// Envelope status is always "success".
+	CallPeerConnectionQuality = "call:peer:connection:quality"
+
 	// CallReconnected is sent (client → server) by a participant whose
 	// media/signaling path recovered mid-call. The handler verifies the
 	// call still exists and is accept-able (pending|inprogress), then

@@ -89,7 +89,8 @@ call it on the normal join / reconnect path.
 | `call:connect:webrtc` | Stays, but the **payload changed** (see §2). One event, exactly two transports. |
 | `call:consume` | Stays. Subscribe to `existingProducers` and later `call:new:producer`. |
 | `call:set:preferred:layers` | Stays. Optional layer cap after consume. |
-| `call:reconnected` | Stays. Send **before** re-joining after a media drop. |
+| `call:reconnected` | Stays. Send **before** re-joining after a **long** media drop (dead PC). |
+| `call:restart:ice` | **New.** Short ICE blip on a **live** transport. See `docs/frontend-call-restart-ice.md`. Does **not** replace `call:reconnected`. |
 | `call:new:producer` | Stays. Live producer announcements after you are already in the call. |
 | `call:muted` / `call:unmuted` | Stays. Other members still receive these after a toggle. |
 
@@ -472,8 +473,13 @@ Anyone      →  call:mute:toggle        { producerId, callRoomId, muted }
 Others      ←  call:muted / call:unmuted { callRoomId }
 ```
 
-Reconnect: `call:reconnected` → `call:join:with-webrtc` (do not reuse
-stale transport ids) → `call:connect:webrtc` → `call:produce` again.
+Reconnect (long drop / dead PC): `call:reconnected` →
+`call:join:with-webrtc` (do not reuse stale transport ids) →
+`call:connect:webrtc` → `call:produce` again.
+
+Short ICE blip (PC still alive): `call:restart:ice` per transport — see
+`docs/frontend-call-restart-ice.md`. `success: false` on that ack falls
+back to the long path above.
 
 ---
 
@@ -499,5 +505,7 @@ stale transport ids) → `call:connect:webrtc` → `call:produce` again.
       from other devices.
 - [ ] Optimistic mute UI; revert on `BAD_REQUEST`, `call:notfound`, or
       `INTERNAL_SERVER_ERROR`.
-- [ ] Reconnect: `call:reconnected` → `call:join:with-webrtc` → connect →
-      produce.
+- [ ] Reconnect (long drop): `call:reconnected` → `call:join:with-webrtc`
+      → connect → produce.
+- [ ] Short ICE blip: `call:restart:ice` (see
+      `docs/frontend-call-restart-ice.md`).

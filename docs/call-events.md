@@ -85,6 +85,7 @@ loop.
 | `callType` | `VOICE`, `VIDEO` | Uppercase |
 | `chatType` | `DIRECT`, `GROUP` | Uppercase. `GROUP` is valid on `call:start`. Direct single-device accept (§8.4) applies **only** to `DIRECT`. Leave/end do **not** branch on `chatType`. |
 | `status` (room) | `pending`, `inprogress`, `rejected`, `ended` | `rejected` / `ended` are terminal |
+| `status` (peer connection quality) | `poor`, `good` | Only on outbound `call:peer:connection:quality` `data.status`. Distinct from envelope `status` and from room `status`. |
 | `direction` | `send`, `recv` | **Lowercase**. Used on the media RPC, **not** on the client join payload (join always creates both). |
 | `kind` | `audio`, `video` | **Lowercase** |
 
@@ -96,7 +97,7 @@ Opaque strings the gateway **forwards and never parses or logs**:
 
 ## 3. Event catalog
 
-**15 inbound** events (each has a registered handler) and **23 outbound**
+**15 inbound** events (each has a registered handler) and **24 outbound**
 event names. Three names are dual-direction: `call:rejected`,
 `call:ringing:accepted`, `call:reconnected`.
 
@@ -141,6 +142,7 @@ All of these still use `status: "success"` except the categorical errors in
 | `call:already:accepted` | `{ callRoomId }` | **DIRECT** `call:accept` after another of the callee's devices already accepted. Close incoming UI; do not enter the call. |
 | `call:accepted:by:another:device` | `{ callRoomId }` | **DIRECT**, pushed to still-ringing callee devices after a successful accept. Close incoming/ringing UI; do **not** Reject/Cancel. |
 | `call:already:accepted:by:this:device` | `{ callRoomId }` | **DIRECT** same-device `call:accept` retry. No state change. |
+| `call:peer:connection:quality` | `{ callRoomId, deviceId, status }` (`poor` \| `good`) | Push-only. Media NATS `producer.quality.degraded` / `producer.quality.recovered` (video uplink). Fan-out to other call members; the degraded device is excluded. No inbound equivalent. |
 
 ---
 
@@ -200,6 +202,7 @@ same media steps**.
 | Client was backgrounded and must know if the call still exists | `call:status` → `call:status:ack` |
 | Media path dropped mid-call; client will re-join / re-produce | `call:reconnected` → others get `call:reconnected`; then `call:join:with-webrtc` |
 | Short ICE blip; RTCPeerConnection still alive | `call:restart:ice` → `call:restart:ice:ack`. `success: false` → fall back to the full reconnect path above |
+| Another member's video uplink dropped / recovered | `call:peer:connection:quality` `{ callRoomId, deviceId, status: "poor"\|"good" }` (push-only; no inbound) |
 | Mid-call joiner missed `call:new:producer` | `call:get:producers` → `call:get:producers:ack` (also on `call:join:with-webrtc:ack.existingProducers`) |
 | Callee declines while still ringing | `call:rejected` → caller gets `call:rejected` `{ callRoomId }` |
 | Caller hangs up while still ringing | `call:leaved` → callee devices get `call:ended` (from envelopes) |
@@ -1190,16 +1193,32 @@ and swallowed.
 | `call:reconnected` | `{ callRoomId }` |
 | `call:ended` | `{ callRoomId, userId }` |
 | `call:notfound` | `{ callRoomId }` |
+| `call:peer:connection:quality` | `{ callRoomId, deviceId, status }` (`poor` \| `good`) |
 
 ---
 
-## 12. Related: Media Service NATS (not a socket event)
+## 12. Related: Media Service NATS (not a socket event — with one exception)
 
 The media service publishes lifecycle messages on NATS subject
 `media.events.>` (`NATS_MEDIA_EVENT_SUBJECT`). The gateway's
-`mediaevent` handler **only logs** them (OpenTelemetry slog). They are
-**not** forwarded as Socket.IO call events. Do not confuse
-`media.events.peer.joined` with `call:join:with-webrtc`.
+`mediaevent` handler **logs** every type (OpenTelemetry slog).
+
+**Forwarded to sockets** (the only exception):
+
+| NATS `type` | Socket event | `data.status` |
+| --- | --- | --- |
+| `producer.quality.degraded` | `call:peer:connection:quality` | `poor` |
+| `producer.quality.recovered` | `call:peer:connection:quality` | `good` |
+
+Fan-out is `ListCallMembers(roomId, exclude = deviceId)` then
+`RouteToDevice` per remaining member. Empty `roomId`/`deviceId`, Redis
+failure, or no other members → log and drop; never panic. This is **not**
+a general NATS→Socket bridge.
+
+**Still log-only** (do not confuse with call events): `room.created`,
+`peer.joined`, `peer.left`, `producer.added`, `ice.state.failed`, and
+every other type. `media.events.peer.joined` is not
+`call:join:with-webrtc`.
 
 ---
 

@@ -319,6 +319,25 @@ type RestartIceAckData struct {
 	IceParameters string `json:"iceParameters,omitempty"`
 }
 
+// PeerConnectionQuality is the uplink-quality discriminator on
+// CALL_PEER_CONNECTION_QUALITY. Closed enum, lowercase on the wire:
+// poor | good. Distinct from envelope status and from room CallStatus.
+type PeerConnectionQuality string
+
+const (
+	PeerConnectionQualityPoor PeerConnectionQuality = "poor"
+	PeerConnectionQualityGood PeerConnectionQuality = "good"
+)
+
+// PeerConnectionQualityData is the `data` payload of the outbound-only
+// CALL_PEER_CONNECTION_QUALITY event. DeviceID is the peer whose video
+// uplink changed (from the media NATS envelope), not the recipient.
+type PeerConnectionQualityData struct {
+	CallRoomID string                `json:"callRoomId"`
+	DeviceID   string                `json:"deviceId"`
+	Status     PeerConnectionQuality `json:"status"`
+}
+
 // MediaKind is the media stream type a participant produces. Closed
 // enum, LOWERCASE on the wire: audio | video.
 type MediaKind string
