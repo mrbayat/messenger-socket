@@ -162,7 +162,8 @@ All events below are **auth-gated** (require a prior `IDENTIFY`) unless stated. 
 | `call:reject` | Decline a call | `{ callRoomId }` | `call:rejected` |
 | `call:accept` | Accept a call; receive TURN config. DIRECT: first callee device wins | `{ callRoomId }` | `call:accepted` `{ callRoomId, config{urls,credential} }`; DIRECT extras: `call:accepted:by:another:device` / `call:already:accepted` / `call:already:accepted:by:this:device` |
 | `call:join:with-webrtc` | Join media room and create send+recv transports | `{ callRoomId }` | `call:join:with-webrtc:ack` `{ callRoomId, routerRtpCapabilities, sendTransport, recvTransport, existingProducers }` |
-| `call:connect:webrtc` | Provide DTLS params | `{ callRoomId, transportId, dtlsParameters }` | `call:connect:webrtc:ack` `{ connected }` |
+| `call:connect:webrtc` | Provide DTLS params | `{ callRoomId, transports: [{ transportId, dtlsParameters }, { … }] }` (exactly 2) | `call:connect:webrtc:ack` `{ transports: [{ transportId, connected }] }` |
+| `call:restart:ice` | Refresh ICE on an existing transport (short blip; PC still alive). Does not replace `call:reconnected` | `{ callRoomId, transportId }` | `call:restart:ice:ack` `{ success, callRoomId, transportId, iceParameters? }` |
 | `call:produce` | Publish a media track | `{ callRoomId, transportId, kind, rtpParameters }` | `call:produce:ack` `{ producerId }` + `call:new:producer` to room |
 | `call:consume` | Subscribe to a producer | `{ callRoomId, producerId }` | `call:consume:ack` `{ id, kind, rtpParameters }` |
 | `call:get:producers` | List active producers (joiner catch-up) | `{ callRoomId }` | `call:get:producers:ack` `{ producers[] }` |
@@ -205,7 +206,7 @@ Connection management: `internal/infrastructure/grpc/manager/` with an `x-api-ke
 |---|---|---|
 | **user_presence** (`USER_PRESENCE_GRPC_*`) | gRPC | `IsUserOnline` — remaining presence RPC (`DeviceOnline` / `DeviceHeartbeat` / `DeviceOffline` moved to NATS) |
 | **user_account** (`USER_ACCOUNT_GRPC_*`) | gRPC | `GetUserPrivacySettings`, `GetUserNotificationSettings` — privacy/notification gating |
-| **media** (SFU) (`MEDIA_GRPC_*`) | gRPC | `CreateRoom`, `LeaveRoom`, `EndRoom`, `CreateWebRtcTransport`, `ConnectWebRtcTransport`, `Produce`, `Consume`, `GetProducers`, `MuteProducer`, `UnmuteProducer`, `CoturnConfig` — WebRTC call signaling & TURN config |
+| **media** (SFU) (`MEDIA_GRPC_*`) | gRPC | `CreateRoom`, `LeaveRoom`, `EndRoom`, `CreateWebRtcTransport`, `ConnectWebRtcTransport`, `RestartIce`, `Produce`, `Consume`, `SetConsumerPreferredLayers`, `GetProducers`, `MuteProducer`, `UnmuteProducer`, `CoturnConfig` — WebRTC call signaling & TURN config |
 | **user_device_cache** (signal-keys-service) (`USER_DEVICE_CACHE_GRPC_*`) | gRPC | `CacheUserDevices` — request a refresh of the server-side device cache |
 | **device_event_store** (`DEVICE_EVENT_STORE_GRPC_*`) | gRPC | `LoadBatch` — offline / reconnect per-device event replay |
 

@@ -46,13 +46,14 @@ var idempotent = map[string]struct{}{
 	deviceeventstorev1.DeviceEventStoreService_LoadBatch_FullMethodName: {},
 
 	// media — reads and idempotent mutations.
-	mediav1.MediaService_GetProducers_FullMethodName:                {},
-	mediav1.MediaService_CoturnConfig_FullMethodName:                {},
-	mediav1.MediaService_LeaveRoom_FullMethodName:                   {},
-	mediav1.MediaService_EndRoom_FullMethodName:                     {},
-	mediav1.MediaService_MuteProducer_FullMethodName:                {},
-	mediav1.MediaService_UnmuteProducer_FullMethodName:              {},
+	mediav1.MediaService_GetProducers_FullMethodName:               {},
+	mediav1.MediaService_CoturnConfig_FullMethodName:               {},
+	mediav1.MediaService_LeaveRoom_FullMethodName:                  {},
+	mediav1.MediaService_EndRoom_FullMethodName:                    {},
+	mediav1.MediaService_MuteProducer_FullMethodName:               {},
+	mediav1.MediaService_UnmuteProducer_FullMethodName:             {},
 	mediav1.MediaService_SetConsumerPreferredLayers_FullMethodName: {},
+	mediav1.MediaService_RestartIce_FullMethodName:                 {},
 }
 
 // nonIdempotent lists methods that create or mutate server-side resources

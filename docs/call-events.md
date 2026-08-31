@@ -35,6 +35,11 @@ All call events require an authenticated socket session. Identity
 (`userId`, `deviceId`, `displayName`) is **never** taken from the payload; it
 comes from `UserSessionData`.
 
+Every inbound `callRoomId` (and `call:start`'s `calleeId` /
+`envelopes[].receiverDeviceID`) must be a **UUIDv7**. Empty or non-v7 →
+`BAD_REQUEST`. Validator error text is observability-only and never reaches
+the client.
+
 ### Outbound (server → client)
 
 The gateway never emits on the call event name as a Socket.IO event. Every
@@ -51,6 +56,10 @@ server → client frame goes out on the fixed channel `message`
 
 Envelope type: `response.ResponsePayload[T]`. `status` is one of
 `success` | `error` | `warning` | `info`.
+
+Call lifecycle outcomes (`call:notfound`, `call:already:accepted`,
+`call:accepted:by:another:device`, `call:already:accepted:by:this:device`)
+use `status: "success"`. Switch on `envelope.event`, not only `status`.
 
 This is why `call:rejected`, `call:ringing:accepted`, and `call:reconnected`
 can be the same string in both directions without colliding: inbound is a
@@ -74,9 +83,9 @@ loop.
 | Field | Wire values | Notes |
 | --- | --- | --- |
 | `callType` | `VOICE`, `VIDEO` | Uppercase |
-| `chatType` | `DIRECT`, `GROUP` | Uppercase. Group fan-out of multiple callees is not implemented; `GROUP` is accepted on `call:start` but leave/end behaviour does not branch on it. |
+| `chatType` | `DIRECT`, `GROUP` | Uppercase. `GROUP` is valid on `call:start`. Direct single-device accept (§8.4) applies **only** to `DIRECT`. Leave/end do **not** branch on `chatType`. |
 | `status` (room) | `pending`, `inprogress`, `rejected`, `ended` | `rejected` / `ended` are terminal |
-| `direction` | `send`, `recv` | **Lowercase** (unlike callType) |
+| `direction` | `send`, `recv` | **Lowercase**. Used on the media RPC, **not** on the client join payload (join always creates both). |
 | `kind` | `audio`, `video` | **Lowercase** |
 
 Opaque strings the gateway **forwards and never parses or logs**:
@@ -87,13 +96,18 @@ Opaque strings the gateway **forwards and never parses or logs**:
 
 ## 3. Event catalog
 
-**16 inbound** events (each has a registered handler) and **22 outbound**
-events. Three names are dual-direction: `call:rejected`,
+**15 inbound** events (each has a registered handler) and **23 outbound**
+event names. Three names are dual-direction: `call:rejected`,
 `call:ringing:accepted`, `call:reconnected`.
+
+These inbound names are **gone** (no handler): `call:join`,
+`call:create:webrtc`, `call:mute`, `call:unmute`. Use
+`call:join:with-webrtc` and `call:mute:toggle`. Outbound `call:muted` /
+`call:unmuted` still exist (fan-out after a successful toggle).
 
 ### 3.1 Inbound → what the server emits on success
 
-| Client sends | Payload type | Success outbound | Target |
+| Client sends | Payload | Success outbound | Target |
 | --- | --- | --- | --- |
 | `call:start` | `StartCallPayload` | `call:ringing` | Caller's socket |
 | | | `call:incoming` | Each callee device in `envelopes` |
@@ -101,10 +115,9 @@ events. Three names are dual-direction: `call:rejected`,
 | `call:rejected` | `{ callRoomId }` | `call:rejected` `{ callRoomId }` | Caller's initiating device |
 | `call:accept` | `{ callRoomId }` | `call:accepted` | Caller's initiating device **and** accepting socket (asymmetric data) |
 | | | `call:accepted:by:another:device` | **DIRECT only**, after success: other ringing callee devices from `envelopes` |
-| | | `call:already:accepted` | **DIRECT only**, this socket tried accept after another callee device already did |
-| | | `call:already:accepted:by:this:device` | **DIRECT only**, same device retried `call:accept` |
 | `call:join:with-webrtc` | `{ callRoomId }` | `call:join:with-webrtc:ack` | Joining socket |
-| `call:connect:webrtc` | `{ transportId, callRoomId, dtlsParameters }` | `call:connect:webrtc:ack` | Requesting socket |
+| `call:connect:webrtc` | `{ callRoomId, transports: [{ transportId, dtlsParameters }, { … }] }` (exactly 2) | `call:connect:webrtc:ack` `{ transports: [{ transportId, connected }] }` | Requesting socket |
+| `call:restart:ice` | `{ callRoomId, transportId }` | `call:restart:ice:ack` | Requesting socket |
 | `call:produce` | `{ transportId, callRoomId, kind, rtpParameters }` | `call:produce:ack` | Producing socket |
 | | | `call:new:producer` | Every **other** call member device |
 | `call:consume` | `{ producerId, callRoomId, rtpCapabilities }` | `call:consume:ack` | Requesting socket |
@@ -116,15 +129,18 @@ events. Three names are dual-direction: `call:rejected`,
 | `call:reconnected` | `{ callRoomId }` | `call:reconnected` `{ callRoomId }` | Every **other** call member |
 | `call:leaved` | `{ callRoomId }` | `call:ended` `{ callRoomId, userId }` | Remaining members, or ringing callee devices if the caller cancelled while pending |
 
-### 3.2 Outbound-only / shared failure
+### 3.2 Outbound-only / non-success-path outcomes
+
+All of these still use `status: "success"` except the categorical errors in
+§9 (`BAD_REQUEST`, `INTERNAL_SERVER_ERROR`, `ACCESS_DENIED`).
 
 | Event | Data | When |
 | --- | --- | --- |
-| `call:notfound` | `{ callRoomId }` | Access failure (missing room, wrong party, bad status, not a member). `status: "success"` — not an error envelope. |
+| `call:notfound` | `{ callRoomId }` | Access failure (missing room, wrong party, bad status, not a member). |
 | `call:rejected` with empty `data` | `{}` | `call:start` when the callee has blocked the caller (no room created). |
-| `call:already:accepted` | `{ callRoomId }` | **DIRECT** `call:accept` after another of the callee's devices already accepted. Close incoming UI; do not enter the call. `status: "success"`. |
+| `call:already:accepted` | `{ callRoomId }` | **DIRECT** `call:accept` after another of the callee's devices already accepted. Close incoming UI; do not enter the call. |
 | `call:accepted:by:another:device` | `{ callRoomId }` | **DIRECT**, pushed to still-ringing callee devices after a successful accept. Close incoming/ringing UI; do **not** Reject/Cancel. |
-| `call:already:accepted:by:this:device` | `{ callRoomId }` | **DIRECT** same-device `call:accept` retry. `status: "success"`. No state change. |
+| `call:already:accepted:by:this:device` | `{ callRoomId }` | **DIRECT** same-device `call:accept` retry. No state change. |
 
 ---
 
@@ -182,10 +198,14 @@ same media steps**.
 | Situation | Event |
 | --- | --- |
 | Client was backgrounded and must know if the call still exists | `call:status` → `call:status:ack` |
-| Media path dropped mid-call; client will re-join / re-produce | `call:reconnected` → others get `call:reconnected` |
-| Mid-call joiner missed `call:new:producer` | `call:get:producers` → `call:get:producers:ack` (also returned on `call:join:with-webrtc:ack.existingProducers`) |
+| Media path dropped mid-call; client will re-join / re-produce | `call:reconnected` → others get `call:reconnected`; then `call:join:with-webrtc` |
+| Short ICE blip; RTCPeerConnection still alive | `call:restart:ice` → `call:restart:ice:ack`. `success: false` → fall back to the full reconnect path above |
+| Mid-call joiner missed `call:new:producer` | `call:get:producers` → `call:get:producers:ack` (also on `call:join:with-webrtc:ack.existingProducers`) |
 | Callee declines while still ringing | `call:rejected` → caller gets `call:rejected` `{ callRoomId }` |
 | Caller hangs up while still ringing | `call:leaved` → callee devices get `call:ended` (from envelopes) |
+| DIRECT: another of your devices accepted while you are still ringing | `call:accepted:by:another:device` — close incoming UI; do not Reject/Cancel |
+| DIRECT: you sent `call:accept` after another device already did | `call:already:accepted` — close incoming UI; do not enter the call |
+| DIRECT: you sent `call:accept` again on the same device | `call:already:accepted:by:this:device` — ignore; already in the call |
 
 ---
 
@@ -199,29 +219,37 @@ sequenceDiagram
     participant G as Gateway
     participant R as Redis
     participant M as Media
-    participant E as Callee
+    participant E as Callee (accepting device)
+    participant O as Callee (other device)
 
     C->>G: call:start
     G->>R: SET call:room (pending)
     G->>R: HSET call:members callerDevice
     G-->>C: call:ringing { callRoomId }
     G-->>E: call:incoming { …, callerDisplayName, ciphertext }
+    G-->>O: call:incoming { …, ciphertext }
 
     E->>G: call:ringing:accepted
     G-->>C: call:ringing:accepted { callRoomId }
 
     E->>G: call:accept
+    G->>R: ListCallMembers exclude callerDevice
     G->>M: CoturnConfig(deviceId)
     G->>R: status = inprogress
     G->>R: HSET call:members calleeDevice
     G-->>C: call:accepted { callRoomId, config }
     G-->>E: call:accepted { callRoomId, config, ciphertext, callerDeviceId }
+    G-->>O: call:accepted:by:another:device { callRoomId }
 
-    Note over C,E: Both sides now run join → webrtc → produce/consume
+    Note over C,E: Both sides now run join-with-webrtc → connect → produce/consume
 
-    C->>G: call:join
-    G->>M: CreateRoom(roomId, deviceId)
-    G-->>C: call:join:ack { routerRtpCapabilities }
+    C->>G: call:join:with-webrtc { callRoomId }
+    G->>M: CreateRoom + CreateWebRtcTransport send+recv
+    G-->>C: call:join:with-webrtc:ack { sendTransport, recvTransport, existingProducers }
+
+    C->>G: call:connect:webrtc { callRoomId, transports: [send, recv] }
+    G->>M: ConnectWebRtcTransport × 2
+    G-->>C: call:connect:webrtc:ack { transports: [{ transportId, connected }] }
 
     C->>G: call:produce
     G->>M: Produce(roomId, deviceId, …)
@@ -237,6 +265,10 @@ sequenceDiagram
     G->>R: HDEL members + status = ended
     G-->>E: call:ended { callRoomId, userId }
 ```
+
+`call:accepted:by:another:device` is **DIRECT only** and is omitted when the
+callee has a single envelope device. GROUP skips the ListCallMembers gate
+and the sibling notify.
 
 ### 5.2 Status machine
 
@@ -299,6 +331,11 @@ Ringing callee devices are **not** members. That is why:
   cannot use the member guard
 - `call:leaved` while still `pending` (caller cancel) fans out using
   **envelopes**, not the members hash
+- a still-ringing callee **cannot** send `call:leaved` (not a member); they
+  decline with `call:rejected`
+
+DIRECT accept uses `ListCallMembers(excludeDeviceID = CallerDeviceID)` to
+see whether a receiver device has already accepted (§8.4).
 
 ### Access guards
 
@@ -308,7 +345,7 @@ Every handler after `call:start` uses one of these. Failures all become
 | Guard | Assertion | Used by |
 | --- | --- | --- |
 | `RequireCall` | Room exists | `call:ringing:accepted`, `call:rejected`, `call:accept`, `call:join:with-webrtc`, `call:status`, `call:reconnected` |
-| `RequireCallMember` | Room exists **and** sender `deviceId` is in `call:members` | `call:connect:webrtc`, `call:produce`, `call:consume`, `call:set:preferred:layers`, `call:get:producers`, `call:mute:toggle`, `call:leaved` |
+| `RequireCallMember` | Room exists **and** sender `deviceId` is in `call:members` | `call:connect:webrtc`, `call:restart:ice`, `call:produce`, `call:consume`, `call:set:preferred:layers`, `call:get:producers`, `call:mute:toggle`, `call:leaved` |
 
 Status gates on top of `RequireCall`:
 
@@ -320,6 +357,7 @@ Status gates on top of `RequireCall`:
 
 `call:status` additionally requires `IsParticipant()` (caller **or** callee).
 `call:ringing:accepted` additionally requires `IsCallee()`.
+`call:rejected` and `call:accept` do **not** check `IsCallee`.
 
 ### The `call:notfound` collapse
 
@@ -358,6 +396,11 @@ handle():
   6. emit
 ```
 
+Packages: `callstart`, `callringingaccepted`, `callreject`, `callaccept`,
+`calljoinwithwebrtc`, `callconnectwebrtc`, `callrestartice`, `callproduce`,
+`callconsume`, `callsetpreferredlayers`, `callgetproducers`, `callmutetoggle`,
+`callstatus`, `callreconnected`, `callleaved`.
+
 - Validator error text never reaches the wire (categorical `BAD_REQUEST`).
 - `handle()` returns `nil` for every handled outcome. Non-nil is only
   unexpected I/O (Redis/gRPC), which becomes `INTERNAL_SERVER_ERROR`.
@@ -376,23 +419,33 @@ pre-existing room.
 
 ```json
 {
-  "calleeId": "user-uuid",
+  "calleeId": "user-uuidv7",
   "callType": "VOICE",
   "chatType": "DIRECT",
   "envelopes": [
-    { "receiverDeviceID": "device-uuid", "ciphertext": "base64..." }
+    { "receiverDeviceID": "device-uuidv7", "ciphertext": "base64..." }
   ]
 }
 ```
 
-Validation: `calleeId` required; `callType` `VOICE|VIDEO`; `chatType`
-`DIRECT|GROUP`; `envelopes` 1–3 items; each `receiverDeviceID` non-empty ≤ 200
-chars; each `ciphertext` non-empty valid base64 ≤ 600 chars.
+Validation:
+
+| Field | Rule |
+| --- | --- |
+| `calleeId` | required, UUIDv7 |
+| `callType` | `VOICE` \| `VIDEO` |
+| `chatType` | `DIRECT` \| `GROUP` |
+| `envelopes` | 1–3 items |
+| `receiverDeviceID` | required, UUIDv7 |
+| `ciphertext` | required, valid standard base64, max **65536** bytes (`domainciphertext.Validate`) |
+
+Self-call (`calleeId == session.UserID`) is checked in the handler after
+validation → `BAD_REQUEST`.
 
 **Flow**
 
 1. Decode, session, validate.
-2. Self-call (`calleeId == session.UserID`) → `BAD_REQUEST`.
+2. Self-call → `BAD_REQUEST`.
 3. Block check: `IsBlocked(blocker=calleeId, blocked=callerId)`. Transport
    error → `INTERNAL_SERVER_ERROR` (fail closed).
 4. Generate `callRoomId` (UUIDv7).
@@ -440,7 +493,7 @@ timestamp.
 Package `callringingaccepted`. Distinct from `call:accept`: UI accepted the
 ring; no TURN, no membership write.
 
-**Inbound** `{ "callRoomId": "..." }`
+**Inbound** `{ "callRoomId": "..." }` (UUIDv7)
 
 **Guards** `RequireCall` → `AllowsRingingAccepted()` (`pending`) →
 `IsCallee(sender)`. All three → `call:notfound`.
@@ -454,7 +507,7 @@ device (`RouteToDevice(callerId, callerDeviceId)`). Not to the callee.
 
 Package `callreject`.
 
-**Inbound** `{ "callRoomId": "..." }`
+**Inbound** `{ "callRoomId": "..." }` (UUIDv7)
 
 **Guards** `RequireCall` → `AllowsReject()` (`pending` only). Already accepted
 or terminal → `call:notfound`.
@@ -471,13 +524,16 @@ server still thinks the call is pending. Retry is idempotent once status is
 > exposure is limited because the id is only sent to the two parties.
 > `call:ringing:accepted` has the correct callee check to copy.
 
+A ringing callee must use this event to decline. `call:leaved` requires
+membership, which ringing callees do not have.
+
 ---
 
 ### 8.4 `call:accept` — accept + TURN credentials
 
 Package `callaccept`. This is where TURN leaves the gateway.
 
-**Inbound** `{ "callRoomId": "..." }`
+**Inbound** `{ "callRoomId": "..." }` (UUIDv7)
 
 **Guards** `RequireCall` → `AllowsAccept()` (`pending` or `inprogress`).
 
@@ -488,11 +544,11 @@ Package `callaccept`. This is where TURN leaves the gateway.
 status gate, `ListCallMembers(callRoomId, excludeDeviceID = CallerDeviceID)`
 and inspect remaining (receiver) devices:
 
-| Receiver members | Outcome |
-| --- | --- |
-| none | First accept — continue the existing Coturn / status / emit path |
-| this session's `deviceId` | `call:already:accepted:by:this:device` `{ callRoomId }`. No Coturn, no status write, no member write, no sibling notify |
-| any other `deviceId` | `call:already:accepted` `{ callRoomId }` to **this** socket. Same no-mutation rule. Client closes incoming UI and must not enter the call |
+| Receiver members | Outcome | Client |
+| --- | --- | --- |
+| none | First accept — continue Coturn / status / emit | Enter the call on `call:accepted` |
+| this session's `deviceId` | `call:already:accepted:by:this:device` `{ callRoomId }`. No Coturn, no status write, no member write, no sibling notify | Already in the call; ignore |
+| any other `deviceId` | `call:already:accepted` `{ callRoomId }` to **this** socket. Same no-mutation rule | Close incoming UI; do not enter the call |
 
 **GROUP** skips this gate so multiple receivers may accept/join.
 
@@ -503,15 +559,23 @@ and must **not** Reject/Cancel — the call is live on another device. A
 per-target routing failure is logged and does not fail the accept. A single
 callee device (one envelope) produces no extra event.
 
+All four accept-related outbound events use `status: "success"`.
+
 **Flow** Concurrent under `errgroup` (only if the Direct gate did not block):
 
 - `media.CoturnConfig(deviceId)` — accepting **device's** TURN pair
 - `UpdateCallStatus(callRoomId, inprogress)`
 
-Then: build config → `AddCallMember(session.DeviceID, userId)` → dual emit.
+Then: build config → `AddCallMember(session.DeviceID, userId)` → dual emit
+→ DIRECT sibling notify from envelopes.
+
 Member write stays **after** the group so a Coturn failure never leaves a
 member behind. A Coturn failure *can* leave status `inprogress`; that is
-intentional so a retry still passes `AllowsAccept()`.
+intentional so a retry still passes `AllowsAccept()` (and, on DIRECT, still
+looks like a first accept if no member was written).
+
+The ListCallMembers check is not atomic with `AddCallMember`. Two devices
+accepting at the same instant can both see an empty receiver list.
 
 **Credential construction**
 
@@ -545,21 +609,21 @@ To the **accepting socket** (`EmitLocal`), same plus callee-only fields
 
 `ciphertext` is looked up from `Envelopes` by the accepting session's
 `deviceId`. TURN goes only to these two targets — never to the callee's
-other devices.
+other devices, and never on `call:accepted:by:another:device`.
 
 ---
 
 ### 8.5 `call:join:with-webrtc` — join + both transports
 
 Package `calljoinwithwebrtc`. First contact with mediasoup: CreateRoom
-plus send and recv transports in one round-trip. `call:join` and
-`call:create:webrtc` have been removed.
+plus send and recv transports in one round-trip. Replaces the removed
+`call:join` and `call:create:webrtc`.
 
-**Inbound** `{ "callRoomId": "..." }` — no `direction`; both send and recv
-are always created.
+**Inbound** `{ "callRoomId": "..." }` (UUIDv7) — no `direction`; both send
+and recv are always created.
 
-**Guards** `RequireCall` only (not `RequireCallMember`). Does **not** write
-`call:members`.
+**Guards** `RequireCall` only (not `RequireCallMember`, not `IsParticipant`).
+Does **not** write `call:members`.
 
 **Flow**
 
@@ -593,7 +657,7 @@ LeaveRoom.
 
 `existingProducers` is the same item shape as `call:get:producers:ack`
 (`peerId` from media proto, never null — empty room is `[]`). ICE/DTLS/RTP
-blobs are never logged. Only byte length of capabilities is logged.
+blobs are never logged.
 
 **Idempotency.** CreateRoom is idempotent. CreateWebRtcTransport is not —
 retry creates extra transports. Media `MAX_TRANSPORTS_PER_PEER` + periodic
@@ -607,7 +671,7 @@ and other peers' producers so the client can skip `call:get:producers`.
 
 ---
 
-### 8.7 `call:connect:webrtc` — DTLS handshake
+### 8.6 `call:connect:webrtc` — DTLS handshake
 
 Package `callconnectwebrtc`.
 
@@ -623,9 +687,10 @@ Package `callconnectwebrtc`.
 }
 ```
 
-Exactly two transports (send + recv). Each `transportId` and
-`dtlsParameters` required; `dtlsParameters` is only checked non-empty;
-transport ids must be distinct.
+Exactly two transports (`RequiredConnectWebRtcTransportCount = 2`, send +
+recv). Each `transportId` and `dtlsParameters` required; `dtlsParameters` is
+only checked non-empty; transport ids must be distinct. Duplicate
+`transportId` → `BAD_REQUEST`.
 
 **Guards** `RequireCallMember`.
 
@@ -649,7 +714,60 @@ decides. Any RPC failure → `INTERNAL_SERVER_ERROR`.
 
 ---
 
-### 8.8 `call:produce` — publish a stream
+### 8.6.1 `call:restart:ice` — short-path ICE refresh
+
+Package `callrestartice`.
+
+Covers a **brief network blip** while the client's `RTCPeerConnection` is
+still alive. Does **not** replace `call:reconnected`. That event remains
+for a long drop / dead PC (it still calls `LeaveRoom` and the client
+re-runs `call:join:with-webrtc`). This event never calls `LeaveRoom`,
+never writes Redis, and never builds a new transport.
+
+**Inbound**
+
+```json
+{ "callRoomId": "...", "transportId": "..." }
+```
+
+`callRoomId` required UUIDv7. `transportId` required non-empty string
+(mediasoup id — **not** UUIDv7), same rule as `call:connect:webrtc`.
+
+**Guards** `RequireCallMember`. A ringing device has no transport, so
+membership is the logical gate.
+
+**Flow** single RPC `media.RestartIce(roomId, deviceId, transportId)`.
+No `errgroup`. No Redis mutation.
+
+**Error mapping** (same principle as `call:connect:webrtc:ack`: the client
+decides; gone-transport is a signal, not an envelope error)
+
+| RPC result | Handler |
+| --- | --- |
+| gRPC transport failure (media unreachable) | `INTERNAL_SERVER_ERROR` — transient; retry is reasonable |
+| media `NOT_FOUND` / `FAILED_PRECONDITION` / `INVALID_ARGUMENT` | **not** an error envelope → ack `{ success: false }` |
+
+**Emits** `call:restart:ice:ack` — requesting socket only (`EmitLocal`).
+No fan-out (same as `call:consume:ack` / `call:set:preferred:layers:ack`).
+
+Success:
+
+```json
+{ "success": true, "callRoomId": "...", "transportId": "...", "iceParameters": "{...}" }
+```
+
+Gone (client should run `call:reconnected` → `call:join:with-webrtc`):
+
+```json
+{ "success": false, "callRoomId": "...", "transportId": "..." }
+```
+
+`iceParameters` is present only when `success` is true (`omitempty`). It
+is an opaque blob: the gateway forwards it and never parses or logs it.
+
+---
+
+### 8.7 `call:produce` — publish a stream
 
 Package `callproduce`.
 
@@ -665,6 +783,7 @@ Package `callproduce`.
 ```
 
 `kind` is `audio` | `video`. `rtpParameters` is never parsed or logged.
+Produce on the **send** transport from the join ack.
 
 **Guards** `RequireCallMember`.
 
@@ -691,7 +810,7 @@ the string stays server-side.
 
 ---
 
-### 8.9 `call:consume` — subscribe to a producer
+### 8.8 `call:consume` — subscribe to a producer
 
 Package `callconsume`. No fan-out.
 
@@ -721,7 +840,7 @@ wire (a populated media error short-circuits to `INTERNAL_SERVER_ERROR`).
 
 ---
 
-### 8.10 `call:set:preferred:layers` — preferred consumer layers
+### 8.9 `call:set:preferred:layers` — preferred consumer layers
 
 Package `callsetpreferredlayers`. No fan-out (same as consume: other
 participants do not need this).
@@ -739,7 +858,7 @@ participants do not need this).
 
 | Field | Required | Notes |
 | --- | --- | --- |
-| `callRoomId` | yes | Same as other call events |
+| `callRoomId` | yes | UUIDv7 |
 | `consumerId` | yes | From `call:consume:ack` `id` (not producerId) |
 | `spatialLayer` | yes | Integer; **`0` is valid** (low RID). Missing → `BAD_REQUEST` |
 | `temporalLayer` | no | Integer if present (**`0` is valid**). Omit = do not send proto field |
@@ -781,11 +900,13 @@ temporal 0”.
 
 ---
 
-### 8.11 `call:get:producers` — poll existing producers
+### 8.10 `call:get:producers` — poll existing producers
 
 Package `callgetproducers`. For clients that missed live `call:new:producer`.
+Prefer `existingProducers` on `call:join:with-webrtc:ack` after join /
+reconnect.
 
-**Inbound** `{ "callRoomId": "..." }`
+**Inbound** `{ "callRoomId": "..." }` (UUIDv7)
 
 **Guards** `RequireCallMember`.
 
@@ -807,9 +928,9 @@ with the current proto it is typically the producing **device**).
 
 ---
 
-### 8.12 `call:mute:toggle` — mute or unmute a producer
+### 8.11 `call:mute:toggle` — mute or unmute a producer
 
-Package `callmutetoggle`.
+Package `callmutetoggle`. Replaces the removed `call:mute` and `call:unmute`.
 
 **Inbound**
 
@@ -826,6 +947,7 @@ Package `callmutetoggle`.
 **Guards** `RequireCallMember`.
 
 **Flow**
+
 - `muted: true` → `media.MuteProducer(...)`
 - `muted: false` → `media.UnmuteProducer(...)`
 
@@ -836,6 +958,7 @@ On success: ack the requesting socket, then `ListCallMembers` excluding the
 requesting device and fan-out.
 
 **Emits**
+
 - `call:mute:toggle:ack` `{ "callRoomId": "...", "muted": true }` to the
   requesting socket.
 - `call:muted` or `call:unmuted` `{ "callRoomId": "..." }` to every other
@@ -851,14 +974,14 @@ snake_case siblings.
 
 ---
 
-### 8.14 `call:status` — read current room state
+### 8.12 `call:status` — read current room state
 
 Package `callstatus`. Pure gateway read: no media RPC, no Redis write.
 
 Use when a client was backgrounded/killed and must decide: restore UI, keep
 ringing, or tear down.
 
-**Inbound** `{ "callRoomId": "..." }`
+**Inbound** `{ "callRoomId": "..." }` (UUIDv7)
 
 **Guards** `RequireCall` → `IsParticipant()` (caller or callee). Not
 `RequireCallMember`, so a still-ringing callee can ask. A non-participant
@@ -882,11 +1005,11 @@ A `rejected` / `ended` room is still readable until TTL expiry.
 
 ---
 
-### 8.15 `call:reconnected` — media path recovered
+### 8.13 `call:reconnected` — media path recovered
 
 Package `callreconnected`. Same name inbound and outbound.
 
-**Inbound** `{ "callRoomId": "..." }`
+**Inbound** `{ "callRoomId": "..." }` (UUIDv7)
 
 **Guards** `RequireCall` → `AllowsAccept()` (`pending` | `inprogress`). Uses
 `RequireCall` (not member) so a party dropped from `call:members` can still
@@ -901,17 +1024,24 @@ announce.
 reconnecting device is **not** removed from `call:members`.
 
 **Emits** `call:reconnected` `{ "callRoomId": "..." }` to every other member.
-The client then re-runs join / create-webrtc / produce.
+
+The client then re-runs `call:join:with-webrtc` → `call:connect:webrtc` →
+`call:produce` / `call:consume`. Do not reuse old transport ids.
+
+This is the **long drop** path. A short ICE blip with a live
+`RTCPeerConnection` uses `call:restart:ice` instead (§8.6.1) — that
+event does not `LeaveRoom`.
 
 ---
 
-### 8.16 `call:leaved` — leave / end
+### 8.14 `call:leaved` — leave / end
 
 Package `callleaved` (spelled "leaved" on the wire).
 
-**Inbound** `{ "callRoomId": "..." }`
+**Inbound** `{ "callRoomId": "..." }` (UUIDv7)
 
-**Guards** `RequireCallMember`.
+**Guards** `RequireCallMember`. A ringing callee is not a member and cannot
+leave this way (§8.3).
 
 **Flow** Concurrent: `LeaveRoom(roomId, deviceId)`,
 `RemoveCallMember(deviceId)`, `UpdateCallStatus(ended)`. Then fan out
@@ -937,10 +1067,10 @@ not wait for this event.
 { "callRoomId": "...", "userId": "<leaver userId>" }
 ```
 
-`events.go` still says DIRECT leave ends the call for both and GROUP leave
-only removes the leaver. The handler does **not** branch on `chatType`;
-behaviour is the same. The practical difference is only how many members
-remain.
+`events.go` comments still say DIRECT leave ends the call for both and GROUP
+leave only removes the leaver, and that `call:ended` includes the leaver.
+The handler does **not** branch on `chatType` and does **not** emit to the
+leaver. The practical difference is only how many members remain.
 
 ---
 
@@ -952,7 +1082,7 @@ category only, no per-call leakage.
 | Event | When |
 | --- | --- |
 | `BAD_REQUEST` | Decode failure, validation failure, self-call |
-| `INTERNAL_SERVER_ERROR` | Panic, unexpected non-nil return, Redis/gRPC transport, media response anomaly (`success: false`, empty ids, populated `error` field) |
+| `INTERNAL_SERVER_ERROR` | Panic, unexpected non-nil return, Redis/gRPC transport, media response anomaly (`success: false`, empty ids, populated `error` field). Exception: `call:restart:ice` media `NOT_FOUND` / `FAILED_PRECONDITION` / `INVALID_ARGUMENT` is ack `{ success: false }`, not this envelope. |
 | `ACCESS_DENIED` | Auth middleware: session missing, mismatched, or revoked |
 
 ```json
@@ -963,7 +1093,8 @@ category only, no per-call leakage.
 }
 ```
 
-`call:notfound` is **not** an error envelope. It is `status: "success"` (§6).
+`call:notfound` and the Direct multi-device accept events (§3.2) are **not**
+error envelopes. They are `status: "success"` (§6).
 
 ---
 
@@ -1019,7 +1150,8 @@ and swallowed.
 | `call:rejected` | `{ callRoomId }` |
 | `call:accept` | `{ callRoomId }` |
 | `call:join:with-webrtc` | `{ callRoomId }` |
-| `call:connect:webrtc` | `{ transportId, callRoomId, dtlsParameters }` |
+| `call:connect:webrtc` | `{ callRoomId, transports: [{ transportId, dtlsParameters }, { transportId, dtlsParameters }] }` |
+| `call:restart:ice` | `{ callRoomId, transportId }` |
 | `call:produce` | `{ transportId, callRoomId, kind, rtpParameters }` |
 | `call:consume` | `{ producerId, callRoomId, rtpCapabilities }` |
 | `call:set:preferred:layers` | `{ callRoomId, consumerId, spatialLayer, temporalLayer? }` |
@@ -1044,7 +1176,8 @@ and swallowed.
 | `call:accepted:by:another:device` | `{ callRoomId }` |
 | `call:already:accepted:by:this:device` | `{ callRoomId }` |
 | `call:join:with-webrtc:ack` | `{ callRoomId, routerRtpCapabilities, sendTransport, recvTransport, existingProducers }` |
-| `call:connect:webrtc:ack` | `{ connected }` |
+| `call:connect:webrtc:ack` | `{ transports: [{ transportId, connected }] }` |
+| `call:restart:ice:ack` | `{ success, callRoomId, transportId, iceParameters? }` |
 | `call:produce:ack` | `{ producerId }` |
 | `call:new:producer` | `{ producerId, kind }` |
 | `call:consume:ack` | `{ id, producerId, kind, rtpParameters }` |
@@ -1075,18 +1208,23 @@ The media service publishes lifecycle messages on NATS subject
 - **`call:rejected` and `call:accept` skip `IsCallee`.** `call:accept` is
   the more serious gap (TURN). Copy the check from `call:ringing:accepted`.
 - **`call:join:with-webrtc` skips `IsParticipant`.** Membership is not
-  required (same as the old join path); access is `RequireCall` only.
+  required; access is `RequireCall` only.
 - **No Redis delete** on terminal status — TTL only.
-- **`call:leaved` does not send `call:ended` to the leaver**, despite older
-  comments saying it does. The leaver must tear down locally.
-- **`chatType` GROUP** is validated on start; `call:accept` now treats GROUP
-  differently (no single-device accept gate). Leave/end still do not.
+- **`call:leaved` does not send `call:ended` to the leaver.** The leaver
+  must tear down locally. `events.go` comments still claim otherwise.
+- **`chatType` GROUP** is validated on start; `call:accept` skips the
+  single-device gate for GROUP. Leave/end still do not treat GROUP
+  differently from DIRECT (status always becomes `ended`).
 - **`call:get:producers` is polling**; a producer-added/closed push would
   replace it. `call:join:with-webrtc:ack.existingProducers` covers the
   reconnect poll for new clients.
 - **`call:join:with-webrtc` retries create extra transports**
   (`CreateWebRtcTransport` is not idempotent). True request-id dedup is
   Phase 2.
+- **DIRECT concurrent accept** is not atomic: two devices can both pass
+  ListCallMembers before either writes a member.
+- **`MaxCallStartCiphertextLen` (600)** in `signaling.go` is unused;
+  `call:start` ciphertext is validated with `domainciphertext` (max 65536).
 
 These do not change the wire catalog above; they are implementation caveats
 when extending the surface.

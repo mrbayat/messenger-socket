@@ -46,6 +46,13 @@ type ConnectWebRtcValidator interface {
 	Validate(p ConnectWebRtcPayload) error
 }
 
+// RestartIceValidator is the structural validator for the
+// CALL_RESTART_ICE inbound payload. Same contract as the other call
+// validators.
+type RestartIceValidator interface {
+	Validate(p RestartIcePayload) error
+}
+
 // ProduceValidator is the structural validator for the CALL_PRODUCE
 // inbound payload. Same contract as the other call validators.
 type ProduceValidator interface {

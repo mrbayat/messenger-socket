@@ -50,6 +50,8 @@ func MapError(err error) error {
 		return fmt.Errorf("%w: %s", port.ErrGRPCPermissionDenied, st.Message())
 	case codes.NotFound:
 		return fmt.Errorf("%w: %s", port.ErrGRPCNotFound, st.Message())
+	case codes.FailedPrecondition:
+		return fmt.Errorf("%w: %s", port.ErrGRPCFailedPrecondition, st.Message())
 	case codes.InvalidArgument:
 		return fmt.Errorf("%w: %s", port.ErrGRPCInvalidArgument, st.Message())
 	default:

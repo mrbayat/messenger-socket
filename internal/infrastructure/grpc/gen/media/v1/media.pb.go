@@ -586,6 +586,113 @@ func (x *ConnectWebRtcTransportResponse) GetConnected() bool {
 	return false
 }
 
+type RestartIceRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	TransportId   string                 `protobuf:"bytes,3,opt,name=transport_id,json=transportId,proto3" json:"transport_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestartIceRequest) Reset() {
+	*x = RestartIceRequest{}
+	mi := &file_media_v1_media_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestartIceRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestartIceRequest) ProtoMessage() {}
+
+func (x *RestartIceRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_media_v1_media_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestartIceRequest.ProtoReflect.Descriptor instead.
+func (*RestartIceRequest) Descriptor() ([]byte, []int) {
+	return file_media_v1_media_proto_rawDescGZIP(), []int{10}
+}
+
+func (x *RestartIceRequest) GetRoomId() string {
+	if x != nil {
+		return x.RoomId
+	}
+	return ""
+}
+
+func (x *RestartIceRequest) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *RestartIceRequest) GetTransportId() string {
+	if x != nil {
+		return x.TransportId
+	}
+	return ""
+}
+
+// RestartIceResponse carries fresh ICE parameters for the existing
+// transport. ice_parameters is opaque JSON the gateway forwards
+// unchanged (never parsed, never logged).
+type RestartIceResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	IceParameters string                 `protobuf:"bytes,1,opt,name=ice_parameters,json=iceParameters,proto3" json:"ice_parameters,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RestartIceResponse) Reset() {
+	*x = RestartIceResponse{}
+	mi := &file_media_v1_media_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RestartIceResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RestartIceResponse) ProtoMessage() {}
+
+func (x *RestartIceResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_media_v1_media_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RestartIceResponse.ProtoReflect.Descriptor instead.
+func (*RestartIceResponse) Descriptor() ([]byte, []int) {
+	return file_media_v1_media_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *RestartIceResponse) GetIceParameters() string {
+	if x != nil {
+		return x.IceParameters
+	}
+	return ""
+}
+
 type ProduceRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
@@ -599,7 +706,7 @@ type ProduceRequest struct {
 
 func (x *ProduceRequest) Reset() {
 	*x = ProduceRequest{}
-	mi := &file_media_v1_media_proto_msgTypes[10]
+	mi := &file_media_v1_media_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -611,7 +718,7 @@ func (x *ProduceRequest) String() string {
 func (*ProduceRequest) ProtoMessage() {}
 
 func (x *ProduceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[10]
+	mi := &file_media_v1_media_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -624,7 +731,7 @@ func (x *ProduceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProduceRequest.ProtoReflect.Descriptor instead.
 func (*ProduceRequest) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{10}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ProduceRequest) GetRoomId() string {
@@ -676,7 +783,7 @@ type ProduceResponse struct {
 
 func (x *ProduceResponse) Reset() {
 	*x = ProduceResponse{}
-	mi := &file_media_v1_media_proto_msgTypes[11]
+	mi := &file_media_v1_media_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -688,7 +795,7 @@ func (x *ProduceResponse) String() string {
 func (*ProduceResponse) ProtoMessage() {}
 
 func (x *ProduceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[11]
+	mi := &file_media_v1_media_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -701,7 +808,7 @@ func (x *ProduceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProduceResponse.ProtoReflect.Descriptor instead.
 func (*ProduceResponse) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{11}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ProduceResponse) GetProducerId() string {
@@ -730,7 +837,7 @@ type ConsumeRequest struct {
 
 func (x *ConsumeRequest) Reset() {
 	*x = ConsumeRequest{}
-	mi := &file_media_v1_media_proto_msgTypes[12]
+	mi := &file_media_v1_media_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -742,7 +849,7 @@ func (x *ConsumeRequest) String() string {
 func (*ConsumeRequest) ProtoMessage() {}
 
 func (x *ConsumeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[12]
+	mi := &file_media_v1_media_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -755,7 +862,7 @@ func (x *ConsumeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConsumeRequest.ProtoReflect.Descriptor instead.
 func (*ConsumeRequest) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{12}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *ConsumeRequest) GetRoomId() string {
@@ -802,7 +909,7 @@ type ConsumeResponse struct {
 
 func (x *ConsumeResponse) Reset() {
 	*x = ConsumeResponse{}
-	mi := &file_media_v1_media_proto_msgTypes[13]
+	mi := &file_media_v1_media_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -814,7 +921,7 @@ func (x *ConsumeResponse) String() string {
 func (*ConsumeResponse) ProtoMessage() {}
 
 func (x *ConsumeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[13]
+	mi := &file_media_v1_media_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -827,7 +934,7 @@ func (x *ConsumeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConsumeResponse.ProtoReflect.Descriptor instead.
 func (*ConsumeResponse) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{13}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ConsumeResponse) GetId() string {
@@ -882,7 +989,7 @@ type SetConsumerPreferredLayersRequest struct {
 
 func (x *SetConsumerPreferredLayersRequest) Reset() {
 	*x = SetConsumerPreferredLayersRequest{}
-	mi := &file_media_v1_media_proto_msgTypes[14]
+	mi := &file_media_v1_media_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -894,7 +1001,7 @@ func (x *SetConsumerPreferredLayersRequest) String() string {
 func (*SetConsumerPreferredLayersRequest) ProtoMessage() {}
 
 func (x *SetConsumerPreferredLayersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[14]
+	mi := &file_media_v1_media_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -907,7 +1014,7 @@ func (x *SetConsumerPreferredLayersRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SetConsumerPreferredLayersRequest.ProtoReflect.Descriptor instead.
 func (*SetConsumerPreferredLayersRequest) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{14}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SetConsumerPreferredLayersRequest) GetRoomId() string {
@@ -956,7 +1063,7 @@ type SetConsumerPreferredLayersResponse struct {
 
 func (x *SetConsumerPreferredLayersResponse) Reset() {
 	*x = SetConsumerPreferredLayersResponse{}
-	mi := &file_media_v1_media_proto_msgTypes[15]
+	mi := &file_media_v1_media_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -968,7 +1075,7 @@ func (x *SetConsumerPreferredLayersResponse) String() string {
 func (*SetConsumerPreferredLayersResponse) ProtoMessage() {}
 
 func (x *SetConsumerPreferredLayersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[15]
+	mi := &file_media_v1_media_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -981,7 +1088,7 @@ func (x *SetConsumerPreferredLayersResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SetConsumerPreferredLayersResponse.ProtoReflect.Descriptor instead.
 func (*SetConsumerPreferredLayersResponse) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{15}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SetConsumerPreferredLayersResponse) GetSuccess() bool {
@@ -1015,7 +1122,7 @@ type GetProducersRequest struct {
 
 func (x *GetProducersRequest) Reset() {
 	*x = GetProducersRequest{}
-	mi := &file_media_v1_media_proto_msgTypes[16]
+	mi := &file_media_v1_media_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1027,7 +1134,7 @@ func (x *GetProducersRequest) String() string {
 func (*GetProducersRequest) ProtoMessage() {}
 
 func (x *GetProducersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[16]
+	mi := &file_media_v1_media_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1040,7 +1147,7 @@ func (x *GetProducersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProducersRequest.ProtoReflect.Descriptor instead.
 func (*GetProducersRequest) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{16}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GetProducersRequest) GetRoomId() string {
@@ -1071,7 +1178,7 @@ type ProducerInfo struct {
 
 func (x *ProducerInfo) Reset() {
 	*x = ProducerInfo{}
-	mi := &file_media_v1_media_proto_msgTypes[17]
+	mi := &file_media_v1_media_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1083,7 +1190,7 @@ func (x *ProducerInfo) String() string {
 func (*ProducerInfo) ProtoMessage() {}
 
 func (x *ProducerInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[17]
+	mi := &file_media_v1_media_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1096,7 +1203,7 @@ func (x *ProducerInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProducerInfo.ProtoReflect.Descriptor instead.
 func (*ProducerInfo) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{17}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ProducerInfo) GetProducerId() string {
@@ -1129,7 +1236,7 @@ type GetProducersResponse struct {
 
 func (x *GetProducersResponse) Reset() {
 	*x = GetProducersResponse{}
-	mi := &file_media_v1_media_proto_msgTypes[18]
+	mi := &file_media_v1_media_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1141,7 +1248,7 @@ func (x *GetProducersResponse) String() string {
 func (*GetProducersResponse) ProtoMessage() {}
 
 func (x *GetProducersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[18]
+	mi := &file_media_v1_media_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1154,7 +1261,7 @@ func (x *GetProducersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetProducersResponse.ProtoReflect.Descriptor instead.
 func (*GetProducersResponse) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{18}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetProducersResponse) GetProducers() []*ProducerInfo {
@@ -1175,7 +1282,7 @@ type MuteProducerRequest struct {
 
 func (x *MuteProducerRequest) Reset() {
 	*x = MuteProducerRequest{}
-	mi := &file_media_v1_media_proto_msgTypes[19]
+	mi := &file_media_v1_media_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1187,7 +1294,7 @@ func (x *MuteProducerRequest) String() string {
 func (*MuteProducerRequest) ProtoMessage() {}
 
 func (x *MuteProducerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[19]
+	mi := &file_media_v1_media_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1200,7 +1307,7 @@ func (x *MuteProducerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MuteProducerRequest.ProtoReflect.Descriptor instead.
 func (*MuteProducerRequest) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{19}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *MuteProducerRequest) GetRoomId() string {
@@ -1233,7 +1340,7 @@ type MuteProducerResponse struct {
 
 func (x *MuteProducerResponse) Reset() {
 	*x = MuteProducerResponse{}
-	mi := &file_media_v1_media_proto_msgTypes[20]
+	mi := &file_media_v1_media_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1245,7 +1352,7 @@ func (x *MuteProducerResponse) String() string {
 func (*MuteProducerResponse) ProtoMessage() {}
 
 func (x *MuteProducerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[20]
+	mi := &file_media_v1_media_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1258,7 +1365,7 @@ func (x *MuteProducerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MuteProducerResponse.ProtoReflect.Descriptor instead.
 func (*MuteProducerResponse) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{20}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *MuteProducerResponse) GetSuccess() bool {
@@ -1293,7 +1400,7 @@ type UnmuteProducerRequest struct {
 
 func (x *UnmuteProducerRequest) Reset() {
 	*x = UnmuteProducerRequest{}
-	mi := &file_media_v1_media_proto_msgTypes[21]
+	mi := &file_media_v1_media_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1305,7 +1412,7 @@ func (x *UnmuteProducerRequest) String() string {
 func (*UnmuteProducerRequest) ProtoMessage() {}
 
 func (x *UnmuteProducerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[21]
+	mi := &file_media_v1_media_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1318,7 +1425,7 @@ func (x *UnmuteProducerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnmuteProducerRequest.ProtoReflect.Descriptor instead.
 func (*UnmuteProducerRequest) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{21}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UnmuteProducerRequest) GetRoomId() string {
@@ -1351,7 +1458,7 @@ type UnmuteProducerResponse struct {
 
 func (x *UnmuteProducerResponse) Reset() {
 	*x = UnmuteProducerResponse{}
-	mi := &file_media_v1_media_proto_msgTypes[22]
+	mi := &file_media_v1_media_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1363,7 +1470,7 @@ func (x *UnmuteProducerResponse) String() string {
 func (*UnmuteProducerResponse) ProtoMessage() {}
 
 func (x *UnmuteProducerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[22]
+	mi := &file_media_v1_media_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1376,7 +1483,7 @@ func (x *UnmuteProducerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnmuteProducerResponse.ProtoReflect.Descriptor instead.
 func (*UnmuteProducerResponse) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{22}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UnmuteProducerResponse) GetSuccess() bool {
@@ -1395,7 +1502,7 @@ type CoturnConfigRequest struct {
 
 func (x *CoturnConfigRequest) Reset() {
 	*x = CoturnConfigRequest{}
-	mi := &file_media_v1_media_proto_msgTypes[23]
+	mi := &file_media_v1_media_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1407,7 +1514,7 @@ func (x *CoturnConfigRequest) String() string {
 func (*CoturnConfigRequest) ProtoMessage() {}
 
 func (x *CoturnConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[23]
+	mi := &file_media_v1_media_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1420,7 +1527,7 @@ func (x *CoturnConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoturnConfigRequest.ProtoReflect.Descriptor instead.
 func (*CoturnConfigRequest) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{23}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *CoturnConfigRequest) GetDeviceId() string {
@@ -1449,7 +1556,7 @@ type CoturnConfigResponse struct {
 
 func (x *CoturnConfigResponse) Reset() {
 	*x = CoturnConfigResponse{}
-	mi := &file_media_v1_media_proto_msgTypes[24]
+	mi := &file_media_v1_media_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1461,7 +1568,7 @@ func (x *CoturnConfigResponse) String() string {
 func (*CoturnConfigResponse) ProtoMessage() {}
 
 func (x *CoturnConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_media_v1_media_proto_msgTypes[24]
+	mi := &file_media_v1_media_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1474,7 +1581,7 @@ func (x *CoturnConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CoturnConfigResponse.ProtoReflect.Descriptor instead.
 func (*CoturnConfigResponse) Descriptor() ([]byte, []int) {
-	return file_media_v1_media_proto_rawDescGZIP(), []int{24}
+	return file_media_v1_media_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CoturnConfigResponse) GetUsername() string {
@@ -1534,7 +1641,13 @@ const file_media_v1_media_proto_rawDesc = "" +
 	"\ftransport_id\x18\x03 \x01(\tR\vtransportId\x12'\n" +
 	"\x0fdtls_parameters\x18\x04 \x01(\tR\x0edtlsParameters\">\n" +
 	"\x1eConnectWebRtcTransportResponse\x12\x1c\n" +
-	"\tconnected\x18\x01 \x01(\bR\tconnected\"\xa4\x01\n" +
+	"\tconnected\x18\x01 \x01(\bR\tconnected\"l\n" +
+	"\x11RestartIceRequest\x12\x17\n" +
+	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
+	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12!\n" +
+	"\ftransport_id\x18\x03 \x01(\tR\vtransportId\";\n" +
+	"\x12RestartIceResponse\x12%\n" +
+	"\x0eice_parameters\x18\x01 \x01(\tR\riceParameters\"\xa4\x01\n" +
 	"\x0eProduceRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12!\n" +
@@ -1600,14 +1713,16 @@ const file_media_v1_media_proto_rawDesc = "" +
 	"\x14CoturnConfigResponse\x12\x1a\n" +
 	"\busername\x18\x01 \x01(\tR\busername\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x12\n" +
-	"\x04urls\x18\x03 \x01(\tR\x04urls2\xa7\a\n" +
+	"\x04urls\x18\x03 \x01(\tR\x04urls2\xea\a\n" +
 	"\fMediaService\x12A\n" +
 	"\n" +
 	"CreateRoom\x12\x18.media.CreateRoomRequest\x1a\x19.media.CreateRoomResponse\x12>\n" +
 	"\tLeaveRoom\x12\x17.media.LeaveRoomRequest\x1a\x18.media.LeaveRoomResponse\x128\n" +
 	"\aEndRoom\x12\x15.media.EndRoomRequest\x1a\x16.media.EndRoomResponse\x12b\n" +
 	"\x15CreateWebRtcTransport\x12#.media.CreateWebRtcTransportRequest\x1a$.media.CreateWebRtcTransportResponse\x12e\n" +
-	"\x16ConnectWebRtcTransport\x12$.media.ConnectWebRtcTransportRequest\x1a%.media.ConnectWebRtcTransportResponse\x128\n" +
+	"\x16ConnectWebRtcTransport\x12$.media.ConnectWebRtcTransportRequest\x1a%.media.ConnectWebRtcTransportResponse\x12A\n" +
+	"\n" +
+	"RestartIce\x12\x18.media.RestartIceRequest\x1a\x19.media.RestartIceResponse\x128\n" +
 	"\aProduce\x12\x15.media.ProduceRequest\x1a\x16.media.ProduceResponse\x128\n" +
 	"\aConsume\x12\x15.media.ConsumeRequest\x1a\x16.media.ConsumeResponse\x12q\n" +
 	"\x1aSetConsumerPreferredLayers\x12(.media.SetConsumerPreferredLayersRequest\x1a).media.SetConsumerPreferredLayersResponse\x12G\n" +
@@ -1628,7 +1743,7 @@ func file_media_v1_media_proto_rawDescGZIP() []byte {
 	return file_media_v1_media_proto_rawDescData
 }
 
-var file_media_v1_media_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_media_v1_media_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_media_v1_media_proto_goTypes = []any{
 	(*CreateRoomRequest)(nil),                  // 0: media.CreateRoomRequest
 	(*CreateRoomResponse)(nil),                 // 1: media.CreateRoomResponse
@@ -1640,50 +1755,54 @@ var file_media_v1_media_proto_goTypes = []any{
 	(*CreateWebRtcTransportResponse)(nil),      // 7: media.CreateWebRtcTransportResponse
 	(*ConnectWebRtcTransportRequest)(nil),      // 8: media.ConnectWebRtcTransportRequest
 	(*ConnectWebRtcTransportResponse)(nil),     // 9: media.ConnectWebRtcTransportResponse
-	(*ProduceRequest)(nil),                     // 10: media.ProduceRequest
-	(*ProduceResponse)(nil),                    // 11: media.ProduceResponse
-	(*ConsumeRequest)(nil),                     // 12: media.ConsumeRequest
-	(*ConsumeResponse)(nil),                    // 13: media.ConsumeResponse
-	(*SetConsumerPreferredLayersRequest)(nil),  // 14: media.SetConsumerPreferredLayersRequest
-	(*SetConsumerPreferredLayersResponse)(nil), // 15: media.SetConsumerPreferredLayersResponse
-	(*GetProducersRequest)(nil),                // 16: media.GetProducersRequest
-	(*ProducerInfo)(nil),                       // 17: media.ProducerInfo
-	(*GetProducersResponse)(nil),               // 18: media.GetProducersResponse
-	(*MuteProducerRequest)(nil),                // 19: media.MuteProducerRequest
-	(*MuteProducerResponse)(nil),               // 20: media.MuteProducerResponse
-	(*UnmuteProducerRequest)(nil),              // 21: media.UnmuteProducerRequest
-	(*UnmuteProducerResponse)(nil),             // 22: media.UnmuteProducerResponse
-	(*CoturnConfigRequest)(nil),                // 23: media.CoturnConfigRequest
-	(*CoturnConfigResponse)(nil),               // 24: media.CoturnConfigResponse
+	(*RestartIceRequest)(nil),                  // 10: media.RestartIceRequest
+	(*RestartIceResponse)(nil),                 // 11: media.RestartIceResponse
+	(*ProduceRequest)(nil),                     // 12: media.ProduceRequest
+	(*ProduceResponse)(nil),                    // 13: media.ProduceResponse
+	(*ConsumeRequest)(nil),                     // 14: media.ConsumeRequest
+	(*ConsumeResponse)(nil),                    // 15: media.ConsumeResponse
+	(*SetConsumerPreferredLayersRequest)(nil),  // 16: media.SetConsumerPreferredLayersRequest
+	(*SetConsumerPreferredLayersResponse)(nil), // 17: media.SetConsumerPreferredLayersResponse
+	(*GetProducersRequest)(nil),                // 18: media.GetProducersRequest
+	(*ProducerInfo)(nil),                       // 19: media.ProducerInfo
+	(*GetProducersResponse)(nil),               // 20: media.GetProducersResponse
+	(*MuteProducerRequest)(nil),                // 21: media.MuteProducerRequest
+	(*MuteProducerResponse)(nil),               // 22: media.MuteProducerResponse
+	(*UnmuteProducerRequest)(nil),              // 23: media.UnmuteProducerRequest
+	(*UnmuteProducerResponse)(nil),             // 24: media.UnmuteProducerResponse
+	(*CoturnConfigRequest)(nil),                // 25: media.CoturnConfigRequest
+	(*CoturnConfigResponse)(nil),               // 26: media.CoturnConfigResponse
 }
 var file_media_v1_media_proto_depIdxs = []int32{
-	17, // 0: media.GetProducersResponse.producers:type_name -> media.ProducerInfo
+	19, // 0: media.GetProducersResponse.producers:type_name -> media.ProducerInfo
 	0,  // 1: media.MediaService.CreateRoom:input_type -> media.CreateRoomRequest
 	2,  // 2: media.MediaService.LeaveRoom:input_type -> media.LeaveRoomRequest
 	4,  // 3: media.MediaService.EndRoom:input_type -> media.EndRoomRequest
 	6,  // 4: media.MediaService.CreateWebRtcTransport:input_type -> media.CreateWebRtcTransportRequest
 	8,  // 5: media.MediaService.ConnectWebRtcTransport:input_type -> media.ConnectWebRtcTransportRequest
-	10, // 6: media.MediaService.Produce:input_type -> media.ProduceRequest
-	12, // 7: media.MediaService.Consume:input_type -> media.ConsumeRequest
-	14, // 8: media.MediaService.SetConsumerPreferredLayers:input_type -> media.SetConsumerPreferredLayersRequest
-	16, // 9: media.MediaService.GetProducers:input_type -> media.GetProducersRequest
-	19, // 10: media.MediaService.MuteProducer:input_type -> media.MuteProducerRequest
-	21, // 11: media.MediaService.UnmuteProducer:input_type -> media.UnmuteProducerRequest
-	23, // 12: media.MediaService.CoturnConfig:input_type -> media.CoturnConfigRequest
-	1,  // 13: media.MediaService.CreateRoom:output_type -> media.CreateRoomResponse
-	3,  // 14: media.MediaService.LeaveRoom:output_type -> media.LeaveRoomResponse
-	5,  // 15: media.MediaService.EndRoom:output_type -> media.EndRoomResponse
-	7,  // 16: media.MediaService.CreateWebRtcTransport:output_type -> media.CreateWebRtcTransportResponse
-	9,  // 17: media.MediaService.ConnectWebRtcTransport:output_type -> media.ConnectWebRtcTransportResponse
-	11, // 18: media.MediaService.Produce:output_type -> media.ProduceResponse
-	13, // 19: media.MediaService.Consume:output_type -> media.ConsumeResponse
-	15, // 20: media.MediaService.SetConsumerPreferredLayers:output_type -> media.SetConsumerPreferredLayersResponse
-	18, // 21: media.MediaService.GetProducers:output_type -> media.GetProducersResponse
-	20, // 22: media.MediaService.MuteProducer:output_type -> media.MuteProducerResponse
-	22, // 23: media.MediaService.UnmuteProducer:output_type -> media.UnmuteProducerResponse
-	24, // 24: media.MediaService.CoturnConfig:output_type -> media.CoturnConfigResponse
-	13, // [13:25] is the sub-list for method output_type
-	1,  // [1:13] is the sub-list for method input_type
+	10, // 6: media.MediaService.RestartIce:input_type -> media.RestartIceRequest
+	12, // 7: media.MediaService.Produce:input_type -> media.ProduceRequest
+	14, // 8: media.MediaService.Consume:input_type -> media.ConsumeRequest
+	16, // 9: media.MediaService.SetConsumerPreferredLayers:input_type -> media.SetConsumerPreferredLayersRequest
+	18, // 10: media.MediaService.GetProducers:input_type -> media.GetProducersRequest
+	21, // 11: media.MediaService.MuteProducer:input_type -> media.MuteProducerRequest
+	23, // 12: media.MediaService.UnmuteProducer:input_type -> media.UnmuteProducerRequest
+	25, // 13: media.MediaService.CoturnConfig:input_type -> media.CoturnConfigRequest
+	1,  // 14: media.MediaService.CreateRoom:output_type -> media.CreateRoomResponse
+	3,  // 15: media.MediaService.LeaveRoom:output_type -> media.LeaveRoomResponse
+	5,  // 16: media.MediaService.EndRoom:output_type -> media.EndRoomResponse
+	7,  // 17: media.MediaService.CreateWebRtcTransport:output_type -> media.CreateWebRtcTransportResponse
+	9,  // 18: media.MediaService.ConnectWebRtcTransport:output_type -> media.ConnectWebRtcTransportResponse
+	11, // 19: media.MediaService.RestartIce:output_type -> media.RestartIceResponse
+	13, // 20: media.MediaService.Produce:output_type -> media.ProduceResponse
+	15, // 21: media.MediaService.Consume:output_type -> media.ConsumeResponse
+	17, // 22: media.MediaService.SetConsumerPreferredLayers:output_type -> media.SetConsumerPreferredLayersResponse
+	20, // 23: media.MediaService.GetProducers:output_type -> media.GetProducersResponse
+	22, // 24: media.MediaService.MuteProducer:output_type -> media.MuteProducerResponse
+	24, // 25: media.MediaService.UnmuteProducer:output_type -> media.UnmuteProducerResponse
+	26, // 26: media.MediaService.CoturnConfig:output_type -> media.CoturnConfigResponse
+	14, // [14:27] is the sub-list for method output_type
+	1,  // [1:14] is the sub-list for method input_type
 	1,  // [1:1] is the sub-list for extension type_name
 	1,  // [1:1] is the sub-list for extension extendee
 	0,  // [0:1] is the sub-list for field type_name
@@ -1694,14 +1813,14 @@ func file_media_v1_media_proto_init() {
 	if File_media_v1_media_proto != nil {
 		return
 	}
-	file_media_v1_media_proto_msgTypes[14].OneofWrappers = []any{}
+	file_media_v1_media_proto_msgTypes[16].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_media_v1_media_proto_rawDesc), len(file_media_v1_media_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   25,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

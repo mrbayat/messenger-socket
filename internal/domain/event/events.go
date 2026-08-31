@@ -893,6 +893,18 @@ const (
 	// through, not translated to an error).
 	CallConnectWebRtcAck = "call:connect:webrtc:ack"
 
+	// CallRestartIce is sent (client → server) after a short ICE
+	// disconnect while the RTCPeerConnection is still alive. The
+	// handler RequireCallMember's, then forwards RestartIce to media
+	// for that transport. Does not LeaveRoom or create a new transport.
+	CallRestartIce = "call:restart:ice"
+
+	// CallRestartIceAck is emitted (server → the requesting socket
+	// only) with { success, callRoomId, transportId, iceParameters? }.
+	// success=false (transport/peer gone) is forwarded, not translated
+	// to an error — the client then runs the full reconnect path.
+	CallRestartIceAck = "call:restart:ice:ack"
+
 	// CallProduce is sent (client → server) by a participant to publish
 	// a media stream (audio or video) via the media service.
 	CallProduce = "call:produce"

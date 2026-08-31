@@ -386,6 +386,9 @@ func (m *stubMedia) CreateWebRtcTransport(context.Context, *mediapb.CreateWebRtc
 func (m *stubMedia) ConnectWebRtcTransport(context.Context, *mediapb.ConnectWebRtcTransportRequest) (*mediapb.ConnectWebRtcTransportResponse, error) {
 	return nil, errors.New("unexpected ConnectWebRtcTransport")
 }
+func (m *stubMedia) RestartIce(context.Context, *mediapb.RestartIceRequest) (*mediapb.RestartIceResponse, error) {
+	return nil, errors.New("unexpected RestartIce")
+}
 func (m *stubMedia) Produce(context.Context, *mediapb.ProduceRequest) (*mediapb.ProduceResponse, error) {
 	return nil, errors.New("unexpected Produce")
 }

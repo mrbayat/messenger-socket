@@ -28,6 +28,7 @@ func TestIsIdempotent_KnownIdempotent(t *testing.T) {
 		mediav1.MediaService_MuteProducer_FullMethodName,
 		mediav1.MediaService_UnmuteProducer_FullMethodName,
 		mediav1.MediaService_SetConsumerPreferredLayers_FullMethodName,
+		mediav1.MediaService_RestartIce_FullMethodName,
 	}
 	for _, m := range idempotentMethods {
 		assert.Truef(t, IsIdempotent(m), "%s should be idempotent", m)

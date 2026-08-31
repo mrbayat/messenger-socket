@@ -54,6 +54,7 @@ import (
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
+	callrestarticehandler "socket-gateway-service/internal/interfaces/socketio/handler/callrestartice"
 	callringingacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callringingaccepted"
 	callsetpreferredlayershandler "socket-gateway-service/internal/interfaces/socketio/handler/callsetpreferredlayers"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
@@ -120,6 +121,7 @@ func provideRegistrars(
 	ca *callaccepthandler.Handler,
 	cjw *calljoinwithwebrtchandler.Handler,
 	ccnw *callconnectwebrtchandler.Handler,
+	cri *callrestarticehandler.Handler,
 	cp *callproducehandler.Handler,
 	ccon *callconsumehandler.Handler,
 	cspl *callsetpreferredlayershandler.Handler,
@@ -155,7 +157,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -342,6 +344,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		event.CallJoinWithWebRTC:     room,
 		event.CallLeaved:             room,
 		event.CallConnectWebRtc:      room,
+		event.CallRestartIce:         callSignal,
 		event.CallMuteToggle:         callSignal,
 		event.CallProduce:            callSignal,
 		event.CallConsume:            callSignal,

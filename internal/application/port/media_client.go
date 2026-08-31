@@ -7,9 +7,9 @@ import (
 )
 
 // MediaClient is the application-side abstraction over the media
-// gRPC service. Twelve methods covering room lifecycle, WebRTC
-// transport setup, producer/consumer management (including preferred
-// layers), and COTURN ICE configuration.
+// gRPC service. Thirteen methods covering room lifecycle, WebRTC
+// transport setup (including ICE restart), producer/consumer
+// management (including preferred layers), and COTURN ICE configuration.
 //
 // NAMESPACING NOTE: unlike UserPresenceClient / UserAccountClient —
 // which use lightweight domain-typed
@@ -19,7 +19,7 @@ import (
 //
 //   - Media payloads include opaque JSON blobs for RTP capabilities,
 //     ICE candidates, DTLS parameters, COTURN credentials, and
-//     app-data. Wrapping 11 request/response pairs (22 types) with
+//     app-data. Wrapping 13 request/response pairs (26 types) with
 //     domain shells that just shuttle strings through would be
 //     redundant for a zero-caller infrastructure deliverable.
 //   - Future media features that need a domain layer (e.g., a
@@ -49,6 +49,7 @@ type MediaClient interface {
 	// WebRTC transport.
 	CreateWebRtcTransport(ctx context.Context, req *mediapb.CreateWebRtcTransportRequest) (*mediapb.CreateWebRtcTransportResponse, error)
 	ConnectWebRtcTransport(ctx context.Context, req *mediapb.ConnectWebRtcTransportRequest) (*mediapb.ConnectWebRtcTransportResponse, error)
+	RestartIce(ctx context.Context, req *mediapb.RestartIceRequest) (*mediapb.RestartIceResponse, error)
 
 	// Producer / consumer.
 	Produce(ctx context.Context, req *mediapb.ProduceRequest) (*mediapb.ProduceResponse, error)

@@ -40,6 +40,7 @@ const (
 	MediaService_EndRoom_FullMethodName                    = "/media.MediaService/EndRoom"
 	MediaService_CreateWebRtcTransport_FullMethodName      = "/media.MediaService/CreateWebRtcTransport"
 	MediaService_ConnectWebRtcTransport_FullMethodName     = "/media.MediaService/ConnectWebRtcTransport"
+	MediaService_RestartIce_FullMethodName                 = "/media.MediaService/RestartIce"
 	MediaService_Produce_FullMethodName                    = "/media.MediaService/Produce"
 	MediaService_Consume_FullMethodName                    = "/media.MediaService/Consume"
 	MediaService_SetConsumerPreferredLayers_FullMethodName = "/media.MediaService/SetConsumerPreferredLayers"
@@ -67,6 +68,12 @@ type MediaServiceClient interface {
 	// WebRTC transport (one per peer per direction).
 	CreateWebRtcTransport(ctx context.Context, in *CreateWebRtcTransportRequest, opts ...grpc.CallOption) (*CreateWebRtcTransportResponse, error)
 	ConnectWebRtcTransport(ctx context.Context, in *ConnectWebRtcTransportRequest, opts ...grpc.CallOption) (*ConnectWebRtcTransportResponse, error)
+	// RestartIce refreshes ICE credentials on an existing connected
+	// transport (short network blip). Does not LeaveRoom or create a
+	// new transport. NOT_FOUND / FAILED_PRECONDITION / INVALID_ARGUMENT
+	// mean the transport/peer is gone — the gateway forwards that as
+	// ack success=false so the client can full-rejoin.
+	RestartIce(ctx context.Context, in *RestartIceRequest, opts ...grpc.CallOption) (*RestartIceResponse, error)
 	// Producer/consumer management.
 	Produce(ctx context.Context, in *ProduceRequest, opts ...grpc.CallOption) (*ProduceResponse, error)
 	Consume(ctx context.Context, in *ConsumeRequest, opts ...grpc.CallOption) (*ConsumeResponse, error)
@@ -130,6 +137,16 @@ func (c *mediaServiceClient) ConnectWebRtcTransport(ctx context.Context, in *Con
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ConnectWebRtcTransportResponse)
 	err := c.cc.Invoke(ctx, MediaService_ConnectWebRtcTransport_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *mediaServiceClient) RestartIce(ctx context.Context, in *RestartIceRequest, opts ...grpc.CallOption) (*RestartIceResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RestartIceResponse)
+	err := c.cc.Invoke(ctx, MediaService_RestartIce_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -224,6 +241,12 @@ type MediaServiceServer interface {
 	// WebRTC transport (one per peer per direction).
 	CreateWebRtcTransport(context.Context, *CreateWebRtcTransportRequest) (*CreateWebRtcTransportResponse, error)
 	ConnectWebRtcTransport(context.Context, *ConnectWebRtcTransportRequest) (*ConnectWebRtcTransportResponse, error)
+	// RestartIce refreshes ICE credentials on an existing connected
+	// transport (short network blip). Does not LeaveRoom or create a
+	// new transport. NOT_FOUND / FAILED_PRECONDITION / INVALID_ARGUMENT
+	// mean the transport/peer is gone — the gateway forwards that as
+	// ack success=false so the client can full-rejoin.
+	RestartIce(context.Context, *RestartIceRequest) (*RestartIceResponse, error)
 	// Producer/consumer management.
 	Produce(context.Context, *ProduceRequest) (*ProduceResponse, error)
 	Consume(context.Context, *ConsumeRequest) (*ConsumeResponse, error)
@@ -257,6 +280,9 @@ func (UnimplementedMediaServiceServer) CreateWebRtcTransport(context.Context, *C
 }
 func (UnimplementedMediaServiceServer) ConnectWebRtcTransport(context.Context, *ConnectWebRtcTransportRequest) (*ConnectWebRtcTransportResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ConnectWebRtcTransport not implemented")
+}
+func (UnimplementedMediaServiceServer) RestartIce(context.Context, *RestartIceRequest) (*RestartIceResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RestartIce not implemented")
 }
 func (UnimplementedMediaServiceServer) Produce(context.Context, *ProduceRequest) (*ProduceResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Produce not implemented")
@@ -386,6 +412,24 @@ func _MediaService_ConnectWebRtcTransport_Handler(srv interface{}, ctx context.C
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(MediaServiceServer).ConnectWebRtcTransport(ctx, req.(*ConnectWebRtcTransportRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MediaService_RestartIce_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RestartIceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MediaServiceServer).RestartIce(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MediaService_RestartIce_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MediaServiceServer).RestartIce(ctx, req.(*RestartIceRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -542,6 +586,10 @@ var MediaService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ConnectWebRtcTransport",
 			Handler:    _MediaService_ConnectWebRtcTransport_Handler,
+		},
+		{
+			MethodName: "RestartIce",
+			Handler:    _MediaService_RestartIce_Handler,
 		},
 		{
 			MethodName: "Produce",

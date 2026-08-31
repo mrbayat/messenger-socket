@@ -34,6 +34,12 @@ service MediaService {
   // WebRTC transport (one per peer per direction).
   rpc CreateWebRtcTransport(CreateWebRtcTransportRequest) returns (CreateWebRtcTransportResponse);
   rpc ConnectWebRtcTransport(ConnectWebRtcTransportRequest) returns (ConnectWebRtcTransportResponse);
+  // RestartIce refreshes ICE credentials on an existing connected
+  // transport (short network blip). Does not LeaveRoom or create a
+  // new transport. NOT_FOUND / FAILED_PRECONDITION / INVALID_ARGUMENT
+  // mean the transport/peer is gone — the gateway forwards that as
+  // ack success=false so the client can full-rejoin.
+  rpc RestartIce(RestartIceRequest) returns (RestartIceResponse);
 
   // Producer/consumer management.
   rpc Produce(ProduceRequest) returns (ProduceResponse);
@@ -114,6 +120,19 @@ message ConnectWebRtcTransportRequest {
 
 message ConnectWebRtcTransportResponse {
   bool connected = 1;
+}
+
+message RestartIceRequest {
+  string room_id = 1;
+  string device_id = 2;
+  string transport_id = 3;
+}
+
+// RestartIceResponse carries fresh ICE parameters for the existing
+// transport. ice_parameters is opaque JSON the gateway forwards
+// unchanged (never parsed, never logged).
+message RestartIceResponse {
+  string ice_parameters = 1;
 }
 
 // ─── Producer / consumer ────────────────────────────────────────

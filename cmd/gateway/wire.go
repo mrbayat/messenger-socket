@@ -34,6 +34,7 @@ import (
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
 	callreconnectedvalidatorsvc "socket-gateway-service/internal/application/service/callreconnectedvalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
+	callrestarticevalidatorsvc "socket-gateway-service/internal/application/service/callrestarticevalidator"
 	callringingacceptedvalidatorsvc "socket-gateway-service/internal/application/service/callringingacceptedvalidator"
 	callsetpreferredlayersvalidatorsvc "socket-gateway-service/internal/application/service/callsetpreferredlayersvalidator"
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
@@ -133,6 +134,7 @@ import (
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
+	callrestarticehandler "socket-gateway-service/internal/interfaces/socketio/handler/callrestartice"
 	callringingacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callringingaccepted"
 	callsetpreferredlayershandler "socket-gateway-service/internal/interfaces/socketio/handler/callsetpreferredlayers"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
@@ -473,6 +475,13 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(call.ConnectWebRtcValidator), new(*callconnectwebrtcvalidatorsvc.Service)),
 
 	callconnectwebrtchandler.NewHandler,
+
+	// CALL_RESTART_ICE (inbound) — short ICE blip on a live PC.
+	// RequireCallMember + media.RestartIce; no Redis writes, no fan-out.
+	callrestarticevalidatorsvc.NewService,
+	wire.Bind(new(call.RestartIceValidator), new(*callrestarticevalidatorsvc.Service)),
+
+	callrestarticehandler.NewHandler,
 
 	// CALL_PRODUCE (inbound) — a participant publishes a media stream.
 	// First dual-emit call event: ack to the producer + a

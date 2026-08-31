@@ -396,12 +396,20 @@ func (m *stubMedia) ConnectWebRtcTransport(context.Context, *mediapb.ConnectWebR
 	return nil, errors.New("unexpected ConnectWebRtcTransport")
 }
 
+func (m *stubMedia) RestartIce(context.Context, *mediapb.RestartIceRequest) (*mediapb.RestartIceResponse, error) {
+	return nil, errors.New("unexpected RestartIce")
+}
+
 func (m *stubMedia) Produce(context.Context, *mediapb.ProduceRequest) (*mediapb.ProduceResponse, error) {
 	return nil, errors.New("unexpected Produce")
 }
 
 func (m *stubMedia) Consume(context.Context, *mediapb.ConsumeRequest) (*mediapb.ConsumeResponse, error) {
 	return nil, errors.New("unexpected Consume")
+}
+
+func (m *stubMedia) SetConsumerPreferredLayers(context.Context, *mediapb.SetConsumerPreferredLayersRequest) (*mediapb.SetConsumerPreferredLayersResponse, error) {
+	return nil, errors.New("unexpected SetConsumerPreferredLayers")
 }
 
 func (m *stubMedia) GetProducers(ctx context.Context, req *mediapb.GetProducersRequest) (*mediapb.GetProducersResponse, error) {

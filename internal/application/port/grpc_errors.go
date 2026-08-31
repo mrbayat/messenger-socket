@@ -28,6 +28,11 @@ var (
 	// does not exist.
 	ErrGRPCNotFound = errors.New("grpc: not found")
 
+	// ErrGRPCFailedPrecondition is returned for codes.FailedPrecondition
+	// — the entity exists but is not in a state that can accept the
+	// operation (e.g. a closed mediasoup transport).
+	ErrGRPCFailedPrecondition = errors.New("grpc: failed precondition")
+
 	// ErrGRPCInvalidArgument is returned for codes.InvalidArgument — the
 	// caller's payload was malformed.
 	ErrGRPCInvalidArgument = errors.New("grpc: invalid argument")

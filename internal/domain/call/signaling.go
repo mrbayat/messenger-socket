@@ -300,6 +300,25 @@ type CallConnectWebRtcAckData struct {
 	Transports []CallConnectWebRtcTransportResult `json:"transports"`
 }
 
+// RestartIcePayload is the inbound wire shape for CALL_RESTART_ICE —
+// refresh ICE on one existing transport after a short disconnect.
+// TransportID is a mediasoup id (not UUIDv7); only non-empty is checked.
+type RestartIcePayload struct {
+	CallRoomID  string `json:"callRoomId"`
+	TransportID string `json:"transportId"`
+}
+
+// RestartIceAckData is the `data` payload of CALL_RESTART_ICE_ACK,
+// emitted to the requesting socket only. IceParameters is opaque JSON
+// forwarded from media (never parsed, never logged) and omitted when
+// Success is false.
+type RestartIceAckData struct {
+	Success       bool   `json:"success"`
+	CallRoomID    string `json:"callRoomId"`
+	TransportID   string `json:"transportId"`
+	IceParameters string `json:"iceParameters,omitempty"`
+}
+
 // MediaKind is the media stream type a participant produces. Closed
 // enum, LOWERCASE on the wire: audio | video.
 type MediaKind string

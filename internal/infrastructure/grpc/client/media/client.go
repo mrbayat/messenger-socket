@@ -26,9 +26,9 @@ import (
 	"context"
 	"fmt"
 
-	mediapb "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
-	grpcinfra "socket-gateway-service/internal/infrastructure/grpc"
 	"socket-gateway-service/internal/infrastructure/config"
+	grpcinfra "socket-gateway-service/internal/infrastructure/grpc"
+	mediapb "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	"socket-gateway-service/internal/infrastructure/grpc/manager"
 )
 
@@ -115,6 +115,17 @@ func (c *Client) ConnectWebRtcTransport(ctx context.Context, req *mediapb.Connec
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
 	resp, err := c.stub.ConnectWebRtcTransport(ctx, req)
+	if err != nil {
+		return nil, grpcinfra.MapError(err)
+	}
+	return resp, nil
+}
+
+// RestartIce implements port.MediaClient.
+func (c *Client) RestartIce(ctx context.Context, req *mediapb.RestartIceRequest) (*mediapb.RestartIceResponse, error) {
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+	resp, err := c.stub.RestartIce(ctx, req)
 	if err != nil {
 		return nil, grpcinfra.MapError(err)
 	}
