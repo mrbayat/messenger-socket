@@ -1,8 +1,9 @@
 // Package callmutetoggle contains the Socket.IO event handler for the
 // inbound CALL_MUTE_TOGGLE event — a participant mutes OR unmutes a
-// producer in one shot, selected by the inbound `muted` flag. There is
-// no ack to the requesting socket; other call members are notified
-// with CALL_MUTED or CALL_UNMUTED. The orchestration:
+// producer in one shot, selected by the inbound `muted` flag. The
+// requesting socket is acked with CALL_MUTE_TOGGLE_ACK { callRoomId,
+// muted }; other call members are notified with CALL_MUTED or
+// CALL_UNMUTED. The orchestration:
 //
 //  1. Decode → BAD_REQUEST on failure.
 //
@@ -20,7 +21,8 @@
 //     - RPC error → return it (recovery wrapper → INTERNAL_SERVER_ERROR).
 //     - success=false → log + EmitInternalError.
 //
-//  7. SUCCESS — fan out CALL_MUTED / CALL_UNMUTED to other members
+//  7. SUCCESS — emit CALL_MUTE_TOGGLE_ACK to the requesting socket,
+//     then fan out CALL_MUTED / CALL_UNMUTED to other members
 //     (requesting device excluded) via RouteToDevice.
 package callmutetoggle
 
@@ -140,6 +142,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
+
+	h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallMuteToggleAck, call.MuteToggleAckData{
+		CallRoomID: callRoomID,
+		Muted:      muted,
+	}))
 
 	members, err := h.callState.ListCallMembers(ctx, callRoomID, session.DeviceID)
 	if err != nil {

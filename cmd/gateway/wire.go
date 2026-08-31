@@ -507,8 +507,8 @@ var handlersSet = wire.NewSet(
 	callgetproducershandler.NewHandler,
 
 	// CALL_MUTE_TOGGLE (inbound) — mute OR unmute via muted bool.
-	// Fire-and-forget: success emits nothing to the sender; other
-	// members get CALL_MUTED / CALL_UNMUTED.
+	// Success: CALL_MUTE_TOGGLE_ACK to the sender; other members get
+	// CALL_MUTED / CALL_UNMUTED.
 	callmutetogglevalidatorsvc.NewService,
 	wire.Bind(new(call.MuteToggleValidator), new(*callmutetogglevalidatorsvc.Service)),
 

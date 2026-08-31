@@ -166,7 +166,7 @@ All events below are **auth-gated** (require a prior `IDENTIFY`) unless stated. 
 | `call:produce` | Publish a media track | `{ callRoomId, transportId, kind, rtpParameters }` | `call:produce:ack` `{ producerId }` + `call:new:producer` to room |
 | `call:consume` | Subscribe to a producer | `{ callRoomId, producerId }` | `call:consume:ack` `{ id, kind, rtpParameters }` |
 | `call:get:producers` | List active producers (joiner catch-up) | `{ callRoomId }` | `call:get:producers:ack` `{ producers[] }` |
-| `call:mute:toggle` | Mute or unmute a producer (fire-and-forget) | `{ callRoomId, producerId, muted }` | `call:muted` / `call:unmuted` to other members (error → `call:notfound`) |
+| `call:mute:toggle` | Mute or unmute a producer | `{ callRoomId, producerId, muted }` | `call:mute:toggle:ack` `{ callRoomId, muted }` to sender; `call:muted` / `call:unmuted` to other members (error → `call:notfound`) |
 | `call:leaved` | Leave/end a call | `{ callRoomId }` | `call:ended` `{ callRoomId, userId }` to room |
 
 > The complete canonical list of event-name constants lives in `internal/domain/event/events.go`.

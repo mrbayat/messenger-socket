@@ -404,13 +404,22 @@ type CallEndedData struct {
 // MuteTogglePayload is the inbound wire shape for CALL_MUTE_TOGGLE —
 // a single event that mutes OR unmutes a producer based on Muted.
 // Muted is a pointer so a missing field is distinguishable from
-// false (required; absence → BAD_REQUEST). There is NO ack to the
-// requesting socket: success is silent and other members are notified
-// with CALL_MUTED or CALL_UNMUTED.
+// false (required; absence → BAD_REQUEST). On success the requesting
+// socket gets CALL_MUTE_TOGGLE_ACK { callRoomId, muted }; other
+// members are notified with CALL_MUTED or CALL_UNMUTED.
 type MuteTogglePayload struct {
 	ProducerID string `json:"producerId"`
 	CallRoomID string `json:"callRoomId"`
 	Muted      *bool  `json:"muted"`
+}
+
+// MuteToggleAckData is the `data` payload of the CALL_MUTE_TOGGLE_ACK
+// event, emitted to the requesting socket only so it can confirm the
+// media mute/unmute completed. Muted echoes the inbound flag (true =
+// muted, false = unmuted).
+type MuteToggleAckData struct {
+	CallRoomID string `json:"callRoomId"`
+	Muted      bool   `json:"muted"`
 }
 
 // CallStatusPayload is the inbound wire shape for CALL_STATUS — a

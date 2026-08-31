@@ -40,7 +40,7 @@ New clients must switch. `call:join` and `call:create:webrtc` have been
 | --- | --- | --- |
 | `call:join:with-webrtc` | `call:join` **and** both `call:create:webrtc` (`send` + `recv`) | `call:join:with-webrtc:ack` instead of `call:join:ack` and `call:create:webrtc:ack` |
 | (same ack also carries producers) | `call:get:producers` **on join / reconnect** | `existingProducers` on the ack instead of `call:get:producers:ack` |
-| `call:mute:toggle` | `call:mute` **and** `call:unmute` | same outbound: `call:muted` / `call:unmuted` |
+| `call:mute:toggle` | `call:mute` **and** `call:unmute` | `call:mute:toggle:ack` to the sender; `call:muted` / `call:unmuted` to others |
 
 **Not replaced** (keep using):
 
@@ -221,8 +221,12 @@ OLD
   unmute  →  call:unmute  { producerId, callRoomId }   →  others get call:unmuted
 
 NEW
-  mute    →  call:mute:toggle { producerId, callRoomId, muted: true }   →  others get call:muted
-  unmute  →  call:mute:toggle { producerId, callRoomId, muted: false }  →  others get call:unmuted
+  mute    →  call:mute:toggle { producerId, callRoomId, muted: true }
+          ←  call:mute:toggle:ack { callRoomId, muted: true }   (sender)
+          →  others get call:muted
+  unmute  →  call:mute:toggle { producerId, callRoomId, muted: false }
+          ←  call:mute:toggle:ack { callRoomId, muted: false }  (sender)
+          →  others get call:unmuted
 ```
 
 `call:mute` and `call:unmute` are no longer handled. Outbound names for
@@ -251,10 +255,28 @@ Event name: `call:mute:toggle`
 | `callRoomId` | string (UUIDv7) | yes | |
 | `muted` | boolean | yes | `true` = mute, `false` = unmute. **Must be present.** Omitting it is `BAD_REQUEST` (JSON `false` is valid; missing is not). |
 
-### Success outbound — none to the sender
+### Success outbound — ack to the sender
 
-There is **no** `call:mute:toggle:ack`. Optimistic UI: flip mute locally
-when you emit.
+Listen on `message` for `event: "call:mute:toggle:ack"` (`status: "success"`).
+Delivered **only to the requesting socket**. Treat this as confirmation
+that the media mute/unmute completed — do not wait on `call:muted` /
+`call:unmuted` (those go to **other** members only).
+
+```json
+{
+  "event": "call:mute:toggle:ack",
+  "status": "success",
+  "data": {
+    "callRoomId": "018f1234-5678-7890-abcd-ef1234567890",
+    "muted": true
+  }
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `callRoomId` | string (UUIDv7) | Echo of the inbound room |
+| `muted` | boolean | Echo of the inbound flag (`true` = muted, `false` = unmuted) |
 
 Other call members (your device excluded) receive, on `message`:
 
@@ -287,7 +309,7 @@ for that room.
 | --- | --- | --- |
 | Decode / missing `muted` / missing ids | `BAD_REQUEST` | Fix payload; revert optimistic mute |
 | Not a call member / room gone | `call:notfound` `{ callRoomId }` (`status: "success"`) | Revert optimistic mute; leave call UI if the room is gone |
-| Media RPC failure / `success: false` | `INTERNAL_SERVER_ERROR` | Revert optimistic mute; no `call:muted` / `call:unmuted` was sent |
+| Media RPC failure / `success: false` | `INTERNAL_SERVER_ERROR` | Revert optimistic mute; no `call:mute:toggle:ack` and no `call:muted` / `call:unmuted` was sent |
 
 You are a member only after a successful `call:accept` (callee) / start
 (caller). Mute before membership → `call:notfound`.
@@ -296,7 +318,7 @@ You are a member only after a successful `call:accept` (callee) / start
 
 | Role | Listen for |
 | --- | --- |
-| Sender of toggle | `BAD_REQUEST`, `INTERNAL_SERVER_ERROR`, `call:notfound` only. No success ack. |
+| Sender of toggle | `call:mute:toggle:ack` on success. Also `BAD_REQUEST`, `INTERNAL_SERVER_ERROR`, `call:notfound`. |
 | Other members | `call:muted` / `call:unmuted`. |
 
 ---
@@ -313,7 +335,9 @@ You are a member only after a successful `call:accept` (callee) / start
       rare fallback if the array is empty and you know you missed producers).
 - [ ] Mute button sends `call:mute:toggle` with an explicit `muted` boolean.
       Do not send `call:mute` / `call:unmute` (those events are gone).
-- [ ] Keep handling `call:muted` / `call:unmuted` from other devices.
+- [ ] Confirm mute from `call:mute:toggle:ack` `{ callRoomId, muted }` on
+      the sending socket. Keep handling `call:muted` / `call:unmuted` from
+      other devices.
 - [ ] Optimistic mute UI; revert on `BAD_REQUEST`, `call:notfound`, or
       `INTERNAL_SERVER_ERROR`.
 - [ ] Reconnect: `call:reconnected` → `call:join:with-webrtc` (do not reuse

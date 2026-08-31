@@ -925,9 +925,14 @@ const (
 	// CallMuteToggle is sent (client → server) to mute OR unmute a
 	// producer in one event. Inbound: {producerId, callRoomId, muted}.
 	// muted=true → MuteProducer + CallMuted fan-out; muted=false →
-	// UnmuteProducer + CallUnmuted fan-out. Fire-and-forget: there is
-	// no ack to the requesting socket.
+	// UnmuteProducer + CallUnmuted fan-out. The requesting socket
+	// receives CallMuteToggleAck { callRoomId, muted }.
 	CallMuteToggle = "call:mute:toggle"
+
+	// CallMuteToggleAck is emitted (server → the requesting socket
+	// only) with { callRoomId, muted } after a successful mute or
+	// unmute RPC, so the sender can confirm the operation completed.
+	CallMuteToggleAck = "call:mute:toggle:ack"
 
 	// CallMuted is emitted (server → every OTHER call member device,
 	// the requesting device excluded) with { callRoomId } after a
