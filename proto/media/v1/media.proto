@@ -38,6 +38,7 @@ service MediaService {
   // Producer/consumer management.
   rpc Produce(ProduceRequest) returns (ProduceResponse);
   rpc Consume(ConsumeRequest) returns (ConsumeResponse);
+  rpc SetConsumerPreferredLayers(SetConsumerPreferredLayersRequest) returns (SetConsumerPreferredLayersResponse);
   rpc GetProducers(GetProducersRequest) returns (GetProducersResponse);
   rpc MuteProducer(MuteProducerRequest) returns (MuteProducerResponse);
   rpc UnmuteProducer(UnmuteProducerRequest) returns (UnmuteProducerResponse);
@@ -150,6 +151,24 @@ message ConsumeResponse {
   // known anti-pattern as ProduceResponse.error; the gateway treats a
   // non-empty error as failure and logs it server-side without leaking it.
   string error = 5;
+}
+
+// SetConsumerPreferredLayers caps/sets preferred spatial (and optional
+// temporal) layer on an existing mediasoup consumer. Idempotent: setting
+// the same layers twice is safe. temporal_layer is optional so a missing
+// client field does not send proto 0 (0 is a valid temporal index).
+message SetConsumerPreferredLayersRequest {
+  string room_id = 1;
+  string device_id = 2;
+  string consumer_id = 3;
+  int32 spatial_layer = 4;
+  optional int32 temporal_layer = 5;
+}
+
+message SetConsumerPreferredLayersResponse {
+  bool success = 1;
+  int32 spatial_layer = 2;
+  int32 temporal_layer = 3;
 }
 
 message GetProducersRequest {

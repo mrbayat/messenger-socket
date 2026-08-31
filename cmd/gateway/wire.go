@@ -38,6 +38,7 @@ import (
 	callreconnectedvalidatorsvc "socket-gateway-service/internal/application/service/callreconnectedvalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
 	callringingacceptedvalidatorsvc "socket-gateway-service/internal/application/service/callringingacceptedvalidator"
+	callsetpreferredlayersvalidatorsvc "socket-gateway-service/internal/application/service/callsetpreferredlayersvalidator"
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	callstatusvalidatorsvc "socket-gateway-service/internal/application/service/callstatusvalidator"
@@ -140,6 +141,7 @@ import (
 	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
 	callringingacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callringingaccepted"
+	callsetpreferredlayershandler "socket-gateway-service/internal/interfaces/socketio/handler/callsetpreferredlayers"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
 	callstatushandler "socket-gateway-service/internal/interfaces/socketio/handler/callstatus"
 	callunmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callunmute"
@@ -513,6 +515,14 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(call.ConsumeValidator), new(*callconsumevalidatorsvc.Service)),
 
 	callconsumehandler.NewHandler,
+
+	// CALL_SET_PREFERRED_LAYERS (inbound) — cap preferred spatial /
+	// optional temporal layer on an existing consumer. Thin forwarder
+	// to MediaService.SetConsumerPreferredLayers; single-socket ack.
+	callsetpreferredlayersvalidatorsvc.NewService,
+	wire.Bind(new(call.SetPreferredLayersValidator), new(*callsetpreferredlayersvalidatorsvc.Service)),
+
+	callsetpreferredlayershandler.NewHandler,
 
 	// CALL_GET_PRODUCERS (inbound) — poll the room's existing producers
 	// (mid-call joiners). Simplest call event: lookup + forward, no

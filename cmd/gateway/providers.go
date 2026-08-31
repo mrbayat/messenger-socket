@@ -58,6 +58,7 @@ import (
 	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
 	callrejecthandler "socket-gateway-service/internal/interfaces/socketio/handler/callreject"
 	callringingacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callringingaccepted"
+	callsetpreferredlayershandler "socket-gateway-service/internal/interfaces/socketio/handler/callsetpreferredlayers"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
 	callstatushandler "socket-gateway-service/internal/interfaces/socketio/handler/callstatus"
 	callunmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callunmute"
@@ -127,6 +128,7 @@ func provideRegistrars(
 	ccnw *callconnectwebrtchandler.Handler,
 	cp *callproducehandler.Handler,
 	ccon *callconsumehandler.Handler,
+	cspl *callsetpreferredlayershandler.Handler,
 	cgp *callgetproducershandler.Handler,
 	cm *callmutehandler.Handler,
 	cmu *callunmutehandler.Handler,
@@ -161,7 +163,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, cjw, ccw, ccnw, cp, ccon, cgp, cm, cmu, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, cjw, ccw, ccnw, cp, ccon, cspl, cgp, cm, cmu, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -342,21 +344,22 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		event.SyncDeviceBootstrapBatch:          bootstrapXfer,
 
 		// Call / WebRTC signaling.
-		event.CallStart:         callInit,
-		event.CallRejected:      room,
-		event.CallAccept:        room,
-		event.CallJoin:          room,
-		event.CallLeaved:        room,
-		event.CallCreateWebRtc:  room,
-		event.CallConnectWebRtc: room,
-		event.CallMute:          callSignal,
-		event.CallUnmute:        callSignal,
-		event.CallMuteToggle:    callSignal,
-		event.CallProduce:       callSignal,
-		event.CallConsume:       callSignal,
-		event.CallGetProducers:  callSignal,
-		event.CallStatus:        callSignal,
-		event.CallReconnected:   callSignal,
+		event.CallStart:              callInit,
+		event.CallRejected:           room,
+		event.CallAccept:             room,
+		event.CallJoin:               room,
+		event.CallLeaved:             room,
+		event.CallCreateWebRtc:       room,
+		event.CallConnectWebRtc:      room,
+		event.CallMute:               callSignal,
+		event.CallUnmute:             callSignal,
+		event.CallMuteToggle:         callSignal,
+		event.CallProduce:            callSignal,
+		event.CallConsume:            callSignal,
+		event.CallSetPreferredLayers: callSignal,
+		event.CallGetProducers:       callSignal,
+		event.CallStatus:             callSignal,
+		event.CallReconnected:        callSignal,
 	}
 
 	defaultRule := rule(cfg.DefaultCapacity, cfg.DefaultRefillPerSec, 1)

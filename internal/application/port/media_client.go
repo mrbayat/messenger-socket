@@ -7,9 +7,9 @@ import (
 )
 
 // MediaClient is the application-side abstraction over the media
-// gRPC service. Eleven methods covering room lifecycle, WebRTC
-// transport setup, producer/consumer management, and COTURN ICE
-// configuration.
+// gRPC service. Twelve methods covering room lifecycle, WebRTC
+// transport setup, producer/consumer management (including preferred
+// layers), and COTURN ICE configuration.
 //
 // NAMESPACING NOTE: unlike UserPresenceClient / UserAccountClient —
 // which use lightweight domain-typed
@@ -53,6 +53,7 @@ type MediaClient interface {
 	// Producer / consumer.
 	Produce(ctx context.Context, req *mediapb.ProduceRequest) (*mediapb.ProduceResponse, error)
 	Consume(ctx context.Context, req *mediapb.ConsumeRequest) (*mediapb.ConsumeResponse, error)
+	SetConsumerPreferredLayers(ctx context.Context, req *mediapb.SetConsumerPreferredLayersRequest) (*mediapb.SetConsumerPreferredLayersResponse, error)
 	GetProducers(ctx context.Context, req *mediapb.GetProducersRequest) (*mediapb.GetProducersResponse, error)
 	MuteProducer(ctx context.Context, req *mediapb.MuteProducerRequest) (*mediapb.MuteProducerResponse, error)
 	UnmuteProducer(ctx context.Context, req *mediapb.UnmuteProducerRequest) (*mediapb.UnmuteProducerResponse, error)

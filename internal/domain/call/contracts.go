@@ -71,6 +71,13 @@ type ConsumeValidator interface {
 	Validate(p ConsumePayload) error
 }
 
+// SetPreferredLayersValidator is the structural validator for the
+// CALL_SET_PREFERRED_LAYERS inbound payload. Same contract as the other
+// call validators.
+type SetPreferredLayersValidator interface {
+	Validate(p SetPreferredLayersPayload) error
+}
+
 // GetProducersValidator is the structural validator for the
 // CALL_GET_PRODUCERS inbound payload. Same contract as the other call
 // validators.

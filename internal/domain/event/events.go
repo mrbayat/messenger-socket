@@ -924,6 +924,17 @@ const (
 	// so the client can construct its mediasoup consumer.
 	CallConsumeAck = "call:consume:ack"
 
+	// CallSetPreferredLayers is sent (client → server) by a participant
+	// that already holds a mediasoup consumer id (from CallConsumeAck)
+	// to cap/set preferred spatial (and optional temporal) layer. The
+	// gateway is a thin forwarder to MediaService.SetConsumerPreferredLayers.
+	CallSetPreferredLayers = "call:set:preferred:layers"
+
+	// CallSetPreferredLayersAck is emitted (server → the requesting
+	// socket only — no room broadcast) with { success, spatialLayer,
+	// temporalLayer } echoing the media-service response.
+	CallSetPreferredLayersAck = "call:set:preferred:layers:ack"
+
 	// CallGetProducers is sent (client → server) to poll the producers
 	// already published in the call room — used mainly by mid-call
 	// joiners who missed the live CALL_NEW_PRODUCER broadcasts. (Polling

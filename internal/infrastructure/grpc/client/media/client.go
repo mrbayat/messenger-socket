@@ -145,6 +145,17 @@ func (c *Client) Consume(ctx context.Context, req *mediapb.ConsumeRequest) (*med
 	return resp, nil
 }
 
+// SetConsumerPreferredLayers implements port.MediaClient.
+func (c *Client) SetConsumerPreferredLayers(ctx context.Context, req *mediapb.SetConsumerPreferredLayersRequest) (*mediapb.SetConsumerPreferredLayersResponse, error) {
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+	resp, err := c.stub.SetConsumerPreferredLayers(ctx, req)
+	if err != nil {
+		return nil, grpcinfra.MapError(err)
+	}
+	return resp, nil
+}
+
 // GetProducers implements port.MediaClient.
 func (c *Client) GetProducers(ctx context.Context, req *mediapb.GetProducersRequest) (*mediapb.GetProducersResponse, error) {
 	ctx, cancel := c.withTimeout(ctx)
