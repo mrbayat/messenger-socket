@@ -848,21 +848,8 @@ const (
 	// to the callee's other, non-accepting devices.
 	CallAccepted = "call:accepted"
 
-	// CallJoin is sent (client → server) by a participant (caller OR
-	// callee) to join the media room after accept. The handler ensures
-	// the media room exists (CreateRoom gRPC), records the participant,
-	// joins the socket to the call's Socket.IO room, and replies with
-	// CallJoinAck.
-	CallJoin = "call:join"
-
-	// CallJoinAck is emitted (server → the joining socket only) with
-	// { callRoomId, routerRtpCapabilities } — the per-device media
-	// capabilities the client feeds to mediasoup device.load().
-	CallJoinAck = "call:join:ack"
-
 	// CallJoinWithWebRTC is sent (client → server) by a participant
 	// (caller OR callee) as a combined join + dual-transport create.
-	// Additive: CallJoin and CallCreateWebRtc remain for older clients.
 	// The handler CreateRoom's first, then CreateWebRtcTransport(send)
 	// and CreateWebRtcTransport(recv) concurrently.
 	CallJoinWithWebRTC = "call:join:with-webrtc"
@@ -871,18 +858,6 @@ const (
 	// only) with router RTP capabilities, both transport descriptors,
 	// and any producers already in the room (empty array when none).
 	CallJoinWithWebRTCAck = "call:join:with-webrtc:ack"
-
-	// CallCreateWebRtc is sent (client → server) by a participant
-	// (caller OR callee) to obtain a WebRTC transport (send or recv
-	// direction) from the media service.
-	CallCreateWebRtc = "call:create:webrtc"
-
-	// CallCreateWebRtcAck is emitted (server → the requesting socket
-	// only) with the media service's CreateWebRtcTransport response
-	// { id, direction, iceParameters, iceCandidates, dtlsParameters }
-	// forwarded verbatim — the client parses the ice/dtls JSON to set
-	// up its mediasoup transport.
-	CallCreateWebRtcAck = "call:create:webrtc:ack"
 
 	// CallConnectWebRtc is sent (client → server) as the second WebRTC
 	// handshake step: the client returns DTLS parameters for BOTH send
@@ -909,8 +884,8 @@ const (
 
 	// CallNewProducer is broadcast (server → the call room, EXCLUDING
 	// the producer's socket) with { producerId, kind } so the other
-	// participants can CALL_CONSUME the new stream. First broadcast use
-	// of the Socket.IO call room joined on CALL_JOIN.
+	// participants can CALL_CONSUME the new stream. Fan-out is
+	// directed routing to other call members (not a Socket.IO room).
 	CallNewProducer = "call:new:producer"
 
 	// CallConsume is sent (client → server) by a participant to

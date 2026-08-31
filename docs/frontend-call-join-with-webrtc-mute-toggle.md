@@ -31,9 +31,9 @@ legacy split events listed below.
 
 ## What replaced what
 
-New clients must switch. The old **join** events stay on the server for
-older builds; **do not mix old and new on the same join path**.
-`call:mute` and `call:unmute` have been **removed** — mute/unmute is only
+New clients must switch. `call:join` and `call:create:webrtc` have been
+**removed** — join is only `call:join:with-webrtc`. `call:mute` and
+`call:unmute` have been **removed** — mute/unmute is only
 `call:mute:toggle`.
 
 | New event (send this) | Replaces (stop sending) | Still listen for |
@@ -74,14 +74,13 @@ NEW
                                   sendTransport, recvTransport, existingProducers }
 ```
 
-Do **not** also emit `call:join` or `call:create:webrtc` after this.
-`CreateWebRtcTransport` is **not idempotent**: a retry (or mixing old + new)
-creates extra transports.
+Do **not** emit `call:join` or `call:create:webrtc` — those events are
+gone. `CreateWebRtcTransport` is **not idempotent**: retrying
+`call:join:with-webrtc` creates extra transports.
 
 ### When to send
 
-After `call:accepted` (both caller and callee). Same moment you used to
-send `call:join`.
+After `call:accepted` (both caller and callee).
 
 On reconnect: `call:reconnected` first, then `call:join:with-webrtc`
 (fresh peer + both transports + other peers' producers).
@@ -140,7 +139,7 @@ Delivered **only to the joining socket** (`status: "success"`).
 | Field | Type | Notes |
 | --- | --- | --- |
 | `routerRtpCapabilities` | string | Feed to `device.load({ routerRtpCapabilities: JSON.parse(...) })`. Same blob as old `call:join:ack`. |
-| `sendTransport` / `recvTransport` | object | Same ICE/DTLS fields as old `call:create:webrtc:ack`, **without** `direction` (the key already says send vs recv). Use `id` as `transportId` on `call:connect:webrtc` and `call:produce`. |
+| `sendTransport` / `recvTransport` | object | ICE/DTLS fields (`id`, `iceParameters`, `iceCandidates`, `dtlsParameters`), **without** `direction` (the key already says send vs recv). Use `id` as `transportId` on `call:connect:webrtc` and `call:produce`. |
 | `existingProducers` | array | Same item shape as `call:get:producers:ack.producers`. Empty room is `[]`, never `null`. `kind` is `audio` \| `video`. `peerId` is media-owned (typically the producing device). |
 
 Client steps after the ack:
@@ -304,8 +303,8 @@ You are a member only after a successful `call:accept` (callee) / start
 
 ## Migration checklist
 
-- [ ] After `call:accepted`, send **one** `call:join:with-webrtc` (not
-      `call:join` + two `call:create:webrtc`).
+- [ ] After `call:accepted`, send **one** `call:join:with-webrtc` (do not
+      send `call:join` or `call:create:webrtc` — those events are gone).
 - [ ] Handle `call:join:with-webrtc:ack`: load device, build send+recv
       transports, then `call:connect:webrtc` with both ids.
 - [ ] Consume `existingProducers` on the ack; keep listening for

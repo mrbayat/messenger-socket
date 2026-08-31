@@ -1,6 +1,6 @@
 // Package callconnectwebrtc contains the Socket.IO event handler for
 // the inbound CALL_CONNECT_WEBRTC event — the second WebRTC handshake
-// step. After CALL_CREATE_WEBRTC / CALL_JOIN_WITH_WEBRTC, the client
+// step. After CALL_JOIN_WITH_WEBRTC, the client
 // generates DTLS parameters for BOTH send and recv transports and
 // returns them here in one event. The orchestration:
 //

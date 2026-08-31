@@ -32,24 +32,11 @@ type AcceptCallValidator interface {
 	Validate(p AcceptCallPayload) error
 }
 
-// JoinCallValidator is the structural validator for the CALL_JOIN
-// inbound payload. Same contract as the other call validators.
-type JoinCallValidator interface {
-	Validate(p JoinCallPayload) error
-}
-
 // JoinWithWebRTCValidator is the structural validator for the
 // CALL_JOIN_WITH_WEBRTC inbound payload. Same contract as the other
 // call validators.
 type JoinWithWebRTCValidator interface {
 	Validate(p JoinWithWebRTCPayload) error
-}
-
-// CreateWebRtcValidator is the structural validator for the
-// CALL_CREATE_WEBRTC inbound payload. Same contract as the other call
-// validators.
-type CreateWebRtcValidator interface {
-	Validate(p CreateWebRtcPayload) error
 }
 
 // ConnectWebRtcValidator is the structural validator for the

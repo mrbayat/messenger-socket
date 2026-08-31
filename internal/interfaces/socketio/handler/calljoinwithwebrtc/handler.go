@@ -1,8 +1,7 @@
 // Package calljoinwithwebrtc contains the Socket.IO event handler for
 // the inbound CALL_JOIN_WITH_WEBRTC event — a participant (caller OR
 // callee) joins the media room AND obtains both send and recv WebRTC
-// transports in one round-trip. Additive: CALL_JOIN and
-// CALL_CREATE_WEBRTC stay registered for older clients.
+// transports in one round-trip.
 //
 // Orchestration:
 //
@@ -14,8 +13,8 @@
 //
 //  3. Validate the payload → BAD_REQUEST on failure.
 //
-//  4. RequireCall. A miss emits CALL_NOTFOUND { callRoomId } — same
-//     guard as CALL_JOIN (not RequireCallMember).
+//  4. RequireCall. A miss emits CALL_NOTFOUND { callRoomId } — not
+//     RequireCallMember (membership is recorded on accept, not join).
 //
 //  5. media.CreateRoom — MUST complete first (creates the mediasoup
 //     Router). A gRPC error returns non-nil → INTERNAL_SERVER_ERROR.

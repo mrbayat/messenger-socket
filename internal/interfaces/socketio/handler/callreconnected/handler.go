@@ -190,7 +190,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	//
 	// The reconnecting device stays in call:members: it is still a
 	// participant, and the member-gated media events it fires next
-	// (CALL_CREATE_WEBRTC, CALL_PRODUCE, ...) must still pass.
+	// (CALL_JOIN_WITH_WEBRTC, CALL_PRODUCE, ...) must still pass.
 	var (
 		leaveResp *mediapb.LeaveRoomResponse
 		members   []call.CallMember

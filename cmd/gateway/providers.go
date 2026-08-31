@@ -47,9 +47,7 @@ import (
 	callaccepthandler "socket-gateway-service/internal/interfaces/socketio/handler/callaccept"
 	callconnectwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callconnectwebrtc"
 	callconsumehandler "socket-gateway-service/internal/interfaces/socketio/handler/callconsume"
-	callcreatewebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callcreatewebrtc"
 	callgetproducershandler "socket-gateway-service/internal/interfaces/socketio/handler/callgetproducers"
-	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
 	calljoinwithwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoinwithwebrtc"
 	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
 	callmutetogglehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmutetoggle"
@@ -120,9 +118,7 @@ func provideRegistrars(
 	cr *callrejecthandler.Handler,
 	cra *callringingacceptedhandler.Handler,
 	ca *callaccepthandler.Handler,
-	cjn *calljoinhandler.Handler,
 	cjw *calljoinwithwebrtchandler.Handler,
-	ccw *callcreatewebrtchandler.Handler,
 	ccnw *callconnectwebrtchandler.Handler,
 	cp *callproducehandler.Handler,
 	ccon *callconsumehandler.Handler,
@@ -159,7 +155,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, cjw, ccw, ccnw, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -343,9 +339,8 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		event.CallStart:              callInit,
 		event.CallRejected:           room,
 		event.CallAccept:             room,
-		event.CallJoin:               room,
+		event.CallJoinWithWebRTC:     room,
 		event.CallLeaved:             room,
-		event.CallCreateWebRtc:       room,
 		event.CallConnectWebRtc:      room,
 		event.CallMuteToggle:         callSignal,
 		event.CallProduce:            callSignal,

@@ -25,11 +25,9 @@ import (
 	callacceptvalidatorsvc "socket-gateway-service/internal/application/service/callacceptvalidator"
 	callconnectwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callconnectwebrtcvalidator"
 	callconsumevalidatorsvc "socket-gateway-service/internal/application/service/callconsumevalidator"
-	callcreatewebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callcreatewebrtcvalidator"
 	callendednotificationsvc "socket-gateway-service/internal/application/service/callendednotification"
 	callgetproducersvalidatorsvc "socket-gateway-service/internal/application/service/callgetproducersvalidator"
 	callincomingnotificationsvc "socket-gateway-service/internal/application/service/callincomingnotification"
-	calljoinvalidatorsvc "socket-gateway-service/internal/application/service/calljoinvalidator"
 	calljoinwithwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/calljoinwithwebrtcvalidator"
 	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
 	callmutetogglevalidatorsvc "socket-gateway-service/internal/application/service/callmutetogglevalidator"
@@ -128,9 +126,7 @@ import (
 	callaccepthandler "socket-gateway-service/internal/interfaces/socketio/handler/callaccept"
 	callconnectwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callconnectwebrtc"
 	callconsumehandler "socket-gateway-service/internal/interfaces/socketio/handler/callconsume"
-	callcreatewebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/callcreatewebrtc"
 	callgetproducershandler "socket-gateway-service/internal/interfaces/socketio/handler/callgetproducers"
-	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
 	calljoinwithwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoinwithwebrtc"
 	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
 	callmutetogglehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmutetoggle"
@@ -235,7 +231,7 @@ var gatewaySet = wire.NewSet(
 // (handoff §2 option 2). Field extractors feed Heartbeat / Deregister
 // into lifecycle handlers. deferrednoop stubs bind port.Emitter /
 // RoomJoiner only for the three TODO(routing) call-media consumers
-// (callproduce / callleaved / calljoin). userpresence uses Dispatcher.
+// (callproduce / callleaved). userpresence uses Dispatcher.
 var routingSet = wire.NewSet(
 	provideRoutingLifecycle,
 	provideRoutingModule,
@@ -463,30 +459,12 @@ var handlersSet = wire.NewSet(
 
 	callaccepthandler.NewHandler,
 
-	// CALL_JOIN (inbound) — a participant (caller OR callee) joins the
-	// media room. Ensures the media room (CreateRoom gRPC), joins the
-	// call's Socket.IO room (RoomJoiner), and acks with the router RTP
-	// capabilities.
-	calljoinvalidatorsvc.NewService,
-	wire.Bind(new(call.JoinCallValidator), new(*calljoinvalidatorsvc.Service)),
-
-	calljoinhandler.NewHandler,
-
 	// CALL_JOIN_WITH_WEBRTC (inbound) — combined join + send/recv
-	// transport create. Additive; CALL_JOIN and CALL_CREATE_WEBRTC stay.
+	// transport create. Replaces CALL_JOIN and CALL_CREATE_WEBRTC.
 	calljoinwithwebrtcvalidatorsvc.NewService,
 	wire.Bind(new(call.JoinWithWebRTCValidator), new(*calljoinwithwebrtcvalidatorsvc.Service)),
 
 	calljoinwithwebrtchandler.NewHandler,
-
-	// CALL_CREATE_WEBRTC (inbound) — a participant (caller OR callee)
-	// requests a WebRTC transport (send/recv) from the media service.
-	// Reuses callstate.GetCall + the media gRPC client
-	// (CreateWebRtcTransport). No member/room/status mutation.
-	callcreatewebrtcvalidatorsvc.NewService,
-	wire.Bind(new(call.CreateWebRtcValidator), new(*callcreatewebrtcvalidatorsvc.Service)),
-
-	callcreatewebrtchandler.NewHandler,
 
 	// CALL_CONNECT_WEBRTC (inbound) — second WebRTC handshake step;
 	// forwards client DTLS params to the media service

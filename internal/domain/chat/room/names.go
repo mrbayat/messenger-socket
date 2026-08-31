@@ -51,7 +51,6 @@ func UserPersonal(userID string) string {
 	return b.String()
 }
 
-
 // UserDevice returns the per-device subscription room for ONE
 // specific device of ONE specific user. Used by direct-message
 // delivery so each device of a multi-device user receives ITS OWN
@@ -80,8 +79,8 @@ func UserDevice(userID, deviceID string) string {
 	return b.String()
 }
 
-// Call returns the Socket.IO room every participant socket joins on
-// CALL_JOIN. Format:
+// Call returns the Socket.IO room name historically used for in-call
+// SFU signaling. Format:
 //
 //	call:room:{callRoomID}
 //

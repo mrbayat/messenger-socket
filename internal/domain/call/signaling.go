@@ -235,24 +235,16 @@ type CallAcceptedData struct {
 	CallerDeviceID string             `json:"callerDeviceId,omitempty"`
 }
 
-// JoinCallPayload is the inbound wire shape for CALL_JOIN sent by a
-// participant (caller OR callee) joining the media room after accept.
-// The joining user is the authenticated session; the call's parties
-// are read from the persisted CallSignalingData.
-type JoinCallPayload struct {
-	CallRoomID string `json:"callRoomId"`
-}
-
 // JoinWithWebRTCPayload is the inbound wire shape for
-// CALL_JOIN_WITH_WEBRTC. Same field as JoinCallPayload — no direction;
-// the handler always creates both send and recv transports.
+// CALL_JOIN_WITH_WEBRTC. No direction field — the handler always
+// creates both send and recv transports.
 type JoinWithWebRTCPayload struct {
 	CallRoomID string `json:"callRoomId"`
 }
 
-// CallDirection is the WebRTC transport direction. Closed enum, LOWER
-// case on the wire: send | recv (NOT the uppercase convention used by
-// CallType).
+// CallDirection is the WebRTC transport direction used on the media
+// service CreateWebRtcTransport RPC. Closed enum, LOWER case:
+// send | recv (NOT the uppercase convention used by CallType).
 type CallDirection string
 
 const (
@@ -263,27 +255,6 @@ const (
 // IsValid reports whether d is one of the known directions.
 func (d CallDirection) IsValid() bool {
 	return d == CallDirectionSend || d == CallDirectionRecv
-}
-
-// CreateWebRtcPayload is the inbound wire shape for CALL_CREATE_WEBRTC
-// sent by a participant (caller OR callee) to obtain a WebRTC transport
-// for sending or receiving media.
-type CreateWebRtcPayload struct {
-	CallRoomID string        `json:"callRoomId"`
-	Direction  CallDirection `json:"direction"`
-}
-
-// CallCreateWebRtcAckData is the `data` payload of the
-// CALL_CREATE_WEBRTC_ACK event, emitted to the requesting socket only.
-// It mirrors the media service's CreateWebRtcTransport response
-// verbatim — the ice/dtls fields are opaque JSON strings the client
-// parses for the mediasoup transport.
-type CallCreateWebRtcAckData struct {
-	ID             string `json:"id"`
-	Direction      string `json:"direction"`
-	IceParameters  string `json:"iceParameters"`
-	IceCandidates  string `json:"iceCandidates"`
-	DtlsParameters string `json:"dtlsParameters"`
 }
 
 // ConnectWebRtcTransportItem is one transport entry in a
@@ -504,19 +475,9 @@ type CallConsumeAckData struct {
 	Error         string    `json:"error,omitempty"`
 }
 
-// CallJoinAckData is the `data` payload of the CALL_JOIN_ACK event,
-// emitted to the joining socket only (per-device). RouterRtpCapabilities
-// is the opaque JSON string returned by the media service's CreateRoom
-// RPC, forwarded verbatim — the client parses it for device.load().
-type CallJoinAckData struct {
-	CallRoomID            string `json:"callRoomId"`
-	RouterRtpCapabilities string `json:"routerRtpCapabilities"`
-}
-
 // CallWebRtcTransportInfo is one transport descriptor nested under
-// JoinWithWebRTCAckData.sendTransport / recvTransport. Field names and
-// JSON tags match CallCreateWebRtcAckData minus direction (the parent
-// already distinguishes send vs recv).
+// JoinWithWebRTCAckData.sendTransport / recvTransport. The parent key
+// already distinguishes send vs recv, so there is no direction field.
 type CallWebRtcTransportInfo struct {
 	ID             string `json:"id"`
 	IceParameters  string `json:"iceParameters"`
