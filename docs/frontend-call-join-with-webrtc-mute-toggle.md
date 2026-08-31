@@ -1,15 +1,16 @@
-# Frontend: `call:join:with-webrtc` and `call:mute:toggle`
+# Frontend: join, connect, produce, mute
 
-Implementation spec for the two new call events. Use this instead of the
-legacy split events listed below.
+Implementation spec for the current call media path after `call:accepted`.
 
 **Audience.** Frontend / mobile call clients.
 
-**Wire rules (same as every other call event):**
+---
 
-- Inbound: emit the Socket.IO event **name** with **one JSON argument**.
-- Outbound: the gateway never emits on the call event name. Listen on the
-  fixed channel `message`. The real event is inside the envelope:
+## Wire rules
+
+- **Inbound:** emit the Socket.IO event **name** with **one JSON argument**.
+- **Outbound:** the gateway never emits on the call event name. Listen on
+  the fixed channel `message`. The real event is inside the envelope:
 
 ```json
 {
@@ -24,66 +25,86 @@ legacy split events listed below.
 - `callRoomId` is a server-generated **UUIDv7** (from `call:start` /
   `call:ringing` / `call:incoming` / `call:accepted`). Echo it as-is.
 - Opaque mediasoup blobs (`routerRtpCapabilities`, `iceParameters`,
-  `iceCandidates`, `dtlsParameters`, `rtpParameters`) are **JSON strings**,
-  not nested objects. `JSON.parse` them on the client.
+  `iceCandidates`, `dtlsParameters`, `rtpParameters`, `rtpCapabilities`)
+  are **JSON strings**, not nested objects. `JSON.parse` them on the client.
+- Switch on `envelope.event`, not only `status`. `call:notfound` uses
+  `status: "success"` on purpose so call existence cannot be probed.
+
+Error envelopes (`BAD_REQUEST`, `INTERNAL_SERVER_ERROR`) look like:
+
+```json
+{
+  "event": "BAD_REQUEST",
+  "status": "error",
+  "data": {
+    "code": "BAD_REQUEST",
+    "message": "The request was invalid."
+  }
+}
+```
+
+`code` is stable. `message` is generic; never field-level.
 
 ---
 
 ## What replaced what
 
-New clients must switch. `call:join` and `call:create:webrtc` have been
-**removed** — join is only `call:join:with-webrtc`. `call:mute` and
-`call:unmute` have been **removed** — mute/unmute is only
-`call:mute:toggle`.
+These inbound events have been **removed from the server**. Sending them
+does nothing.
 
-| New event (send this) | Replaces (stop sending) | Still listen for |
+| New event (send this) | Removed (do not send) | What you listen for now |
 | --- | --- | --- |
-| `call:join:with-webrtc` | `call:join` **and** both `call:create:webrtc` (`send` + `recv`) | `call:join:with-webrtc:ack` instead of `call:join:ack` and `call:create:webrtc:ack` |
+| `call:join:with-webrtc` | `call:join` | `call:join:with-webrtc:ack` instead of `call:join:ack` |
+| (same event also creates both transports) | `call:create:webrtc` (`send` **and** `recv`) | `sendTransport` / `recvTransport` on the ack instead of two `call:create:webrtc:ack` |
 | (same ack also carries producers) | `call:get:producers` **on join / reconnect** | `existingProducers` on the ack instead of `call:get:producers:ack` |
-| `call:mute:toggle` | `call:mute` **and** `call:unmute` | `call:mute:toggle:ack` to the sender; `call:muted` / `call:unmuted` to others |
+| `call:mute:toggle` | `call:mute` **and** `call:unmute` | `call:mute:toggle:ack` to the **sender**; `call:muted` / `call:unmuted` to **others** |
 
-**Not replaced** (keep using):
+`call:get:producers` is **not** deleted. Keep it as a rare poll fallback
+if `existingProducers` is empty and you know you missed producers. Do not
+call it on the normal join / reconnect path.
 
-| Event | Why it stays |
+### Not removed
+
+| Event | Status |
 | --- | --- |
-| `call:connect:webrtc` | DTLS handshake is still a separate step after the combined join |
-| `call:produce` / `call:consume` | Publish / subscribe are unchanged |
-| `call:set:preferred:layers` | Optional layer cap after consume |
-| `call:reconnected` | Send this **before** re-joining after a media drop |
-| `call:new:producer` | Live producer announcements after you are already in the call |
-| `call:muted` / `call:unmuted` | Other members still receive these after a toggle |
+| **`call:produce`** | **Stays.** Still required after connect to publish audio/video. Not deleted. |
+| `call:connect:webrtc` | Stays, but the **payload changed** (see §2). One event, exactly two transports. |
+| `call:consume` | Stays. Subscribe to `existingProducers` and later `call:new:producer`. |
+| `call:set:preferred:layers` | Stays. Optional layer cap after consume. |
+| `call:reconnected` | Stays. Send **before** re-joining after a media drop. |
+| `call:new:producer` | Stays. Live producer announcements after you are already in the call. |
+| `call:muted` / `call:unmuted` | Stays. Other members still receive these after a toggle. |
 
 ---
 
 ## 1. `call:join:with-webrtc`
 
-### Replaces
-
-One round-trip instead of three:
+Replaces `call:join` + both `call:create:webrtc` (`send` and `recv`).
+On join / reconnect it also replaces `call:get:producers`.
 
 ```
-OLD
+REMOVED
   call:join                  →  call:join:ack { callRoomId, routerRtpCapabilities }
   call:create:webrtc {send}  →  call:create:webrtc:ack { id, direction, ice… }
   call:create:webrtc {recv}  →  call:create:webrtc:ack { id, direction, ice… }
   call:get:producers         →  call:get:producers:ack { producers }   // on join / reconnect
 
-NEW
+CURRENT
   call:join:with-webrtc      →  call:join:with-webrtc:ack
                                 { callRoomId, routerRtpCapabilities,
                                   sendTransport, recvTransport, existingProducers }
 ```
 
-Do **not** emit `call:join` or `call:create:webrtc` — those events are
-gone. `CreateWebRtcTransport` is **not idempotent**: retrying
-`call:join:with-webrtc` creates extra transports.
+`CreateWebRtcTransport` is **not idempotent**. Retrying this event creates
+extra transports. Prefer `call:reconnected` then a single new join.
 
 ### When to send
 
-After `call:accepted` (both caller and callee).
+After `call:accepted` (caller and callee).
 
 On reconnect: `call:reconnected` first, then `call:join:with-webrtc`
-(fresh peer + both transports + other peers' producers).
+(fresh peer + both transports + other peers' producers). Do not reuse
+stale transport ids.
 
 ### Inbound (client → server)
 
@@ -97,14 +118,15 @@ Event name: `call:join:with-webrtc`
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `callRoomId` | string (UUIDv7) | yes | No `direction`. Server always creates **both** send and recv. |
+| `callRoomId` | string (UUIDv7) | yes | No `direction`. Server always creates **both** send and recv. Empty / whitespace / non-UUIDv7 → `BAD_REQUEST`. |
 
-Empty / missing `callRoomId` → `BAD_REQUEST`.
+Guard: room must exist (`RequireCall`). Membership is **not** required
+(membership is recorded on accept, not join).
 
 ### Success outbound
 
 Listen on `message` for `event: "call:join:with-webrtc:ack"`.
-Delivered **only to the joining socket** (`status: "success"`).
+Delivered **only to the joining socket**.
 
 ```json
 {
@@ -138,104 +160,191 @@ Delivered **only to the joining socket** (`status: "success"`).
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `routerRtpCapabilities` | string | Feed to `device.load({ routerRtpCapabilities: JSON.parse(...) })`. Same blob as old `call:join:ack`. |
-| `sendTransport` / `recvTransport` | object | ICE/DTLS fields (`id`, `iceParameters`, `iceCandidates`, `dtlsParameters`), **without** `direction` (the key already says send vs recv). Use `id` as `transportId` on `call:connect:webrtc` and `call:produce`. |
-| `existingProducers` | array | Same item shape as `call:get:producers:ack.producers`. Empty room is `[]`, never `null`. `kind` is `audio` \| `video`. `peerId` is media-owned (typically the producing device). |
+| `routerRtpCapabilities` | string | `device.load({ routerRtpCapabilities: JSON.parse(...) })` |
+| `sendTransport` / `recvTransport` | object | `id`, `iceParameters`, `iceCandidates`, `dtlsParameters`. No `direction` (the key already says send vs recv). Use `id` as `transportId` on `call:connect:webrtc` and `call:produce`. |
+| `existingProducers` | array | Same item shape as `call:get:producers:ack.producers`. Empty room is `[]`, never `null`. `kind` is `audio` \| `video`. `peerId` is media-owned (typically the producing device). GetProducers failure still acks with `[]`. |
 
 Client steps after the ack:
 
 1. `device.load` with `routerRtpCapabilities`.
 2. Create local send + recv mediasoup transports from the two descriptors.
 3. `call:connect:webrtc` with **both** transport ids (exactly two entries).
-4. `call:produce` on the send transport.
-5. `call:consume` each entry in `existingProducers` (and later
-   `call:new:producer` for live ones).
-
-`call:connect:webrtc` inbound (unchanged):
-
-```json
-{
-  "callRoomId": "...",
-  "transports": [
-    { "transportId": "<sendTransport.id>", "dtlsParameters": "{...}" },
-    { "transportId": "<recvTransport.id>", "dtlsParameters": "{...}" }
-  ]
-}
-```
+4. `call:produce` on the **send** transport (`call:produce` is still required).
+5. `call:consume` each entry in `existingProducers`, and later each
+   `call:new:producer`.
 
 ### Failures
 
 | Case | What you receive | Client action |
 | --- | --- | --- |
-| Decode / validation | `message` envelope `event: "BAD_REQUEST"`, `status: "error"` | Fix payload; do not retry the same bad body |
-| Call missing / expired / no access | `event: "call:notfound"`, `status: "success"`, `data: { "callRoomId": "..." }` | Tear down UI. This is **not** an error envelope |
-| Media / transport failure | `event: "INTERNAL_SERVER_ERROR"`, `status: "error"` | Treat as failed join. Retry creates extra transports — prefer `call:reconnected` then a single new `call:join:with-webrtc` |
-
-`call:notfound` uses `status: "success"` on purpose (access failures collapse
-to one shape so call existence cannot be probed). Switch on `envelope.event`,
-not only `status`.
-
-Error envelope `data`:
-
-```json
-{
-  "code": "BAD_REQUEST",
-  "message": "The request was invalid."
-}
-```
-
-`code` is stable. `message` is generic; never field-level.
-
-### Sequence (new path)
-
-```
-Caller/Callee  already has callRoomId from call:accepted
-
-Each party  →  call:join:with-webrtc   { callRoomId }
-            ←  call:join:with-webrtc:ack
-                 { callRoomId, routerRtpCapabilities,
-                   sendTransport, recvTransport, existingProducers }
-
-Each party  →  call:connect:webrtc     { callRoomId, transports: [send, recv] }
-            ←  call:connect:webrtc:ack { transports: [{ transportId, connected }] }
-
-Publisher   →  call:produce            { transportId: sendTransport.id, … }
-            ←  call:produce:ack        { producerId }
-Others      ←  call:new:producer       { producerId, kind }
-
-Listener    →  call:consume            for each existingProducers[] item
-               and for later call:new:producer
-```
+| Decode / validation | `BAD_REQUEST` | Fix payload; do not retry the same bad body |
+| Call missing / expired | `call:notfound` `{ callRoomId }` (`status: "success"`) | Tear down UI |
+| CreateRoom / transport RPC failure or empty transport id | `INTERNAL_SERVER_ERROR` | Failed join. Server runs `LeaveRoom` cleanup after a transport failure. Retry via `call:reconnected` then one new `call:join:with-webrtc` |
 
 ---
 
-## 2. `call:mute:toggle`
+## 2. `call:connect:webrtc`
 
-### Replaces
+Not replaced. Payload **changed**: connect **both** send and recv in
+**one** event. Do not send a single `{ transportId, dtlsParameters }`
+object.
 
-One event for mute and unmute (`call:mute` / `call:unmute` no longer exist):
-
-```
-OLD
-  mute    →  call:mute    { producerId, callRoomId }   →  others get call:muted
-  unmute  →  call:unmute  { producerId, callRoomId }   →  others get call:unmuted
-
-NEW
-  mute    →  call:mute:toggle { producerId, callRoomId, muted: true }
-          ←  call:mute:toggle:ack { callRoomId, muted: true }   (sender)
-          →  others get call:muted
-  unmute  →  call:mute:toggle { producerId, callRoomId, muted: false }
-          ←  call:mute:toggle:ack { callRoomId, muted: false }  (sender)
-          →  others get call:unmuted
-```
-
-`call:mute` and `call:unmute` are no longer handled. Outbound names for
-**other** participants stay `call:muted` / `call:unmuted`.
+Exactly **two** transports (send + recv). Duplicate `transportId` after
+trim → `BAD_REQUEST`. `dtlsParameters` is required as a non-empty string;
+the gateway does not parse DTLS.
 
 ### When to send
 
-After you have a `producerId` from `call:produce:ack` (or the producer you
-own).
+Immediately after `call:join:with-webrtc:ack`, once local mediasoup
+transports have DTLS parameters.
+
+### Inbound (client → server)
+
+Event name: `call:connect:webrtc`
+
+```json
+{
+  "callRoomId": "018f1234-5678-7890-abcd-ef1234567890",
+  "transports": [
+    {
+      "transportId": "<sendTransport.id>",
+      "dtlsParameters": "{...}"
+    },
+    {
+      "transportId": "<recvTransport.id>",
+      "dtlsParameters": "{...}"
+    }
+  ]
+}
+```
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `callRoomId` | string (UUIDv7) | yes | Same room as the join ack |
+| `transports` | array length **2** | yes | One send, one recv. Order does not matter; ids must be distinct |
+| `transports[].transportId` | string | yes | `sendTransport.id` / `recvTransport.id` from the join ack |
+| `transports[].dtlsParameters` | string | yes | Opaque JSON string from the local transport. Never a nested object |
+
+Guard: `RequireCallMember` (you must already be a recorded call member —
+after `call:accept` / start). Missing room or not a member →
+`call:notfound`.
+
+The two `ConnectWebRtcTransport` RPCs run **concurrently**. Any RPC
+error → `INTERNAL_SERVER_ERROR` (no ack).
+
+### Success outbound
+
+Listen on `message` for `event: "call:connect:webrtc:ack"`.
+Delivered **only to the requesting socket**.
+
+```json
+{
+  "event": "call:connect:webrtc:ack",
+  "status": "success",
+  "data": {
+    "transports": [
+      { "transportId": "send-transport-id", "connected": true },
+      { "transportId": "recv-transport-id", "connected": true }
+    ]
+  }
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `transports` | array | Same order as inbound. One entry per connected transport |
+| `transports[].transportId` | string | Echo of the inbound id (trimmed) |
+| `transports[].connected` | boolean | Forwarded from media. **`false` is not turned into an error.** The client decides how to handle it |
+
+### Failures
+
+| Case | What you receive | Client action |
+| --- | --- | --- |
+| Decode / not exactly 2 transports / missing ids / duplicate ids / empty DTLS / bad `callRoomId` | `BAD_REQUEST` | Fix payload |
+| Not a member / room gone | `call:notfound` `{ callRoomId }` | Tear down or re-join |
+| Media RPC error | `INTERNAL_SERVER_ERROR` | Treat connect as failed; do not produce yet |
+
+---
+
+## 3. `call:produce` — still required
+
+**Not removed.** After both transports are connected, publish with
+`call:produce` on the **send** transport. There is no combined
+join+produce event.
+
+### Inbound (client → server)
+
+Event name: `call:produce`
+
+```json
+{
+  "transportId": "<sendTransport.id>",
+  "callRoomId": "018f1234-5678-7890-abcd-ef1234567890",
+  "kind": "audio",
+  "rtpParameters": "{...}"
+}
+```
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `transportId` | string | yes | Must be `sendTransport.id` |
+| `callRoomId` | string (UUIDv7) | yes | |
+| `kind` | `audio` \| `video` | yes | Lowercase |
+| `rtpParameters` | string | yes | Opaque JSON string |
+
+### Success outbound
+
+**Sender** on `message`:
+
+```json
+{
+  "event": "call:produce:ack",
+  "status": "success",
+  "data": { "producerId": "..." }
+}
+```
+
+Keep `producerId` for `call:mute:toggle`.
+
+**Other members** on `message`:
+
+```json
+{
+  "event": "call:new:producer",
+  "status": "success",
+  "data": { "producerId": "...", "kind": "audio" }
+}
+```
+
+They `call:consume` that producer. The producing device does **not**
+receive `call:new:producer` for its own produce.
+
+---
+
+## 4. `call:mute:toggle`
+
+Replaces `call:mute` and `call:unmute`. Those events are gone.
+
+```
+REMOVED
+  mute    →  call:mute    { producerId, callRoomId }   →  others get call:muted
+  unmute  →  call:unmute  { producerId, callRoomId }   →  others get call:unmuted
+
+CURRENT
+  mute    →  call:mute:toggle { producerId, callRoomId, muted: true }
+          ←  call:mute:toggle:ack { callRoomId, muted: true }     (sender only)
+             others ← call:muted { callRoomId }
+
+  unmute  →  call:mute:toggle { producerId, callRoomId, muted: false }
+          ←  call:mute:toggle:ack { callRoomId, muted: false }    (sender only)
+             others ← call:unmuted { callRoomId }
+```
+
+### When to send
+
+After you have a `producerId` from `call:produce:ack` (or a producer you
+own). You must already be a call member (`call:accept` / start). Mute
+before membership → `call:notfound`.
 
 ### Inbound (client → server)
 
@@ -251,16 +360,16 @@ Event name: `call:mute:toggle`
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `producerId` | string | yes | From `call:produce:ack` |
+| `producerId` | string | yes | Opaque media id from `call:produce:ack`. Trim-empty → `BAD_REQUEST` |
 | `callRoomId` | string (UUIDv7) | yes | |
-| `muted` | boolean | yes | `true` = mute, `false` = unmute. **Must be present.** Omitting it is `BAD_REQUEST` (JSON `false` is valid; missing is not). |
+| `muted` | boolean | yes | `true` = mute, `false` = unmute. **Must be present.** JSON `false` is valid; omitting the field is `BAD_REQUEST` |
 
-### Success outbound — ack to the sender
+### Success outbound — sender
 
-Listen on `message` for `event: "call:mute:toggle:ack"` (`status: "success"`).
-Delivered **only to the requesting socket**. Treat this as confirmation
-that the media mute/unmute completed — do not wait on `call:muted` /
-`call:unmuted` (those go to **other** members only).
+Listen on `message` for `event: "call:mute:toggle:ack"`.
+Delivered **only to the requesting socket**. This is confirmation that
+the media mute/unmute completed. Do **not** wait for `call:muted` /
+`call:unmuted` on the sending device — those go to **other** members only.
 
 ```json
 {
@@ -276,9 +385,12 @@ that the media mute/unmute completed — do not wait on `call:muted` /
 | Field | Type | Notes |
 | --- | --- | --- |
 | `callRoomId` | string (UUIDv7) | Echo of the inbound room |
-| `muted` | boolean | Echo of the inbound flag (`true` = muted, `false` = unmuted) |
+| `muted` | boolean | Echo of the inbound flag |
 
-Other call members (your device excluded) receive, on `message`:
+### Success outbound — other members
+
+Your device is excluded. Payload is only `callRoomId` — map it to the
+producer you already track for that room.
 
 **Mute** (`muted: true`):
 
@@ -300,45 +412,74 @@ Other call members (your device excluded) receive, on `message`:
 }
 ```
 
-Payload is only `callRoomId` — map it to the producer you already track
-for that room.
-
 ### Failures
 
 | Case | What you receive | Client action |
 | --- | --- | --- |
-| Decode / missing `muted` / missing ids | `BAD_REQUEST` | Fix payload; revert optimistic mute |
-| Not a call member / room gone | `call:notfound` `{ callRoomId }` (`status: "success"`) | Revert optimistic mute; leave call UI if the room is gone |
-| Media RPC failure / `success: false` | `INTERNAL_SERVER_ERROR` | Revert optimistic mute; no `call:mute:toggle:ack` and no `call:muted` / `call:unmuted` was sent |
-
-You are a member only after a successful `call:accept` (callee) / start
-(caller). Mute before membership → `call:notfound`.
+| Decode / missing `muted` / missing ids / bad `callRoomId` | `BAD_REQUEST` | Fix payload; revert optimistic mute |
+| Not a member / room gone | `call:notfound` `{ callRoomId }` | Revert; leave call UI if the room is gone |
+| Media RPC error / `success: false` | `INTERNAL_SERVER_ERROR` | Revert. No ack and no `call:muted` / `call:unmuted` |
 
 ### Listener checklist
 
 | Role | Listen for |
 | --- | --- |
-| Sender of toggle | `call:mute:toggle:ack` on success. Also `BAD_REQUEST`, `INTERNAL_SERVER_ERROR`, `call:notfound`. |
-| Other members | `call:muted` / `call:unmuted`. |
+| Sender of toggle | `call:mute:toggle:ack`. Also `BAD_REQUEST`, `INTERNAL_SERVER_ERROR`, `call:notfound` |
+| Other members | `call:muted` / `call:unmuted` |
+
+---
+
+## Sequence (happy path)
+
+```
+Caller/Callee  already has callRoomId from call:accepted
+
+Each party  →  call:join:with-webrtc   { callRoomId }
+            ←  call:join:with-webrtc:ack
+                 { callRoomId, routerRtpCapabilities,
+                   sendTransport, recvTransport, existingProducers }
+
+Each party  →  call:connect:webrtc     { callRoomId, transports: [send, recv] }
+            ←  call:connect:webrtc:ack { transports: [{ transportId, connected }, …] }
+
+Publisher   →  call:produce            { transportId: sendTransport.id, kind, rtpParameters, callRoomId }
+            ←  call:produce:ack        { producerId }
+Others      ←  call:new:producer       { producerId, kind }
+
+Listener    →  call:consume            for each existingProducers[] item
+               and for later call:new:producer
+
+Anyone      →  call:mute:toggle        { producerId, callRoomId, muted }
+            ←  call:mute:toggle:ack    { callRoomId, muted }     (sender)
+Others      ←  call:muted / call:unmuted { callRoomId }
+```
+
+Reconnect: `call:reconnected` → `call:join:with-webrtc` (do not reuse
+stale transport ids) → `call:connect:webrtc` → `call:produce` again.
 
 ---
 
 ## Migration checklist
 
-- [ ] After `call:accepted`, send **one** `call:join:with-webrtc` (do not
-      send `call:join` or `call:create:webrtc` — those events are gone).
+- [ ] Stop sending `call:join` and `call:create:webrtc`. They are gone.
+- [ ] After `call:accepted`, send **one** `call:join:with-webrtc`.
 - [ ] Handle `call:join:with-webrtc:ack`: load device, build send+recv
-      transports, then `call:connect:webrtc` with both ids.
-- [ ] Consume `existingProducers` on the ack; keep listening for
-      `call:new:producer` afterwards.
-- [ ] Do not call `call:get:producers` on this join path (still fine as a
-      rare fallback if the array is empty and you know you missed producers).
-- [ ] Mute button sends `call:mute:toggle` with an explicit `muted` boolean.
-      Do not send `call:mute` / `call:unmute` (those events are gone).
+      transports.
+- [ ] Send `call:connect:webrtc` with **exactly two** entries in
+      `transports` (send + recv). Handle ack `{ transports: [{ transportId,
+      connected }] }`. `connected: false` is not an error envelope.
+- [ ] Still send `call:produce` on the send transport. It is **not**
+      removed.
+- [ ] Consume `existingProducers` on the join ack; keep listening for
+      `call:new:producer`.
+- [ ] Do not call `call:get:producers` on this join path (still valid as a
+      rare fallback).
+- [ ] Mute button sends `call:mute:toggle` with an explicit `muted`
+      boolean. Stop sending `call:mute` / `call:unmute`.
 - [ ] Confirm mute from `call:mute:toggle:ack` `{ callRoomId, muted }` on
-      the sending socket. Keep handling `call:muted` / `call:unmuted` from
-      other devices.
+      the sending socket. Keep handling `call:muted` / `call:unmuted`
+      from other devices.
 - [ ] Optimistic mute UI; revert on `BAD_REQUEST`, `call:notfound`, or
       `INTERNAL_SERVER_ERROR`.
-- [ ] Reconnect: `call:reconnected` → `call:join:with-webrtc` (do not reuse
-      stale transport ids).
+- [ ] Reconnect: `call:reconnected` → `call:join:with-webrtc` → connect →
+      produce.
