@@ -52,7 +52,6 @@ import (
 	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
 	calljoinwithwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoinwithwebrtc"
 	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
-	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
 	callmutetogglehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmutetoggle"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
@@ -61,7 +60,6 @@ import (
 	callsetpreferredlayershandler "socket-gateway-service/internal/interfaces/socketio/handler/callsetpreferredlayers"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
 	callstatushandler "socket-gateway-service/internal/interfaces/socketio/handler/callstatus"
-	callunmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callunmute"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chatleave"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
@@ -130,8 +128,6 @@ func provideRegistrars(
 	ccon *callconsumehandler.Handler,
 	cspl *callsetpreferredlayershandler.Handler,
 	cgp *callgetproducershandler.Handler,
-	cm *callmutehandler.Handler,
-	cmu *callunmutehandler.Handler,
 	cmt *callmutetogglehandler.Handler,
 	cst *callstatushandler.Handler,
 	crc *callreconnectedhandler.Handler,
@@ -163,7 +159,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, cjw, ccw, ccnw, cp, ccon, cspl, cgp, cm, cmu, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjn, cjw, ccw, ccnw, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -351,8 +347,6 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		event.CallLeaved:             room,
 		event.CallCreateWebRtc:       room,
 		event.CallConnectWebRtc:      room,
-		event.CallMute:               callSignal,
-		event.CallUnmute:             callSignal,
 		event.CallMuteToggle:         callSignal,
 		event.CallProduce:            callSignal,
 		event.CallConsume:            callSignal,

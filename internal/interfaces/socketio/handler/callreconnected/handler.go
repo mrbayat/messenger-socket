@@ -36,7 +36,7 @@
 //     success=false we LOG and PROCEED anyway (the peer is being torn
 //     down for a re-join regardless; partial media-service state is
 //     acceptable) — same choice as CALL_LEAVED, the opposite of
-//     CALL_MUTE.
+//     CALL_MUTE_TOGGLE.
 //
 //  7. Fan out CALL_RECONNECTED with { callRoomId } to each member via
 //     directed routing (RouteToDevice). A per-target routing failure is

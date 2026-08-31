@@ -33,7 +33,7 @@
 //  6. The gRPC bool-success result is the proto's anti-pattern. On
 //     success=false we LOG and PROCEED anyway (the user is leaving
 //     regardless; partial media-service state is acceptable) — this is
-//     the opposite of CALL_MUTE, which aborts.
+//     the opposite of CALL_MUTE_TOGGLE, which aborts.
 //
 //  7. Fan out CALL_ENDED { callRoomId, userId } to the remaining call
 //     members via directed routing (RouteToDevice per member). Member

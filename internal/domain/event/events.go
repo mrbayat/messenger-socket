@@ -947,40 +947,24 @@ const (
 	// (no one has produced yet).
 	CallGetProducersAck = "call:get:producers:ack"
 
-	// CallMute is sent (client → server) by a participant to mute a
-	// producer in the call. There is no ack to the muting client (it
-	// already updated its own UI), so there is intentionally no
-	// CallMuteAck constant; on success the other call members are
-	// notified with CallMuted. Failures still surface (call:notfound on
-	// access failure, INTERNAL_SERVER_ERROR on a media-service failure).
-	CallMute = "call:mute"
-
-	// CallMuted is emitted (server → every OTHER call member device,
-	// the muting device excluded) with { callRoomId } after a successful
-	// CallMute, so the remaining participants can refresh their UI.
-	CallMuted = "call:muted"
-
-	// CallUnmute is sent (client → server) by a participant to unmute a
-	// producer in the call — the exact mirror of CallMute, differing
-	// only in the media RPC it drives (UnmuteProducer). Same contract:
-	// no ack to the unmuting client (hence no CallUnmuteAck constant),
-	// a CallUnmuted fan-out to the other members on success. Failures
-	// still surface (call:notfound on access failure,
-	// INTERNAL_SERVER_ERROR on a media-service failure).
-	CallUnmute = "call:unmute"
-
-	// CallUnmuted is emitted (server → every OTHER call member device,
-	// the unmuting device excluded) with { callRoomId } after a
-	// successful CallUnmute — the mirror of CallMuted.
-	CallUnmuted = "call:unmuted"
-
 	// CallMuteToggle is sent (client → server) to mute OR unmute a
 	// producer in one event. Inbound: {producerId, callRoomId, muted}.
 	// muted=true → MuteProducer + CallMuted fan-out; muted=false →
-	// UnmuteProducer + CallUnmuted fan-out. Same fire-and-forget
-	// contract as CallMute / CallUnmute (no ack to the requesting
-	// socket).
+	// UnmuteProducer + CallUnmuted fan-out. Fire-and-forget: there is
+	// no ack to the requesting socket.
 	CallMuteToggle = "call:mute:toggle"
+
+	// CallMuted is emitted (server → every OTHER call member device,
+	// the requesting device excluded) with { callRoomId } after a
+	// successful CallMuteToggle with muted=true, so the remaining
+	// participants can refresh their UI.
+	CallMuted = "call:muted"
+
+	// CallUnmuted is emitted (server → every OTHER call member device,
+	// the requesting device excluded) with { callRoomId } after a
+	// successful CallMuteToggle with muted=false — the mirror of
+	// CallMuted.
+	CallUnmuted = "call:unmuted"
 
 	// CallReconnected is sent (client → server) by a participant whose
 	// media/signaling path recovered mid-call. The handler verifies the

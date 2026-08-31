@@ -31,8 +31,10 @@ legacy split events listed below.
 
 ## What replaced what
 
-New clients must switch. The old events stay on the server for older
-builds; **do not mix old and new on the same join / mute path**.
+New clients must switch. The old **join** events stay on the server for
+older builds; **do not mix old and new on the same join path**.
+`call:mute` and `call:unmute` have been **removed** — mute/unmute is only
+`call:mute:toggle`.
 
 | New event (send this) | Replaces (stop sending) | Still listen for |
 | --- | --- | --- |
@@ -212,7 +214,7 @@ Listener    →  call:consume            for each existingProducers[] item
 
 ### Replaces
 
-One event instead of two:
+One event for mute and unmute (`call:mute` / `call:unmute` no longer exist):
 
 ```
 OLD
@@ -224,13 +226,13 @@ NEW
   unmute  →  call:mute:toggle { producerId, callRoomId, muted: false }  →  others get call:unmuted
 ```
 
-Stop emitting `call:mute` and `call:unmute`. Outbound names for **other**
-participants stay `call:muted` / `call:unmuted`.
+`call:mute` and `call:unmute` are no longer handled. Outbound names for
+**other** participants stay `call:muted` / `call:unmuted`.
 
 ### When to send
 
 After you have a `producerId` from `call:produce:ack` (or the producer you
-own). Same moment you used to send `call:mute` / `call:unmute`.
+own).
 
 ### Inbound (client → server)
 
@@ -277,8 +279,8 @@ Other call members (your device excluded) receive, on `message`:
 }
 ```
 
-Same shapes as the old `call:mute` / `call:unmute` fan-out. Payload is
-only `callRoomId` — map it to the producer you already track for that room.
+Payload is only `callRoomId` — map it to the producer you already track
+for that room.
 
 ### Failures
 
@@ -296,7 +298,7 @@ You are a member only after a successful `call:accept` (callee) / start
 | Role | Listen for |
 | --- | --- |
 | Sender of toggle | `BAD_REQUEST`, `INTERNAL_SERVER_ERROR`, `call:notfound` only. No success ack. |
-| Other members | `call:muted` / `call:unmuted` — unchanged from the old mute/unmute path. |
+| Other members | `call:muted` / `call:unmuted`. |
 
 ---
 
@@ -311,7 +313,7 @@ You are a member only after a successful `call:accept` (callee) / start
 - [ ] Do not call `call:get:producers` on this join path (still fine as a
       rare fallback if the array is empty and you know you missed producers).
 - [ ] Mute button sends `call:mute:toggle` with an explicit `muted` boolean.
-      Stop sending `call:mute` / `call:unmute`.
+      Do not send `call:mute` / `call:unmute` (those events are gone).
 - [ ] Keep handling `call:muted` / `call:unmuted` from other devices.
 - [ ] Optimistic mute UI; revert on `BAD_REQUEST`, `call:notfound`, or
       `INTERNAL_SERVER_ERROR`.

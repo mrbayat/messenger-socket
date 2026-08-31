@@ -430,34 +430,12 @@ type CallEndedData struct {
 	UserID     string `json:"userId"`
 }
 
-// MuteProducerPayload is the inbound wire shape for CALL_MUTE — a
-// participant mutes a producer in the call. There is NO ack: success
-// is silent (the muting client already updated its own UI), so no
-// response data type accompanies this payload.
-type MuteProducerPayload struct {
-	ProducerID string `json:"producerId"`
-	CallRoomID string `json:"callRoomId"`
-}
-
-// UnmuteProducerPayload is the inbound wire shape for CALL_UNMUTE —
-// a participant unmutes a producer in the call. Field-identical to
-// MuteProducerPayload, and like it there is NO ack: success is silent.
-//
-// CallRoomID does double duty: the gateway resolves the call with it
-// to assert the sender is a member, then forwards it to the media
-// service as the RPC's room id.
-type UnmuteProducerPayload struct {
-	ProducerID string `json:"producerId"`
-	CallRoomID string `json:"callRoomId"`
-}
-
 // MuteTogglePayload is the inbound wire shape for CALL_MUTE_TOGGLE —
 // a single event that mutes OR unmutes a producer based on Muted.
 // Muted is a pointer so a missing field is distinguishable from
-// false (required; absence → BAD_REQUEST). Like CALL_MUTE /
-// CALL_UNMUTE there is NO ack to the requesting socket: success is
-// silent and other members are notified with CALL_MUTED or
-// CALL_UNMUTED.
+// false (required; absence → BAD_REQUEST). There is NO ack to the
+// requesting socket: success is silent and other members are notified
+// with CALL_MUTED or CALL_UNMUTED.
 type MuteTogglePayload struct {
 	ProducerID string `json:"producerId"`
 	CallRoomID string `json:"callRoomId"`

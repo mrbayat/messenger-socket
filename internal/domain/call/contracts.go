@@ -85,19 +85,6 @@ type GetProducersValidator interface {
 	Validate(p GetProducersPayload) error
 }
 
-// MuteProducerValidator is the structural validator for the CALL_MUTE
-// inbound payload. Same contract as the other call validators.
-type MuteProducerValidator interface {
-	Validate(p MuteProducerPayload) error
-}
-
-// UnmuteProducerValidator is the structural validator for the
-// CALL_UNMUTE inbound payload. Same contract as the other call
-// validators.
-type UnmuteProducerValidator interface {
-	Validate(p UnmuteProducerPayload) error
-}
-
 // MuteToggleValidator is the structural validator for the
 // CALL_MUTE_TOGGLE inbound payload. Same contract as the other call
 // validators.

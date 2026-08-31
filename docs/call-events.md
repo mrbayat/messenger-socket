@@ -109,8 +109,7 @@ events. Three names are dual-direction: `call:rejected`,
 | `call:consume` | `{ producerId, callRoomId, rtpCapabilities }` | `call:consume:ack` | Requesting socket |
 | `call:set:preferred:layers` | `{ callRoomId, consumerId, spatialLayer, temporalLayer? }` | `call:set:preferred:layers:ack` | Requesting socket |
 | `call:get:producers` | `{ callRoomId }` | `call:get:producers:ack` | Requesting socket |
-| `call:mute` | `{ producerId, callRoomId }` | `call:muted` `{ callRoomId }` | Every **other** call member (no ack to sender) |
-| `call:unmute` | `{ producerId, callRoomId }` | `call:unmuted` `{ callRoomId }` | Every **other** call member (no ack to sender) |
+| `call:mute:toggle` | `{ producerId, callRoomId, muted }` | `call:muted` / `call:unmuted` `{ callRoomId }` | Every **other** call member (no ack to sender) |
 | `call:status` | `{ callRoomId }` | `call:status:ack` | Requesting socket |
 | `call:reconnected` | `{ callRoomId }` | `call:reconnected` `{ callRoomId }` | Every **other** call member |
 | `call:leaved` | `{ callRoomId }` | `call:ended` `{ callRoomId, userId }` | Remaining members, or ringing callee devices if the caller cancelled while pending |
@@ -122,7 +121,7 @@ events. Three names are dual-direction: `call:rejected`,
 | `call:notfound` | `{ callRoomId }` | Access failure (missing room, wrong party, bad status, not a member). `status: "success"` — not an error envelope. |
 | `call:rejected` with empty `data` | `{}` | `call:start` when the callee has blocked the caller (no room created). |
 
-`call:mute` / `call:unmute` are the only inbound events that send **nothing
+`call:mute:toggle` is the only inbound event that sends **nothing
 back to the sender** on success.
 
 ---
@@ -173,7 +172,7 @@ same media steps**.
               ← call:set:preferred:layers:ack  { success, spatialLayer, temporalLayer }
                 (optional; caps adaptive ceiling on media-service — no layers-changed push)
 
-9.  Anyone    → call:mute / call:unmute   { producerId, callRoomId }
+9.  Anyone    → call:mute:toggle      { producerId, callRoomId, muted }
     Others    ← call:muted / call:unmuted { callRoomId }
 
 10. Anyone    → call:leaved           { callRoomId }
@@ -311,7 +310,7 @@ Every handler after `call:start` uses one of these. Failures all become
 | Guard | Assertion | Used by |
 | --- | --- | --- |
 | `RequireCall` | Room exists | `call:ringing:accepted`, `call:rejected`, `call:accept`, `call:join`, `call:join:with-webrtc`, `call:status`, `call:reconnected` |
-| `RequireCallMember` | Room exists **and** sender `deviceId` is in `call:members` | `call:create:webrtc`, `call:connect:webrtc`, `call:produce`, `call:consume`, `call:set:preferred:layers`, `call:get:producers`, `call:mute`, `call:unmute`, `call:leaved` |
+| `RequireCallMember` | Room exists **and** sender `deviceId` is in `call:members` | `call:create:webrtc`, `call:connect:webrtc`, `call:produce`, `call:consume`, `call:set:preferred:layers`, `call:get:producers`, `call:mute:toggle`, `call:leaved` |
 
 Status gates on top of `RequireCall`:
 
@@ -843,49 +842,9 @@ with the current proto it is typically the producing **device**).
 
 ---
 
-### 8.12 `call:mute` — mute a producer
+### 8.12 `call:mute:toggle` — mute or unmute a producer
 
-Package `callmute`. **No ack to the muting socket.**
-
-**Inbound** `{ "producerId": "...", "callRoomId": "..." }`
-
-**Guards** `RequireCallMember`.
-
-**Flow** `media.MuteProducer(roomId, deviceId, producerId)`. On
-`success: false` (including proto3 default false) → `INTERNAL_SERVER_ERROR`,
-no fan-out. Then `ListCallMembers` excluding the muting device.
-
-**Emits** `call:muted` `{ "callRoomId": "..." }` to every other member.
-Per-target failures are logged; the loop continues.
-
-Opposite of `call:leaved` on `success: false`: mute **aborts**, leave
-**proceeds**.
-
----
-
-### 8.13 `call:unmute` — unmute a producer
-
-Package `callunmute`. Mirror of mute.
-
-**Inbound** `{ "producerId": "...", "callRoomId": "..." }`
-
-**Guards** `RequireCallMember`.
-
-**Flow** `media.UnmuteProducer(roomId, deviceId, producerId)` then the same
-member listing.
-
-**Emits** `call:unmuted` `{ "callRoomId": "..." }` to every other member.
-
-`UnmuteProducerRequest` in `media.proto` uses camelCase field names
-(`roomId`, `deviceId`, `producerId`); Go identifiers and JSON names match
-snake_case siblings.
-
----
-
-### 8.13b `call:mute:toggle` — mute or unmute in one event
-
-Package `callmutetoggle`. Combines `call:mute` and `call:unmute`.
-**No ack to the requesting socket.**
+Package `callmutetoggle`. **No ack to the requesting socket.**
 
 **Inbound**
 
@@ -905,10 +864,19 @@ Package `callmutetoggle`. Combines `call:mute` and `call:unmute`.
 - `muted: true` → `media.MuteProducer(...)` then fan-out `call:muted`
 - `muted: false` → `media.UnmuteProducer(...)` then fan-out `call:unmuted`
 
-On `success: false` → `INTERNAL_SERVER_ERROR`, no fan-out.
+On `success: false` (including proto3 default false) → `INTERNAL_SERVER_ERROR`,
+no fan-out. Then `ListCallMembers` excluding the requesting device.
 
 **Emits** `call:muted` or `call:unmuted` `{ "callRoomId": "..." }` to every
-other member (requesting device excluded).
+other member (requesting device excluded). Per-target failures are logged;
+the loop continues.
+
+Opposite of `call:leaved` on `success: false`: mute **aborts**, leave
+**proceeds**.
+
+`UnmuteProducerRequest` in `media.proto` uses camelCase field names
+(`roomId`, `deviceId`, `producerId`); Go identifiers and JSON names match
+snake_case siblings.
 
 ---
 
@@ -1087,8 +1055,7 @@ and swallowed.
 | `call:consume` | `{ producerId, callRoomId, rtpCapabilities }` |
 | `call:set:preferred:layers` | `{ callRoomId, consumerId, spatialLayer, temporalLayer? }` |
 | `call:get:producers` | `{ callRoomId }` |
-| `call:mute` | `{ producerId, callRoomId }` |
-| `call:unmute` | `{ producerId, callRoomId }` |
+| `call:mute:toggle` | `{ producerId, callRoomId, muted }` |
 | `call:status` | `{ callRoomId }` |
 | `call:reconnected` | `{ callRoomId }` |
 | `call:leaved` | `{ callRoomId }` |

@@ -33,7 +33,6 @@ import (
 	calljoinwithwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/calljoinwithwebrtcvalidator"
 	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
 	callmutetogglevalidatorsvc "socket-gateway-service/internal/application/service/callmutetogglevalidator"
-	callmutevalidatorsvc "socket-gateway-service/internal/application/service/callmutevalidator"
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
 	callreconnectedvalidatorsvc "socket-gateway-service/internal/application/service/callreconnectedvalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
@@ -42,7 +41,6 @@ import (
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	callstatusvalidatorsvc "socket-gateway-service/internal/application/service/callstatusvalidator"
-	callunmutevalidatorsvc "socket-gateway-service/internal/application/service/callunmutevalidator"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
@@ -135,7 +133,6 @@ import (
 	calljoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoin"
 	calljoinwithwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/calljoinwithwebrtc"
 	callleavedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callleaved"
-	callmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmute"
 	callmutetogglehandler "socket-gateway-service/internal/interfaces/socketio/handler/callmutetoggle"
 	callproducehandler "socket-gateway-service/internal/interfaces/socketio/handler/callproduce"
 	callreconnectedhandler "socket-gateway-service/internal/interfaces/socketio/handler/callreconnected"
@@ -144,7 +141,6 @@ import (
 	callsetpreferredlayershandler "socket-gateway-service/internal/interfaces/socketio/handler/callsetpreferredlayers"
 	callstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/callstart"
 	callstatushandler "socket-gateway-service/internal/interfaces/socketio/handler/callstatus"
-	callunmutehandler "socket-gateway-service/internal/interfaces/socketio/handler/callunmute"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chatjoin"
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chatleave"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chattypingend"
@@ -532,22 +528,9 @@ var handlersSet = wire.NewSet(
 
 	callgetproducershandler.NewHandler,
 
-	// CALL_MUTE (inbound) — mute a producer. First fire-and-forget call
-	// event: success emits nothing; only failures surface.
-	callmutevalidatorsvc.NewService,
-	wire.Bind(new(call.MuteProducerValidator), new(*callmutevalidatorsvc.Service)),
-
-	callmutehandler.NewHandler,
-
-	// CALL_UNMUTE (inbound) — unmute a producer. Mirror of CALL_MUTE,
-	// same fire-and-forget contract; only the media RPC differs.
-	callunmutevalidatorsvc.NewService,
-	wire.Bind(new(call.UnmuteProducerValidator), new(*callunmutevalidatorsvc.Service)),
-
-	callunmutehandler.NewHandler,
-
 	// CALL_MUTE_TOGGLE (inbound) — mute OR unmute via muted bool.
-	// Same fire-and-forget contract as CALL_MUTE / CALL_UNMUTE.
+	// Fire-and-forget: success emits nothing to the sender; other
+	// members get CALL_MUTED / CALL_UNMUTED.
 	callmutetogglevalidatorsvc.NewService,
 	wire.Bind(new(call.MuteToggleValidator), new(*callmutetogglevalidatorsvc.Service)),
 

@@ -1,9 +1,8 @@
 // Package callmutetoggle contains the Socket.IO event handler for the
 // inbound CALL_MUTE_TOGGLE event — a participant mutes OR unmutes a
-// producer in one shot, selected by the inbound `muted` flag. Same
-// contract as CALL_MUTE / CALL_UNMUTE: no ack to the requesting socket;
-// other call members are notified with CALL_MUTED or CALL_UNMUTED.
-// The orchestration:
+// producer in one shot, selected by the inbound `muted` flag. There is
+// no ack to the requesting socket; other call members are notified
+// with CALL_MUTED or CALL_UNMUTED. The orchestration:
 //
 //  1. Decode → BAD_REQUEST on failure.
 //
@@ -17,7 +16,7 @@
 //
 //  5. Call MuteProducer (muted=true) or UnmuteProducer (muted=false).
 //
-//  6. Failure handling mirrors CALL_MUTE:
+//  6. Failure handling:
 //     - RPC error → return it (recovery wrapper → INTERNAL_SERVER_ERROR).
 //     - success=false → log + EmitInternalError.
 //
