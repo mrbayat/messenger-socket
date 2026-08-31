@@ -39,6 +39,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/matfagroup/otelkit/logkit"
 	"github.com/matfagroup/otelkit/wskit"
@@ -141,7 +142,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-	callRoomID := payload.CallRoomID
+	callRoomID := strings.TrimSpace(payload.CallRoomID)
 
 	// The call room must exist AND this device must be a recorded call
 	// member; any RequireCallMember failure emits the categorical
@@ -157,18 +158,19 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	g, gctx := errgroup.WithContext(ctx)
 	for i, t := range payload.Transports {
 		i, t := i, t
+		transportID := strings.TrimSpace(t.TransportID)
 		g.Go(func() error {
 			resp, err := h.media.ConnectWebRtcTransport(gctx, &mediapb.ConnectWebRtcTransportRequest{
 				RoomId:         callRoomID,
 				DeviceId:       session.DeviceID,
-				TransportId:    t.TransportID,
+				TransportId:    transportID,
 				DtlsParameters: t.DtlsParameters,
 			})
 			if err != nil {
-				return fmt.Errorf("transport %s: %w", t.TransportID, err)
+				return fmt.Errorf("transport %s: %w", transportID, err)
 			}
 			results[i] = call.CallConnectWebRtcTransportResult{
-				TransportID: t.TransportID,
+				TransportID: transportID,
 				Connected:   resp.GetConnected(),
 			}
 			return nil

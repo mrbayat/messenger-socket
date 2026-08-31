@@ -10,8 +10,11 @@ package callmutetogglevalidator
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 
 	"socket-gateway-service/internal/domain/call"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
 // Service is the canonical call.MuteToggleValidator implementation.
@@ -22,18 +25,29 @@ type Service struct{}
 func NewService() *Service { return &Service{} }
 
 // Validate checks the required fields of a CALL_MUTE_TOGGLE payload.
-// Muted must be present (pointer non-nil); both true and false are valid.
+// callRoomId is generated server-side as UUIDv7 (RFC 9562); anything
+// else is a structural reject. Muted must be present (pointer
+// non-nil); both true and false are valid. All violations are composed
+// via errors.Join so server-side diagnostics see every field error at
+// once.
 func (*Service) Validate(p call.MuteTogglePayload) error {
 	var errs []error
-	if p.ProducerID == "" {
+
+	if strings.TrimSpace(p.ProducerID) == "" {
 		errs = append(errs, errors.New("producerId: required"))
 	}
-	if p.CallRoomID == "" {
+
+	callRoomID := strings.TrimSpace(p.CallRoomID)
+	if callRoomID == "" {
 		errs = append(errs, errors.New("callRoomId: required"))
+	} else if !domainuuid.IsValidV7(callRoomID) {
+		errs = append(errs, fmt.Errorf("callRoomId: must be a valid uuidv7 (got %q)", p.CallRoomID))
 	}
+
 	if p.Muted == nil {
 		errs = append(errs, errors.New("muted: required"))
 	}
+
 	return errors.Join(errs...)
 }
 

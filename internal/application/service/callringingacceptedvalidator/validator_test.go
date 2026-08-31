@@ -10,6 +10,10 @@ import (
 	"socket-gateway-service/internal/domain/call"
 )
 
+// Canonical UUIDv7 (version nibble 7, RFC 4122 variant). Matches the
+// server-side NewCallRoomID generator's hyphenated 8-4-4-4-12 form.
+const validCallRoomID = "018f1234-5678-7890-abcd-ef1234567890"
+
 func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	svc := callringingacceptedvalidator.NewService()
 
@@ -17,8 +21,9 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 		name    string
 		payload call.RingingAcceptedCallPayload
 	}{
-		{"baseline", call.RingingAcceptedCallPayload{CallRoomID: "room-1"}},
-		{"unicode_room_id", call.RingingAcceptedCallPayload{CallRoomID: "اتاق-🚀"}},
+		{"baseline", call.RingingAcceptedCallPayload{CallRoomID: validCallRoomID}},
+		{"uppercase_hex", call.RingingAcceptedCallPayload{CallRoomID: "018F1234-5678-7890-ABCD-EF1234567890"}},
+		{"padded_whitespace", call.RingingAcceptedCallPayload{CallRoomID: "  " + validCallRoomID + "  "}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.NoError(t, svc.Validate(tc.payload))
@@ -26,10 +31,48 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	}
 }
 
-func TestUnit_EmptyCallRoomID_ReturnError(t *testing.T) {
+func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 	svc := callringingacceptedvalidator.NewService()
 
-	err := svc.Validate(call.RingingAcceptedCallPayload{})
-	require.Error(t, err)
-	assert.ErrorContains(t, err, "callRoomId: required")
+	cases := []struct {
+		name     string
+		payload  call.RingingAcceptedCallPayload
+		contains []string
+	}{
+		{
+			name:     "missing_call_room_id",
+			payload:  call.RingingAcceptedCallPayload{},
+			contains: []string{"callRoomId: required"},
+		},
+		{
+			name:     "whitespace_only_call_room_id",
+			payload:  call.RingingAcceptedCallPayload{CallRoomID: "   "},
+			contains: []string{"callRoomId: required"},
+		},
+		{
+			name:     "invalid_call_room_id",
+			payload:  call.RingingAcceptedCallPayload{CallRoomID: "not-uuid"},
+			contains: []string{"callRoomId: must be a valid uuidv7"},
+		},
+		{
+			name:     "uuid_v4_rejected",
+			payload:  call.RingingAcceptedCallPayload{CallRoomID: "550e8400-e29b-41d4-a716-446655440000"},
+			contains: []string{"callRoomId: must be a valid uuidv7"},
+		},
+		{
+			name:     "legacy_opaque_room_id_rejected",
+			payload:  call.RingingAcceptedCallPayload{CallRoomID: "room-1"},
+			contains: []string{"callRoomId: must be a valid uuidv7"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := svc.Validate(tc.payload)
+			require.Error(t, err)
+			for _, want := range tc.contains {
+				assert.ErrorContains(t, err, want)
+			}
+		})
+	}
 }

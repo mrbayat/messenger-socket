@@ -10,11 +10,13 @@
 package callstartvalidator
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
+	"strings"
 
 	"socket-gateway-service/internal/domain/call"
+	domainciphertext "socket-gateway-service/internal/domain/ciphertext"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
 // Service is the canonical call.StartCallValidator implementation.
@@ -25,8 +27,10 @@ type Service struct{}
 func NewService() *Service { return &Service{} }
 
 // Validate checks the required fields and enum membership of a
-// CALL_START payload. All violations are composed via errors.Join so
-// server-side diagnostics see every field error at once.
+// CALL_START payload. calleeId is a user id (UUIDv7). Envelopes are
+// capped at MaxEnvelopesPerCallStart (3). All violations are composed
+// via errors.Join so server-side diagnostics see every field error at
+// once.
 //
 // Self-call (calleeId == callerUserId) is NOT checked here — the
 // validator is pure and has no knowledge of the authenticated caller.
@@ -34,9 +38,13 @@ func NewService() *Service { return &Service{} }
 func (*Service) Validate(p call.StartCallPayload) error {
 	var errs []error
 
-	if p.CalleeID == "" {
+	calleeID := strings.TrimSpace(p.CalleeID)
+	if calleeID == "" {
 		errs = append(errs, errors.New("calleeId: required"))
+	} else if !domainuuid.IsValidV7(calleeID) {
+		errs = append(errs, fmt.Errorf("calleeId: must be a valid uuidv7 (got %q)", p.CalleeID))
 	}
+
 	if p.CallType == "" {
 		errs = append(errs, errors.New("callType: required"))
 	} else if !p.CallType.IsValid() {
@@ -65,20 +73,17 @@ func validateEnvelopes(envelopes []call.CallStartEnvelope) error {
 	}
 
 	for i, e := range envelopes {
-		if e.ReceiverDeviceID == "" {
+		deviceID := strings.TrimSpace(e.ReceiverDeviceID)
+		if deviceID == "" {
 			errs = append(errs, fmt.Errorf("envelopes[%d].receiverDeviceID: required", i))
-		} else if len(e.ReceiverDeviceID) > call.MaxCallStartReceiverDeviceIDLen {
+		} else if !domainuuid.IsValidV7(deviceID) {
+			errs = append(errs, fmt.Errorf("envelopes[%d].receiverDeviceID: must be a valid uuidv7 (got %q)", i, e.ReceiverDeviceID))
+		} else if len(deviceID) > call.MaxCallStartReceiverDeviceIDLen {
 			errs = append(errs, fmt.Errorf("envelopes[%d].receiverDeviceID: exceeds maximum length of %d", i, call.MaxCallStartReceiverDeviceIDLen))
 		}
-		if e.Ciphertext == "" {
-			errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: required", i))
-		} else {
-			if len(e.Ciphertext) > call.MaxCallStartCiphertextLen {
-				errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: exceeds maximum length of %d", i, call.MaxCallStartCiphertextLen))
-			}
-			if _, err := base64.StdEncoding.DecodeString(e.Ciphertext); err != nil {
-				errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: invalid-base64", i))
-			}
+
+		if err := domainciphertext.Validate(e.Ciphertext); err != nil {
+			errs = append(errs, fmt.Errorf("envelopes[%d].ciphertext: %s", i, err.Error()))
 		}
 	}
 

@@ -13,8 +13,11 @@ package callsetpreferredlayersvalidator
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 
 	"socket-gateway-service/internal/domain/call"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
 // Service is the canonical call.SetPreferredLayersValidator
@@ -25,19 +28,29 @@ type Service struct{}
 func NewService() *Service { return &Service{} }
 
 // Validate checks the required fields of a CALL_SET_PREFERRED_LAYERS
-// payload. temporalLayer is optional when nil; when present any int32
-// (including 0) is accepted.
+// payload. callRoomId is generated server-side as UUIDv7 (RFC 9562);
+// anything else is a structural reject. temporalLayer is optional when
+// nil; when present any int32 (including 0) is accepted. All
+// violations are composed via errors.Join so server-side diagnostics
+// see every field error at once.
 func (*Service) Validate(p call.SetPreferredLayersPayload) error {
 	var errs []error
-	if p.CallRoomID == "" {
+
+	callRoomID := strings.TrimSpace(p.CallRoomID)
+	if callRoomID == "" {
 		errs = append(errs, errors.New("callRoomId: required"))
+	} else if !domainuuid.IsValidV7(callRoomID) {
+		errs = append(errs, fmt.Errorf("callRoomId: must be a valid uuidv7 (got %q)", p.CallRoomID))
 	}
-	if p.ConsumerID == "" {
+
+	if strings.TrimSpace(p.ConsumerID) == "" {
 		errs = append(errs, errors.New("consumerId: required"))
 	}
+
 	if p.SpatialLayer == nil {
 		errs = append(errs, errors.New("spatialLayer: required"))
 	}
+
 	return errors.Join(errs...)
 }
 

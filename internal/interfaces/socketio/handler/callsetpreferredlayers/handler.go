@@ -31,6 +31,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strings"
 
 	"github.com/matfagroup/otelkit/logkit"
 	"github.com/matfagroup/otelkit/wskit"
@@ -119,12 +120,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-	callRoomID := payload.CallRoomID
+	callRoomID := strings.TrimSpace(payload.CallRoomID)
+	consumerID := strings.TrimSpace(payload.ConsumerID)
 
 	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
 		slog.Warn("call:set:preferred:layers not found",
 			"socket_id", socketID, "user_id", userID, "call_room_id", callRoomID,
-			"consumer_id", payload.ConsumerID, "error", err.Error())
+			"consumer_id", consumerID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
@@ -132,7 +134,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	req := &mediapb.SetConsumerPreferredLayersRequest{
 		RoomId:       callRoomID,
 		DeviceId:     session.DeviceID,
-		ConsumerId:   payload.ConsumerID,
+		ConsumerId:   consumerID,
 		SpatialLayer: *payload.SpatialLayer,
 	}
 	if payload.TemporalLayer != nil {
@@ -148,7 +150,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if !resp.GetSuccess() {
 		slog.Warn("call:set:preferred:layers: media returned success=false",
 			"socket_id", socketID, "user_id", userID, "call_room_id", callRoomID,
-			"consumer_id", payload.ConsumerID)
+			"consumer_id", consumerID)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
@@ -164,7 +166,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	slog.Info("call:set:preferred:layers success",
 		"socket_id", socketID, "user_id", userID, "call_room_id", callRoomID,
-		"consumer_id", payload.ConsumerID, "spatial_layer", data.SpatialLayer)
+		"consumer_id", consumerID, "spatial_layer", data.SpatialLayer)
 	return nil
 }
 

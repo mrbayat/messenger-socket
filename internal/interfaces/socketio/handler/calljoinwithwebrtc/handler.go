@@ -43,6 +43,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/matfagroup/otelkit/wskit"
@@ -133,7 +134,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-	callRoomID := payload.CallRoomID
+	callRoomID := strings.TrimSpace(payload.CallRoomID)
 
 	if _, err := h.callState.RequireCall(ctx, callRoomID); err != nil {
 		slog.Warn("call:join:with-webrtc not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "error", err.Error())

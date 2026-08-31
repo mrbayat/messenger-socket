@@ -10,23 +10,34 @@ import (
 
 	"socket-gateway-service/internal/application/service/callstartvalidator"
 	"socket-gateway-service/internal/domain/call"
+	domainciphertext "socket-gateway-service/internal/domain/ciphertext"
+)
+
+// Canonical UUIDv7s (version nibble 7, RFC 4122 variant).
+const (
+	validCalleeID  = "018f1234-5678-7890-abcd-ef1234567890"
+	validDeviceID  = "018f1234-5678-7890-abcd-ef1234567891"
+	validDeviceID2 = "018f1234-5678-7890-abcd-ef1234567892"
+	validDeviceID3 = "018f1234-5678-7890-abcd-ef1234567893"
 )
 
 func validEnvelope() call.CallStartEnvelope {
-	return call.CallStartEnvelope{ReceiverDeviceID: "receiver-device-1", Ciphertext: "YWJj"}
+	return call.CallStartEnvelope{ReceiverDeviceID: validDeviceID, Ciphertext: "YWJj"}
 }
 
 func envelopes(n int) []call.CallStartEnvelope {
+	ids := []string{validDeviceID, validDeviceID2, validDeviceID3, "018f1234-5678-7890-abcd-ef1234567894"}
 	out := make([]call.CallStartEnvelope, 0, n)
 	for i := 0; i < n; i++ {
-		out = append(out, validEnvelope())
+		id := ids[i%len(ids)]
+		out = append(out, call.CallStartEnvelope{ReceiverDeviceID: id, Ciphertext: "YWJj"})
 	}
 	return out
 }
 
 func validPayload() call.StartCallPayload {
 	return call.StartCallPayload{
-		CalleeID:  "callee-1",
+		CalleeID:  validCalleeID,
 		CallType:  call.CallTypeVoice,
 		ChatType:  call.ChatTypeDirect,
 		Envelopes: []call.CallStartEnvelope{validEnvelope()},
@@ -35,10 +46,6 @@ func validPayload() call.StartCallPayload {
 
 func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	svc := callstartvalidator.NewService()
-
-	// Valid base64 string longer than the ciphertext cap would only
-	// trip the length rule, so keep valid ciphertexts within bounds.
-	maxLenDeviceID := strings.Repeat("d", call.MaxCallStartReceiverDeviceIDLen)
 
 	cases := []struct {
 		name    string
@@ -63,22 +70,28 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 			}(),
 		},
 		{
-			name: "device_id_at_max_length",
+			name: "uppercase_hex_callee_id",
 			payload: func() call.StartCallPayload {
 				p := validPayload()
-				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: maxLenDeviceID, Ciphertext: "YWJj"}}
+				p.CalleeID = "018F1234-5678-7890-ABCD-EF1234567890"
+				return p
+			}(),
+		},
+		{
+			name: "padded_whitespace_callee_id",
+			payload: func() call.StartCallPayload {
+				p := validPayload()
+				p.CalleeID = "  " + validCalleeID + "  "
 				return p
 			}(),
 		},
 		{
 			name: "ciphertext_at_max_length_still_valid_base64",
 			payload: func() call.StartCallPayload {
-				// 453 bytes -> 604 base64 chars, above the 600 cap would fail;
-				// choose a size that encodes to exactly the cap.
-				raw := make([]byte, (call.MaxCallStartCiphertextLen/4)*3)
+				raw := make([]byte, (domainciphertext.MaxLen/4)*3)
 				ct := base64.StdEncoding.EncodeToString(raw)
 				p := validPayload()
-				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: "d", Ciphertext: ct}}
+				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: validDeviceID, Ciphertext: ct}}
 				return p
 			}(),
 		},
@@ -100,6 +113,11 @@ func TestUnit_InvalidTopLevelFields_ReturnError(t *testing.T) {
 		contains []string
 	}{
 		{"empty_callee_id", func(p *call.StartCallPayload) { p.CalleeID = "" }, []string{"calleeId: required"}},
+		{"whitespace_only_callee_id", func(p *call.StartCallPayload) { p.CalleeID = "   " }, []string{"calleeId: required"}},
+		{"invalid_callee_id", func(p *call.StartCallPayload) { p.CalleeID = "callee-1" }, []string{"calleeId: must be a valid uuidv7"}},
+		{"uuid_v4_callee_id", func(p *call.StartCallPayload) {
+			p.CalleeID = "550e8400-e29b-41d4-a716-446655440000"
+		}, []string{"calleeId: must be a valid uuidv7"}},
 		{"empty_call_type", func(p *call.StartCallPayload) { p.CallType = "" }, []string{"callType: required"}},
 		{"invalid_call_type_enum", func(p *call.StartCallPayload) { p.CallType = "TELEPATHY" }, []string{"callType: invalid-enum"}},
 		{"empty_chat_type", func(p *call.StartCallPayload) { p.ChatType = "" }, []string{"chatType: required"}},
@@ -152,38 +170,47 @@ func TestUnit_InvalidEnvelopes_ReturnError(t *testing.T) {
 			contains: []string{"envelopes[0].receiverDeviceID: required"},
 		},
 		{
-			name: "receiver_device_id_over_max_length",
+			name: "whitespace_only_receiver_device_id",
 			mutate: func(p *call.StartCallPayload) {
-				p.Envelopes = []call.CallStartEnvelope{{
-					ReceiverDeviceID: strings.Repeat("d", call.MaxCallStartReceiverDeviceIDLen+1),
-					Ciphertext:       "YWJj",
-				}}
+				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: "   ", Ciphertext: "YWJj"}}
 			},
-			contains: []string{"envelopes[0].receiverDeviceID: exceeds maximum length of 200"},
+			contains: []string{"envelopes[0].receiverDeviceID: required"},
+		},
+		{
+			name: "invalid_receiver_device_id",
+			mutate: func(p *call.StartCallPayload) {
+				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: "device-1", Ciphertext: "YWJj"}}
+			},
+			contains: []string{"envelopes[0].receiverDeviceID: must be a valid uuidv7"},
 		},
 		{
 			name: "missing_ciphertext",
 			mutate: func(p *call.StartCallPayload) {
-				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: "d"}}
+				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: validDeviceID}}
 			},
 			contains: []string{"envelopes[0].ciphertext: required"},
 		},
 		{
+			name: "whitespace_only_ciphertext",
+			mutate: func(p *call.StartCallPayload) {
+				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: validDeviceID, Ciphertext: "   "}}
+			},
+			contains: []string{"envelopes[0].ciphertext: invalid-base64"},
+		},
+		{
 			name: "ciphertext_invalid_base64",
 			mutate: func(p *call.StartCallPayload) {
-				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: "d", Ciphertext: "@@@not-base64@@@"}}
+				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: validDeviceID, Ciphertext: "@@@not-base64@@@"}}
 			},
 			contains: []string{"envelopes[0].ciphertext: invalid-base64"},
 		},
 		{
 			name: "ciphertext_over_max_length",
 			mutate: func(p *call.StartCallPayload) {
-				// Valid base64 longer than the cap: only the length rule trips.
-				raw := make([]byte, call.MaxCallStartCiphertextLen) // encodes to > cap chars
-				ct := base64.StdEncoding.EncodeToString(raw)
-				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: "d", Ciphertext: ct}}
+				ct := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("x", domainciphertext.MaxLen)))
+				p.Envelopes = []call.CallStartEnvelope{{ReceiverDeviceID: validDeviceID, Ciphertext: ct}}
 			},
-			contains: []string{"envelopes[0].ciphertext: exceeds maximum length of 600"},
+			contains: []string{"envelopes[0].ciphertext: exceeds maximum length of 65536"},
 		},
 		{
 			name: "over_cap_and_structural_together",

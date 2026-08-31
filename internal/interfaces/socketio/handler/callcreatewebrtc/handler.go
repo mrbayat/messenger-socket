@@ -43,6 +43,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strings"
 
 	"github.com/matfagroup/otelkit/logkit"
 
@@ -145,7 +146,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-	callRoomID := payload.CallRoomID
+	callRoomID := strings.TrimSpace(payload.CallRoomID)
 
 	// The call room must exist AND this device must be a recorded call
 	// member; any RequireCallMember failure emits the categorical

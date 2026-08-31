@@ -10,10 +10,14 @@ import (
 	"socket-gateway-service/internal/domain/call"
 )
 
+// Canonical UUIDv7 (version nibble 7, RFC 4122 variant). Matches the
+// server-side NewCallRoomID generator's hyphenated 8-4-4-4-12 form.
+const validCallRoomID = "018f1234-5678-7890-abcd-ef1234567890"
+
 func validPayload() call.ProducePayload {
 	return call.ProducePayload{
 		TransportID:   "transport-1",
-		CallRoomID:    "room-1",
+		CallRoomID:    validCallRoomID,
 		Kind:          call.MediaKindAudio,
 		RtpParameters: "{\"codecs\":[]}",
 	}
@@ -36,11 +40,18 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 			}(),
 		},
 		{
-			name: "unicode_ids",
+			name: "uppercase_hex_room_id",
 			payload: func() call.ProducePayload {
 				p := validPayload()
-				p.TransportID = "حمل-🚚"
-				p.CallRoomID = "اتاق-🚀"
+				p.CallRoomID = "018F1234-5678-7890-ABCD-EF1234567890"
+				return p
+			}(),
+		},
+		{
+			name: "padded_whitespace_room_id",
+			payload: func() call.ProducePayload {
+				p := validPayload()
+				p.CallRoomID = "  " + validCallRoomID + "  "
 				return p
 			}(),
 		},
@@ -62,11 +73,21 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 		contains []string
 	}{
 		{"empty_transport_id", func(p *call.ProducePayload) { p.TransportID = "" }, []string{"transportId: required"}},
+		{"whitespace_only_transport_id", func(p *call.ProducePayload) { p.TransportID = "   " }, []string{"transportId: required"}},
 		{"empty_call_room_id", func(p *call.ProducePayload) { p.CallRoomID = "" }, []string{"callRoomId: required"}},
+		{"whitespace_only_call_room_id", func(p *call.ProducePayload) { p.CallRoomID = "   " }, []string{"callRoomId: required"}},
+		{"invalid_call_room_id", func(p *call.ProducePayload) { p.CallRoomID = "not-uuid" }, []string{"callRoomId: must be a valid uuidv7"}},
+		{"uuid_v4_rejected", func(p *call.ProducePayload) {
+			p.CallRoomID = "550e8400-e29b-41d4-a716-446655440000"
+		}, []string{"callRoomId: must be a valid uuidv7"}},
+		{"legacy_opaque_room_id_rejected", func(p *call.ProducePayload) {
+			p.CallRoomID = "room-1"
+		}, []string{"callRoomId: must be a valid uuidv7"}},
 		{"empty_kind", func(p *call.ProducePayload) { p.Kind = "" }, []string{"kind: required"}},
 		{"invalid_kind_enum", func(p *call.ProducePayload) { p.Kind = "hologram" }, []string{"kind: invalid-enum"}},
 		{"uppercase_kind_is_invalid_enum", func(p *call.ProducePayload) { p.Kind = "AUDIO" }, []string{"kind: invalid-enum"}},
 		{"empty_rtp_parameters", func(p *call.ProducePayload) { p.RtpParameters = "" }, []string{"rtpParameters: required"}},
+		{"whitespace_only_rtp_parameters", func(p *call.ProducePayload) { p.RtpParameters = "   " }, []string{"rtpParameters: required"}},
 		{
 			name: "all_fields_invalid",
 			mutate: func(p *call.ProducePayload) {
@@ -76,6 +97,14 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 				p.RtpParameters = ""
 			},
 			contains: []string{"transportId: required", "callRoomId: required", "kind: invalid-enum", "rtpParameters: required"},
+		},
+		{
+			name: "invalid_room_id_and_empty_transport",
+			mutate: func(p *call.ProducePayload) {
+				p.CallRoomID = "room-1"
+				p.TransportID = ""
+			},
+			contains: []string{"callRoomId: must be a valid uuidv7", "transportId: required"},
 		},
 	}
 

@@ -15,8 +15,10 @@ package callconnectwebrtcvalidator
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"socket-gateway-service/internal/domain/call"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
 // Service is the canonical call.ConnectWebRtcValidator implementation.
@@ -27,27 +29,37 @@ type Service struct{}
 func NewService() *Service { return &Service{} }
 
 // Validate checks the required fields of a CALL_CONNECT_WEBRTC payload.
-// Exactly two transports (send + recv) are required; each must carry a
-// non-empty transportId and dtlsParameters, and the transportIds must
-// be distinct.
+// callRoomId is generated server-side as UUIDv7 (RFC 9562); anything
+// else is a structural reject. Exactly two transports (send + recv)
+// are required; each must carry a non-empty transportId and
+// dtlsParameters, and the transportIds must be distinct.
+//
+// All violations are composed via errors.Join so server-side
+// diagnostics see every field error at once.
 func (*Service) Validate(p call.ConnectWebRtcPayload) error {
 	var errs []error
-	if p.CallRoomID == "" {
+
+	callRoomID := strings.TrimSpace(p.CallRoomID)
+	if callRoomID == "" {
 		errs = append(errs, errors.New("callRoomId: required"))
+	} else if !domainuuid.IsValidV7(callRoomID) {
+		errs = append(errs, fmt.Errorf("callRoomId: must be a valid uuidv7 (got %q)", p.CallRoomID))
 	}
+
 	if len(p.Transports) != call.RequiredConnectWebRtcTransportCount {
 		errs = append(errs, fmt.Errorf("transports: must contain exactly %d items", call.RequiredConnectWebRtcTransportCount))
 	}
 	seen := make(map[string]struct{}, len(p.Transports))
 	for i, t := range p.Transports {
-		if t.TransportID == "" {
+		transportID := strings.TrimSpace(t.TransportID)
+		if transportID == "" {
 			errs = append(errs, fmt.Errorf("transports[%d].transportId: required", i))
-		} else if _, dup := seen[t.TransportID]; dup {
+		} else if _, dup := seen[transportID]; dup {
 			errs = append(errs, fmt.Errorf("transports[%d].transportId: duplicate", i))
 		} else {
-			seen[t.TransportID] = struct{}{}
+			seen[transportID] = struct{}{}
 		}
-		if t.DtlsParameters == "" {
+		if strings.TrimSpace(t.DtlsParameters) == "" {
 			errs = append(errs, fmt.Errorf("transports[%d].dtlsParameters: required", i))
 		}
 	}

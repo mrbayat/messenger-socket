@@ -47,6 +47,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strings"
 
 	"github.com/matfagroup/otelkit/logkit"
 
@@ -148,13 +149,14 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-	callRoomID := payload.CallRoomID
+	callRoomID := strings.TrimSpace(payload.CallRoomID)
+	producerID := strings.TrimSpace(payload.ProducerID)
 
 	// The call room must exist AND this device must be a recorded call
 	// member; any RequireCallMember failure emits the categorical
 	// CALL_NOTFOUND.
 	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
-		slog.Warn("call:mute not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID, "error", err.Error())
+		slog.Warn("call:mute not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", producerID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
@@ -166,7 +168,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	resp, err := h.media.MuteProducer(ctx, &mediapb.MuteProducerRequest{
 		RoomId:     callRoomID,
 		DeviceId:   session.DeviceID,
-		ProducerId: payload.ProducerID,
+		ProducerId: producerID,
 	})
 	if err != nil {
 		return err
@@ -177,7 +179,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// so !GetSuccess() also covers an absent value. Emit a generic
 	// INTERNAL_SERVER_ERROR; never forward the bool to the client.
 	if !resp.GetSuccess() {
-		slog.Warn("call:mute: media returned success=false", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID)
+		slog.Warn("call:mute: media returned success=false", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", producerID)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
@@ -208,7 +210,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		}
 	}
 
-	slog.Info("call:mute success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", payload.ProducerID, "member_count", len(members))
+	slog.Info("call:mute success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "producer_id", producerID, "member_count", len(members))
 	return nil
 }
 

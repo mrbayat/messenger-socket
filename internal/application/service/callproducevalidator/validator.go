@@ -13,8 +13,11 @@ package callproducevalidator
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 
 	"socket-gateway-service/internal/domain/call"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
 // Service is the canonical call.ProduceValidator implementation.
@@ -25,23 +28,34 @@ type Service struct{}
 func NewService() *Service { return &Service{} }
 
 // Validate checks the required fields + kind enum of a CALL_PRODUCE
-// payload.
+// payload. callRoomId is generated server-side as UUIDv7 (RFC 9562);
+// anything else is a structural reject. All violations are composed
+// via errors.Join so server-side diagnostics see every field error at
+// once.
 func (*Service) Validate(p call.ProducePayload) error {
 	var errs []error
-	if p.TransportID == "" {
+
+	if strings.TrimSpace(p.TransportID) == "" {
 		errs = append(errs, errors.New("transportId: required"))
 	}
-	if p.CallRoomID == "" {
+
+	callRoomID := strings.TrimSpace(p.CallRoomID)
+	if callRoomID == "" {
 		errs = append(errs, errors.New("callRoomId: required"))
+	} else if !domainuuid.IsValidV7(callRoomID) {
+		errs = append(errs, fmt.Errorf("callRoomId: must be a valid uuidv7 (got %q)", p.CallRoomID))
 	}
+
 	if p.Kind == "" {
 		errs = append(errs, errors.New("kind: required"))
 	} else if !p.Kind.IsValid() {
 		errs = append(errs, errors.New("kind: invalid-enum"))
 	}
-	if p.RtpParameters == "" {
+
+	if strings.TrimSpace(p.RtpParameters) == "" {
 		errs = append(errs, errors.New("rtpParameters: required"))
 	}
+
 	return errors.Join(errs...)
 }
 

@@ -10,11 +10,15 @@ import (
 	"socket-gateway-service/internal/domain/call"
 )
 
+// Canonical UUIDv7 (version nibble 7, RFC 4122 variant). Matches the
+// server-side NewCallRoomID generator's hyphenated 8-4-4-4-12 form.
+const validCallRoomID = "018f1234-5678-7890-abcd-ef1234567890"
+
 func int32Ptr(v int32) *int32 { return &v }
 
 func validPayload() call.SetPreferredLayersPayload {
 	return call.SetPreferredLayersPayload{
-		CallRoomID:   "room-1",
+		CallRoomID:   validCallRoomID,
 		ConsumerID:   "consumer-1",
 		SpatialLayer: int32Ptr(1),
 	}
@@ -28,17 +32,32 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 		payload call.SetPreferredLayersPayload
 	}{
 		{"baseline", validPayload()},
-		{"spatial_layer_zero", call.SetPreferredLayersPayload{
-			CallRoomID: "room-1", ConsumerID: "consumer-1", SpatialLayer: int32Ptr(0),
-		}},
-		{"with_temporal_layer_zero", call.SetPreferredLayersPayload{
-			CallRoomID: "room-1", ConsumerID: "consumer-1",
-			SpatialLayer: int32Ptr(1), TemporalLayer: int32Ptr(0),
-		}},
-		{"with_temporal_layer", call.SetPreferredLayersPayload{
-			CallRoomID: "room-1", ConsumerID: "consumer-1",
-			SpatialLayer: int32Ptr(2), TemporalLayer: int32Ptr(1),
-		}},
+		{"spatial_layer_zero", func() call.SetPreferredLayersPayload {
+			p := validPayload()
+			p.SpatialLayer = int32Ptr(0)
+			return p
+		}()},
+		{"with_temporal_layer_zero", func() call.SetPreferredLayersPayload {
+			p := validPayload()
+			p.TemporalLayer = int32Ptr(0)
+			return p
+		}()},
+		{"with_temporal_layer", func() call.SetPreferredLayersPayload {
+			p := validPayload()
+			p.SpatialLayer = int32Ptr(2)
+			p.TemporalLayer = int32Ptr(1)
+			return p
+		}()},
+		{"uppercase_hex_room_id", func() call.SetPreferredLayersPayload {
+			p := validPayload()
+			p.CallRoomID = "018F1234-5678-7890-ABCD-EF1234567890"
+			return p
+		}()},
+		{"padded_whitespace_room_id", func() call.SetPreferredLayersPayload {
+			p := validPayload()
+			p.CallRoomID = "  " + validCallRoomID + "  "
+			return p
+		}()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.NoError(t, svc.Validate(tc.payload))
@@ -55,7 +74,16 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 		contains []string
 	}{
 		{"empty_call_room_id", func(p *call.SetPreferredLayersPayload) { p.CallRoomID = "" }, []string{"callRoomId: required"}},
+		{"whitespace_only_call_room_id", func(p *call.SetPreferredLayersPayload) { p.CallRoomID = "   " }, []string{"callRoomId: required"}},
+		{"invalid_call_room_id", func(p *call.SetPreferredLayersPayload) { p.CallRoomID = "not-uuid" }, []string{"callRoomId: must be a valid uuidv7"}},
+		{"uuid_v4_rejected", func(p *call.SetPreferredLayersPayload) {
+			p.CallRoomID = "550e8400-e29b-41d4-a716-446655440000"
+		}, []string{"callRoomId: must be a valid uuidv7"}},
+		{"legacy_opaque_room_id_rejected", func(p *call.SetPreferredLayersPayload) {
+			p.CallRoomID = "room-1"
+		}, []string{"callRoomId: must be a valid uuidv7"}},
 		{"empty_consumer_id", func(p *call.SetPreferredLayersPayload) { p.ConsumerID = "" }, []string{"consumerId: required"}},
+		{"whitespace_only_consumer_id", func(p *call.SetPreferredLayersPayload) { p.ConsumerID = "   " }, []string{"consumerId: required"}},
 		{"missing_spatial_layer", func(p *call.SetPreferredLayersPayload) { p.SpatialLayer = nil }, []string{"spatialLayer: required"}},
 		{
 			name: "all_required_missing",
@@ -65,6 +93,14 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 				p.SpatialLayer = nil
 			},
 			contains: []string{"callRoomId: required", "consumerId: required", "spatialLayer: required"},
+		},
+		{
+			name: "invalid_room_id_and_empty_consumer",
+			mutate: func(p *call.SetPreferredLayersPayload) {
+				p.CallRoomID = "room-1"
+				p.ConsumerID = ""
+			},
+			contains: []string{"callRoomId: must be a valid uuidv7", "consumerId: required"},
 		},
 	}
 

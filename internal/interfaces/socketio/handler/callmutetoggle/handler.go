@@ -29,6 +29,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strings"
 
 	"github.com/matfagroup/otelkit/logkit"
 	"github.com/matfagroup/otelkit/wskit"
@@ -117,25 +118,26 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-	callRoomID := payload.CallRoomID
+	callRoomID := strings.TrimSpace(payload.CallRoomID)
+	producerID := strings.TrimSpace(payload.ProducerID)
 	muted := *payload.Muted
 
 	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
 		slog.Warn("call:mute:toggle not found",
 			"socket_id", socketID, "user_id", userID, "call_room_id", callRoomID,
-			"producer_id", payload.ProducerID, "muted", muted, "error", err.Error())
+			"producer_id", producerID, "muted", muted, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 
-	okMedia, err := h.toggleProducer(ctx, callRoomID, session.DeviceID, payload.ProducerID, muted)
+	okMedia, err := h.toggleProducer(ctx, callRoomID, session.DeviceID, producerID, muted)
 	if err != nil {
 		return err
 	}
 	if !okMedia {
 		slog.Warn("call:mute:toggle: media returned success=false",
 			"socket_id", socketID, "user_id", userID, "call_room_id", callRoomID,
-			"producer_id", payload.ProducerID, "muted", muted)
+			"producer_id", producerID, "muted", muted)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
@@ -165,7 +167,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	slog.Info("call:mute:toggle success",
 		"socket_id", socketID, "user_id", userID, "call_room_id", callRoomID,
-		"producer_id", payload.ProducerID, "muted", muted, "member_count", len(members))
+		"producer_id", producerID, "muted", muted, "member_count", len(members))
 	return nil
 }
 

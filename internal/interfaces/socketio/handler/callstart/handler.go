@@ -46,6 +46,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strings"
 
 	"github.com/matfagroup/otelkit/logkit"
 
@@ -166,11 +167,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
+	calleeID := strings.TrimSpace(payload.CalleeID)
 
 	// Self-call guard. Calling yourself is nonsensical and would
 	// deliver both CALL_RINGING and CALL_INCOMING into the same
 	// personal room. Reject as BAD_REQUEST before any block lookup.
-	if payload.CalleeID == callerUserID {
+	if calleeID == callerUserID {
 		slog.WarnContext(ctx, "bad request: self-call rejected",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),
@@ -193,7 +195,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// connection is a deliberate, intrusive action — fail CLOSED
 	// rather than risk reaching a user who may have blocked the
 	// caller). The error detail is logged server-side, never leaked.
-	blocked, err := h.userBlocks.IsBlocked(ctx, payload.CalleeID, callerUserID)
+	blocked, err := h.userBlocks.IsBlocked(ctx, calleeID, callerUserID)
 	if err != nil {
 		return err
 	}
@@ -217,7 +219,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	callData := call.CallSignalingData{
 		CallerID:       callerUserID,
 		CallerDeviceID: session.DeviceID,
-		CalleeID:       payload.CalleeID,
+		CalleeID:       calleeID,
 		CallType:       payload.CallType,
 		ChatType:       payload.ChatType,
 		Status:         call.CallStatusPending,
@@ -245,7 +247,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// CALL_INCOMING → one emit per callee device from envelopes. If a
 	// device is offline the route is a harmless no-op.
 	for _, env := range payload.Envelopes {
-		if err := h.dispatch.RouteToDevice(ctx, payload.CalleeID, env.ReceiverDeviceID, response.Success(event.CallIncoming, call.StartCallIncomingData{
+		if err := h.dispatch.RouteToDevice(ctx, calleeID, strings.TrimSpace(env.ReceiverDeviceID), response.Success(event.CallIncoming, call.StartCallIncomingData{
 			CallRoomID:        callRoomID,
 			CallerID:          callerUserID,
 			CallerDeviceID:    session.DeviceID,
@@ -265,7 +267,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// DIRECT_MESSAGE_SEND's notification.Process.
 	h.notification.Process(
 		ctx,
-		payload.CalleeID,
+		calleeID,
 		callerUserID,
 		session.DeviceID,
 		callRoomID,
@@ -274,7 +276,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		session.DisplayName,
 	)
 
-	slog.Info("call:start ringing", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callerUserID, "callee_id", payload.CalleeID)
+	slog.Info("call:start ringing", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callerUserID, "callee_id", calleeID)
 	return nil
 }
 

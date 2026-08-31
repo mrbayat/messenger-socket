@@ -10,8 +10,11 @@ package callreconnectedvalidator
 
 import (
 	"errors"
+	"fmt"
+	"strings"
 
 	"socket-gateway-service/internal/domain/call"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
 // Service is the canonical call.ReconnectedCallValidator implementation.
@@ -22,11 +25,20 @@ type Service struct{}
 func NewService() *Service { return &Service{} }
 
 // Validate checks the required fields of a CALL_RECONNECTED payload.
+// callRoomId is generated server-side as UUIDv7 (RFC 9562); anything
+// else is a structural reject. All violations are composed via
+// errors.Join so server-side diagnostics see every field error at once.
 func (*Service) Validate(p call.ReconnectedCallPayload) error {
-	if p.CallRoomID == "" {
-		return errors.New("callRoomId: required")
+	var errs []error
+
+	callRoomID := strings.TrimSpace(p.CallRoomID)
+	if callRoomID == "" {
+		errs = append(errs, errors.New("callRoomId: required"))
+	} else if !domainuuid.IsValidV7(callRoomID) {
+		errs = append(errs, fmt.Errorf("callRoomId: must be a valid uuidv7 (got %q)", p.CallRoomID))
 	}
-	return nil
+
+	return errors.Join(errs...)
 }
 
 // Compile-time assertion that Service satisfies the domain interface.

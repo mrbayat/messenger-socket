@@ -45,6 +45,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"strings"
 
 	"github.com/matfagroup/otelkit/logkit"
 
@@ -149,13 +150,14 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-	callRoomID := payload.CallRoomID
+	callRoomID := strings.TrimSpace(payload.CallRoomID)
+	transportID := strings.TrimSpace(payload.TransportID)
 
 	// The call room must exist AND this device must be a recorded call
 	// member; any RequireCallMember failure emits the categorical
 	// CALL_NOTFOUND.
 	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
-		slog.Warn("call:produce not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "error", err.Error())
+		slog.Warn("call:produce not found", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", transportID, "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
@@ -167,7 +169,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	resp, err := h.media.Produce(ctx, &mediapb.ProduceRequest{
 		RoomId:        callRoomID,
 		DeviceId:      session.DeviceID,
-		TransportId:   payload.TransportID,
+		TransportId:   transportID,
 		Kind:          string(payload.Kind),
 		RtpParameters: payload.RtpParameters,
 	})
@@ -179,13 +181,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// reported a failure reason. Log the reason server-side; the client
 	// gets only a generic INTERNAL_SERVER_ERROR.
 	if grpcErr := resp.GetError(); grpcErr != "" {
-		slog.Warn("call:produce: media returned error field", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "kind", string(payload.Kind), "grpc_response_error", grpcErr)
+		slog.Warn("call:produce: media returned error field", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", transportID, "kind", string(payload.Kind), "grpc_response_error", grpcErr)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
 	// MISSING-ID anomaly: distinct log from the error-field path.
 	if resp.GetProducerId() == "" {
-		slog.Warn("call:produce: media returned empty producer id", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "kind", string(payload.Kind))
+		slog.Warn("call:produce: media returned empty producer id", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", transportID, "kind", string(payload.Kind))
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
@@ -219,7 +221,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		}
 	}
 
-	slog.Info("call:produce success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", payload.TransportID, "kind", string(payload.Kind), "producer_id", producerID)
+	slog.Info("call:produce success", "socket_id", socketID, "user_id", userID, "call_room_id", callRoomID, "transport_id", transportID, "kind", string(payload.Kind), "producer_id", producerID)
 	return nil
 }
 
