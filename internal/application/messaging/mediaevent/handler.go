@@ -82,6 +82,7 @@ func (h *Handler) Handle(ctx context.Context, subject string, value []byte) erro
 		return fmt.Errorf("failed to decode NATS media event: %w", err)
 	}
 
+	fmt.Println("mediaevent>>>>", evt)
 	if evt.Type == "" {
 		slog.WarnContext(ctx, "NATS media event has empty type",
 			slog.String("subject", subject),

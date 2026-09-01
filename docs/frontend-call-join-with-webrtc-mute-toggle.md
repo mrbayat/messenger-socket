@@ -91,6 +91,7 @@ call it on the normal join / reconnect path.
 | `call:set:preferred:layers` | Stays. Optional layer cap after consume. |
 | `call:reconnected` | Stays. Send **before** re-joining after a **long** media drop (dead PC). |
 | `call:restart:ice` | **New.** Short ICE blip on a **live** transport. See `docs/frontend-call-restart-ice.md`. Does **not** replace `call:reconnected`. |
+| `call:peer:connection:quality` | **New, outbound-only.** Another member's **video** uplink went `poor` / `good`. See `docs/frontend-call-peer-connection-quality.md`. Listen; do not emit. |
 | `call:new:producer` | Stays. Live producer announcements after you are already in the call. |
 | `call:muted` / `call:unmuted` | Stays. Other members still receive these after a toggle. |
 
