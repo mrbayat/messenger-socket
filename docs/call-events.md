@@ -12,6 +12,18 @@ surface.
 1. Handlers under `internal/interfaces/socketio/handler/call*`
 2. Domain types in `internal/domain/call`
 3. Event-name constants in `internal/domain/event/events.go`
+4. NATS quality fan-out: `internal/application/messaging/mediaevent` +
+   `internal/application/service/callpeerconnectionquality`
+
+Client-facing extracts (same wire, shorter):
+`docs/frontend-call-join-with-webrtc-mute-toggle.md`,
+`docs/frontend-call-restart-ice.md`,
+`docs/frontend-call-peer-connection-quality.md`.
+
+**Contents.** §1 travel · §2 enums · §3 catalog · §4 sequence · §5
+diagrams · §6 state · §7 handlers · §7.1 rate limits · §8 event
+reference (including §8.15 quality) · §9 errors · §10 push · §11 cheat
+sheet · §12 NATS · §13 gaps · §14 name index.
 
 ---
 
@@ -35,10 +47,20 @@ All call events require an authenticated socket session. Identity
 (`userId`, `deviceId`, `displayName`) is **never** taken from the payload; it
 comes from `UserSessionData`.
 
-Every inbound `callRoomId` (and `call:start`'s `calleeId` /
-`envelopes[].receiverDeviceID`) must be a **UUIDv7**. Empty or non-v7 →
-`BAD_REQUEST`. Validator error text is observability-only and never reaches
-the client.
+**UUIDv7 is only required for identity/room ids the gateway generates
+or already issued:**
+
+| Field | Rule |
+| --- | --- |
+| `callRoomId` (every inbound that has it) | required UUIDv7 |
+| `call:start` `calleeId` | required UUIDv7 |
+| `call:start` `envelopes[].receiverDeviceID` | required UUIDv7, max 200 chars |
+
+**Not UUIDv7** (mediasoup / opaque ids — required non-empty string
+only): `transportId`, `producerId`, `consumerId`, and all ICE/DTLS/RTP
+blobs. Empty / whitespace → `BAD_REQUEST`.
+
+Validator error text is observability-only and never reaches the client.
 
 ### Outbound (server → client)
 
@@ -76,6 +98,10 @@ loop.
 | `EmitLocal(socketID, payload)` | The originating socket on this node | Acks and per-request replies. A gone socket is a silent no-op. |
 | `RouteToDevice(userID, deviceID, payload)` | All live sessions of that `(user, device)` pair, cluster-wide | Cross-party and member fan-out. Offline device is a harmless no-op. |
 
+**Exception (not on `message`):** inbound rate-limit rejection emits the
+Socket.IO event name `rate_limit_exceeded` (see §7.1). It is not a
+`ResponsePayload` envelope.
+
 ---
 
 ## 2. Enums (closed sets)
@@ -92,6 +118,16 @@ loop.
 Opaque strings the gateway **forwards and never parses or logs**:
 `ciphertext`, `routerRtpCapabilities`, `iceParameters`, `iceCandidates`,
 `dtlsParameters`, `rtpParameters`, `rtpCapabilities`.
+
+Identity on the wire (never from the client payload except `calleeId` /
+`receiverDeviceID` on start):
+
+| Who | Source |
+| --- | --- |
+| Caller / sender `userId`, `deviceId`, `displayName` | Authenticated `UserSessionData` |
+| Media peer key | Session `deviceId` (mediasoup `device_id`) — a second device of the same user is a distinct peer |
+| Callee user | `call:start` `calleeId` |
+| Callee devices | `call:start` `envelopes[].receiverDeviceID` |
 
 ---
 
@@ -142,7 +178,27 @@ All of these still use `status: "success"` except the categorical errors in
 | `call:already:accepted` | `{ callRoomId }` | **DIRECT** `call:accept` after another of the callee's devices already accepted. Close incoming UI; do not enter the call. |
 | `call:accepted:by:another:device` | `{ callRoomId }` | **DIRECT**, pushed to still-ringing callee devices after a successful accept. Close incoming/ringing UI; do **not** Reject/Cancel. |
 | `call:already:accepted:by:this:device` | `{ callRoomId }` | **DIRECT** same-device `call:accept` retry. No state change. |
-| `call:peer:connection:quality` | `{ callRoomId, deviceId, status }` (`poor` \| `good`) | Push-only. Media NATS `producer.quality.degraded` / `producer.quality.recovered` (video uplink). Fan-out to other call members; the degraded device is excluded. No inbound equivalent. |
+| `call:peer:connection:quality` | `{ callRoomId, deviceId, status }` (`poor` \| `good`) | Push-only (§8.15). Media NATS `producer.quality.degraded` / `producer.quality.recovered` (video uplink). Fan-out to other call members; the degraded device is excluded. No inbound equivalent. |
+
+### 3.3 Inbound field rules (all 15)
+
+| Event | UUIDv7 | Other required | Enums / extras |
+| --- | --- | --- | --- |
+| `call:start` | `calleeId`, each `receiverDeviceID` | `callType`, `chatType`, `envelopes` 1–3, `ciphertext` | `VOICE`/`VIDEO`, `DIRECT`/`GROUP`; device id max 200; ciphertext std base64 ≤65536 |
+| `call:ringing:accepted` | `callRoomId` | — | — |
+| `call:rejected` | `callRoomId` | — | — |
+| `call:accept` | `callRoomId` | — | — |
+| `call:join:with-webrtc` | `callRoomId` | — | no `direction` |
+| `call:connect:webrtc` | `callRoomId` | `transports` length 2; each `transportId`, `dtlsParameters` | distinct transport ids; ids **not** UUIDv7 |
+| `call:restart:ice` | `callRoomId` | `transportId` non-empty | id **not** UUIDv7 |
+| `call:produce` | `callRoomId` | `transportId`, `kind`, `rtpParameters` | `kind` `audio`/`video` |
+| `call:consume` | `callRoomId` | `producerId`, `rtpCapabilities` | no `kind` |
+| `call:set:preferred:layers` | `callRoomId` | `consumerId`, `spatialLayer` (`*int32`, **0 valid**) | `temporalLayer` optional (`*int32`, **0 valid**) |
+| `call:get:producers` | `callRoomId` | — | — |
+| `call:mute:toggle` | `callRoomId` | `producerId`, `muted` (`*bool`, required) | `true`/`false` |
+| `call:status` | `callRoomId` | — | — |
+| `call:reconnected` | `callRoomId` | — | — |
+| `call:leaved` | `callRoomId` | — | — |
 
 ---
 
@@ -288,6 +344,23 @@ stateDiagram-v2
 
 `pending` with no answer also ages out on TTL (no explicit timeout event).
 
+### 5.3 Recovery / extras (ICE vs reconnect vs quality)
+
+```mermaid
+flowchart TD
+  A[Local media trouble] --> B{PC / transport still alive?}
+  B -->|yes, ICE disconnected| C[call:restart:ice per transport]
+  C --> D{ack success?}
+  D -->|true| E[JSON.parse iceParameters + transport.restartIce]
+  D -->|false| F[call:reconnected]
+  B -->|no, PC closed / dead| F
+  F --> G[call:join:with-webrtc new transports]
+  G --> H[call:connect:webrtc then produce / consume]
+
+  I[Media NATS video uplink] --> J[call:peer:connection:quality]
+  J --> K[UI badge on data.deviceId — do not restart ICE]
+```
+
 ---
 
 ## 6. State model
@@ -409,6 +482,35 @@ Packages: `callstart`, `callringingaccepted`, `callreject`, `callaccept`,
   unexpected I/O (Redis/gRPC), which becomes `INTERNAL_SERVER_ERROR`.
 - Panics are caught by the same wrapper.
 
+### 7.1 Rate limits (inbound only)
+
+Per-event token bucket (`provideRateLimitRegistry`). Defaults from env
+(`RATELIMIT_CALL_INIT_*`, `RATELIMIT_ROOM_*`, `RATELIMIT_CALL_SIGNAL_*`).
+Cost is tokens consumed per emit.
+
+| Bucket | Default capacity / refill | Cost | Events |
+| --- | --- | --- | --- |
+| `CALL_INIT` | 5 / 1 per sec | **2** | `call:start` |
+| `ROOM` | 10 / 2 per sec | 1 | `call:rejected`, `call:accept`, `call:join:with-webrtc`, `call:connect:webrtc`, `call:leaved` |
+| `CALL_SIGNAL` | 30 / 10 per sec | 1 | `call:restart:ice`, `call:produce`, `call:consume`, `call:set:preferred:layers`, `call:get:producers`, `call:mute:toggle`, `call:status`, `call:reconnected` |
+| default (unlisted) | capacity **0** = unlimited | — | **`call:ringing:accepted` is not in the registry** (§13) |
+
+On reject the handler is **not** run. The socket stays connected. The
+client sees a **raw Socket.IO emit** (not `message`):
+
+```json
+{
+  "event": "<inbound name, e.g. call:start>",
+  "limited_by": "user|ip",
+  "retry_after": 1
+}
+```
+
+Event name: `rate_limit_exceeded`. If the client used emit-with-ack, the
+ack is `{ "error": "rate_limited", "retry_after": <seconds> }`.
+
+Outbound events (acks, fan-out, quality) are not rate-limited.
+
 ---
 
 ## 8. Event reference
@@ -439,8 +541,8 @@ Validation:
 | `callType` | `VOICE` \| `VIDEO` |
 | `chatType` | `DIRECT` \| `GROUP` |
 | `envelopes` | 1–3 items |
-| `receiverDeviceID` | required, UUIDv7 |
-| `ciphertext` | required, valid standard base64, max **65536** bytes (`domainciphertext.Validate`) |
+| `receiverDeviceID` | required, UUIDv7, max **200** chars (`MaxCallStartReceiverDeviceIDLen`) |
+| `ciphertext` | required, valid standard base64, max **65536** bytes (`domainciphertext.Validate`). `MaxCallStartCiphertextLen` (600) in `signaling.go` is unused |
 
 Self-call (`calleeId == session.UserID`) is checked in the handler after
 validation → `BAD_REQUEST`.
@@ -692,8 +794,8 @@ Package `callconnectwebrtc`.
 
 Exactly two transports (`RequiredConnectWebRtcTransportCount = 2`, send +
 recv). Each `transportId` and `dtlsParameters` required; `dtlsParameters` is
-only checked non-empty; transport ids must be distinct. Duplicate
-`transportId` → `BAD_REQUEST`.
+only checked non-empty; `transportId` is a mediasoup id (**not** UUIDv7).
+Transport ids must be distinct. Duplicate `transportId` → `BAD_REQUEST`.
 
 **Guards** `RequireCallMember`.
 
@@ -785,8 +887,9 @@ Package `callproduce`.
 }
 ```
 
-`kind` is `audio` | `video`. `rtpParameters` is never parsed or logged.
-Produce on the **send** transport from the join ack.
+`kind` is `audio` | `video`. `transportId` / `rtpParameters` are
+non-empty opaque strings (not UUIDv7). `rtpParameters` is never parsed
+or logged. Produce on the **send** transport from the join ack.
 
 **Guards** `RequireCallMember`.
 
@@ -819,6 +922,7 @@ Package `callconsume`. No fan-out.
 
 **Inbound** `{ "producerId": "...", "callRoomId": "...", "rtpCapabilities": "{...}" }`
 
+`producerId` and `rtpCapabilities` are required non-empty (not UUIDv7).
 No `kind` field — the producer's kind determines the consumer's kind.
 
 **Guards** `RequireCallMember`.
@@ -862,7 +966,7 @@ participants do not need this).
 | Field | Required | Notes |
 | --- | --- | --- |
 | `callRoomId` | yes | UUIDv7 |
-| `consumerId` | yes | From `call:consume:ack` `id` (not producerId) |
+| `consumerId` | yes | From `call:consume:ack` `id` (not producerId). Mediasoup id, **not** UUIDv7 |
 | `spatialLayer` | yes | Integer; **`0` is valid** (low RID). Missing → `BAD_REQUEST` |
 | `temporalLayer` | no | Integer if present (**`0` is valid**). Omit = do not send proto field |
 
@@ -946,6 +1050,7 @@ Package `callmutetoggle`. Replaces the removed `call:mute` and `call:unmute`.
 ```
 
 `muted` is required (`true` | `false`). Missing → `BAD_REQUEST`.
+`producerId` is a required non-empty mediasoup id (**not** UUIDv7).
 
 **Guards** `RequireCallMember`.
 
@@ -1015,8 +1120,10 @@ Package `callreconnected`. Same name inbound and outbound.
 **Inbound** `{ "callRoomId": "..." }` (UUIDv7)
 
 **Guards** `RequireCall` → `AllowsAccept()` (`pending` | `inprogress`). Uses
-`RequireCall` (not member) so a party dropped from `call:members` can still
-announce.
+`RequireCall` (not member, **not** `IsParticipant`) so a party dropped from
+`call:members` can still announce. Same class of gap as join-with-webrtc:
+any authenticated socket that knows the UUIDv7 can trigger `LeaveRoom` +
+fan-out (§13).
 
 **Flow** Concurrent:
 
@@ -1077,6 +1184,63 @@ leaver. The practical difference is only how many members remain.
 
 ---
 
+### 8.15 `call:peer:connection:quality` — video uplink hint (outbound-only)
+
+No inbound handler. No client emit. Package
+`internal/application/service/callpeerconnectionquality`, triggered from
+the NATS `mediaevent` consumer.
+
+**When.** Media publishes `producer.quality.degraded` or
+`producer.quality.recovered` (video uplink only). The gateway maps:
+
+| NATS `type` | `data.status` |
+| --- | --- |
+| `producer.quality.degraded` | `poor` |
+| `producer.quality.recovered` | `good` |
+
+Every other NATS media type stays log-only (§12).
+
+**Flow**
+
+1. Decode NATS envelope `{ type, timestamp, roomId, deviceId, payload }`.
+   Always log. Empty `type` → warn, no fan-out.
+2. If type is one of the two above, `FanOut(roomId, deviceId, quality)`.
+3. Empty / whitespace `roomId` or `deviceId` → log, drop, no panic.
+4. `ListCallMembers(roomId, excludeDeviceID = deviceId)` — Redis read
+   only. Error (expired room, Redis) → log, drop, no emit.
+5. Empty remaining members (sole device left) → no emit.
+6. `RouteToDevice` each remaining member. Per-target failure is logged;
+   the loop continues. Never fails the NATS consume.
+
+No gRPC to media. No Redis write. The degraded device **never** receives
+the event about itself.
+
+**Emits** on channel `message` (envelope `status` is always `"success"`):
+
+```json
+{
+  "event": "call:peer:connection:quality",
+  "status": "success",
+  "data": {
+    "callRoomId": "...",
+    "deviceId": "<peer whose video uplink changed>",
+    "status": "poor"
+  }
+}
+```
+
+`data.deviceId` is the **source peer**, not the recipient. No `kind`
+(always video). No `producerId`. No `userId`.
+
+Two fields named `status`: envelope = delivery class; `data.status` =
+`poor` \| `good`. Switch on `envelope.event` **and** `data.status`.
+
+**Client.** UI hint on that peer's video tile. Do **not** send
+`call:restart:ice` or `call:reconnected` because of this event. Best-effort:
+a joiner who missed `poor` may have no badge until the next change.
+
+---
+
 ## 9. Error semantics
 
 Built only by `socketerror.Service`. Methods take **no data argument** —
@@ -1096,8 +1260,10 @@ category only, no per-call leakage.
 }
 ```
 
-`call:notfound` and the Direct multi-device accept events (§3.2) are **not**
-error envelopes. They are `status: "success"` (§6).
+`call:notfound`, the Direct multi-device accept events (§3.2), and
+`call:peer:connection:quality` (§8.15) are **not** error envelopes. They
+are `status: "success"` (§6). Rate-limit rejection is a separate Socket.IO
+event (`rate_limit_exceeded`, §7.1), not this table.
 
 ---
 
@@ -1220,6 +1386,26 @@ a general NATS→Socket bridge.
 every other type. `media.events.peer.joined` is not
 `call:join:with-webrtc`.
 
+Handler stays thin (decode + log + map type → quality). Fan-out lives in
+`callpeerconnectionquality.Service` (`ListCallMembers` + `RouteToDevice`).
+
+### Media gRPC used by call handlers
+
+| RPC | Handlers |
+| --- | --- |
+| `CreateRoom` | `call:join:with-webrtc` |
+| `CreateWebRtcTransport` | `call:join:with-webrtc` (send + recv) |
+| `ConnectWebRtcTransport` | `call:connect:webrtc` |
+| `RestartIce` | `call:restart:ice` |
+| `Produce` | `call:produce` |
+| `Consume` | `call:consume` |
+| `SetConsumerPreferredLayers` | `call:set:preferred:layers` |
+| `GetProducers` | `call:join:with-webrtc` (non-fatal), `call:get:producers` |
+| `MuteProducer` / `UnmuteProducer` | `call:mute:toggle` |
+| `LeaveRoom` | `call:join:with-webrtc` (cleanup), `call:reconnected`, `call:leaved` |
+| `CoturnConfig` | `call:accept` |
+| **`EndRoom`** | **unused** by this gateway |
+
 ---
 
 ## 13. Known gaps (code vs intent)
@@ -1228,6 +1414,9 @@ every other type. `media.events.peer.joined` is not
   the more serious gap (TURN). Copy the check from `call:ringing:accepted`.
 - **`call:join:with-webrtc` skips `IsParticipant`.** Membership is not
   required; access is `RequireCall` only.
+- **`call:reconnected` skips `IsParticipant`.** `RequireCall` +
+  `AllowsAccept()` only — any authenticated user who knows the room id
+  can `LeaveRoom` that `deviceId` and fan out `call:reconnected`.
 - **No Redis delete** on terminal status — TTL only.
 - **`call:leaved` does not send `call:ended` to the leaver.** The leaver
   must tear down locally. `events.go` comments still claim otherwise.
@@ -1244,6 +1433,70 @@ every other type. `media.events.peer.joined` is not
   ListCallMembers before either writes a member.
 - **`MaxCallStartCiphertextLen` (600)** in `signaling.go` is unused;
   `call:start` ciphertext is validated with `domainciphertext` (max 65536).
+- **`call:ringing:accepted` is not in the rate-limit registry**
+  (`provideRateLimitRegistry`). With `RATELIMIT_DEFAULT_CAPACITY=0` it
+  is unlimited. Every other inbound call event is ruled (§7.1).
+- **`media.EndRoom` is unused.** Room teardown is `LeaveRoom` + Redis
+  TTL / `UpdateCallStatus(ended)`.
 
 These do not change the wire catalog above; they are implementation caveats
 when extending the surface.
+
+---
+
+## 14. Event-name index (`events.go`)
+
+All call constants. Inbound = registered Socket.IO `On(...)`. Outbound =
+`envelope.event` on `message`. Dual = both.
+
+| Constant | Wire | Direction |
+| --- | --- | --- |
+| `CallStart` | `call:start` | inbound |
+| `CallRinging` | `call:ringing` | outbound |
+| `CallIncoming` | `call:incoming` | outbound |
+| `CallRingingAccepted` | `call:ringing:accepted` | dual |
+| `CallRejected` | `call:rejected` | dual (outbound also `{}` when blocked) |
+| `CallNotFound` | `call:notfound` | outbound (`status: success`) |
+| `CallAccept` | `call:accept` | inbound |
+| `CallAccepted` | `call:accepted` | outbound |
+| `CallAlreadyAccepted` | `call:already:accepted` | outbound |
+| `CallAcceptedByAnotherDevice` | `call:accepted:by:another:device` | outbound |
+| `CallAlreadyAcceptedByThisDevice` | `call:already:accepted:by:this:device` | outbound |
+| `CallJoinWithWebRTC` | `call:join:with-webrtc` | inbound |
+| `CallJoinWithWebRTCAck` | `call:join:with-webrtc:ack` | outbound |
+| `CallConnectWebRtc` | `call:connect:webrtc` | inbound |
+| `CallConnectWebRtcAck` | `call:connect:webrtc:ack` | outbound |
+| `CallRestartIce` | `call:restart:ice` | inbound |
+| `CallRestartIceAck` | `call:restart:ice:ack` | outbound |
+| `CallProduce` | `call:produce` | inbound |
+| `CallProduceAck` | `call:produce:ack` | outbound |
+| `CallNewProducer` | `call:new:producer` | outbound |
+| `CallConsume` | `call:consume` | inbound |
+| `CallConsumeAck` | `call:consume:ack` | outbound |
+| `CallSetPreferredLayers` | `call:set:preferred:layers` | inbound |
+| `CallSetPreferredLayersAck` | `call:set:preferred:layers:ack` | outbound |
+| `CallGetProducers` | `call:get:producers` | inbound |
+| `CallGetProducersAck` | `call:get:producers:ack` | outbound |
+| `CallMuteToggle` | `call:mute:toggle` | inbound |
+| `CallMuteToggleAck` | `call:mute:toggle:ack` | outbound |
+| `CallMuted` | `call:muted` | outbound |
+| `CallUnmuted` | `call:unmuted` | outbound |
+| `CallPeerConnectionQuality` | `call:peer:connection:quality` | outbound only (NATS) |
+| `CallReconnected` | `call:reconnected` | dual |
+| `CallLeaved` | `call:leaved` | inbound |
+| `CallEnded` | `call:ended` | outbound |
+| `CallStatus` | `call:status` | inbound |
+| `CallStatusAck` | `call:status:ack` | outbound |
+
+Gone inbound names (no `On`): `call:join`, `call:create:webrtc`,
+`call:mute`, `call:unmute`.
+
+### Redis writes by inbound event
+
+| Event | Redis |
+| --- | --- |
+| `call:start` | `CreateCall` + `AddCallMember` (caller) |
+| `call:rejected` | `UpdateCallStatus(rejected)` |
+| `call:accept` | `UpdateCallStatus(inprogress)` + `AddCallMember` (unless DIRECT gate short-circuits) |
+| `call:leaved` | `RemoveCallMember` + `UpdateCallStatus(ended)` |
+| all others | **none** (read-only `RequireCall` / `RequireCallMember` / `ListCallMembers`, or NATS quality read) |
