@@ -5,7 +5,7 @@ build-and-push-stage:
   script:
     - source docker.env
     - docker login -u $PRIVATE_DOCKER_REGISTRY_USER -p $PRIVATE_DOCKER_REGISTRY_PASSWORD $PRIVATE_DOCKER_REGISTRY_URL
-    - docker build -t $PRIVATE_DOCKER_REGISTRY_URL/$BASE_IMAGE_STAGE:$CI_PIPELINE_ID -f $DOCKER_FILE_STAGE .
+    - docker build -t $PRIVATE_DOCKER_REGISTRY_URL/$BASE_IMAGE_STAGE:$CI_PIPELINE_ID -f $DOCKER_FILE .
     - docker push $PRIVATE_DOCKER_REGISTRY_URL/$BASE_IMAGE_STAGE:$CI_PIPELINE_ID
   needs:
     - job: startup-stage

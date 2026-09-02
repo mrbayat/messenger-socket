@@ -1,7 +1,7 @@
 services:
   socket-gateway-service:
     image: APPLICATION_IMAGE
-    container_name: socket-gateway-service
+  #  container_name: socket-gateway-service
     restart: always
     networks:
       - shared_network

@@ -1,0 +1,47 @@
+build-and-push-qa:
+  stage: deploy-qa-pipeline
+  tags:
+    - matfa-software-project
+  script:
+    - source docker.env
+    - docker login -u $PRIVATE_DOCKER_REGISTRY_USER -p $PRIVATE_DOCKER_REGISTRY_PASSWORD $PRIVATE_DOCKER_REGISTRY_URL
+    - docker build -t $PRIVATE_DOCKER_REGISTRY_URL/$BASE_IMAGE_STAGE:$CI_PIPELINE_ID -f $DOCKER_FILE .
+    - docker push $PRIVATE_DOCKER_REGISTRY_URL/$BASE_IMAGE_STAGE:$CI_PIPELINE_ID
+  needs:
+    - job: startup-qa
+      artifacts: true
+  only:
+    - qa
+  retry: 1
+
+#########################################################################
+
+publish-to-server-qa:
+  stage: deploy-qa-pipeline
+  before_script:
+    - set -o allexport
+    - source server.env
+    - source app.env
+    - source docker.env    
+    - set +o allexport
+
+    - mkdir -p ~/.ssh
+    - echo "$SSH_SERVER_PRIVATE_KEY" | base64 -d > ~/.ssh/id_rsa
+    - chmod 600 ~/.ssh/id_rsa
+    - eval "$(ssh-agent -s)"
+    - echo "$SSH_SERVER_PASSPHRASE" | ssh-add ~/.ssh/id_rsa
+  script:
+    - mv app.env .env
+    - sed -i 's|APPLICATION_IMAGE|'"$PRIVATE_DOCKER_REGISTRY_URL"'\/'"$BASE_IMAGE_STAGE"':'"$CI_PIPELINE_ID"'|g' ./devops/docker-compose-qa.yml
+    - scp -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -P $SSH_SERVER_PORT -r ./devops/docker-compose-qa.yml .env $SSH_SERVER_HOST:"$APP_DIR_STAGE"
+    - ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no $SSH_SERVER_HOST -p $SSH_SERVER_PORT  \
+      'cd /opt/messenger/backend/socket-gateway-service && docker compose -f docker-compose-qa.yml up -d'
+  only:
+    - qa
+  tags:
+    - matfa-software-project
+  needs:
+    - job: startup-qa
+      artifacts: true
+    - job: build-and-push-qa
+  retry: 1
