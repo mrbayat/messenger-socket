@@ -955,10 +955,11 @@ const (
 	CallGetProducersAck = "call:get:producers:ack"
 
 	// CallMuteToggle is sent (client → server) to mute OR unmute a
-	// producer in one event. Inbound: {producerId, callRoomId, muted}.
-	// muted=true → MuteProducer + CallMuted fan-out; muted=false →
-	// UnmuteProducer + CallUnmuted fan-out. The requesting socket
-	// receives CallMuteToggleAck { callRoomId, muted }.
+	// producer in one event. Inbound: {producerId, callRoomId, muted,
+	// kind?}. kind is optional (audio | video); omitted/empty defaults
+	// to audio. muted=true → MuteProducer + CallMuted fan-out;
+	// muted=false → UnmuteProducer + CallUnmuted fan-out. The
+	// requesting socket receives CallMuteToggleAck { callRoomId, muted }.
 	CallMuteToggle = "call:mute:toggle"
 
 	// CallMuteToggleAck is emitted (server → the requesting socket
@@ -967,15 +968,16 @@ const (
 	CallMuteToggleAck = "call:mute:toggle:ack"
 
 	// CallMuted is emitted (server → every OTHER call member device,
-	// the requesting device excluded) with { callRoomId } after a
-	// successful CallMuteToggle with muted=true, so the remaining
-	// participants can refresh their UI.
+	// the requesting device excluded) with { callRoomId, deviceId,
+	// kind } after a successful CallMuteToggle with muted=true, so
+	// the remaining participants can refresh the matching audio/video
+	// UI. deviceId is the peer who toggled.
 	CallMuted = "call:muted"
 
 	// CallUnmuted is emitted (server → every OTHER call member device,
-	// the requesting device excluded) with { callRoomId } after a
-	// successful CallMuteToggle with muted=false — the mirror of
-	// CallMuted.
+	// the requesting device excluded) with { callRoomId, deviceId,
+	// kind } after a successful CallMuteToggle with muted=false — the
+	// mirror of CallMuted.
 	CallUnmuted = "call:unmuted"
 
 	// CallPeerConnectionQuality is emitted (server → every OTHER call

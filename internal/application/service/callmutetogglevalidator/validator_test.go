@@ -33,6 +33,22 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	}{
 		{"muted_true", validPayload(true)},
 		{"muted_false", validPayload(false)},
+		{"kind_omitted_defaults_ok", validPayload(true)},
+		{"kind_audio", func() call.MuteTogglePayload {
+			p := validPayload(true)
+			p.Kind = call.MediaKindAudio
+			return p
+		}()},
+		{"kind_video", func() call.MuteTogglePayload {
+			p := validPayload(false)
+			p.Kind = call.MediaKindVideo
+			return p
+		}()},
+		{"kind_whitespace_only_defaults_ok", func() call.MuteTogglePayload {
+			p := validPayload(true)
+			p.Kind = "   "
+			return p
+		}()},
 		{"uppercase_hex_room_id", func() call.MuteTogglePayload {
 			p := validPayload(true)
 			p.CallRoomID = "018F1234-5678-7890-ABCD-EF1234567890"
@@ -70,6 +86,8 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 			p.CallRoomID = "room-1"
 		}, []string{"callRoomId: must be a valid uuidv7"}},
 		{"missing_muted", func(p *call.MuteTogglePayload) { p.Muted = nil }, []string{"muted: required"}},
+		{"invalid_kind_screen", func(p *call.MuteTogglePayload) { p.Kind = "screen" }, []string{"kind: invalid-enum"}},
+		{"invalid_kind_uppercase", func(p *call.MuteTogglePayload) { p.Kind = "AUDIO" }, []string{"kind: invalid-enum"}},
 		{
 			name: "all_fields_missing",
 			mutate: func(p *call.MuteTogglePayload) {

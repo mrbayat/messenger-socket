@@ -6,6 +6,8 @@
 // here.
 package call
 
+import "strings"
+
 // CallType is the medium of a call. Closed enum: VOICE | VIDEO.
 type CallType string
 
@@ -444,13 +446,26 @@ type CallEndedData struct {
 // MuteTogglePayload is the inbound wire shape for CALL_MUTE_TOGGLE —
 // a single event that mutes OR unmutes a producer based on Muted.
 // Muted is a pointer so a missing field is distinguishable from
-// false (required; absence → BAD_REQUEST). On success the requesting
-// socket gets CALL_MUTE_TOGGLE_ACK { callRoomId, muted }; other
-// members are notified with CALL_MUTED or CALL_UNMUTED.
+// false (required; absence → BAD_REQUEST). Kind is optional: empty /
+// omitted defaults to audio so published clients that do not send it
+// keep working. On success the requesting socket gets
+// CALL_MUTE_TOGGLE_ACK { callRoomId, muted }; other members are
+// notified with CALL_MUTED or CALL_UNMUTED including kind.
 type MuteTogglePayload struct {
-	ProducerID string `json:"producerId"`
-	CallRoomID string `json:"callRoomId"`
-	Muted      *bool  `json:"muted"`
+	ProducerID string    `json:"producerId"`
+	CallRoomID string    `json:"callRoomId"`
+	Muted      *bool     `json:"muted"`
+	Kind       MediaKind `json:"kind"`
+}
+
+// ResolvedKind returns the media kind this toggle applies to. Empty
+// or whitespace-only Kind maps to audio (backward compatible).
+func (p MuteTogglePayload) ResolvedKind() MediaKind {
+	k := MediaKind(strings.TrimSpace(string(p.Kind)))
+	if k == "" {
+		return MediaKindAudio
+	}
+	return k
 }
 
 // MuteToggleAckData is the `data` payload of the CALL_MUTE_TOGGLE_ACK
@@ -460,6 +475,15 @@ type MuteTogglePayload struct {
 type MuteToggleAckData struct {
 	CallRoomID string `json:"callRoomId"`
 	Muted      bool   `json:"muted"`
+}
+
+// MuteNotifyData is the `data` payload of CALL_MUTED / CALL_UNMUTED,
+// fanned out to every other call member. DeviceID is the peer who
+// toggled (the sender), not the recipient. Kind is audio or video.
+type MuteNotifyData struct {
+	CallRoomID string    `json:"callRoomId"`
+	DeviceID   string    `json:"deviceId"`
+	Kind       MediaKind `json:"kind"`
 }
 
 // CallStatusPayload is the inbound wire shape for CALL_STATUS — a

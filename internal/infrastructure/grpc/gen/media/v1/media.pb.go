@@ -1272,10 +1272,13 @@ func (x *GetProducersResponse) GetProducers() []*ProducerInfo {
 }
 
 type MuteProducerRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"` // caller's device (the media service may enforce producer ownership)
-	ProducerId    string                 `protobuf:"bytes,3,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	RoomId     string                 `protobuf:"bytes,1,opt,name=room_id,json=roomId,proto3" json:"room_id,omitempty"`
+	DeviceId   string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"` // caller's device (the media service may enforce producer ownership)
+	ProducerId string                 `protobuf:"bytes,3,opt,name=producer_id,json=producerId,proto3" json:"producer_id,omitempty"`
+	// "audio" or "video". Empty is treated as audio by the media
+	// service (backward compatible with pre-kind callers).
+	Kind          string `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1327,6 +1330,13 @@ func (x *MuteProducerRequest) GetDeviceId() string {
 func (x *MuteProducerRequest) GetProducerId() string {
 	if x != nil {
 		return x.ProducerId
+	}
+	return ""
+}
+
+func (x *MuteProducerRequest) GetKind() string {
+	if x != nil {
+		return x.Kind
 	}
 	return ""
 }
@@ -1390,10 +1400,13 @@ func (x *MuteProducerResponse) GetSuccess() bool {
 // ship together — a stale peer would read the room id as the producer
 // id.
 type UnmuteProducerRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	RoomId        string                 `protobuf:"bytes,1,opt,name=roomId,proto3" json:"roomId,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,2,opt,name=deviceId,proto3" json:"deviceId,omitempty"` // caller's device (the media service may enforce producer ownership)
-	ProducerId    string                 `protobuf:"bytes,3,opt,name=producerId,proto3" json:"producerId,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	RoomId     string                 `protobuf:"bytes,1,opt,name=roomId,proto3" json:"roomId,omitempty"`
+	DeviceId   string                 `protobuf:"bytes,2,opt,name=deviceId,proto3" json:"deviceId,omitempty"` // caller's device (the media service may enforce producer ownership)
+	ProducerId string                 `protobuf:"bytes,3,opt,name=producerId,proto3" json:"producerId,omitempty"`
+	// "audio" or "video". Empty is treated as audio by the media
+	// service (backward compatible with pre-kind callers).
+	Kind          string `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1445,6 +1458,13 @@ func (x *UnmuteProducerRequest) GetDeviceId() string {
 func (x *UnmuteProducerRequest) GetProducerId() string {
 	if x != nil {
 		return x.ProducerId
+	}
+	return ""
+}
+
+func (x *UnmuteProducerRequest) GetKind() string {
+	if x != nil {
+		return x.Kind
 	}
 	return ""
 }
@@ -1692,20 +1712,22 @@ const file_media_v1_media_proto_rawDesc = "" +
 	"\apeer_id\x18\x02 \x01(\tR\x06peerId\x12\x12\n" +
 	"\x04kind\x18\x03 \x01(\tR\x04kind\"I\n" +
 	"\x14GetProducersResponse\x121\n" +
-	"\tproducers\x18\x01 \x03(\v2\x13.media.ProducerInfoR\tproducers\"l\n" +
+	"\tproducers\x18\x01 \x03(\v2\x13.media.ProducerInfoR\tproducers\"\x80\x01\n" +
 	"\x13MuteProducerRequest\x12\x17\n" +
 	"\aroom_id\x18\x01 \x01(\tR\x06roomId\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vproducer_id\x18\x03 \x01(\tR\n" +
-	"producerId\"0\n" +
+	"producerId\x12\x12\n" +
+	"\x04kind\x18\x04 \x01(\tR\x04kind\"0\n" +
 	"\x14MuteProducerResponse\x12\x18\n" +
-	"\asuccess\x18\x01 \x01(\bR\asuccess\"k\n" +
+	"\asuccess\x18\x01 \x01(\bR\asuccess\"\x7f\n" +
 	"\x15UnmuteProducerRequest\x12\x16\n" +
 	"\x06roomId\x18\x01 \x01(\tR\x06roomId\x12\x1a\n" +
 	"\bdeviceId\x18\x02 \x01(\tR\bdeviceId\x12\x1e\n" +
 	"\n" +
 	"producerId\x18\x03 \x01(\tR\n" +
-	"producerId\"2\n" +
+	"producerId\x12\x12\n" +
+	"\x04kind\x18\x04 \x01(\tR\x04kind\"2\n" +
 	"\x16UnmuteProducerResponse\x12\x18\n" +
 	"\asuccess\x18\x01 \x01(\bR\asuccess\"2\n" +
 	"\x13CoturnConfigRequest\x12\x1b\n" +

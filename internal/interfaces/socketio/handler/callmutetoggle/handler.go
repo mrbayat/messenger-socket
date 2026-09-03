@@ -1,24 +1,30 @@
 // Package callmutetoggle contains the Socket.IO event handler for the
 // inbound CALL_MUTE_TOGGLE event — a participant mutes OR unmutes a
-// producer in one shot, selected by the inbound `muted` flag. The
+// producer in one shot, selected by the inbound `muted` flag and
+// optional `kind` (audio | video; omitted/empty → audio). The
 // requesting socket is acked with CALL_MUTE_TOGGLE_ACK { callRoomId,
 // muted }; other call members are notified with CALL_MUTED or
-// CALL_UNMUTED. The orchestration:
+// CALL_UNMUTED including kind. The orchestration:
 //
 //  1. Decode → BAD_REQUEST on failure.
 //
 //  2. Resolve the authenticated session (the !ok branch returns nil
 //     silently — the auth middleware already emitted ACCESS_DENIED).
 //
-//  3. Validate the payload (producerId + callRoomId + muted) →
-//     BAD_REQUEST. muted must be present (true or false).
+//  3. Validate the payload (producerId + callRoomId + muted + kind?) →
+//     BAD_REQUEST. muted must be present (true or false). kind empty
+//     is allowed; anything other than audio/video is rejected.
 //
 //  4. RequireCallMember — missing call / non-member → CALL_NOTFOUND.
 //
-//  5. Call MuteProducer (muted=true) or UnmuteProducer (muted=false).
+//  5. Call MuteProducer (muted=true) or UnmuteProducer (muted=false)
+//     with the resolved kind.
 //
 //  6. Failure handling:
-//     - RPC error → return it (recovery wrapper → INTERNAL_SERVER_ERROR).
+//     - media NOT_FOUND (no producer of that kind) → CALL_NOTFOUND,
+//     same as the membership miss on this path (not ISE).
+//     - other RPC error → return it (recovery wrapper →
+//     INTERNAL_SERVER_ERROR).
 //     - success=false → log + EmitInternalError.
 //
 //  7. SUCCESS — emit CALL_MUTE_TOGGLE_ACK to the requesting socket,
@@ -29,6 +35,7 @@ package callmutetoggle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 
@@ -122,23 +129,31 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	callRoomID := strings.TrimSpace(payload.CallRoomID)
 	producerID := strings.TrimSpace(payload.ProducerID)
 	muted := *payload.Muted
+	kind := payload.ResolvedKind()
 
 	if _, err := h.callState.RequireCallMember(ctx, callRoomID, session.DeviceID); err != nil {
 		slog.Warn("call:mute:toggle not found",
 			"socket_id", socketID, "user_id", userID, "call_room_id", callRoomID,
-			"producer_id", producerID, "muted", muted, "error", err.Error())
+			"producer_id", producerID, "muted", muted, "kind", string(kind), "error", err.Error())
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
 
-	okMedia, err := h.toggleProducer(ctx, callRoomID, session.DeviceID, producerID, muted)
+	okMedia, err := h.toggleProducer(ctx, callRoomID, session.DeviceID, producerID, string(kind), muted)
 	if err != nil {
+		if errors.Is(err, port.ErrGRPCNotFound) {
+			slog.Warn("call:mute:toggle media not found",
+				"socket_id", socketID, "user_id", userID, "call_room_id", callRoomID,
+				"producer_id", producerID, "muted", muted, "kind", string(kind), "error", err.Error())
+			_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
+			return nil
+		}
 		return err
 	}
 	if !okMedia {
 		slog.Warn("call:mute:toggle: media returned success=false",
 			"socket_id", socketID, "user_id", userID, "call_room_id", callRoomID,
-			"producer_id", producerID, "muted", muted)
+			"producer_id", producerID, "muted", muted, "kind", string(kind))
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
@@ -157,7 +172,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if !muted {
 		notifyEvent = event.CallUnmuted
 	}
-	msg := response.Success(notifyEvent, call.CallRoomRef{CallRoomID: callRoomID})
+	msg := response.Success(notifyEvent, call.MuteNotifyData{
+		CallRoomID: callRoomID,
+		DeviceID:   session.DeviceID,
+		Kind:       kind,
+	})
 	for _, m := range members {
 		if err := h.dispatch.RouteToDevice(ctx, m.UserID, m.DeviceID, msg); err != nil {
 			slog.Warn("call:mute:toggle: route notify to member failed; continuing",
@@ -173,16 +192,17 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	slog.Info("call:mute:toggle success",
 		"socket_id", socketID, "user_id", userID, "call_room_id", callRoomID,
-		"producer_id", producerID, "muted", muted, "member_count", len(members))
+		"producer_id", producerID, "muted", muted, "kind", string(kind), "member_count", len(members))
 	return nil
 }
 
-func (h *Handler) toggleProducer(ctx context.Context, roomID, deviceID, producerID string, muted bool) (bool, error) {
+func (h *Handler) toggleProducer(ctx context.Context, roomID, deviceID, producerID, kind string, muted bool) (bool, error) {
 	if muted {
 		resp, err := h.media.MuteProducer(ctx, &mediapb.MuteProducerRequest{
 			RoomId:     roomID,
 			DeviceId:   deviceID,
 			ProducerId: producerID,
+			Kind:       kind,
 		})
 		if err != nil {
 			return false, err
@@ -193,6 +213,7 @@ func (h *Handler) toggleProducer(ctx context.Context, roomID, deviceID, producer
 		RoomId:     roomID,
 		DeviceId:   deviceID,
 		ProducerId: producerID,
+		Kind:       kind,
 	})
 	if err != nil {
 		return false, err

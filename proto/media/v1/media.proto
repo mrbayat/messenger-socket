@@ -212,6 +212,9 @@ message MuteProducerRequest {
   string room_id = 1;
   string device_id = 2; // caller's device (the media service may enforce producer ownership)
   string producer_id = 3;
+  // "audio" or "video". Empty is treated as audio by the media
+  // service (backward compatible with pre-kind callers).
+  string kind = 4;
 }
 
 message MuteProducerResponse {
@@ -236,6 +239,9 @@ message UnmuteProducerRequest {
   string roomId = 1;
   string deviceId = 2; // caller's device (the media service may enforce producer ownership)
   string producerId = 3;
+  // "audio" or "video". Empty is treated as audio by the media
+  // service (backward compatible with pre-kind callers).
+  string kind = 4;
 }
 
 message UnmuteProducerResponse {

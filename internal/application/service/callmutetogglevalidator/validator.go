@@ -27,9 +27,11 @@ func NewService() *Service { return &Service{} }
 // Validate checks the required fields of a CALL_MUTE_TOGGLE payload.
 // callRoomId is generated server-side as UUIDv7 (RFC 9562); anything
 // else is a structural reject. Muted must be present (pointer
-// non-nil); both true and false are valid. All violations are composed
-// via errors.Join so server-side diagnostics see every field error at
-// once.
+// non-nil); both true and false are valid. Kind is optional: empty
+// or omitted is allowed (handler defaults to audio); any other
+// value besides audio/video is a structural reject. All violations
+// are composed via errors.Join so server-side diagnostics see every
+// field error at once.
 func (*Service) Validate(p call.MuteTogglePayload) error {
 	var errs []error
 
@@ -46,6 +48,11 @@ func (*Service) Validate(p call.MuteTogglePayload) error {
 
 	if p.Muted == nil {
 		errs = append(errs, errors.New("muted: required"))
+	}
+
+	kind := call.MediaKind(strings.TrimSpace(string(p.Kind)))
+	if kind != "" && !kind.IsValid() {
+		errs = append(errs, errors.New("kind: invalid-enum"))
 	}
 
 	return errors.Join(errs...)

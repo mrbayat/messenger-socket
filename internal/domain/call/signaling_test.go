@@ -159,6 +159,26 @@ func TestMediaKindIsValid(t *testing.T) {
 	}
 }
 
+func TestMuteTogglePayloadResolvedKind(t *testing.T) {
+	tests := []struct {
+		name string
+		kind MediaKind
+		want MediaKind
+	}{
+		{name: "omitted", kind: "", want: MediaKindAudio},
+		{name: "whitespace", kind: "  ", want: MediaKindAudio},
+		{name: "audio", kind: MediaKindAudio, want: MediaKindAudio},
+		{name: "video", kind: MediaKindVideo, want: MediaKindVideo},
+		{name: "padded_video", kind: "  video  ", want: MediaKindVideo},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := MuteTogglePayload{Kind: tt.kind}
+			assert.Equal(t, tt.want, p.ResolvedKind())
+		})
+	}
+}
+
 func TestCallSignalingDataIsCallee(t *testing.T) {
 	tests := []struct {
 		name   string

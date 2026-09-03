@@ -160,8 +160,8 @@ These inbound names are **gone** (no handler): `call:join`,
 | `call:consume` | `{ producerId, callRoomId, rtpCapabilities }` | `call:consume:ack` | Requesting socket |
 | `call:set:preferred:layers` | `{ callRoomId, consumerId, spatialLayer, temporalLayer? }` | `call:set:preferred:layers:ack` | Requesting socket |
 | `call:get:producers` | `{ callRoomId }` | `call:get:producers:ack` | Requesting socket |
-| `call:mute:toggle` | `{ producerId, callRoomId, muted }` | `call:mute:toggle:ack` `{ callRoomId, muted }` | Requesting socket |
-| | | `call:muted` / `call:unmuted` `{ callRoomId }` | Every **other** call member |
+| `call:mute:toggle` | `{ producerId, callRoomId, muted, kind? }` | `call:mute:toggle:ack` `{ callRoomId, muted }` | Requesting socket |
+| | | `call:muted` / `call:unmuted` `{ callRoomId, deviceId, kind }` | Every **other** call member |
 | `call:status` | `{ callRoomId }` | `call:status:ack` | Requesting socket |
 | `call:reconnected` | `{ callRoomId }` | `call:reconnected` `{ callRoomId }` | Every **other** call member |
 | `call:leaved` | `{ callRoomId }` | `call:ended` `{ callRoomId, userId }` | Remaining members, or ringing callee devices if the caller cancelled while pending |
@@ -173,7 +173,7 @@ All of these still use `status: "success"` except the categorical errors in
 
 | Event | Data | When |
 | --- | --- | --- |
-| `call:notfound` | `{ callRoomId }` | Access failure (missing room, wrong party, bad status, not a member). |
+| `call:notfound` | `{ callRoomId }` | Access failure (missing room, wrong party, bad status, not a member). Also `call:mute:toggle` when media returns `NOT_FOUND` (no producer of that `kind`). |
 | `call:rejected` with empty `data` | `{}` | `call:start` when the callee has blocked the caller (no room created). |
 | `call:already:accepted` | `{ callRoomId }` | **DIRECT** `call:accept` after another of the callee's devices already accepted. Close incoming UI; do not enter the call. |
 | `call:accepted:by:another:device` | `{ callRoomId }` | **DIRECT**, pushed to still-ringing callee devices after a successful accept. Close incoming/ringing UI; do **not** Reject/Cancel. |
@@ -195,7 +195,7 @@ All of these still use `status: "success"` except the categorical errors in
 | `call:consume` | `callRoomId` | `producerId`, `rtpCapabilities` | no `kind` |
 | `call:set:preferred:layers` | `callRoomId` | `consumerId`, `spatialLayer` (`*int32`, **0 valid**) | `temporalLayer` optional (`*int32`, **0 valid**) |
 | `call:get:producers` | `callRoomId` | — | — |
-| `call:mute:toggle` | `callRoomId` | `producerId`, `muted` (`*bool`, required) | `true`/`false` |
+| `call:mute:toggle` | `callRoomId` | `producerId`, `muted` (`*bool`, required) | `true`/`false`; `kind` optional `audio`/`video` (empty → `audio`) |
 | `call:status` | `callRoomId` | — | — |
 | `call:reconnected` | `callRoomId` | — | — |
 | `call:leaved` | `callRoomId` | — | — |
@@ -243,9 +243,9 @@ same media steps**.
               ← call:set:preferred:layers:ack  { success, spatialLayer, temporalLayer }
                 (optional; caps adaptive ceiling on media-service — no layers-changed push)
 
-8.  Anyone    → call:mute:toggle      { producerId, callRoomId, muted }
+8.  Anyone    → call:mute:toggle      { producerId, callRoomId, muted, kind? }
               ← call:mute:toggle:ack  { callRoomId, muted }
-    Others    ← call:muted / call:unmuted { callRoomId }
+    Others    ← call:muted / call:unmuted { callRoomId, deviceId, kind }
 
 9.  Anyone    → call:leaved           { callRoomId }
     Others    ← call:ended            { callRoomId, userId }
@@ -1035,9 +1035,11 @@ with the current proto it is typically the producing **device**).
 
 ---
 
-### 8.11 `call:mute:toggle` — mute or unmute a producer
+### 8.11 `call:mute:toggle` — mute or unmute audio or video
 
 Package `callmutetoggle`. Replaces the removed `call:mute` and `call:unmute`.
+The same event covers both audio and video; there is no separate video-toggle
+event.
 
 **Inbound**
 
@@ -1045,40 +1047,52 @@ Package `callmutetoggle`. Replaces the removed `call:mute` and `call:unmute`.
 {
   "producerId": "...",
   "callRoomId": "...",
-  "muted": true
+  "muted": true,
+  "kind": "audio"
 }
 ```
 
 `muted` is required (`true` | `false`). Missing → `BAD_REQUEST`.
 `producerId` is a required non-empty mediasoup id (**not** UUIDv7).
+`kind` is optional: `"audio"` or `"video"`. Omitted, empty, or
+whitespace-only → treated as `"audio"` (published clients that do not
+send `kind` keep working). Any other value (e.g. `"screen"`) →
+`BAD_REQUEST`; no media RPC.
 
 **Guards** `RequireCallMember`.
 
 **Flow**
 
-- `muted: true` → `media.MuteProducer(...)`
-- `muted: false` → `media.UnmuteProducer(...)`
+- `muted: true` → `media.MuteProducer(..., kind)`
+- `muted: false` → `media.UnmuteProducer(..., kind)`
+
+Media `NOT_FOUND` (no producer of that kind, e.g. video mute on an
+audio-only call) → `call:notfound` `{ callRoomId }`, same as a membership
+miss on this path. Not `INTERNAL_SERVER_ERROR`.
 
 On `success: false` (including proto3 default false) → `INTERNAL_SERVER_ERROR`,
 no ack and no fan-out.
 
 On success: ack the requesting socket, then `ListCallMembers` excluding the
-requesting device and fan-out.
+requesting device and fan-out. No Redis write — mute state lives on the SFU.
 
 **Emits**
 
 - `call:mute:toggle:ack` `{ "callRoomId": "...", "muted": true }` to the
   requesting socket.
-- `call:muted` or `call:unmuted` `{ "callRoomId": "..." }` to every other
-  member (requesting device excluded). Per-target failures are logged;
+- `call:muted` or `call:unmuted` `{ "callRoomId": "...", "deviceId": "...",
+  "kind": "video" }` to every other member (requesting device excluded).
+  `deviceId` is the peer who toggled. Per-target failures are logged;
   the loop continues.
 
 Opposite of `call:leaved` on `success: false`: mute **aborts**, leave
 **proceeds**.
 
 `UnmuteProducerRequest` in `media.proto` uses camelCase field names
-(`roomId`, `deviceId`, `producerId`); Go identifiers and JSON names match
-snake_case siblings.
+(`roomId`, `deviceId`, `producerId`, `kind`); Go identifiers and JSON names
+match snake_case siblings. `kind` is protobuf field 4 on both Mute and
+Unmute; an older media deploy ignores the unknown field and behaves as
+audio.
 
 ---
 
@@ -1249,7 +1263,7 @@ category only, no per-call leakage.
 | Event | When |
 | --- | --- |
 | `BAD_REQUEST` | Decode failure, validation failure, self-call |
-| `INTERNAL_SERVER_ERROR` | Panic, unexpected non-nil return, Redis/gRPC transport, media response anomaly (`success: false`, empty ids, populated `error` field). Exception: `call:restart:ice` media `NOT_FOUND` / `FAILED_PRECONDITION` / `INVALID_ARGUMENT` is ack `{ success: false }`, not this envelope. |
+| `INTERNAL_SERVER_ERROR` | Panic, unexpected non-nil return, Redis/gRPC transport, media response anomaly (`success: false`, empty ids, populated `error` field). Exception: `call:restart:ice` media `NOT_FOUND` / `FAILED_PRECONDITION` / `INVALID_ARGUMENT` is ack `{ success: false }`, not this envelope. Exception: `call:mute:toggle` media `NOT_FOUND` (no producer of that kind) is `call:notfound`, not this envelope. |
 | `ACCESS_DENIED` | Auth middleware: session missing, mismatched, or revoked |
 
 ```json
@@ -1325,7 +1339,7 @@ and swallowed.
 | `call:consume` | `{ producerId, callRoomId, rtpCapabilities }` |
 | `call:set:preferred:layers` | `{ callRoomId, consumerId, spatialLayer, temporalLayer? }` |
 | `call:get:producers` | `{ callRoomId }` |
-| `call:mute:toggle` | `{ producerId, callRoomId, muted }` |
+| `call:mute:toggle` | `{ producerId, callRoomId, muted, kind? }` (`kind` `audio`/`video`; omitted → `audio`) |
 | `call:status` | `{ callRoomId }` |
 | `call:reconnected` | `{ callRoomId }` |
 | `call:leaved` | `{ callRoomId }` |
@@ -1354,8 +1368,8 @@ and swallowed.
 | `call:get:producers:ack` | `{ producers: [{ producerId, peerId, kind }] }` |
 | `call:mute:toggle:ack` | `{ callRoomId, muted }` |
 | `call:status:ack` | `{ callType, chatType, status, callerId, calleeId }` |
-| `call:muted` | `{ callRoomId }` |
-| `call:unmuted` | `{ callRoomId }` |
+| `call:muted` | `{ callRoomId, deviceId, kind }` |
+| `call:unmuted` | `{ callRoomId, deviceId, kind }` |
 | `call:reconnected` | `{ callRoomId }` |
 | `call:ended` | `{ callRoomId, userId }` |
 | `call:notfound` | `{ callRoomId }` |
