@@ -48,8 +48,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/matfagroup/otelkit/logkit"
 	"time"
+
+	"github.com/matfagroup/otelkit/logkit"
 
 	"github.com/matfagroup/otelkit/metrickit"
 	"github.com/matfagroup/otelkit/wskit"
@@ -176,6 +177,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
+
+	fmt.Println("AAAAAAAAAAAA", payload)
 	if err := h.validator.Validate(payload); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
