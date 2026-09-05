@@ -104,6 +104,10 @@ func (s *Service) Validate(p directmessage.DirectChatMessagePayload) error {
 func validateCommon(p directmessage.DirectChatMessagePayload) error {
 	var errs []error
 
+	fmt.Println("DirectChatMessagePayload")
+	fmt.Println(p)
+	fmt.Println(p.MessageID)
+	fmt.Println("DirectChatMessagePayload")
 	if p.MessageID == "" {
 		errs = append(errs, errors.New("messageId: required"))
 	} else if !domainuuid.IsValidV7(p.MessageID) {
@@ -181,40 +185,40 @@ func validateEnvelopes(envelopes []directmessage.MessageEnvelope) error {
 
 type textStrategy struct{}
 
-func (textStrategy) MessageType() chat.MessageType                  { return chat.MessageTypeText }
+func (textStrategy) MessageType() chat.MessageType                         { return chat.MessageTypeText }
 func (textStrategy) Validate(directmessage.DirectChatMessagePayload) error { return nil }
 
 type imageStrategy struct{}
 
-func (imageStrategy) MessageType() chat.MessageType                  { return chat.MessageTypeImage }
+func (imageStrategy) MessageType() chat.MessageType                         { return chat.MessageTypeImage }
 func (imageStrategy) Validate(directmessage.DirectChatMessagePayload) error { return nil }
 
 type videoStrategy struct{}
 
-func (videoStrategy) MessageType() chat.MessageType                  { return chat.MessageTypeVideo }
+func (videoStrategy) MessageType() chat.MessageType                         { return chat.MessageTypeVideo }
 func (videoStrategy) Validate(directmessage.DirectChatMessagePayload) error { return nil }
 
 type audioStrategy struct{}
 
-func (audioStrategy) MessageType() chat.MessageType                  { return chat.MessageTypeAudio }
+func (audioStrategy) MessageType() chat.MessageType                         { return chat.MessageTypeAudio }
 func (audioStrategy) Validate(directmessage.DirectChatMessagePayload) error { return nil }
 
 type documentStrategy struct{}
 
-func (documentStrategy) MessageType() chat.MessageType                  { return chat.MessageTypeDocument }
+func (documentStrategy) MessageType() chat.MessageType                         { return chat.MessageTypeDocument }
 func (documentStrategy) Validate(directmessage.DirectChatMessagePayload) error { return nil }
 
 type voiceStrategy struct{}
 
-func (voiceStrategy) MessageType() chat.MessageType                  { return chat.MessageTypeVoice }
+func (voiceStrategy) MessageType() chat.MessageType                         { return chat.MessageTypeVoice }
 func (voiceStrategy) Validate(directmessage.DirectChatMessagePayload) error { return nil }
 
 type locationStrategy struct{}
 
-func (locationStrategy) MessageType() chat.MessageType                  { return chat.MessageTypeLocation }
+func (locationStrategy) MessageType() chat.MessageType                         { return chat.MessageTypeLocation }
 func (locationStrategy) Validate(directmessage.DirectChatMessagePayload) error { return nil }
 
 type cameraVideoStrategy struct{}
 
-func (cameraVideoStrategy) MessageType() chat.MessageType                  { return chat.MessageTypeCameraVideo }
+func (cameraVideoStrategy) MessageType() chat.MessageType                         { return chat.MessageTypeCameraVideo }
 func (cameraVideoStrategy) Validate(directmessage.DirectChatMessagePayload) error { return nil }
