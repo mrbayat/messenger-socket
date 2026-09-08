@@ -183,8 +183,8 @@ A single Sarama consumer group (`KAFKA_CONSUMER_GROUP`) subscribes to the union 
 | `user-account-settings-updated` | Profile / avatar changes | `UserProfileUpdated`, `UserProfilePictureUpdated` | `user:update:profile`, `user:update:profile:picture` (fan-out to contacts) |
 | `user-presence` | Presence transitions | `user-presence-update` | (handler present; processing per code) |
 | `send-notification` | Push-notification requests | — | invokes push provider (placeholder) |
-| `user.sessions.logout_requested` | Revoke specific device sessions | `logout-requested` | `SESSION_LOGOUT` per device (isolated failures) |
-| `user.devices.changed` | Device list changed | `user-devices-changed` | `USER_DEVICES_CHANGED` (trigger; client re-queries) |
+| `user.sessions.logout_requested` | Revoke specific device sessions | `logout-requested` | `SESSION_LOGOUT` per device; then `user:update:devices` `{ userId }` to owner + presence subscribers |
+| `user.devices.changed` | Device list changed | `user-devices-changed` | `user:update:devices` `{ userId }` to owner + presence subscribers (trigger; client re-queries) |
 | `key_bundle.opk.low` | One-time-prekey replenishment needed | — | `DEVICE_OPK_LOW` to the device |
 | `user.profile-picture.events` | Avatar uploaded/deleted | `profile_picture.uploaded/deleted` | (per handler) |
 

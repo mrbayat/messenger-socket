@@ -1,28 +1,13 @@
 // Package userdeviceschanged is the Kafka consumer for the
-// user.devices.changed topic — an EPHEMERAL realtime nudge fanned
-// out to every connected session of a user (the UserPersonal room)
-// whenever the user's registered device list changed (device
-// added, renamed, or removed).
+// user.devices.changed topic. It only decodes the envelope and
+// delegates delivery to userdevice.DevicesChangedFanOut
+// (user:update:devices). This package does not list presence
+// subscribers or emit sockets — that lives in the application
+// service, same split as mediaevent → PeerConnectionQualityFanOut.
 //
-// EPHEMERAL semantics — load-bearing:
-//
-//   - NO device-event substrate involvement. No EventDispatcher
-//     call, no device_seq, no Kafka publish to device-event-store,
-//     no DeviceEventStore row, no SYNCING-state buffer interaction.
-//   - NO DB read, NO Redis read. Consume → validate → emit. The
-//     payload is intentionally empty — receivers refresh their
-//     device list by calling GET_MY_DEVICES after the nudge.
-//   - JUST port.Emitter.EmitToRoom to room.UserPersonal — the
-//     project's thin io.to(room).emit equivalent.
-//
-// If a session is offline at delivery, Socket.IO drops the emit —
-// the client will refresh on its next reconnect anyway. A missed
-// nudge is not a missed event.
-//
-// Onion: depends only on application-layer ports (Emitter) and
-// domain types (envelope, payload, room builder, event constants).
-// Sarama types never reach this package — kafka.ConsumerRunner
-// strips them before calling Handle.
+// Onion: depends on the fan-out port and domain types. Sarama types
+// never reach this package — kafka.ConsumerRunner strips them
+// before calling Handle.
 package userdeviceschanged
 
 import (
@@ -32,81 +17,50 @@ import (
 	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/internal/application/response"
-	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/messaging"
+	"socket-gateway-service/internal/domain/userdevice"
 )
 
 // Handler implements port.TopicHandler for user.devices.changed.
-// Stateless beyond its injected Emitter; shared across the
-// consumer-group session.
 type Handler struct {
-	dispatch dispatcher.Dispatcher
+	fanOut userdevice.DevicesChangedFanOut
 }
 
-// NewHandler wires the handler from its single dependency.
-func NewHandler(dispatch dispatcher.Dispatcher) *Handler {
-	return &Handler{dispatch: dispatch}
+// NewHandler wires the handler from the devices-changed fan-out port.
+func NewHandler(fanOut userdevice.DevicesChangedFanOut) *Handler {
+	return &Handler{fanOut: fanOut}
 }
 
 // Topic returns the Kafka topic this handler consumes.
 func (*Handler) Topic() string { return messaging.TopicUserDevicesChanged }
 
-// Handle decodes the envelope, validates UserID, and emits an
-// ephemeral USER_DEVICES_CHANGED socket frame to the user's
-// UserPersonal room (every session of the user receives it).
-//
-// Failure policy (matches kafka.ConsumerRunner contract):
-//   - Returning an error → runner logs to stderr + marks the
-//     offset (skip). Used for malformed envelopes and emit
-//     failures.
-//   - Panic → runner's safeHandle recovers + skips the message;
-//     the consumer-group session survives.
-//
-// Offline sessions are NOT failures: EmitToRoom on an empty room
-// is a Socket.IO no-op (returns nil); the handler returns nil.
-// Refresh happens naturally on the next reconnect.
-//
-// Single-action topic — no action-discriminator switch (follows
-// the userpresence handler convention).
+// Handle decodes one Kafka payload and, on a valid userId, delegates
+// to DevicesChangedFanOut. Decode / missing-userId failures return
+// an error so the runner records them; fan-out is best-effort and
+// Handle still returns nil after a successful decode.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	envelope, err := messaging.DecodeEnvelope[messaging.UserDevicesChangedEventData](value)
 	if err != nil {
-		// Malformed JSON. Surface to the runner (which logs + marks
-		// the offset). Do NOT log the raw bytes — could be large or
-		// hostile.
 		return fmt.Errorf("user.devices.changed: decode envelope: %w", err)
 	}
 	slog.Info("user.devices.changed: event consumed",
-		"category", "KAFKA_CONSUMER", "sub_category", "USER_DEVICES_CHANGED",
+		"category", "KAFKA_CONSUMER", "sub_category", "user:update:devices",
 		"envelope_id", envelope.ID)
 
 	if envelope.Data.UserID == "" {
-		// Well-formed envelope, content-invalid payload. Without a
-		// userId there is no UserPersonal room to fan out to.
 		slog.Warn("user.devices.changed: invalid payload (missing userId); skipping",
-			"category", "KAFKA_CONSUMER", "sub_category", "USER_DEVICES_CHANGED",
+			"category", "KAFKA_CONSUMER", "sub_category", "user:update:devices",
 			"envelope_id", envelope.ID)
 		return errors.New("user.devices.changed: missing userId")
 	}
 
-	userID := envelope.Data.UserID
-	// Fan out to every live session of the user (directed RouteToUser —
-	// replaces the former UserPersonal room broadcast).
-	payload := response.SuccessEmpty(event.UserDevicesChanged)
-	if err := h.dispatch.RouteToUser(ctx, userID, payload); err != nil {
-		slog.Error("user.devices.changed: route failed",
-			"category", "KAFKA_CONSUMER", "sub_category", "USER_DEVICES_CHANGED",
-			"user_id", userID, "err", err)
-		return fmt.Errorf("user.devices.changed: route to %s: %w", userID, err)
-	}
+	h.fanOut.FanOut(ctx, envelope.Data.UserID)
 
-	slog.Info("user.devices.changed: socket event routed",
-		"category", "KAFKA_CONSUMER", "sub_category", "USER_DEVICES_CHANGED",
-		"user_id", userID, "event", event.UserDevicesChanged)
+	slog.Info("user.devices.changed: delegated to fan-out",
+		"category", "KAFKA_CONSUMER", "sub_category", "user:update:devices",
+		"user_id", envelope.Data.UserID, "event", event.UserUpdateDevices)
 	return nil
 }
 
-// Compile-time assertion: Handler satisfies the framework contract.
 var _ port.TopicHandler = (*Handler)(nil)

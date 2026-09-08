@@ -89,6 +89,7 @@ import (
 	"socket-gateway-service/internal/application/service/presenceresolver"
 	"socket-gateway-service/internal/application/service/presencesubscriber"
 	"socket-gateway-service/internal/application/service/privacypolicy"
+	"socket-gateway-service/internal/application/service/sessionlogout"
 	"socket-gateway-service/internal/application/service/socketerror"
 	"socket-gateway-service/internal/application/service/typingbroadcaster"
 	"socket-gateway-service/internal/application/service/userblock"
@@ -97,6 +98,7 @@ import (
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/service/useronlinedevices"
 	userpresence3 "socket-gateway-service/internal/application/service/userpresence"
+	"socket-gateway-service/internal/application/service/userupdatedevices"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/application/usecase/chatjoin"
 	"socket-gateway-service/internal/application/usecase/chatleave"
@@ -112,7 +114,9 @@ import (
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/pinchat"
 	"socket-gateway-service/internal/domain/notification"
+	"socket-gateway-service/internal/domain/session"
 	socketio2 "socket-gateway-service/internal/domain/socketio"
+	"socket-gateway-service/internal/domain/userdevice"
 	"socket-gateway-service/internal/infrastructure/async"
 	"socket-gateway-service/internal/infrastructure/cache/redis"
 	"socket-gateway-service/internal/infrastructure/config"
@@ -322,8 +326,10 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	mediaEventSubject := provideMediaEventSubject(natsConfig)
 	mediaeventHandler := mediaevent.NewHandler(mediaEventSubject, callpeerconnectionqualityService)
 	keybundleopklowHandler := keybundleopklow.NewHandler(routingDispatcher)
-	userdeviceschangedHandler := userdeviceschanged.NewHandler(routingDispatcher)
-	usersessionslogoutrequestedHandler := usersessionslogoutrequested.NewHandler(routingDispatcher)
+	userupdatedevicesService := userupdatedevices.NewService(routingDispatcher, presencesubscriberService)
+	userdeviceschangedHandler := userdeviceschanged.NewHandler(userupdatedevicesService)
+	sessionlogoutService := sessionlogout.NewService(routingDispatcher, userupdatedevicesService)
+	usersessionslogoutrequestedHandler := usersessionslogoutrequested.NewHandler(sessionlogoutService)
 	provider := push.NewProvider()
 	notificationdispatcherService := notificationdispatcher.NewService(provider)
 	notificationhandlerService := notificationhandler.NewService(notificationdispatcherService)
@@ -635,6 +641,6 @@ var natsConsumerSet = wire.NewSet(provideUserPresenceSubject, userpresence2.NewH
 // (cache-first orchestrators that compose ports). Future consumers
 // inject the interface; future services append a constructor + binding
 // here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence3.NewService, wire.Bind(new(userpresence3.UserPresenceService), new(*userpresence3.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), devicesequence.NewService, deviceeventstorepublisher.NewService, devicecheckpointpublisher.NewService, wire.Bind(new(eventdispatcher.Publisher), new(*deviceeventstorepublisher.Service)), eventdispatcher.NewService, devicemessage.NewService, devicechat.NewService, provideWireTransformerRegistry, devicereplay.NewService, devicesync.NewService, devicesyncnext.NewHandler, devicebootstrap.NewService, wire.Bind(new(devicebootstrap.BootstrapService), new(*devicebootstrap.Service)), provideChatsBatchSize, provideBootstrapEstimatedSecondsPerBatch, provideBootstrapTimeout, syncdevicerequestbootstrap.NewHandler, syncdevicebootstrapaccepted.NewHandler, syncdevicebootstrapbatch.NewHandler, syncdevicebootstrapsessioninfo.NewHandler, syncdevicebootstrapgetconversions.NewHandler, syncdevicebootstrapcompleted.NewHandler, devicecheckpoint2.NewService, usercachebootstrap.NewService, wire.Bind(new(usercachebootstrap.UserCacheBootstrapService), new(*usercachebootstrap.Service)), userdevicequery.NewService, wire.Bind(new(userdevicequery.UserDeviceQueryService), new(*userdevicequery.Service)), messagestatequerysvc.NewService, wire.Bind(new(messagestatequerysvc.MessageStateQueryService), new(*messagestatequerysvc.Service)), useronlinedevices.NewService, wire.Bind(new(useronlinedevices.UserOnlineDevicesService), new(*useronlinedevices.Service)), adminonlinedevice.NewService, wire.Bind(new(adminonlinedevice.AdminOnlineDeviceService), new(*adminonlinedevice.Service)), push.NewProvider, wire.Bind(new(port.NotificationProvider), new(*push.Provider)), notificationdispatcher.NewService, notificationhandler.NewService, notificationpublisher.NewService, socketsession.NewSocketSessionStore, socketsession.NewSocketAuthValidator, disconnect.NewService, wire.Bind(new(disconnect.Handler), new(*disconnect.Service)), provideIdentifyAckConfig, identify.NewHandler)
+var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence3.NewService, wire.Bind(new(userpresence3.UserPresenceService), new(*userpresence3.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), devicesequence.NewService, deviceeventstorepublisher.NewService, devicecheckpointpublisher.NewService, wire.Bind(new(eventdispatcher.Publisher), new(*deviceeventstorepublisher.Service)), eventdispatcher.NewService, devicemessage.NewService, devicechat.NewService, provideWireTransformerRegistry, devicereplay.NewService, devicesync.NewService, devicesyncnext.NewHandler, devicebootstrap.NewService, wire.Bind(new(devicebootstrap.BootstrapService), new(*devicebootstrap.Service)), provideChatsBatchSize, provideBootstrapEstimatedSecondsPerBatch, provideBootstrapTimeout, syncdevicerequestbootstrap.NewHandler, syncdevicebootstrapaccepted.NewHandler, syncdevicebootstrapbatch.NewHandler, syncdevicebootstrapsessioninfo.NewHandler, syncdevicebootstrapgetconversions.NewHandler, syncdevicebootstrapcompleted.NewHandler, devicecheckpoint2.NewService, usercachebootstrap.NewService, wire.Bind(new(usercachebootstrap.UserCacheBootstrapService), new(*usercachebootstrap.Service)), userdevicequery.NewService, wire.Bind(new(userdevicequery.UserDeviceQueryService), new(*userdevicequery.Service)), messagestatequerysvc.NewService, wire.Bind(new(messagestatequerysvc.MessageStateQueryService), new(*messagestatequerysvc.Service)), useronlinedevices.NewService, wire.Bind(new(useronlinedevices.UserOnlineDevicesService), new(*useronlinedevices.Service)), userupdatedevices.NewService, wire.Bind(new(userdevice.DevicesChangedFanOut), new(*userupdatedevices.Service)), sessionlogout.NewService, wire.Bind(new(session.LogoutFanOut), new(*sessionlogout.Service)), adminonlinedevice.NewService, wire.Bind(new(adminonlinedevice.AdminOnlineDeviceService), new(*adminonlinedevice.Service)), push.NewProvider, wire.Bind(new(port.NotificationProvider), new(*push.Provider)), notificationdispatcher.NewService, notificationhandler.NewService, notificationpublisher.NewService, socketsession.NewSocketSessionStore, socketsession.NewSocketAuthValidator, disconnect.NewService, wire.Bind(new(disconnect.Handler), new(*disconnect.Service)), provideIdentifyAckConfig, identify.NewHandler)
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))

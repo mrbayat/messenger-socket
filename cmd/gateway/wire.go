@@ -80,6 +80,7 @@ import (
 	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
+	sessionlogoutsvc "socket-gateway-service/internal/application/service/sessionlogout"
 	socketerrorsvc "socket-gateway-service/internal/application/service/socketerror"
 	typingbroadcastersvc "socket-gateway-service/internal/application/service/typingbroadcaster"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
@@ -88,13 +89,16 @@ import (
 	userdevicequerysvc "socket-gateway-service/internal/application/service/userdevicequery"
 	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
+	userupdatedevicessvc "socket-gateway-service/internal/application/service/userupdatedevices"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
 	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/pinchat"
 	domainnotification "socket-gateway-service/internal/domain/notification"
+	domainsession "socket-gateway-service/internal/domain/session"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	"socket-gateway-service/internal/domain/userdevice"
 	pushprovider "socket-gateway-service/internal/infrastructure/notification/push"
 
 	chatjoinuc "socket-gateway-service/internal/application/usecase/chatjoin"
@@ -629,19 +633,15 @@ var kafkaConsumerSet = wire.NewSet(
 	// durable store, no replay). See the package doc for the
 	// load-bearing "ephemeral" rationale.
 	keybundleopklowhandler.NewHandler,
-	// EPHEMERAL device-list-changed nudge consumer — emits via
-	// port.Emitter to the user's UserPersonal room (every
-	// connected session of the user). Same no-substrate / no-DB /
-	// no-Redis discipline as the low-OPK consumer; differs only in
-	// target room (UserPersonal vs UserDevice) and event name.
+	// EPHEMERAL device-list-changed nudge consumer — decodes Kafka
+	// and delegates to DevicesChangedFanOut (owner RouteToUser +
+	// presence subscribers). Same split as mediaevent → quality
+	// fan-out.
 	userdeviceschangedhandler.NewHandler,
-	// EPHEMERAL session-logout nudge consumer — multi-device fanout
-	// (one inbound event → N outbound emits, one per device in the
-	// payload's devices array, each to room.UserDevice(userId,
-	// deviceId)). Per-device EmitToRoom failures isolated inside
-	// the handler — one device failing logs + continues to the
-	// rest. Same no-substrate / no-DB / no-Redis / no-gRPC
-	// discipline as the sibling ephemeral consumers.
+	// EPHEMERAL session-logout nudge consumer — decodes Kafka and
+	// delegates to LogoutFanOut (SESSION_LOGOUT per device, then
+	// user:update:devices to presence subscribers). Same split as
+	// userdeviceschanged → DevicesChangedFanOut.
 	usersessionslogoutrequestedhandler.NewHandler,
 	// NOTIFICATION consumer — RAW PAYLOAD (deliberate departure
 	// from the messaging.KafkaEnvelope[T] convention; see
@@ -690,6 +690,15 @@ var applicationServicesSet = wire.NewSet(
 
 	presencesubscribersvc.NewService,
 	wire.Bind(new(presencesubscribersvc.PresenceSubscriber), new(*presencesubscribersvc.Service)),
+
+	// DevicesChangedFanOut — Kafka user.devices.changed →
+	// user:update:devices to owner + presence subscribers. Used by
+	// the userdeviceschanged topic handler; not a socket inbound event.
+	userupdatedevicessvc.NewService,
+	wire.Bind(new(userdevice.DevicesChangedFanOut), new(*userupdatedevicessvc.Service)),
+
+	sessionlogoutsvc.NewService,
+	wire.Bind(new(domainsession.LogoutFanOut), new(*sessionlogoutsvc.Service)),
 
 	userblocksvc.NewService,
 	wire.Bind(new(userblocksvc.UserBlockService), new(*userblocksvc.Service)),

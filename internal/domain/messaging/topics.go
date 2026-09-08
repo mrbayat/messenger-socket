@@ -82,10 +82,10 @@ const (
 	// client should treat the absence of the signal as nothing-to-
 	// do and rely on its own session-validity checks on reconnect.
 	//
-	// Multi-device fanout: ONE inbound event → N outbound emits
-	// (one per device in the payload's devices array). Per-device
-	// failure is isolated inside the handler — one device's emit
-	// error logs + continues to the next.
+	// Multi-device fanout: ONE inbound event → N outbound
+	// SESSION_LOGOUT emits (one per device), then user:update:devices
+	// to presence subscribers of that userId. Per-device failure is
+	// isolated — one device's emit error logs + continues.
 	TopicUserSessionsLogoutRequested = "user.sessions.logout_requested"
 
 	// TopicUserDevicesChanged carries advisory "this user's device
@@ -95,16 +95,18 @@ const (
 	//
 	// EPHEMERAL semantics — explicitly NOT a device-event substrate
 	// message. The consumer (internal/application/messaging/
-	// userdeviceschanged) emits a transient USER_DEVICES_CHANGED
+	// userdeviceschanged) emits a transient user:update:devices
 	// socket nudge to the user's UserPersonal room (every
 	// connected session of the user). No persistence, no
 	// device_seq, no replay. If a session is offline at delivery
 	// the nudge is dropped; the client refreshes its device list
 	// on its next reconnect anyway.
 	//
-	// Payload is the minimal {userId} — the client follows up with
-	// GET_MY_DEVICES (or similar) to fetch the new list. The nudge
-	// is a trigger, not a data transfer.
+	// Payload is the minimal {userId} — forwarded on the socket
+	// nudge so subscribers know whose device list changed. The
+	// owner refreshes via GET_MY_DEVICES; subscribers via
+	// GET_USER_DEVICES (or similar). The nudge is a trigger, not
+	// a data transfer.
 	TopicUserDevicesChanged = "user.devices.changed"
 
 	// TopicKeyBundleOPKLow carries advisory low-one-time-prekey

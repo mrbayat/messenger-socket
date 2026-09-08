@@ -6,11 +6,9 @@ package messaging
 // sessions of this user out NOW."
 //
 // FAN-OUT TARGET: one outbound SESSION_LOGOUT socket emit per
-// entry in Devices, each addressed to room.UserDevice(UserID,
-// deviceID). The consumer never reads or modifies any
-// authoritative session state — it forwards the nudge to the
-// device's UserDevice room; the client decides what to do with
-// the signal (clear local state, navigate to login, etc.).
+// entry in Devices, each addressed to the listed device, then
+// user:update:devices {userId} to presence subscribers of that
+// user (same DevicesChangedFanOut as user.devices.changed).
 //
 // CONTRACT INVARIANTS (enforced by the handler's validator):
 //   - UserID is required + non-empty (defines the per-device room
