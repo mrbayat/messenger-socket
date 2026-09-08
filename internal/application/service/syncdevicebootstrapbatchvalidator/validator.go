@@ -19,10 +19,11 @@ type Payload struct {
 }
 
 type Conversation struct {
-	ConversationID      string
-	ReceiverUserID      string
-	ReceiverDisplayName string
-	Messages            []Message
+	ConversationID        string
+	ReceiverUserID        string
+	ReceiverDisplayName   string
+	ReceiverUnreadMessage *int
+	Messages              []Message
 }
 
 type Message struct {
@@ -68,6 +69,11 @@ func (Service) Validate(p Payload) error {
 			errs = append(errs, fmt.Errorf("conversations[%d].receiverUserId: required", i))
 		} else if !domainuuid.IsValidV7(c.ReceiverUserID) {
 			errs = append(errs, fmt.Errorf("conversations[%d].receiverUserId: must be a valid uuidv7 (got %q)", i, c.ReceiverUserID))
+		}
+		if c.ReceiverUnreadMessage == nil {
+			errs = append(errs, fmt.Errorf("conversations[%d].receiverUnreadMessage: required", i))
+		} else if *c.ReceiverUnreadMessage < 0 {
+			errs = append(errs, fmt.Errorf("conversations[%d].receiverUnreadMessage: must be non-negative", i))
 		}
 		for j, m := range c.Messages {
 			prefix := fmt.Sprintf("conversations[%d].messages[%d]", i, j)

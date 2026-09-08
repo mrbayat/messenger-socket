@@ -66,11 +66,16 @@ type batchPayload struct {
 // conversations are persisted as an opaque JSON blob
 // (json.Marshal → BootstrapBatch Redis key) the field is stored alongside
 // the other conversation fields whenever the client sends it.
+//
+// ReceiverUnreadMessage is required (pointer so a missing field is
+// distinguishable from 0). 0 is a valid unread count; negatives are
+// rejected. It is persisted on the same BootstrapBatch Redis blob.
 type conversation struct {
-	ConversationID      string         `json:"conversationId"`
-	ReceiverUserID      string         `json:"receiverUserId"`
-	ReceiverDisplayName string         `json:"receiverDisplayName,omitempty"`
-	Messages            []batchMessage `json:"messages"`
+	ConversationID        string         `json:"conversationId"`
+	ReceiverUserID        string         `json:"receiverUserId"`
+	ReceiverDisplayName   string         `json:"receiverDisplayName,omitempty"`
+	ReceiverUnreadMessage *int           `json:"receiverUnreadMessage"`
+	Messages              []batchMessage `json:"messages"`
 }
 
 // batchMessage is one E2E-ciphertext message. Pointer fields encode
@@ -285,10 +290,11 @@ func toValidatorPayload(p batchPayload) syncdevicebootstrapbatchvalidatorsvc.Pay
 			})
 		}
 		conversations = append(conversations, syncdevicebootstrapbatchvalidatorsvc.Conversation{
-			ConversationID:      c.ConversationID,
-			ReceiverUserID:      c.ReceiverUserID,
-			ReceiverDisplayName: c.ReceiverDisplayName,
-			Messages:            messages,
+			ConversationID:        c.ConversationID,
+			ReceiverUserID:        c.ReceiverUserID,
+			ReceiverDisplayName:   c.ReceiverDisplayName,
+			ReceiverUnreadMessage: c.ReceiverUnreadMessage,
+			Messages:              messages,
 		})
 	}
 	return syncdevicebootstrapbatchvalidatorsvc.Payload{

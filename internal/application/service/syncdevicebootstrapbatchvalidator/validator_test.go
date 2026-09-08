@@ -18,8 +18,8 @@ const (
 
 func batchIndex(n int) *int { return &n }
 
-func isForward(v bool) *bool { return &v }
-func isOutgoing(v bool) *bool { return &v }
+func isForward(v bool) *bool   { return &v }
+func isOutgoing(v bool) *bool  { return &v }
 func timestamp(v int64) *int64 { return &v }
 
 func validMessage() syncdevicebootstrapbatchvalidator.Message {
@@ -33,6 +33,8 @@ func validMessage() syncdevicebootstrapbatchvalidator.Message {
 	}
 }
 
+func unread(n int) *int { return &n }
+
 func validPayload() syncdevicebootstrapbatchvalidator.Payload {
 	return syncdevicebootstrapbatchvalidator.Payload{
 		SessionID:      validSessionID,
@@ -40,9 +42,10 @@ func validPayload() syncdevicebootstrapbatchvalidator.Payload {
 		BatchIndex:     batchIndex(1),
 		Conversations: []syncdevicebootstrapbatchvalidator.Conversation{
 			{
-				ConversationID: validChatID,
-				ReceiverUserID: validDeviceID,
-				Messages:         []syncdevicebootstrapbatchvalidator.Message{validMessage()},
+				ConversationID:        validChatID,
+				ReceiverUserID:        validDeviceID,
+				ReceiverUnreadMessage: unread(0),
+				Messages:              []syncdevicebootstrapbatchvalidator.Message{validMessage()},
 			},
 		},
 	}
@@ -51,6 +54,10 @@ func validPayload() syncdevicebootstrapbatchvalidator.Payload {
 func TestUnit_ValidPayload_ReturnNil(t *testing.T) {
 	svc := syncdevicebootstrapbatchvalidator.NewService()
 	assert.NoError(t, svc.Validate(validPayload()))
+
+	p := validPayload()
+	p.Conversations[0].ReceiverUnreadMessage = unread(12)
+	assert.NoError(t, svc.Validate(p))
 }
 
 func TestUnit_EmptyConversations_ReturnNil(t *testing.T) {
@@ -115,6 +122,20 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 				p.Conversations[0].ReceiverUserID = "bad"
 			},
 			contains: []string{"conversations[0].receiverUserId: must be a valid uuidv7"},
+		},
+		{
+			name: "missing_receiver_unread_message",
+			mutate: func(p *syncdevicebootstrapbatchvalidator.Payload) {
+				p.Conversations[0].ReceiverUnreadMessage = nil
+			},
+			contains: []string{"conversations[0].receiverUnreadMessage: required"},
+		},
+		{
+			name: "negative_receiver_unread_message",
+			mutate: func(p *syncdevicebootstrapbatchvalidator.Payload) {
+				p.Conversations[0].ReceiverUnreadMessage = unread(-1)
+			},
+			contains: []string{"conversations[0].receiverUnreadMessage: must be non-negative"},
 		},
 		{
 			name: "missing_message_id",
