@@ -130,6 +130,12 @@ var envKeys = []string{
 	"MESSAGE_STATE_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM",
 	"MESSAGE_STATE_GRPC_INSECURE",
 
+	"GROUP_GRPC_HOST", "GROUP_GRPC_PORT",
+	"GROUP_GRPC_API_KEY", "GROUP_GRPC_TIMEOUT",
+	"GROUP_GRPC_KEEPALIVE_TIME", "GROUP_GRPC_KEEPALIVE_TIMEOUT",
+	"GROUP_GRPC_KEEPALIVE_PERMIT_WITHOUT_STREAM",
+	"GROUP_GRPC_INSECURE",
+
 	"ASYNC_RUNNER_TASK_TIMEOUT", "ASYNC_RUNNER_SHUTDOWN_GRACE",
 	"ASYNC_RUNNER_WORKERS", "ASYNC_RUNNER_QUEUE_SIZE",
 	"NOTIFICATION_BUFFER_SIZE", "NOTIFICATION_BUFFER_FLUSH_INTERVAL",
@@ -394,6 +400,7 @@ func Load() (*Config, error) {
 	cfg.GRPC.UserDeviceCache = loadGRPCService(v, "USER_DEVICE_CACHE_GRPC", globalRetry, globalBreaker)
 	cfg.GRPC.DeviceEventStore = loadGRPCService(v, "DEVICE_EVENT_STORE_GRPC", globalRetry, globalBreaker)
 	cfg.GRPC.MessageState = loadGRPCService(v, "MESSAGE_STATE_GRPC", globalRetry, globalBreaker)
+	cfg.GRPC.Group = loadGRPCService(v, "GROUP_GRPC", globalRetry, globalBreaker)
 
 	cfg.Kafka.Brokers = trimAll(cfg.Kafka.Brokers)
 	cfg.NATS.URL = trimAll(cfg.NATS.URL)

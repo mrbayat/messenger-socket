@@ -70,6 +70,7 @@ import (
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	editdirectmessagevalidatorsvc "socket-gateway-service/internal/application/service/editdirectmessagevalidator"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
+	groupinfosvc "socket-gateway-service/internal/application/service/groupinfo"
 	groupstatechangedsvc "socket-gateway-service/internal/application/service/groupstatechanged"
 	messagestatecursorsvc "socket-gateway-service/internal/application/service/messagestatecursor"
 	messagestatepublishersvc "socket-gateway-service/internal/application/service/messagestatepublisher"
@@ -117,6 +118,7 @@ import (
 	cacheredis "socket-gateway-service/internal/infrastructure/cache/redis"
 	"socket-gateway-service/internal/infrastructure/config"
 	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
+	groupclient "socket-gateway-service/internal/infrastructure/grpc/client/group"
 	mediaclient "socket-gateway-service/internal/infrastructure/grpc/client/media"
 	messagestateclient "socket-gateway-service/internal/infrastructure/grpc/client/message_state"
 	useraccountclient "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
@@ -611,6 +613,11 @@ var grpcSet = wire.NewSet(
 	// Used by IDENTIFY to inline per-chat cursors from cache-first.
 	messagestateclient.New,
 	wire.Bind(new(port.MessageStateClient), new(*messagestateclient.Client)),
+
+	// GroupInternalClient — gateway → group-service (s2s, x-api-key).
+	// Registered in DI; consumers land in a later phase.
+	groupclient.New,
+	wire.Bind(new(port.GroupInternalClient), new(*groupclient.Client)),
 )
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner
@@ -727,6 +734,9 @@ var applicationServicesSet = wire.NewSet(
 
 	usercontactsvc.NewService,
 	wire.Bind(new(usercontactsvc.UserContactService), new(*usercontactsvc.Service)),
+
+	groupinfosvc.NewService,
+	wire.Bind(new(groupinfosvc.GroupInfoService), new(*groupinfosvc.Service)),
 
 	privacypolicysvc.NewService,
 	wire.Bind(new(privacypolicysvc.PrivacyPolicyService), new(*privacypolicysvc.Service)),

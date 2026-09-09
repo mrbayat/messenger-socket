@@ -17,6 +17,10 @@ func TestAccountKeys(t *testing.T) {
 	assert.Equal(t, "account:notification:u1", AccountNotification("u1"))
 }
 
+func TestGroupKeys(t *testing.T) {
+	assert.Equal(t, "group:info:g1", GroupInfo("g1"))
+}
+
 func TestCallKeys(t *testing.T) {
 	assert.Equal(t, "call:room:r1", CallRoom("r1"))
 	assert.Equal(t, "call:members:r1", CallMembers("r1"))

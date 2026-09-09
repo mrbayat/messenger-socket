@@ -155,6 +155,7 @@
 | `USER_DEVICE_CACHE_GRPC_*` | رفرش کش لیست دستگاه‌ها. |
 | `DEVICE_EVENT_STORE_GRPC_*` | `LoadBatch` برای replay همگام‌سازی دستگاه. |
 | `MESSAGE_STATE_GRPC_*` | cursor seen/delivered. **در `.env.example` نیست ولی برای بوت لازم است.** |
+| `GROUP_GRPC_*` | `GetGroupConfig` / `GetGroupMembers` (سرویس گروه، s2s). |
 
 ---
 
@@ -162,7 +163,7 @@
 
 پیش‌فرض همه کلاینت‌ها. هر سرویس می‌تواند با `<PREFIX>_RESILIENCE_*` همان پسوند را override کند.
 
-پیشوندهای override که واقعاً bind می‌شوند: `USER_PRESENCE_GRPC`, `USER_ACCOUNT_GRPC`, `MEDIA_GRPC`, `USER_DEVICE_CACHE_GRPC`, `DEVICE_EVENT_STORE_GRPC`.  
+پیشوندهای override که واقعاً bind می‌شوند: `USER_PRESENCE_GRPC`, `USER_ACCOUNT_GRPC`, `MEDIA_GRPC`, `USER_DEVICE_CACHE_GRPC`, `DEVICE_EVENT_STORE_GRPC`, `GROUP_GRPC`.  
 `MESSAGE_STATE_GRPC` فعلاً فقط پیش‌فرض گلوبال را می‌گیرد مگر کلیدش به binder اضافه شود.
 
 متدهای idempotent روی همه `RETRYABLE_CODES` retry می‌شوند؛ متدهای غیرidempotent media (Create*/Produce/Consume) فقط روی `UNAVAILABLE`.
@@ -342,4 +343,4 @@ Validate سخت ندارند.
 
 ## ۱۷. حداقل برای بالا آمدن محلی
 
-علاوه بر مقادیر `.env.example` باید بلوک‌های **`MEDIA_GRPC_*`** و **`MESSAGE_STATE_GRPC_*`** را هم پر کنید (همان شکل `USER_PRESENCE_GRPC_*`). بدون آن‌ها `config.Validate()` استارت را قطع می‌کند.
+علاوه بر مقادیر `.env.example` باید بلوک‌های **`MEDIA_GRPC_*`** و **`MESSAGE_STATE_GRPC_*`** را هم پر کنید (همان شکل `USER_PRESENCE_GRPC_*`). بدون آن‌ها `config.Validate()` استارت را قطع می‌کند. `GROUP_GRPC_*` هم بعد از این فاز اجباری است (در `.env.example` هست).

@@ -11,4 +11,5 @@ const (
 	UserDeviceCache  = "user_device_cache"
 	DeviceEventStore = "device_event_store"
 	MessageState     = "message_state"
+	Group            = "group"
 )

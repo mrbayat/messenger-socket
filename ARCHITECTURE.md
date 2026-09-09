@@ -210,6 +210,7 @@ Connection management: `internal/infrastructure/grpc/manager/` with an `x-api-ke
 | **media** (SFU) (`MEDIA_GRPC_*`) | gRPC | `CreateRoom`, `LeaveRoom`, `EndRoom`, `CreateWebRtcTransport`, `ConnectWebRtcTransport`, `RestartIce`, `Produce`, `Consume`, `SetConsumerPreferredLayers`, `GetProducers`, `MuteProducer`, `UnmuteProducer`, `CoturnConfig` — WebRTC call signaling & TURN config |
 | **user_device_cache** (signal-keys-service) (`USER_DEVICE_CACHE_GRPC_*`) | gRPC | `CacheUserDevices` — request a refresh of the server-side device cache |
 | **device_event_store** (`DEVICE_EVENT_STORE_GRPC_*`) | gRPC | `LoadBatch` — offline / reconnect per-device event replay |
+| **group** (`GROUP_GRPC_*`) | gRPC | `GetGroupConfig`, `GetGroupMembers` — s2s group info / roster (no membership gate) |
 
 ### 5.2 Asynchronous — Kafka producers (event/queue)
 

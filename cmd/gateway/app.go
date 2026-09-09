@@ -17,6 +17,7 @@ import (
 	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
 	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
+	groupinfosvc "socket-gateway-service/internal/application/service/groupinfo"
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
@@ -63,6 +64,7 @@ type app struct {
 	UserPresence port.UserPresenceClient
 	UserAccount  port.UserAccountClient
 	Media        port.MediaClient
+	Group        port.GroupInternalClient
 
 	// Phase 1 device-event substrate. The dispatcher is the SOLE
 	// entry point for the new device:event channel; example services
@@ -82,6 +84,7 @@ type app struct {
 	UserBlockService     userblocksvc.UserBlockService
 	UserPresenceService  userpresencesvc.UserPresenceService
 	UserContactService   usercontactsvc.UserContactService
+	GroupInfoService     groupinfosvc.GroupInfoService
 	PrivacyPolicyService privacypolicysvc.PrivacyPolicyService
 
 	Registrars []socketiohandler.Registrar

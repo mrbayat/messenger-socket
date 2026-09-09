@@ -1,0 +1,106 @@
+// GroupInternalService contract — gateway → group-service (s2s only).
+//
+// The protobuf package is `group.v1` so the wire service name stays
+// `group.v1.GroupInternalService` (must match the upstream server).
+// go_package points at this gateway's generated output.
+syntax = "proto3";
+
+package group.v1;
+
+option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/group/v1;groupv1";
+
+// GroupInternalService is for service-to-service calls only.
+// Auth: metadata x-api-key must equal GRPC_SERVER_API_KEY (no X-User-ID /
+// membership gate). Reads are cache-aside on the same Redis keys as the
+// public RPCs (group:info:{id}, group:members:{id}), falling back to the
+// read replica.
+service GroupInternalService {
+  // GetGroupConfig returns groups + group_settings for one group
+  // (no membership check).
+  rpc GetGroupConfig(GetGroupInfoRequest) returns (GetGroupInfoResponse);
+
+  // GetGroupMembers returns the full active roster for one group
+  // (no membership check).
+  rpc GetGroupMembers(ListMembersRequest) returns (ListMembersResponse);
+}
+
+enum GroupMemberRole {
+  GROUP_MEMBER_ROLE_UNSPECIFIED = 0;
+  OWNER = 1;
+  ADMIN = 2;
+  MEMBER = 3;
+}
+
+// Join policy for GroupSettings.joinPolicy. Defaults to INVITE_ONLY
+// on create. Numbers are the wire contract with group-service.
+enum GroupJoinPolicy {
+  GROUP_JOIN_POLICY_UNSPECIFIED = 0;
+  INVITE_ONLY = 1;
+  ANYONE = 2;
+}
+
+message GroupSettings {
+  // When true, regular members may edit group settings.
+  bool editGroupSettings = 1;
+  // When true, regular members may send messages.
+  bool sendNewMessages = 2;
+  // When true, regular members may add other members.
+  bool addOtherMembers = 3;
+  // When true, regular members may create invite links.
+  bool inviteViaLink = 4;
+  // Group UUID (response / full view).
+  string groupId = 5;
+  // Join policy (response / full view). Defaults to INVITE_ONLY on create.
+  GroupJoinPolicy joinPolicy = 6;
+  // RFC3339 datetime string in UTC for group_settings.updated_at.
+  string updatedAt = 7;
+}
+
+message Group {
+  string id = 1;
+  string name = 2;
+  optional string description = 3;
+  string ownerId = 4;
+  string createdBy = 5;
+  int32 membersCount = 6;
+  int32 adminsCount = 7;
+  int32 maxMembers = 8;
+  // Optimistic concurrency token; starts at 1 on CreateGroup.
+  int32 version = 9;
+  // RFC3339 datetime string in UTC, e.g. "2026-09-06T12:34:56.789Z"
+  string createdAt = 10;
+  // RFC3339 datetime string in UTC.
+  string updatedAt = 11;
+  GroupSettings groupSettings = 12;
+}
+
+message GroupMember {
+  string userId = 1;
+  GroupMemberRole role = 2;
+  // RFC3339 datetime string in UTC (same format as Group.createdAt / updatedAt).
+  string joinedAt = 3;
+}
+
+message GetGroupInfoRequest {
+  // Target group UUID.
+  string groupId = 1;
+}
+
+message GetGroupInfoResponse {
+  // Full group view including nested groupSettings.
+  Group group = 1;
+}
+
+message ListMembersRequest {
+  // Target group UUID.
+  string groupId = 1;
+}
+
+message ListMembersResponse {
+  // All active members, ordered: OWNER, then ADMINs, then MEMBERs;
+  // within each role by joinedAt ascending, then userId for a stable tiebreak.
+  // Fields: userId, role, joinedAt only (no groupId / invitedBy / profile).
+  repeated GroupMember members = 1;
+  // Total number of entries in members. Always equals members.length.
+  uint32 totalCount = 2;
+}

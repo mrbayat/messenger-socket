@@ -68,6 +68,7 @@ var resiliencePrefixes = []string{
 	"MEDIA_GRPC",
 	"USER_DEVICE_CACHE_GRPC",
 	"DEVICE_EVENT_STORE_GRPC",
+	"GROUP_GRPC",
 }
 
 // resilienceEnvKeys returns every resilience env var (global + per-service
