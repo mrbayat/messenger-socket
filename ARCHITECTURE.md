@@ -187,8 +187,9 @@ A single Sarama consumer group (`KAFKA_CONSUMER_GROUP`) subscribes to the union 
 | `user.devices.changed` | Device list changed | `user-devices-changed` | `user:update:devices` `{ userId }` to owner + presence subscribers (trigger; client re-queries) |
 | `key_bundle.opk.low` | One-time-prekey replenishment needed | — | `DEVICE_OPK_LOW` to the device |
 | `user.profile-picture.events` | Avatar uploaded/deleted | `profile_picture.uploaded/deleted` | (per handler) |
+| `group.events` | Group state changes (membership, settings, ownership) | `group.created`, `group.updated`, `group.settings_updated`, `group.member_added`, `group.member_removed`, `group.member_left`, `group.ownership_transferred`, `group.member_role_changed` | `group.created` → `group:state:changed` `{ action: group.created, data }` to `memberIds`; `group.member_added` → `group:state:changed` `{ action: group.you_were_added, data: { groupId } }` to added `userIds`; `group.member_removed` → `group:state:changed` `{ action: group.you_were_removed, data: { groupId } }` to removed `userId`; `group.updated` / `group.settings_updated` typed + log only (no socket); other actions: log only |
 
-> Topic & action strings are defined in `internal/domain/messaging/topics.go`; consumer handlers live in `internal/application/messaging/<topic>/`.
+> Topic & action strings are defined in `internal/domain/messaging/` (`topics.go` plus per-topic files); consumer handlers live in `internal/application/messaging/<topic>/`.
 
 ### 4.5 gRPC / GraphQL
 

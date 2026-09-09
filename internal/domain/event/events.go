@@ -783,6 +783,21 @@ const (
 	UserUpdateProfilePicture = "user:update:profile:picture"
 )
 
+// Group-state events (server-pushed from Kafka TopicGroupEvents).
+const (
+	// GroupStateChanged is the shared socket event for every group
+	// management Kafka action (group.created, group.updated, …).
+	// Wire-shape data is {action, data}: action is the Kafka
+	// discriminator; data is that action's payload, forwarded as
+	// received. Fan-out target is every listed member's personal
+	// room (RouteToUsers).
+	//
+	// One event name so the client registers a single listener and
+	// switches on action — a new Kafka variant does not require a
+	// new socket event name.
+	GroupStateChanged = "group:state:changed"
+)
+
 // Call-signaling events. CallStart is client-initiated (the entry
 // point of the voice/video signaling flow); the other three are
 // server-pushed responses. CALL_ANSWER / CALL_REJECT / CALL_END land

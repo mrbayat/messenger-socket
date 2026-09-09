@@ -136,6 +136,17 @@ const (
 	// fan-out / side effects are deferred to a later phase.
 	TopicUserProfilePictureEvents = "user.profile-picture.events"
 
+	// TopicGroupEvents carries group-state changes produced when a
+	// group's membership, settings, or ownership changes. One topic,
+	// multiple action variants (see TypeGroup* in group_events.go).
+	// group.created fans out group:state:changed to memberIds.
+	// group.member_added fans out group.you_were_added to the added
+	// userIds. group.member_removed fans out group.you_were_removed
+	// to the removed userId. group.updated and group.settings_updated are typed
+	// and logged with socket fan-out deferred. Remaining actions
+	// stay consume-and-log until their phase lands.
+	TopicGroupEvents = "group.events"
+
 	// TopicMessageDeliveryMiss is the directed-routing miss hand-off
 	// to the durable/offline path. The gateway publishes one JSON
 	// DeliveryMiss record per unroutable/undeliverable real-time
