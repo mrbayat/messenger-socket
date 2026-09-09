@@ -830,13 +830,19 @@ const (
 	// callType, and the per-device ciphertext.
 	CallIncoming = "call:incoming"
 
+	// CallBusy is emitted (server → CALLER's socket) when the callee
+	// cannot take the call because they appear occupied. CALL_START
+	// uses this when the callee has blocked the caller: no room is
+	// created, data is empty, and the caller must not learn they were
+	// blocked. Distinct from CallRejected, which is a real decline of
+	// an existing pending room.
+	CallBusy = "call:busy"
+
 	// CallRejected is dual-direction:
-	//   - server → CALLER: the call cannot proceed / was declined.
-	//     Emitted by CALL_START when the callee has blocked the caller
-	//     (empty data — block invisibility, no room exists yet), and
-	//     by the CALL_REJECTED handler to the caller's personal room
-	//     when the callee declines (data carries the callRoomId so the
-	//     caller can correlate the live call room).
+	//   - server → CALLER: the callee declined an incoming call.
+	//     Emitted by the CALL_REJECTED handler to the caller's
+	//     initiating device; data carries the callRoomId so the
+	//     caller can correlate the live call room.
 	//   - client → server: sent BY THE CALLEE to decline an incoming
 	//     call. The CALL_REJECTED handler listens for this, verifies
 	//     the sender is the call's callee, and emits the server→caller

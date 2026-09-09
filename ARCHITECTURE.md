@@ -158,7 +158,7 @@ All events below are **auth-gated** (require a prior `IDENTIFY`) unless stated. 
 #### WebRTC call signaling
 | Event | Description | Input | Output |
 |---|---|---|---|
-| `call:start` | Initiate a call (block-checked, fail-closed) | `{ calleeId, callType, chatType }` | `call:ringing` (caller) + `call:incoming` (callee) |
+| `call:start` | Initiate a call (block-checked, fail-closed) | `{ calleeId, callType, chatType }` | `call:ringing` (caller) + `call:incoming` (callee); if callee has blocked caller → `call:busy` `{}` to caller (no room) |
 | `call:reject` | Decline a call | `{ callRoomId }` | `call:rejected` |
 | `call:accept` | Accept a call; receive TURN config. DIRECT: first callee device wins | `{ callRoomId }` | `call:accepted` `{ callRoomId, config{urls,credential} }`; DIRECT extras: `call:accepted:by:another:device` / `call:already:accepted` / `call:already:accepted:by:this:device` |
 | `call:join:with-webrtc` | Join media room and create send+recv transports | `{ callRoomId }` | `call:join:with-webrtc:ack` `{ callRoomId, routerRtpCapabilities, sendTransport, recvTransport, existingProducers }` |
