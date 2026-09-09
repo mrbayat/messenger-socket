@@ -20,6 +20,7 @@ func TestMessageTypeIsValid(t *testing.T) {
 		{name: "voice", in: MessageTypeVoice, want: true},
 		{name: "location", in: MessageTypeLocation, want: true},
 		{name: "camera_video", in: MessageTypeCameraVideo, want: true},
+		{name: "call", in: MessageTypeCall, want: true},
 		{name: "empty_invalid", in: MessageType(""), want: false},
 		{name: "unknown_invalid", in: MessageType("sticker"), want: false},
 		{name: "uppercase_invalid", in: MessageType("TEXT"), want: false},
@@ -52,4 +53,5 @@ func TestMessageTypeWireConstants(t *testing.T) {
 	assert.Equal(t, MessageType("text"), MessageTypeText)
 	assert.Equal(t, MessageType("image"), MessageTypeImage)
 	assert.Equal(t, MessageType("camera_video"), MessageTypeCameraVideo)
+	assert.Equal(t, MessageType("call"), MessageTypeCall)
 }

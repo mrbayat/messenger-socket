@@ -18,7 +18,7 @@
 // Strategy hooks per MessageType exist as no-op stubs in this phase
 // — they are the extension point future phases use to add type-
 // specific rules (e.g., "image messages must carry a caption").
-// All eight stubs return nil; the registry is populated at
+// All nine stubs return nil; the registry is populated at
 // construction so adding real bodies is a one-line edit per
 // strategy.
 //
@@ -46,7 +46,7 @@ type Service struct {
 	strategies map[chat.MessageType]directmessage.MessageTypeStrategy
 }
 
-// NewService wires the validator with the eight per-MessageType
+// NewService wires the validator with the nine per-MessageType
 // strategy stubs registered for O(1) lookup. The stubs are
 // internal to this package — future per-type validation work
 // changes one stub's Validate body and nothing else.
@@ -60,6 +60,7 @@ func NewService() *Service {
 		voiceStrategy{},
 		locationStrategy{},
 		cameraVideoStrategy{},
+		callStrategy{},
 	}
 	m := make(map[chat.MessageType]directmessage.MessageTypeStrategy, len(stubs))
 	for _, s := range stubs {
@@ -174,10 +175,10 @@ func validateEnvelopes(envelopes []directmessage.MessageEnvelope) error {
 
 // ─── Per-MessageType strategy stubs ───────────────────────────────
 //
-// All eight return nil today. Each stub is the future home of one
+// All nine return nil today. Each stub is the future home of one
 // MessageType's specific rules. Filling in (say) imageStrategy
 // later is a one-file change — the validator, the registry, and
-// the other seven stubs stay untouched.
+// the other eight stubs stay untouched.
 
 type textStrategy struct{}
 
@@ -218,3 +219,8 @@ type cameraVideoStrategy struct{}
 
 func (cameraVideoStrategy) MessageType() chat.MessageType                         { return chat.MessageTypeCameraVideo }
 func (cameraVideoStrategy) Validate(directmessage.DirectChatMessagePayload) error { return nil }
+
+type callStrategy struct{}
+
+func (callStrategy) MessageType() chat.MessageType                         { return chat.MessageTypeCall }
+func (callStrategy) Validate(directmessage.DirectChatMessagePayload) error { return nil }

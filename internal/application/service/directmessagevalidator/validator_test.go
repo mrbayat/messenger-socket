@@ -66,6 +66,7 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 		chat.MessageTypeVoice,
 		chat.MessageTypeLocation,
 		chat.MessageTypeCameraVideo,
+		chat.MessageTypeCall,
 	}
 
 	cases := []struct {

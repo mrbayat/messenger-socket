@@ -15,6 +15,7 @@ const (
 	MessageTypeVoice       MessageType = "voice"
 	MessageTypeLocation    MessageType = "location"
 	MessageTypeCameraVideo MessageType = "camera_video"
+	MessageTypeCall        MessageType = "call"
 )
 
 // IsValid reports whether m is one of the canonical values.
@@ -27,7 +28,8 @@ func (m MessageType) IsValid() bool {
 		MessageTypeDocument,
 		MessageTypeVoice,
 		MessageTypeLocation,
-		MessageTypeCameraVideo:
+		MessageTypeCameraVideo,
+		MessageTypeCall:
 		return true
 	default:
 		return false
