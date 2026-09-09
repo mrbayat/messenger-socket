@@ -12,7 +12,6 @@ package groupstatechanged
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"strings"
 
@@ -54,7 +53,6 @@ func (s *Service) FanOut(ctx context.Context, memberIDs []string, payload group.
 		return
 	}
 
-	fmt.Println("AAAAAAAAAAAAAAaaa", action, payload.Data)
 	msg := response.Success(event.GroupStateChanged, group.StateChangedPayload{
 		Action: action,
 		Data:   payload.Data,

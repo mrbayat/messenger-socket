@@ -178,7 +178,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	fmt.Println("AAAAAAAAAAAA", payload)
 	if err := h.validator.Validate(payload); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
@@ -416,7 +415,6 @@ func (h *Handler) buildSenderSyncInput(
 // failure so the caller surfaces a single structural error rather than partial state.
 func decode(args []any) (directmessage.DirectChatMessagePayload, bool) {
 	var p directmessage.DirectChatMessagePayload
-	fmt.Println("DDDDDDDDDDDDDDDD", p)
 	if len(args) == 0 {
 		return p, false
 	}

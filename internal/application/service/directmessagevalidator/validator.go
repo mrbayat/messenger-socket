@@ -104,10 +104,6 @@ func (s *Service) Validate(p directmessage.DirectChatMessagePayload) error {
 func validateCommon(p directmessage.DirectChatMessagePayload) error {
 	var errs []error
 
-	fmt.Println("DirectChatMessagePayload")
-	fmt.Println(p)
-	fmt.Println(p.MessageID)
-	fmt.Println("DirectChatMessagePayload")
 	if p.MessageID == "" {
 		errs = append(errs, errors.New("messageId: required"))
 	} else if !domainuuid.IsValidV7(p.MessageID) {

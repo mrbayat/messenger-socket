@@ -125,6 +125,35 @@ func memberRemovedData() map[string]any {
 	}
 }
 
+func memberLeftData() map[string]any {
+	return map[string]any{
+		"groupId":      "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		"previousRole": 3,
+		"userId":       "01a07ae6-118c-70a0-a9b7-47aa99985cc3",
+		"version":      11,
+	}
+}
+
+func memberRoleChangedData() map[string]any {
+	return map[string]any{
+		"fromRole": 3,
+		"groupId":  "01a08105-17fe-7b71-9340-1eba4bb3b4d0",
+		"toRole":   2,
+		"userId":   "01a07ae6-118c-7107-8cf8-b4cc931afe4a",
+		"version":  2,
+	}
+}
+
+func ownershipTransferredData() map[string]any {
+	return map[string]any{
+		"groupId":              "01a080ce-e6ee-7900-8b13-13e189416e23",
+		"newOwnerId":           "01a07ae6-118c-70a0-a9b7-47aa99985cc3",
+		"newOwnerPreviousRole": 3,
+		"previousOwnerId":      "01a03f34-badc-73bd-8651-1e512a76d417",
+		"version":              2,
+	}
+}
+
 func TestHandler_Topic(t *testing.T) {
 	h := groupevent.NewHandler(&stubFanOut{})
 	assert.Equal(t, messaging.TopicGroupEvents, h.Topic())
@@ -241,6 +270,7 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAdded(t *testing.T) {
 	data, ok := fanOut.calls[0].payload.Data.(group.YouWereAddedData)
 	require.True(t, ok)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
+	assert.Equal(t, 8, data.Version)
 }
 
 func TestHandler_Handle_GroupMemberAdded_InvalidData_ReturnsError(t *testing.T) {
@@ -276,20 +306,79 @@ func TestHandler_Handle_GroupMemberRemoved_InvalidData_ReturnsError(t *testing.T
 	assert.Empty(t, fanOut.calls)
 }
 
-func TestHandler_Handle_UnimplementedKnownActions_LogOnly(t *testing.T) {
+func TestHandler_Handle_GroupMemberLeft_FansOutYouLeft(t *testing.T) {
 	fanOut := &stubFanOut{}
 	h := groupevent.NewHandler(fanOut)
-	actions := []string{
-		messaging.TypeGroupMemberLeft,
-		messaging.TypeGroupOwnershipTransferred,
-		messaging.TypeGroupMemberRoleChanged,
-	}
-	for _, action := range actions {
-		t.Run(action, func(t *testing.T) {
-			err := h.Handle(context.Background(), groupEnvelope(action, map[string]any{"groupId": "g1"}))
-			require.NoError(t, err)
-		})
-	}
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, memberLeftData())))
+	require.Len(t, fanOut.calls, 1)
+	assert.Equal(t, []string{"01a07ae6-118c-70a0-a9b7-47aa99985cc3"}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.YouLeft, fanOut.calls[0].payload.Action)
+	assert.NotEqual(t, messaging.TypeGroupMemberLeft, fanOut.calls[0].payload.Action)
+
+	data, ok := fanOut.calls[0].payload.Data.(group.YouLeftData)
+	require.True(t, ok)
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
+}
+
+func TestHandler_Handle_GroupMemberLeft_InvalidData_ReturnsError(t *testing.T) {
+	fanOut := &stubFanOut{}
+	h := groupevent.NewHandler(fanOut)
+	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, "not-an-object"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode group.member_left data")
+	assert.Empty(t, fanOut.calls)
+}
+
+func TestHandler_Handle_GroupMemberRoleChanged_FansOutYourRoleChanged(t *testing.T) {
+	fanOut := &stubFanOut{}
+	h := groupevent.NewHandler(fanOut)
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, memberRoleChangedData())))
+	require.Len(t, fanOut.calls, 1)
+	assert.Equal(t, []string{"01a07ae6-118c-7107-8cf8-b4cc931afe4a"}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.YourRoleChanged, fanOut.calls[0].payload.Action)
+	assert.NotEqual(t, messaging.TypeGroupMemberRoleChanged, fanOut.calls[0].payload.Action)
+
+	data, ok := fanOut.calls[0].payload.Data.(group.YourRoleChangedData)
+	require.True(t, ok)
+	assert.Equal(t, "01a08105-17fe-7b71-9340-1eba4bb3b4d0", data.GroupID)
+	assert.Equal(t, 3, data.FromRole)
+	assert.Equal(t, 2, data.ToRole)
+	assert.Equal(t, 2, data.Version)
+}
+
+func TestHandler_Handle_GroupMemberRoleChanged_InvalidData_ReturnsError(t *testing.T) {
+	fanOut := &stubFanOut{}
+	h := groupevent.NewHandler(fanOut)
+	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, "not-an-object"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode group.member_role_changed data")
+	assert.Empty(t, fanOut.calls)
+}
+
+func TestHandler_Handle_GroupOwnershipTransferred_FansOutYouBecameOwner(t *testing.T) {
+	fanOut := &stubFanOut{}
+	h := groupevent.NewHandler(fanOut)
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, ownershipTransferredData())))
+	require.Len(t, fanOut.calls, 1)
+	assert.Equal(t, []string{"01a07ae6-118c-70a0-a9b7-47aa99985cc3"}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.YouBecameOwner, fanOut.calls[0].payload.Action)
+	assert.NotEqual(t, messaging.TypeGroupOwnershipTransferred, fanOut.calls[0].payload.Action)
+
+	data, ok := fanOut.calls[0].payload.Data.(group.YouBecameOwnerData)
+	require.True(t, ok)
+	assert.Equal(t, "01a080ce-e6ee-7900-8b13-13e189416e23", data.GroupID)
+	assert.Equal(t, 2, data.Version)
+}
+
+func TestHandler_Handle_GroupOwnershipTransferred_InvalidData_ReturnsError(t *testing.T) {
+	fanOut := &stubFanOut{}
+	h := groupevent.NewHandler(fanOut)
+	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, "not-an-object"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode group.ownership_transferred data")
 	assert.Empty(t, fanOut.calls)
 }
 

@@ -5,9 +5,13 @@
 // group.settings_updated are typed and logged but do not emit a
 // socket yet. group.member_added fans out group.you_were_added to
 // the added userIds; group.member_removed fans out
-// group.you_were_removed to the removed userId. Unknown actions
+// group.you_were_removed to the removed userId; group.member_left
+// fans out group.you_left to the leaving userId;
+// group.member_role_changed fans out group.your_role_changed to
+// the affected userId; group.ownership_transferred fans out
+// group.you_became_owner to the new owner. Unknown actions
 // are accepted so a new group event never needs a gateway change to
-// be observed. Unimplemented known actions stay log-only.
+// be observed.
 //
 // This package does not list members or emit sockets — that lives
 // in the application service, same split as mediaevent → quality
@@ -70,8 +74,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		)
 		return nil
 	}
-	fmt.Println("AAAAAAAA", env.Action)
-	fmt.Println("AAAAAAAA", string(env.Data))
+
 	slog.InfoContext(ctx, "Kafka group event received",
 		slog.String("envelope_id", env.ID),
 		slog.String("event.action", env.Action),
@@ -93,6 +96,12 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return h.handleMemberAdded(ctx, env)
 	case messaging.TypeGroupMemberRemoved:
 		return h.handleMemberRemoved(ctx, env)
+	case messaging.TypeGroupMemberLeft:
+		return h.handleMemberLeft(ctx, env)
+	case messaging.TypeGroupMemberRoleChanged:
+		return h.handleMemberRoleChanged(ctx, env)
+	case messaging.TypeGroupOwnershipTransferred:
+		return h.handleOwnershipTransferred(ctx, env)
 	default:
 		return nil
 	}
@@ -172,7 +181,10 @@ func (h *Handler) handleMemberAdded(ctx context.Context, env messaging.KafkaEnve
 
 	h.fanOut.FanOut(ctx, data.UserIDs, group.StateChangedPayload{
 		Action: group.YouWereAdded,
-		Data:   group.YouWereAddedData{GroupID: data.GroupID},
+		Data: group.YouWereAddedData{
+			GroupID: data.GroupID,
+			Version: data.Version,
+		},
 	})
 	return nil
 }
@@ -190,6 +202,65 @@ func (h *Handler) handleMemberRemoved(ctx context.Context, env messaging.KafkaEn
 	h.fanOut.FanOut(ctx, []string{data.UserID}, group.StateChangedPayload{
 		Action: group.YouWereRemoved,
 		Data:   group.YouWereRemovedData{GroupID: data.GroupID},
+	})
+	return nil
+}
+
+func (h *Handler) handleMemberLeft(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
+	var data messaging.GroupMemberLeftData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		logkit.Error(ctx, "failed to decode group.member_left data", err,
+			slog.String("envelope_id", env.ID),
+			logkit.Component(component),
+		)
+		return fmt.Errorf("group.events: decode group.member_left data: %w", err)
+	}
+
+	h.fanOut.FanOut(ctx, []string{data.UserID}, group.StateChangedPayload{
+		Action: group.YouLeft,
+		Data:   group.YouLeftData{GroupID: data.GroupID},
+	})
+	return nil
+}
+
+func (h *Handler) handleMemberRoleChanged(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
+	var data messaging.GroupMemberRoleChangedData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		logkit.Error(ctx, "failed to decode group.member_role_changed data", err,
+			slog.String("envelope_id", env.ID),
+			logkit.Component(component),
+		)
+		return fmt.Errorf("group.events: decode group.member_role_changed data: %w", err)
+	}
+
+	h.fanOut.FanOut(ctx, []string{data.UserID}, group.StateChangedPayload{
+		Action: group.YourRoleChanged,
+		Data: group.YourRoleChangedData{
+			GroupID:  data.GroupID,
+			FromRole: data.FromRole,
+			ToRole:   data.ToRole,
+			Version:  data.Version,
+		},
+	})
+	return nil
+}
+
+func (h *Handler) handleOwnershipTransferred(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
+	var data messaging.GroupOwnershipTransferredData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		logkit.Error(ctx, "failed to decode group.ownership_transferred data", err,
+			slog.String("envelope_id", env.ID),
+			logkit.Component(component),
+		)
+		return fmt.Errorf("group.events: decode group.ownership_transferred data: %w", err)
+	}
+
+	h.fanOut.FanOut(ctx, []string{data.NewOwnerID}, group.StateChangedPayload{
+		Action: group.YouBecameOwner,
+		Data: group.YouBecameOwnerData{
+			GroupID: data.GroupID,
+			Version: data.Version,
+		},
 	})
 	return nil
 }

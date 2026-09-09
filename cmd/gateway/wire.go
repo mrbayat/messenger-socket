@@ -670,9 +670,11 @@ var kafkaConsumerSet = wire.NewSet(
 	// delegates to StateChangedFanOut (group:state:changed).
 	// group.member_added fans out group.you_were_added to the added
 	// userIds. group.member_removed fans out group.you_were_removed
-	// to the removed userId. group.updated and group.settings_updated are typed
-	// and logged, no socket yet. Other actions remain log-only
-	// until their phase lands.
+	// to the removed userId. group.member_left fans out group.you_left
+	// to the leaving userId. group.member_role_changed fans out
+	// group.your_role_changed to the affected userId. group.ownership_transferred
+	// fans out group.you_became_owner to the new owner. group.updated and group.settings_updated are typed
+	// and logged, no socket yet.
 	groupeventhandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,

@@ -4,7 +4,8 @@ package messaging
 // case-sensitive and match the producer's contract bit-for-bit.
 // The Kafka consumer logs every action (known or not) and, for
 // implemented variants, delegates socket fan-out to the group
-// state-changed service. Unimplemented actions stay log-only.
+// state-changed service. group.updated and group.settings_updated
+// are typed and logged; socket fan-out is deferred.
 const (
 	TypeGroupCreated              = "group.created"
 	TypeGroupUpdated              = "group.updated"
@@ -77,4 +78,43 @@ type GroupMemberRemovedData struct {
 	PreviousRole int    `json:"previousRole"`
 	UserID       string `json:"userId"`
 	Version      int    `json:"version"`
+}
+
+// GroupMemberLeftData is the inbound `data` block for
+// TypeGroupMemberLeft. Field names match the producer's contract
+// bit-for-bit. Fan-out target is UserID (the member who left). The
+// socket action is group.YouLeft, not the Kafka discriminator — the
+// client hears "you left this group" (voluntary, not kicked).
+type GroupMemberLeftData struct {
+	GroupID      string `json:"groupId"`
+	PreviousRole int    `json:"previousRole"`
+	UserID       string `json:"userId"`
+	Version      int    `json:"version"`
+}
+
+// GroupMemberRoleChangedData is the inbound `data` block for
+// TypeGroupMemberRoleChanged. Field names match the producer's
+// contract bit-for-bit. Fan-out target is UserID (the member whose
+// role changed). The socket action is group.YourRoleChanged, not
+// the Kafka discriminator — the client hears "your role in this
+// group has changed".
+type GroupMemberRoleChangedData struct {
+	FromRole int    `json:"fromRole"`
+	GroupID  string `json:"groupId"`
+	ToRole   int    `json:"toRole"`
+	UserID   string `json:"userId"`
+	Version  int    `json:"version"`
+}
+
+// GroupOwnershipTransferredData is the inbound `data` block for
+// TypeGroupOwnershipTransferred. Field names match the producer's
+// contract bit-for-bit. Fan-out target is NewOwnerID. The socket
+// action is group.YouBecameOwner, not the Kafka discriminator — the
+// client hears "you are now the owner of this group".
+type GroupOwnershipTransferredData struct {
+	GroupID              string `json:"groupId"`
+	NewOwnerID           string `json:"newOwnerId"`
+	NewOwnerPreviousRole int    `json:"newOwnerPreviousRole"`
+	PreviousOwnerID      string `json:"previousOwnerId"`
+	Version              int    `json:"version"`
 }

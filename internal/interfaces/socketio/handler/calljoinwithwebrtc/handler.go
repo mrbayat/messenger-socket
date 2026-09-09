@@ -116,7 +116,6 @@ func (h *Handler) Bind(s *socket.Socket) {
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	started := time.Now()
 
-	fmt.Println("calljoinwithwebrtc >>>>>>")
 	payload, decodeOK := decode(args)
 	if !decodeOK {
 		_ = h.errors.EmitBadRequest(ctx, socketID)

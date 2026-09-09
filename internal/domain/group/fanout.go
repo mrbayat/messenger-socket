@@ -5,17 +5,24 @@ import "context"
 // Client-facing action strings inside StateChangedPayload. These
 // are what the socket client switches on; they are not required to
 // match the Kafka discriminator (e.g. group.member_added becomes
-// YouWereAdded, group.member_removed becomes YouWereRemoved).
+// YouWereAdded, group.member_removed becomes YouWereRemoved,
+// group.member_left becomes YouLeft, group.member_role_changed
+// becomes YourRoleChanged, group.ownership_transferred becomes
+// YouBecameOwner).
 const (
-	YouWereAdded   = "group.you_were_added"
-	YouWereRemoved = "group.you_were_removed"
+	YouWereAdded    = "group.you_were_added"
+	YouWereRemoved  = "group.you_were_removed"
+	YouLeft         = "group.you_left"
+	YourRoleChanged = "group.your_role_changed"
+	YouBecameOwner  = "group.you_became_owner"
 )
 
 // YouWereAddedData is the `data` of group:state:changed when Action
-// is YouWereAdded. Only GroupID is carried; the recipient already
-// knows their own userId.
+// is YouWereAdded. GroupID and Version are carried; the recipient
+// already knows their own userId.
 type YouWereAddedData struct {
 	GroupID string `json:"groupId"`
+	Version int    `json:"version"`
 }
 
 // YouWereRemovedData is the `data` of group:state:changed when Action
@@ -23,6 +30,34 @@ type YouWereAddedData struct {
 // knows their own userId.
 type YouWereRemovedData struct {
 	GroupID string `json:"groupId"`
+}
+
+// YouLeftData is the `data` of group:state:changed when Action is
+// YouLeft. Only GroupID is carried; the recipient already knows
+// their own userId. Distinct from YouWereRemoved: the member left
+// voluntarily.
+type YouLeftData struct {
+	GroupID string `json:"groupId"`
+}
+
+// YourRoleChangedData is the `data` of group:state:changed when
+// Action is YourRoleChanged. The recipient already knows their
+// userId; the payload carries the group, the role transition, and
+// the group version.
+type YourRoleChangedData struct {
+	GroupID  string `json:"groupId"`
+	FromRole int    `json:"fromRole"`
+	ToRole   int    `json:"toRole"`
+	Version  int    `json:"version"`
+}
+
+// YouBecameOwnerData is the `data` of group:state:changed when
+// Action is YouBecameOwner. The recipient already knows their
+// userId; the payload carries the group and version so the client
+// can refresh as the new owner.
+type YouBecameOwnerData struct {
+	GroupID string `json:"groupId"`
+	Version int    `json:"version"`
 }
 
 // StateChangedPayload is the `data` of the shared socket event
