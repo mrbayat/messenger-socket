@@ -36,7 +36,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 
@@ -110,7 +109,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-	fmt.Println("callrestartice >>>>>>")
 	session, ok := h.sessions.Get(socketID)
 	if !ok {
 		return nil

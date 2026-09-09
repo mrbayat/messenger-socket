@@ -158,7 +158,7 @@ All events below are **auth-gated** (require a prior `IDENTIFY`) unless stated. 
 #### WebRTC call signaling
 | Event | Description | Input | Output |
 |---|---|---|---|
-| `call:start` | Initiate a call (block-checked, fail-closed) | `{ calleeId, callType, chatType }` | `call:ringing` (caller) + `call:incoming` (callee) |
+| `call:start` | Initiate a call (block-checked, fail-closed) | `{ calleeId, callType, chatType }` | `call:ringing` (caller) + `call:incoming` (callee); if callee has blocked caller → `call:busy` `{}` to caller (no room) |
 | `call:reject` | Decline a call | `{ callRoomId }` | `call:rejected` |
 | `call:accept` | Accept a call; receive TURN config. DIRECT: first callee device wins | `{ callRoomId }` | `call:accepted` `{ callRoomId, config{urls,credential} }`; DIRECT extras: `call:accepted:by:another:device` / `call:already:accepted` / `call:already:accepted:by:this:device` |
 | `call:join:with-webrtc` | Join media room and create send+recv transports | `{ callRoomId }` | `call:join:with-webrtc:ack` `{ callRoomId, routerRtpCapabilities, sendTransport, recvTransport, existingProducers }` |
@@ -187,8 +187,9 @@ A single Sarama consumer group (`KAFKA_CONSUMER_GROUP`) subscribes to the union 
 | `user.devices.changed` | Device list changed | `user-devices-changed` | `user:update:devices` `{ userId }` to owner + presence subscribers (trigger; client re-queries) |
 | `key_bundle.opk.low` | One-time-prekey replenishment needed | — | `DEVICE_OPK_LOW` to the device |
 | `user.profile-picture.events` | Avatar uploaded/deleted | `profile_picture.uploaded/deleted` | (per handler) |
+| `group.events` | Group state changes (membership, settings, ownership) | `group.created`, `group.updated`, `group.settings_updated`, `group.member_added`, `group.member_removed`, `group.member_left`, `group.ownership_transferred`, `group.member_role_changed` | `group.created` → `group:state:changed` `{ action: group.created, data }` to `memberIds`; `group.member_added` → `group.you_were_added` `{ groupId, version }` to added `userIds`; `group.member_removed` → `group.you_were_removed` `{ groupId }` to removed `userId`; `group.member_left` → `group.you_left` `{ groupId }` to leaving `userId`; `group.member_role_changed` → `group.your_role_changed` `{ groupId, fromRole, toRole, version }` to affected `userId`; `group.ownership_transferred` → `group.you_became_owner` `{ groupId, version }` to `newOwnerId`; `group.updated` / `group.settings_updated` typed + log only (no socket) |
 
-> Topic & action strings are defined in `internal/domain/messaging/topics.go`; consumer handlers live in `internal/application/messaging/<topic>/`.
+> Topic & action strings are defined in `internal/domain/messaging/` (`topics.go` plus per-topic files); consumer handlers live in `internal/application/messaging/<topic>/`.
 
 ### 4.5 gRPC / GraphQL
 

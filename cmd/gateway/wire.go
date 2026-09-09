@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/wire"
 
+	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
@@ -69,6 +70,7 @@ import (
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	editdirectmessagevalidatorsvc "socket-gateway-service/internal/application/service/editdirectmessagevalidator"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
+	groupstatechangedsvc "socket-gateway-service/internal/application/service/groupstatechanged"
 	messagestatecursorsvc "socket-gateway-service/internal/application/service/messagestatecursor"
 	messagestatepublishersvc "socket-gateway-service/internal/application/service/messagestatepublisher"
 	messagestatequerysvc "socket-gateway-service/internal/application/service/messagestatequery"
@@ -95,6 +97,7 @@ import (
 	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/pinchat"
+	domaingroup "socket-gateway-service/internal/domain/group"
 	domainnotification "socket-gateway-service/internal/domain/notification"
 	domainsession "socket-gateway-service/internal/domain/session"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -663,6 +666,16 @@ var kafkaConsumerSet = wire.NewSet(
 		new(userprofilepictureeventshandler.ProfilePictureEventHandler),
 		new(*userprofilepictureeventshandler.SyncHandler),
 	),
+	// GROUP-EVENTS consumer. Decode + action branch; group.created
+	// delegates to StateChangedFanOut (group:state:changed).
+	// group.member_added fans out group.you_were_added to the added
+	// userIds. group.member_removed fans out group.you_were_removed
+	// to the removed userId. group.member_left fans out group.you_left
+	// to the leaving userId. group.member_role_changed fans out
+	// group.your_role_changed to the affected userId. group.ownership_transferred
+	// fans out group.you_became_owner to the new owner. group.updated and group.settings_updated are typed
+	// and logged, no socket yet.
+	groupeventhandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )
@@ -699,6 +712,12 @@ var applicationServicesSet = wire.NewSet(
 
 	sessionlogoutsvc.NewService,
 	wire.Bind(new(domainsession.LogoutFanOut), new(*sessionlogoutsvc.Service)),
+
+	// StateChangedFanOut — Kafka group.events (group.created today)
+	// → group:state:changed {action, data} to memberIds. Same split
+	// as userdeviceschanged → DevicesChangedFanOut.
+	groupstatechangedsvc.NewService,
+	wire.Bind(new(domaingroup.StateChangedFanOut), new(*groupstatechangedsvc.Service)),
 
 	userblocksvc.NewService,
 	wire.Bind(new(userblocksvc.UserBlockService), new(*userblocksvc.Service)),

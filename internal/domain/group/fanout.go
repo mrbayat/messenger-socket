@@ -1,0 +1,82 @@
+package group
+
+import "context"
+
+// Client-facing action strings inside StateChangedPayload. These
+// are what the socket client switches on; they are not required to
+// match the Kafka discriminator (e.g. group.member_added becomes
+// YouWereAdded, group.member_removed becomes YouWereRemoved,
+// group.member_left becomes YouLeft, group.member_role_changed
+// becomes YourRoleChanged, group.ownership_transferred becomes
+// YouBecameOwner).
+const (
+	YouWereAdded    = "group.you_were_added"
+	YouWereRemoved  = "group.you_were_removed"
+	YouLeft         = "group.you_left"
+	YourRoleChanged = "group.your_role_changed"
+	YouBecameOwner  = "group.you_became_owner"
+)
+
+// YouWereAddedData is the `data` of group:state:changed when Action
+// is YouWereAdded. GroupID and Version are carried; the recipient
+// already knows their own userId.
+type YouWereAddedData struct {
+	GroupID string `json:"groupId"`
+	Version int    `json:"version"`
+}
+
+// YouWereRemovedData is the `data` of group:state:changed when Action
+// is YouWereRemoved. Only GroupID is carried; the recipient already
+// knows their own userId.
+type YouWereRemovedData struct {
+	GroupID string `json:"groupId"`
+}
+
+// YouLeftData is the `data` of group:state:changed when Action is
+// YouLeft. Only GroupID is carried; the recipient already knows
+// their own userId. Distinct from YouWereRemoved: the member left
+// voluntarily.
+type YouLeftData struct {
+	GroupID string `json:"groupId"`
+}
+
+// YourRoleChangedData is the `data` of group:state:changed when
+// Action is YourRoleChanged. The recipient already knows their
+// userId; the payload carries the group, the role transition, and
+// the group version.
+type YourRoleChangedData struct {
+	GroupID  string `json:"groupId"`
+	FromRole int    `json:"fromRole"`
+	ToRole   int    `json:"toRole"`
+	Version  int    `json:"version"`
+}
+
+// YouBecameOwnerData is the `data` of group:state:changed when
+// Action is YouBecameOwner. The recipient already knows their
+// userId; the payload carries the group and version so the client
+// can refresh as the new owner.
+type YouBecameOwnerData struct {
+	GroupID string `json:"groupId"`
+	Version int    `json:"version"`
+}
+
+// StateChangedPayload is the `data` of the shared socket event
+// group:state:changed. Action is the client-facing discriminator;
+// Data is that action's typed payload. One socket event name, many
+// actions — a new variant does not require a new socket event.
+type StateChangedPayload struct {
+	Action string `json:"action"`
+	Data   any    `json:"data"`
+}
+
+// StateChangedFanOut pushes group:state:changed to every listed
+// member's live sessions (RouteToUser per member). Best-effort and
+// synchronous on the Kafka consume path: empty member lists, empty
+// action, or route failures are logged and swallowed. Never panics.
+// Never fails the consumer.
+//
+// Used by: groupevent Kafka handler. The handler decodes and
+// validates the envelope; this port does not know Kafka.
+type StateChangedFanOut interface {
+	FanOut(ctx context.Context, memberIDs []string, payload StateChangedPayload)
+}

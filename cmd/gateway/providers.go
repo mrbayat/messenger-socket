@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
@@ -406,8 +407,9 @@ func provideTopicHandlers(
 	uslr *usersessionslogoutrequestedhandler.Handler,
 	sn *sendnotificationconsumer.Consumer,
 	uppe *userprofilepictureeventshandler.Handler,
+	ge *groupeventhandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, kbol, udc, uslr, sn, uppe}
+	return []port.TopicHandler{uc, ub, uas, kbol, udc, uslr, sn, uppe, ge}
 }
 
 // provideSubjectHandlers collects every NATS subject handler so the

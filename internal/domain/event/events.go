@@ -783,6 +783,21 @@ const (
 	UserUpdateProfilePicture = "user:update:profile:picture"
 )
 
+// Group-state events (server-pushed from Kafka TopicGroupEvents).
+const (
+	// GroupStateChanged is the shared socket event for every group
+	// management Kafka action (group.created, group.updated, …).
+	// Wire-shape data is {action, data}: action is the Kafka
+	// discriminator; data is that action's payload, forwarded as
+	// received. Fan-out target is every listed member's personal
+	// room (RouteToUsers).
+	//
+	// One event name so the client registers a single listener and
+	// switches on action — a new Kafka variant does not require a
+	// new socket event name.
+	GroupStateChanged = "group:state:changed"
+)
+
 // Call-signaling events. CallStart is client-initiated (the entry
 // point of the voice/video signaling flow); the other three are
 // server-pushed responses. CALL_ANSWER / CALL_REJECT / CALL_END land
@@ -815,13 +830,19 @@ const (
 	// callType, and the per-device ciphertext.
 	CallIncoming = "call:incoming"
 
+	// CallBusy is emitted (server → CALLER's socket) when the callee
+	// cannot take the call because they appear occupied. CALL_START
+	// uses this when the callee has blocked the caller: no room is
+	// created, data is empty, and the caller must not learn they were
+	// blocked. Distinct from CallRejected, which is a real decline of
+	// an existing pending room.
+	CallBusy = "call:busy"
+
 	// CallRejected is dual-direction:
-	//   - server → CALLER: the call cannot proceed / was declined.
-	//     Emitted by CALL_START when the callee has blocked the caller
-	//     (empty data — block invisibility, no room exists yet), and
-	//     by the CALL_REJECTED handler to the caller's personal room
-	//     when the callee declines (data carries the callRoomId so the
-	//     caller can correlate the live call room).
+	//   - server → CALLER: the callee declined an incoming call.
+	//     Emitted by the CALL_REJECTED handler to the caller's
+	//     initiating device; data carries the callRoomId so the
+	//     caller can correlate the live call room.
 	//   - client → server: sent BY THE CALLEE to decline an incoming
 	//     call. The CALL_REJECTED handler listens for this, verifies
 	//     the sender is the call's callee, and emits the server→caller

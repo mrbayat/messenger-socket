@@ -79,7 +79,7 @@ server → client frame goes out on the fixed channel `message`
 Envelope type: `response.ResponsePayload[T]`. `status` is one of
 `success` | `error` | `warning` | `info`.
 
-Call lifecycle outcomes (`call:notfound`, `call:already:accepted`,
+Call lifecycle outcomes (`call:notfound`, `call:busy`, `call:already:accepted`,
 `call:accepted:by:another:device`, `call:already:accepted:by:this:device`)
 use `status: "success"`. Switch on `envelope.event`, not only `status`.
 
@@ -133,7 +133,7 @@ Identity on the wire (never from the client payload except `calleeId` /
 
 ## 3. Event catalog
 
-**15 inbound** events (each has a registered handler) and **24 outbound**
+**15 inbound** events (each has a registered handler) and **25 outbound**
 event names. Three names are dual-direction: `call:rejected`,
 `call:ringing:accepted`, `call:reconnected`.
 
@@ -174,7 +174,7 @@ All of these still use `status: "success"` except the categorical errors in
 | Event | Data | When |
 | --- | --- | --- |
 | `call:notfound` | `{ callRoomId }` | Access failure (missing room, wrong party, bad status, not a member). Also `call:mute:toggle` when media returns `NOT_FOUND` (no producer of that `kind`). |
-| `call:rejected` with empty `data` | `{}` | `call:start` when the callee has blocked the caller (no room created). |
+| `call:busy` with empty `data` | `{}` | `call:start` when the callee has blocked the caller (no room created). The caller sees an occupied line, not a decline. |
 | `call:already:accepted` | `{ callRoomId }` | **DIRECT** `call:accept` after another of the callee's devices already accepted. Close incoming UI; do not enter the call. |
 | `call:accepted:by:another:device` | `{ callRoomId }` | **DIRECT**, pushed to still-ringing callee devices after a successful accept. Close incoming/ringing UI; do **not** Reject/Cancel. |
 | `call:already:accepted:by:this:device` | `{ callRoomId }` | **DIRECT** same-device `call:accept` retry. No state change. |
@@ -260,6 +260,7 @@ same media steps**.
 | Short ICE blip; RTCPeerConnection still alive | `call:restart:ice` → `call:restart:ice:ack`. `success: false` → fall back to the full reconnect path above |
 | Another member's video uplink dropped / recovered | `call:peer:connection:quality` `{ callRoomId, deviceId, status: "poor"\|"good" }` (push-only; no inbound) |
 | Mid-call joiner missed `call:new:producer` | `call:get:producers` → `call:get:producers:ack` (also on `call:join:with-webrtc:ack.existingProducers`) |
+| Callee has blocked the caller | `call:busy` `{}` — occupied-line cover; no room created |
 | Callee declines while still ringing | `call:rejected` → caller gets `call:rejected` `{ callRoomId }` |
 | Caller hangs up while still ringing | `call:leaved` → callee devices get `call:ended` (from envelopes) |
 | DIRECT: another of your devices accepted while you are still ringing | `call:accepted:by:another:device` — close incoming UI; do not Reject/Cancel |
@@ -587,7 +588,7 @@ timestamp.
 | Condition | Response |
 | --- | --- |
 | Decode / validation / self-call | `BAD_REQUEST` |
-| Callee has blocked the caller | `call:rejected` with empty `data` (`{}`) — no reason, no `callerId` |
+| Callee has blocked the caller | `call:busy` with empty `data` (`{}`) — no reason, no `callerId` |
 | Block-service transport error | `INTERNAL_SERVER_ERROR` |
 | Redis write failure | `INTERNAL_SERVER_ERROR` |
 
@@ -1352,7 +1353,7 @@ and swallowed.
 | `call:incoming` | `{ callRoomId, callerId, callerDeviceId, callerDisplayName, callType, ciphertext }` |
 | `call:ringing:accepted` | `{ callRoomId }` |
 | `call:rejected` (decline) | `{ callRoomId }` |
-| `call:rejected` (blocked) | omitted / `{}` |
+| `call:busy` (blocked / occupied) | omitted / `{}` |
 | `call:accepted` (caller) | `{ callRoomId, config: { urls, credential } }` |
 | `call:accepted` (callee) | same + `ciphertext`, `callerDeviceId` |
 | `call:already:accepted` | `{ callRoomId }` |
@@ -1469,7 +1470,8 @@ All call constants. Inbound = registered Socket.IO `On(...)`. Outbound =
 | `CallRinging` | `call:ringing` | outbound |
 | `CallIncoming` | `call:incoming` | outbound |
 | `CallRingingAccepted` | `call:ringing:accepted` | dual |
-| `CallRejected` | `call:rejected` | dual (outbound also `{}` when blocked) |
+| `CallBusy` | `call:busy` | outbound (`{}` when callee has blocked caller) |
+| `CallRejected` | `call:rejected` | dual |
 | `CallNotFound` | `call:notfound` | outbound (`status: success`) |
 | `CallAccept` | `call:accept` | inbound |
 | `CallAccepted` | `call:accepted` | outbound |
