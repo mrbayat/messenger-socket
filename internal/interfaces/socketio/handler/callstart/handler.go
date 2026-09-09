@@ -17,10 +17,9 @@
 //
 //  5. Block check — "has the CALLEE blocked the CALLER?". Parameter
 //     order IsBlocked(blockerID=calleeId, blockedID=callerUserId).
-//     On block → emit CALL_BUSY (empty data, no reason) and stop;
-//     the receiver-side work never runs. The empty data is
-//     deliberate: it preserves block invisibility (the caller sees
-//     an occupied callee, not a decline and not a block).
+//     On block → emit CALL_BUSY { calleeId } and stop; the
+//     receiver-side work never runs. No reason field: the caller sees
+//     an occupied callee, not a decline and not a block.
 //
 //  6. Generate the server-side callRoomId (UUIDv7).
 //
@@ -199,10 +198,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 	if blocked {
-		// Occupied-line cover: CALL_BUSY with empty data — NO reason
-		// field, NO callerId echo. Preserves block invisibility.
-		slog.Info("call:start blocked; emitting call:busy", "socket_id", socketID, "caller_id", callerUserID)
-		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallBusy, struct{}{}))
+		// Occupied-line cover: CALL_BUSY with calleeId so the client
+		// can correlate the attempt. NO reason field — preserves
+		// block invisibility.
+		slog.Info("call:start blocked; emitting call:busy", "socket_id", socketID, "caller_id", callerUserID, "callee_id", calleeID)
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallBusy, call.CallBusyData{
+			CalleeID: calleeID,
+		}))
 		return nil
 	}
 

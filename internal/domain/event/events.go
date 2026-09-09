@@ -833,9 +833,9 @@ const (
 	// CallBusy is emitted (server → CALLER's socket) when the callee
 	// cannot take the call because they appear occupied. CALL_START
 	// uses this when the callee has blocked the caller: no room is
-	// created, data is empty, and the caller must not learn they were
-	// blocked. Distinct from CallRejected, which is a real decline of
-	// an existing pending room.
+	// created, data is { calleeId }, and the caller must not learn
+	// they were blocked. Distinct from CallRejected, which is a real
+	// decline of an existing pending room.
 	CallBusy = "call:busy"
 
 	// CallRejected is dual-direction:
