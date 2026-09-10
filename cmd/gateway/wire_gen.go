@@ -345,8 +345,21 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	useronlinedevicesService := useronlinedevices.NewService(client)
 	syncHandler := userprofilepictureevents.NewSyncHandler(accountService, usercontactService, useronlinedevicesService, routingDispatcher)
 	userprofilepictureeventsHandler := userprofilepictureevents.NewHandler(syncHandler)
+	groupClient, err := groupclient.New(connectionManager, grpcConfig)
+	if err != nil {
+		cleanup8()
+		cleanupRouting()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	groupinfoService := groupinfo.NewService(client, groupClient)
 	groupstatechangedService := groupstatechanged.NewService(routingDispatcher)
-	groupeventHandler := groupevent.NewHandler(groupstatechangedService)
+	groupeventHandler := groupevent.NewHandler(groupstatechangedService, groupinfoService)
 	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer, userprofilepictureeventsHandler, groupeventHandler)
 	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
 	v3 := provideSubjectHandlers(userpresenceHandler, mediaeventHandler)
@@ -396,19 +409,6 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 		return nil, nil, err
 	}
-	groupClient, err := groupclient.New(connectionManager, grpcConfig)
-	if err != nil {
-		cleanup8()
-		cleanupRouting()
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	groupinfoService := groupinfo.NewService(client, groupClient)
 	userdevicequeryService := userdevicequery.NewService(client, userdevicecacheClient, runner)
 	messageStateQueryService := messagestatequerysvc.NewService(client, messageStateClient)
 	chatjoinService := chatjoin.NewService(presencesubscriberService, routingDispatcher, runner, socketerrorService, socketSessionStore, userdevicequeryService)

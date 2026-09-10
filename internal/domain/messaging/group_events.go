@@ -5,7 +5,7 @@ package messaging
 // The Kafka consumer logs every action (known or not) and, for
 // implemented variants, delegates socket fan-out to the group
 // state-changed service. group.updated and group.settings_updated
-// are typed and logged; socket fan-out is deferred.
+// fan out to the live roster (GroupInfoService.GetGroupMemberIDs).
 const (
 	TypeGroupCreated              = "group.created"
 	TypeGroupUpdated              = "group.updated"
@@ -30,10 +30,10 @@ type GroupCreatedData struct {
 }
 
 // GroupUpdatedData is the inbound `data` block for TypeGroupUpdated.
-// Field names match the producer's contract bit-for-bit. Socket
-// fan-out is deferred; this phase only types the payload so a later
-// phase can emit group:state:changed without changing the Kafka
-// decode path.
+// Field names match the producer's contract bit-for-bit. Fan-out
+// targets are the live roster from GetGroupMemberIDs(GroupID); the
+// socket action is TypeGroupUpdated and this struct is forwarded as
+// `data`.
 type GroupUpdatedData struct {
 	Description string `json:"description"`
 	GroupID     string `json:"groupId"`
@@ -43,9 +43,9 @@ type GroupUpdatedData struct {
 
 // GroupSettingsUpdatedData is the inbound `data` block for
 // TypeGroupSettingsUpdated. Field names match the producer's
-// contract bit-for-bit. Socket fan-out is deferred; this phase only
-// types the payload so a later phase can emit group:state:changed
-// without changing the Kafka decode path.
+// contract bit-for-bit. Fan-out targets are the live roster from
+// GetGroupMemberIDs(GroupID); the socket action is
+// TypeGroupSettingsUpdated and this struct is forwarded as `data`.
 type GroupSettingsUpdatedData struct {
 	AddOtherMembers   bool   `json:"addOtherMembers"`
 	EditGroupSettings bool   `json:"editGroupSettings"`

@@ -22,6 +22,7 @@ type GroupInternalClient interface {
 	GetGroupConfig(ctx context.Context, groupID string) (group.Group, error)
 
 	// GetGroupMembers returns the full active roster for one group
-	// (no membership check).
+	// (no membership check). Used by GroupInfoService.GetGroupMemberIDs
+	// on a cache miss.
 	GetGroupMembers(ctx context.Context, groupID string) (group.MemberList, error)
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"sync"
 	"testing"
@@ -31,6 +32,28 @@ func (s *stubFanOut) FanOut(_ context.Context, memberIDs []string, payload group
 		memberIDs: append([]string(nil), memberIDs...),
 		payload:   payload,
 	})
+}
+
+type stubMembers struct {
+	ids   []string
+	err   error
+	calls []string
+}
+
+func (s *stubMembers) GetGroupInfo(context.Context, string) (group.Group, error) {
+	return group.Group{}, nil
+}
+
+func (s *stubMembers) GetGroupMemberIDs(_ context.Context, groupID string) ([]string, error) {
+	s.calls = append(s.calls, groupID)
+	if s.err != nil {
+		return nil, s.err
+	}
+	return append([]string(nil), s.ids...), nil
+}
+
+func testHandler(fanOut group.StateChangedFanOut) *groupevent.Handler {
+	return groupevent.NewHandler(fanOut, &stubMembers{})
 }
 
 func captureLogs(t *testing.T) *logBuffer {
@@ -155,13 +178,13 @@ func ownershipTransferredData() map[string]any {
 }
 
 func TestHandler_Topic(t *testing.T) {
-	h := groupevent.NewHandler(&stubFanOut{})
+	h := testHandler(&stubFanOut{})
 	assert.Equal(t, messaging.TopicGroupEvents, h.Topic())
 }
 
 func TestHandler_Handle_GroupCreated_DelegatesToFanOut(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupCreated, createdData())))
 	require.Len(t, fanOut.calls, 1)
@@ -180,7 +203,7 @@ func TestHandler_Handle_GroupCreated_DelegatesToFanOut(t *testing.T) {
 
 func TestHandler_Handle_GroupCreated_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupCreated, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.created data")
@@ -189,7 +212,7 @@ func TestHandler_Handle_GroupCreated_InvalidData_ReturnsError(t *testing.T) {
 
 func TestHandler_Handle_KnownAction_LogsAndReturnsNil(t *testing.T) {
 	logs := captureLogs(t)
-	h := groupevent.NewHandler(&stubFanOut{})
+	h := testHandler(&stubFanOut{})
 
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupCreated, createdData()))
 	require.NoError(t, err)
@@ -201,62 +224,92 @@ func TestHandler_Handle_KnownAction_LogsAndReturnsNil(t *testing.T) {
 	assert.Contains(t, out, "bene")
 }
 
-func TestHandler_Handle_GroupUpdated_DecodesAndDoesNotFanOut(t *testing.T) {
-	logs := captureLogs(t)
+func TestHandler_Handle_GroupUpdated_FansOutToRoster(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	members := &stubMembers{ids: []string{"u1", "u2"}}
+	h := groupevent.NewHandler(fanOut, members)
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupUpdated, updatedData())))
+	require.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
+	require.Len(t, fanOut.calls, 1)
+	assert.Equal(t, []string{"u1", "u2"}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, messaging.TypeGroupUpdated, fanOut.calls[0].payload.Action)
+
+	data, ok := fanOut.calls[0].payload.Data.(messaging.GroupUpdatedData)
+	require.True(t, ok)
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
+	assert.Equal(t, "aperiam", data.Name)
+	assert.Equal(t, "vinculuma1", data.Description)
+	assert.Equal(t, 4, data.Version)
+}
+
+func TestHandler_Handle_GroupUpdated_MemberLookupError_SkipsFanOut(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupUpdated, updatedData())))
 	assert.Empty(t, fanOut.calls)
-
-	out := logs.String()
-	assert.Contains(t, out, "Kafka group.updated decoded; socket fan-out deferred")
-	assert.Contains(t, out, "group_id=01a0811a-a01a-785c-b88d-3acb78ac8578")
-	assert.Contains(t, out, "group_name=aperiam")
-	assert.Contains(t, out, "group_version=4")
-	assert.Contains(t, out, "group_description=vinculuma1")
+	assert.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
 }
 
 func TestHandler_Handle_GroupUpdated_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupUpdated, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.updated data")
 	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
 }
 
-func TestHandler_Handle_GroupSettingsUpdated_DecodesAndDoesNotFanOut(t *testing.T) {
-	logs := captureLogs(t)
+func TestHandler_Handle_GroupSettingsUpdated_FansOutToRoster(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	members := &stubMembers{ids: []string{"u1", "u2"}}
+	h := groupevent.NewHandler(fanOut, members)
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupSettingsUpdated, settingsUpdatedData())))
+	require.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
+	require.Len(t, fanOut.calls, 1)
+	assert.Equal(t, []string{"u1", "u2"}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, messaging.TypeGroupSettingsUpdated, fanOut.calls[0].payload.Action)
+
+	data, ok := fanOut.calls[0].payload.Data.(messaging.GroupSettingsUpdatedData)
+	require.True(t, ok)
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
+	assert.Equal(t, 7, data.Version)
+	assert.Equal(t, 2, data.JoinPolicy)
+	assert.True(t, data.AddOtherMembers)
+	assert.False(t, data.EditGroupSettings)
+	assert.False(t, data.InviteViaLink)
+	assert.False(t, data.SendNewMessages)
+}
+
+func TestHandler_Handle_GroupSettingsUpdated_MemberLookupError_SkipsFanOut(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupSettingsUpdated, settingsUpdatedData())))
 	assert.Empty(t, fanOut.calls)
-
-	out := logs.String()
-	assert.Contains(t, out, "Kafka group.settings_updated decoded; socket fan-out deferred")
-	assert.Contains(t, out, "group_id=01a0811a-a01a-785c-b88d-3acb78ac8578")
-	assert.Contains(t, out, "group_version=7")
-	assert.Contains(t, out, "join_policy=2")
-	assert.Contains(t, out, "add_other_members=true")
-	assert.Contains(t, out, "edit_group_settings=false")
-	assert.Contains(t, out, "invite_via_link=false")
-	assert.Contains(t, out, "send_new_messages=false")
+	assert.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
 }
 
 func TestHandler_Handle_GroupSettingsUpdated_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupSettingsUpdated, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.settings_updated data")
 	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
 }
 
 func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAdded(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberAdded, memberAddedData())))
 	require.Len(t, fanOut.calls, 1)
@@ -275,7 +328,7 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAdded(t *testing.T) {
 
 func TestHandler_Handle_GroupMemberAdded_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberAdded, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_added data")
@@ -284,7 +337,7 @@ func TestHandler_Handle_GroupMemberAdded_InvalidData_ReturnsError(t *testing.T) 
 
 func TestHandler_Handle_GroupMemberRemoved_FansOutYouWereRemoved(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRemoved, memberRemovedData())))
 	require.Len(t, fanOut.calls, 1)
@@ -299,7 +352,7 @@ func TestHandler_Handle_GroupMemberRemoved_FansOutYouWereRemoved(t *testing.T) {
 
 func TestHandler_Handle_GroupMemberRemoved_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRemoved, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_removed data")
@@ -308,7 +361,7 @@ func TestHandler_Handle_GroupMemberRemoved_InvalidData_ReturnsError(t *testing.T
 
 func TestHandler_Handle_GroupMemberLeft_FansOutYouLeft(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, memberLeftData())))
 	require.Len(t, fanOut.calls, 1)
@@ -323,7 +376,7 @@ func TestHandler_Handle_GroupMemberLeft_FansOutYouLeft(t *testing.T) {
 
 func TestHandler_Handle_GroupMemberLeft_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_left data")
@@ -332,7 +385,7 @@ func TestHandler_Handle_GroupMemberLeft_InvalidData_ReturnsError(t *testing.T) {
 
 func TestHandler_Handle_GroupMemberRoleChanged_FansOutYourRoleChanged(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, memberRoleChangedData())))
 	require.Len(t, fanOut.calls, 1)
@@ -350,7 +403,7 @@ func TestHandler_Handle_GroupMemberRoleChanged_FansOutYourRoleChanged(t *testing
 
 func TestHandler_Handle_GroupMemberRoleChanged_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_role_changed data")
@@ -359,7 +412,7 @@ func TestHandler_Handle_GroupMemberRoleChanged_InvalidData_ReturnsError(t *testi
 
 func TestHandler_Handle_GroupOwnershipTransferred_FansOutYouBecameOwner(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, ownershipTransferredData())))
 	require.Len(t, fanOut.calls, 1)
@@ -375,7 +428,7 @@ func TestHandler_Handle_GroupOwnershipTransferred_FansOutYouBecameOwner(t *testi
 
 func TestHandler_Handle_GroupOwnershipTransferred_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.ownership_transferred data")
@@ -385,7 +438,7 @@ func TestHandler_Handle_GroupOwnershipTransferred_InvalidData_ReturnsError(t *te
 func TestHandler_Handle_UnknownAction_StillLogs(t *testing.T) {
 	logs := captureLogs(t)
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope("group.unknown", map[string]any{})))
 	out := logs.String()
 	assert.Contains(t, out, "Kafka group event received")
@@ -397,7 +450,7 @@ func TestHandler_Handle_UnknownAction_StillLogs(t *testing.T) {
 func TestHandler_Handle_EmptyAction_WarnsAndContinues(t *testing.T) {
 	logs := captureLogs(t)
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope("", map[string]any{"foo": "bar"})))
 	assert.Contains(t, logs.String(), "Kafka group event has empty action")
 	assert.Empty(t, fanOut.calls)
@@ -405,7 +458,7 @@ func TestHandler_Handle_EmptyAction_WarnsAndContinues(t *testing.T) {
 
 func TestHandler_Handle_MalformedJSON_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := groupevent.NewHandler(fanOut)
+	h := testHandler(fanOut)
 	err := h.Handle(context.Background(), []byte("not-json"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode envelope")

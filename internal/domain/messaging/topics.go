@@ -145,8 +145,8 @@ const (
 	// to the removed userId. group.member_left fans out group.you_left
 	// to the leaving userId. group.member_role_changed fans out
 	// group.your_role_changed to the affected userId. group.ownership_transferred
-	// fans out group.you_became_owner to the new owner. group.updated and group.settings_updated are typed
-	// and logged with socket fan-out deferred.
+	// fans out group.you_became_owner to the new owner. group.updated
+	// and group.settings_updated fan out to the live roster.
 	TopicGroupEvents = "group.events"
 
 	// TopicMessageDeliveryMiss is the directed-routing miss hand-off

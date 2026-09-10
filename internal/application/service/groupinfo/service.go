@@ -1,6 +1,6 @@
 // Package groupinfo is the application-layer orchestration for group
-// info reads. Cache-first on group:info:{groupID}, gRPC fallback via
-// GroupInternalClient.GetGroupConfig.
+// reads. Cache-first on group:info:{groupID} / group:members:{groupID},
+// gRPC fallback via GroupInternalClient.
 //
 // Onion: depends only on application ports (Cache, GroupInternalClient)
 // and on domain types. No infrastructure imports.
@@ -16,10 +16,13 @@ import (
 )
 
 // GroupInfoService is the reusable application-layer surface for
-// group-info reads. Interface so later use cases depend on the
+// group reads. Interface so later use cases depend on the
 // abstraction (and tests can stub it).
 type GroupInfoService interface {
 	GetGroupInfo(ctx context.Context, groupID string) (group.Group, error)
+
+	// GetGroupMemberIDs returns the active roster as user IDs only.
+	GetGroupMemberIDs(ctx context.Context, groupID string) ([]string, error)
 }
 
 // Service is the canonical implementation. Cache-first orchestration
@@ -53,6 +56,33 @@ func (s *Service) GetGroupInfo(ctx context.Context, groupID string) (group.Group
 	return s.client.GetGroupConfig(ctx, groupID)
 }
 
+// GetGroupMemberIDs runs the cache-first read for one group's member
+// user IDs.
+//
+// Sequence:
+//  1. Validate groupID (fail fast before any I/O).
+//  2. Try Redis HASH at group:members:{groupID}. Field names are the
+//     user IDs; values ({role, joinedAt, customTitle}) are ignored.
+//     Key present (even if empty) → return those IDs.
+//  3. Miss / backend error → call GetGroupMembers and return its
+//     user IDs (or its error, unchanged).
+//
+// Cache writes are out of scope — group-service owns the write path.
+func (s *Service) GetGroupMemberIDs(ctx context.Context, groupID string) ([]string, error) {
+	if groupID == "" {
+		return nil, ErrEmptyGroupID
+	}
+	if ids, hit := fetchMemberIDs(ctx, s.cache, keys.GroupMembers(groupID)); hit {
+		return ids, nil
+	}
+
+	list, err := s.client.GetGroupMembers(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	return memberIDs(list), nil
+}
+
 // fetchJSON is the same graceful-degradation contract as account:
 // cache errors and bad JSON fall through to the caller (gRPC).
 func fetchJSON[T any](ctx context.Context, c port.Cache, key string) (T, bool) {
@@ -66,6 +96,39 @@ func fetchJSON[T any](ctx context.Context, c port.Cache, key string) (T, bool) {
 		return zero, false
 	}
 	return v, true
+}
+
+// fetchMemberIDs reads HASH field names at key. EXISTS distinguishes a
+// present (possibly empty) roster from a miss. Cache errors degrade
+// to a miss so the caller can fall through to gRPC.
+func fetchMemberIDs(ctx context.Context, c port.Cache, key string) ([]string, bool) {
+	exists, err := c.Exists(ctx, key)
+	if err != nil || !exists {
+		return nil, false
+	}
+	pairs, err := c.HGetAll(ctx, key)
+	if err != nil {
+		return nil, false
+	}
+	ids := make([]string, 0, len(pairs))
+	for id := range pairs {
+		if id == "" {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	return ids, true
+}
+
+func memberIDs(list group.MemberList) []string {
+	out := make([]string, 0, len(list.Members))
+	for _, m := range list.Members {
+		if m.UserID == "" {
+			continue
+		}
+		out = append(out, m.UserID)
+	}
+	return out
 }
 
 var _ GroupInfoService = (*Service)(nil)

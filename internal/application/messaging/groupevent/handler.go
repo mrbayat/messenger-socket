@@ -2,8 +2,9 @@
 // (group.events). It decodes the canonical KafkaEnvelope, structured-
 // logs, and for implemented actions delegates socket delivery to
 // group.StateChangedFanOut (group:state:changed). group.updated and
-// group.settings_updated are typed and logged but do not emit a
-// socket yet. group.member_added fans out group.you_were_added to
+// group.settings_updated look up the live roster via
+// GroupInfoService.GetGroupMemberIDs and fan out to those members.
+// group.member_added fans out group.you_were_added to
 // the added userIds; group.member_removed fans out
 // group.you_were_removed to the removed userId; group.member_left
 // fans out group.you_left to the leaving userId;
@@ -13,13 +14,14 @@
 // are accepted so a new group event never needs a gateway change to
 // be observed.
 //
-// This package does not list members or emit sockets — that lives
-// in the application service, same split as mediaevent → quality
-// fan-out and userdeviceschanged → DevicesChangedFanOut.
+// Roster lookup for group.updated / group.settings_updated is the
+// only member listing this package does; socket emit still lives on
+// StateChangedFanOut, same split as mediaevent → quality fan-out
+// and userdeviceschanged → DevicesChangedFanOut.
 //
-// Onion: depends on the fan-out port and domain types. Sarama types
-// never reach this package — kafka.ConsumerRunner strips them
-// before calling Handle.
+// Onion: depends on the fan-out port, GroupInfoService, and domain
+// types. Sarama types never reach this package —
+// kafka.ConsumerRunner strips them before calling Handle.
 package groupevent
 
 import (
@@ -31,6 +33,7 @@ import (
 	"github.com/matfagroup/otelkit/logkit"
 
 	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/service/groupinfo"
 	"socket-gateway-service/internal/domain/group"
 	"socket-gateway-service/internal/domain/messaging"
 )
@@ -39,12 +42,14 @@ const component = "group-events"
 
 // Handler implements port.TopicHandler for group.events.
 type Handler struct {
-	fanOut group.StateChangedFanOut
+	fanOut  group.StateChangedFanOut
+	members groupinfo.GroupInfoService
 }
 
-// NewHandler wires the handler from the group state-changed fan-out.
-func NewHandler(fanOut group.StateChangedFanOut) *Handler {
-	return &Handler{fanOut: fanOut}
+// NewHandler wires the handler from the group state-changed fan-out
+// and the cache-first group roster reader.
+func NewHandler(fanOut group.StateChangedFanOut, members groupinfo.GroupInfoService) *Handler {
+	return &Handler{fanOut: fanOut, members: members}
 }
 
 // Topic returns the Kafka topic this handler consumes.
@@ -134,14 +139,20 @@ func (h *Handler) handleUpdated(ctx context.Context, env messaging.KafkaEnvelope
 		return fmt.Errorf("group.events: decode group.updated data: %w", err)
 	}
 
-	slog.InfoContext(ctx, "Kafka group.updated decoded; socket fan-out deferred",
-		slog.String("envelope_id", env.ID),
-		slog.String("group_id", data.GroupID),
-		slog.String("group_name", data.Name),
-		slog.Int("group_version", data.Version),
-		slog.String("group_description", data.Description),
-		logkit.Component(component),
-	)
+	memberIDs, err := h.members.GetGroupMemberIDs(ctx, data.GroupID)
+	if err != nil {
+		logkit.Error(ctx, "failed to load group members for group.updated", err,
+			slog.String("envelope_id", env.ID),
+			slog.String("group_id", data.GroupID),
+			logkit.Component(component),
+		)
+		return nil
+	}
+
+	h.fanOut.FanOut(ctx, memberIDs, group.StateChangedPayload{
+		Action: messaging.TypeGroupUpdated,
+		Data:   data,
+	})
 	return nil
 }
 
@@ -155,17 +166,20 @@ func (h *Handler) handleSettingsUpdated(ctx context.Context, env messaging.Kafka
 		return fmt.Errorf("group.events: decode group.settings_updated data: %w", err)
 	}
 
-	slog.InfoContext(ctx, "Kafka group.settings_updated decoded; socket fan-out deferred",
-		slog.String("envelope_id", env.ID),
-		slog.String("group_id", data.GroupID),
-		slog.Int("group_version", data.Version),
-		slog.Int("join_policy", data.JoinPolicy),
-		slog.Bool("add_other_members", data.AddOtherMembers),
-		slog.Bool("edit_group_settings", data.EditGroupSettings),
-		slog.Bool("invite_via_link", data.InviteViaLink),
-		slog.Bool("send_new_messages", data.SendNewMessages),
-		logkit.Component(component),
-	)
+	memberIDs, err := h.members.GetGroupMemberIDs(ctx, data.GroupID)
+	if err != nil {
+		logkit.Error(ctx, "failed to load group members for group.settings_updated", err,
+			slog.String("envelope_id", env.ID),
+			slog.String("group_id", data.GroupID),
+			logkit.Component(component),
+		)
+		return nil
+	}
+
+	h.fanOut.FanOut(ctx, memberIDs, group.StateChangedPayload{
+		Action: messaging.TypeGroupSettingsUpdated,
+		Data:   data,
+	})
 	return nil
 }
 

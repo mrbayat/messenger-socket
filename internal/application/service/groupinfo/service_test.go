@@ -65,7 +65,9 @@ func (noopCache) SetNX(context.Context, string, []byte, time.Duration) (bool, er
 
 type stubCache struct {
 	noopCache
-	getFn func(ctx context.Context, key string) ([]byte, bool, error)
+	getFn     func(ctx context.Context, key string) ([]byte, bool, error)
+	existsFn  func(ctx context.Context, key string) (bool, error)
+	hGetAllFn func(ctx context.Context, key string) (map[string]string, error)
 }
 
 func (c *stubCache) Get(ctx context.Context, key string) ([]byte, bool, error) {
@@ -75,9 +77,25 @@ func (c *stubCache) Get(ctx context.Context, key string) ([]byte, bool, error) {
 	return c.noopCache.Get(ctx, key)
 }
 
+func (c *stubCache) Exists(ctx context.Context, key string) (bool, error) {
+	if c.existsFn != nil {
+		return c.existsFn(ctx, key)
+	}
+	return c.noopCache.Exists(ctx, key)
+}
+
+func (c *stubCache) HGetAll(ctx context.Context, key string) (map[string]string, error) {
+	if c.hGetAllFn != nil {
+		return c.hGetAllFn(ctx, key)
+	}
+	return c.noopCache.HGetAll(ctx, key)
+}
+
 type stubGroupClient struct {
-	configFn    func(ctx context.Context, groupID string) (group.Group, error)
-	configCalls int
+	configFn     func(ctx context.Context, groupID string) (group.Group, error)
+	configCalls  int
+	membersFn    func(ctx context.Context, groupID string) (group.MemberList, error)
+	membersCalls int
 }
 
 func (c *stubGroupClient) GetGroupConfig(ctx context.Context, groupID string) (group.Group, error) {
@@ -88,7 +106,11 @@ func (c *stubGroupClient) GetGroupConfig(ctx context.Context, groupID string) (g
 	return group.Group{}, nil
 }
 
-func (c *stubGroupClient) GetGroupMembers(context.Context, string) (group.MemberList, error) {
+func (c *stubGroupClient) GetGroupMembers(ctx context.Context, groupID string) (group.MemberList, error) {
+	c.membersCalls++
+	if c.membersFn != nil {
+		return c.membersFn(ctx, groupID)
+	}
 	return group.MemberList{}, nil
 }
 
@@ -231,5 +253,127 @@ func TestGetGroupInfo_GRPCError_Propagates(t *testing.T) {
 	svc := groupinfo.NewService(&stubCache{}, client)
 
 	_, err := svc.GetGroupInfo(context.Background(), "g1")
+	assert.ErrorIs(t, err, wantErr)
+}
+
+func TestGetGroupMemberIDs_EmptyGroupID_ReturnsErrEmptyGroupID(t *testing.T) {
+	svc := groupinfo.NewService(&stubCache{}, &stubGroupClient{})
+	_, err := svc.GetGroupMemberIDs(context.Background(), "")
+	assert.ErrorIs(t, err, groupinfo.ErrEmptyGroupID)
+}
+
+func TestGetGroupMemberIDs_CacheHit_SkipsGRPC(t *testing.T) {
+	client := &stubGroupClient{}
+	cache := &stubCache{
+		existsFn: func(_ context.Context, key string) (bool, error) {
+			assert.Equal(t, keys.GroupMembers("g1"), key)
+			return true, nil
+		},
+		hGetAllFn: func(_ context.Context, key string) (map[string]string, error) {
+			assert.Equal(t, keys.GroupMembers("g1"), key)
+			return map[string]string{
+				"u1": `{"role":1,"joinedAt":"2026-09-06T12:34:56.789Z","customTitle":"owner"}`,
+				"u2": `{"role":3,"joinedAt":"2026-09-06T12:34:56.789Z","customTitle":""}`,
+			}, nil
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.GetGroupMemberIDs(context.Background(), "g1")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"u1", "u2"}, got)
+	assert.Equal(t, 0, client.membersCalls)
+}
+
+func TestGetGroupMemberIDs_CacheHitEmptyHash_SkipsGRPC(t *testing.T) {
+	client := &stubGroupClient{}
+	cache := &stubCache{
+		existsFn: func(context.Context, string) (bool, error) { return true, nil },
+		hGetAllFn: func(context.Context, string) (map[string]string, error) {
+			return map[string]string{}, nil
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.GetGroupMemberIDs(context.Background(), "g1")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.Equal(t, 0, client.membersCalls)
+}
+
+func TestGetGroupMemberIDs_CacheMiss_FallsThroughToGRPC(t *testing.T) {
+	client := &stubGroupClient{
+		membersFn: func(_ context.Context, groupID string) (group.MemberList, error) {
+			assert.Equal(t, "g1", groupID)
+			return group.MemberList{
+				Members: []group.Member{
+					{UserID: "u1", Role: group.MemberRoleOwner},
+					{UserID: "u2", Role: group.MemberRoleMember},
+				},
+				TotalCount: 2,
+			}, nil
+		},
+	}
+	svc := groupinfo.NewService(&stubCache{}, client)
+
+	got, err := svc.GetGroupMemberIDs(context.Background(), "g1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"u1", "u2"}, got)
+	assert.Equal(t, 1, client.membersCalls)
+}
+
+func TestGetGroupMemberIDs_CacheError_FallsThroughToGRPC(t *testing.T) {
+	client := &stubGroupClient{
+		membersFn: func(context.Context, string) (group.MemberList, error) {
+			return group.MemberList{
+				Members: []group.Member{{UserID: "u1"}},
+			}, nil
+		},
+	}
+	cache := &stubCache{
+		existsFn: func(context.Context, string) (bool, error) {
+			return false, errors.New("redis down")
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.GetGroupMemberIDs(context.Background(), "g1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"u1"}, got)
+	assert.Equal(t, 1, client.membersCalls)
+}
+
+func TestGetGroupMemberIDs_HGetAllError_FallsThroughToGRPC(t *testing.T) {
+	client := &stubGroupClient{
+		membersFn: func(context.Context, string) (group.MemberList, error) {
+			return group.MemberList{
+				Members: []group.Member{{UserID: "u1"}},
+			}, nil
+		},
+	}
+	cache := &stubCache{
+		existsFn: func(context.Context, string) (bool, error) { return true, nil },
+		hGetAllFn: func(context.Context, string) (map[string]string, error) {
+			return nil, errors.New("redis down")
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.GetGroupMemberIDs(context.Background(), "g1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"u1"}, got)
+	assert.Equal(t, 1, client.membersCalls)
+}
+
+func TestGetGroupMemberIDs_GRPCError_Propagates(t *testing.T) {
+	wantErr := errors.New("upstream down")
+	client := &stubGroupClient{
+		membersFn: func(context.Context, string) (group.MemberList, error) {
+			return group.MemberList{}, wantErr
+		},
+	}
+	svc := groupinfo.NewService(&stubCache{}, client)
+
+	_, err := svc.GetGroupMemberIDs(context.Background(), "g1")
 	assert.ErrorIs(t, err, wantErr)
 }

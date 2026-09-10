@@ -615,7 +615,8 @@ var grpcSet = wire.NewSet(
 	wire.Bind(new(port.MessageStateClient), new(*messagestateclient.Client)),
 
 	// GroupInternalClient — gateway → group-service (s2s, x-api-key).
-	// Registered in DI; consumers land in a later phase.
+	// Used by GroupInfoService (cache-first) and groupevent.Handler
+	// (group.updated / group.settings_updated roster lookup).
 	groupclient.New,
 	wire.Bind(new(port.GroupInternalClient), new(*groupclient.Client)),
 )
@@ -675,13 +676,14 @@ var kafkaConsumerSet = wire.NewSet(
 	),
 	// GROUP-EVENTS consumer. Decode + action branch; group.created
 	// delegates to StateChangedFanOut (group:state:changed).
+	// group.updated and group.settings_updated look up the live
+	// roster via GroupInfoService and fan out to those members.
 	// group.member_added fans out group.you_were_added to the added
 	// userIds. group.member_removed fans out group.you_were_removed
 	// to the removed userId. group.member_left fans out group.you_left
 	// to the leaving userId. group.member_role_changed fans out
 	// group.your_role_changed to the affected userId. group.ownership_transferred
-	// fans out group.you_became_owner to the new owner. group.updated and group.settings_updated are typed
-	// and logged, no socket yet.
+	// fans out group.you_became_owner to the new owner.
 	groupeventhandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
@@ -720,9 +722,9 @@ var applicationServicesSet = wire.NewSet(
 	sessionlogoutsvc.NewService,
 	wire.Bind(new(domainsession.LogoutFanOut), new(*sessionlogoutsvc.Service)),
 
-	// StateChangedFanOut — Kafka group.events (group.created today)
-	// → group:state:changed {action, data} to memberIds. Same split
-	// as userdeviceschanged → DevicesChangedFanOut.
+	// StateChangedFanOut — Kafka group.events → group:state:changed
+	// {action, data} to memberIds. Same split as userdeviceschanged
+	// → DevicesChangedFanOut.
 	groupstatechangedsvc.NewService,
 	wire.Bind(new(domaingroup.StateChangedFanOut), new(*groupstatechangedsvc.Service)),
 
