@@ -210,6 +210,13 @@ const (
 	// same string-equals-wire-name convention; the transformer in
 	// archivechatsync/wire.go owns the wire `event` field.
 	EventTypeChatArchived EventType = "ARCHIVE_CHAT_SYNC"
+
+	// EventTypeSessionLogout is the substrate-internal discriminator
+	// for SESSION_LOGOUT (auth / session-management asked this
+	// device to log out). Same string as the wire event name; the
+	// transformer in sessionlogout/wire.go owns the wire `event`
+	// field. Persisted so an offline device receives it on replay.
+	EventTypeSessionLogout EventType = "SESSION_LOGOUT"
 )
 
 // DeviceEvent is the standardized envelope every device receives.
@@ -574,6 +581,13 @@ type ChatArchivedPayload struct {
 	Ciphertext     string `json:"ciphertext"`
 	ArchivedAt     int64  `json:"archivedAt"`
 }
+
+// SessionLogoutPayload is the INTERNAL per-device body for
+// EventTypeSessionLogout. The Kafka trigger is a nudge with no
+// application fields — the event itself is the instruction. An
+// empty struct still JSON-encodes as `{}` so DeviceEventStore
+// has a well-formed payload BLOB for replay.
+type SessionLogoutPayload struct{}
 
 // DeviceRoom returns the Socket.IO room name a device joins on
 // connect AND that the dispatcher emits to. Single-source helper —

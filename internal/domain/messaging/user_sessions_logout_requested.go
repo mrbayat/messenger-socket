@@ -5,8 +5,8 @@ package messaging
 // auth / session-management service: "log these specific device
 // sessions of this user out NOW."
 //
-// FAN-OUT TARGET: one outbound SESSION_LOGOUT socket emit per
-// entry in Devices, each addressed to the listed device, then
+// FAN-OUT TARGET: one substrate SESSION_LOGOUT per entry in
+// Devices (device_seq + persist + RouteToDevice), then
 // user:update:devices {userId} to presence subscribers of that
 // user (same DevicesChangedFanOut as user.devices.changed).
 //

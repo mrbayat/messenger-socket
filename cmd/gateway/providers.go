@@ -30,6 +30,7 @@ import (
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
+	sessionlogoutsvc "socket-gateway-service/internal/application/service/sessionlogout"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
@@ -385,6 +386,7 @@ func provideWireTransformerRegistry() (*wireregistrysvc.Registry, error) {
 		directmessagedeleteformesyncsvc.WireMappings(),
 		pinchatsyncsvc.WireMappings(),
 		archivechatsyncsvc.WireMappings(),
+		sessionlogoutsvc.WireMappings(),
 	}
 	for _, mappings := range all {
 		if err := r.RegisterAll(mappings); err != nil {

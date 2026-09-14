@@ -333,7 +333,7 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 	keybundleopklowHandler := keybundleopklow.NewHandler(routingDispatcher)
 	userupdatedevicesService := userupdatedevices.NewService(routingDispatcher, presencesubscriberService)
 	userdeviceschangedHandler := userdeviceschanged.NewHandler(userupdatedevicesService)
-	sessionlogoutService := sessionlogout.NewService(routingDispatcher, userupdatedevicesService)
+	sessionlogoutService := sessionlogout.NewService(eventdispatcherService, userupdatedevicesService)
 	usersessionslogoutrequestedHandler := usersessionslogoutrequested.NewHandler(sessionlogoutService)
 	provider := push.NewProvider()
 	notificationdispatcherService := notificationdispatcher.NewService(provider)

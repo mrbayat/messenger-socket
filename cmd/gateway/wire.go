@@ -649,10 +649,9 @@ var kafkaConsumerSet = wire.NewSet(
 	// presence subscribers). Same split as mediaevent → quality
 	// fan-out.
 	userdeviceschangedhandler.NewHandler,
-	// EPHEMERAL session-logout nudge consumer — decodes Kafka and
-	// delegates to LogoutFanOut (SESSION_LOGOUT per device, then
-	// user:update:devices to presence subscribers). Same split as
-	// userdeviceschanged → DevicesChangedFanOut.
+	// session-logout consumer — decodes Kafka and delegates to
+	// LogoutFanOut (substrate SESSION_LOGOUT per device, then
+	// user:update:devices to presence subscribers).
 	usersessionslogoutrequestedhandler.NewHandler,
 	// NOTIFICATION consumer — RAW PAYLOAD (deliberate departure
 	// from the messaging.KafkaEnvelope[T] convention; see
@@ -720,6 +719,7 @@ var applicationServicesSet = wire.NewSet(
 	wire.Bind(new(userdevice.DevicesChangedFanOut), new(*userupdatedevicessvc.Service)),
 
 	sessionlogoutsvc.NewService,
+	wire.Bind(new(sessionlogoutsvc.DeviceEventDispatcher), new(*eventdispatchersvc.Service)),
 	wire.Bind(new(domainsession.LogoutFanOut), new(*sessionlogoutsvc.Service)),
 
 	// StateChangedFanOut — Kafka group.events → group:state:changed

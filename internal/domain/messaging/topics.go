@@ -69,23 +69,14 @@ const (
 	// device sessions out NOW" notifications produced by the auth /
 	// session-management service whenever a user (or an admin) has
 	// initiated a logout for one or more of a user's specific
-	// devices. Triggers per-device SESSION_LOGOUT socket emits to
-	// each listed device's UserDevice room; the client decides what
-	// to do with the signal (clear local state, navigate to login,
-	// etc.).
-	//
-	// EPHEMERAL semantics — explicitly NOT a device-event substrate
-	// message. The consumer (internal/application/messaging/
-	// usersessionslogoutrequested) does per-device EmitToRoom and
-	// nothing more. No persistence, no device_seq, no replay. If a
-	// session is offline at delivery the nudge is dropped; the
-	// client should treat the absence of the signal as nothing-to-
-	// do and rely on its own session-validity checks on reconnect.
+	// devices. Fans one substrate SESSION_LOGOUT per listed device
+	// (device_seq + DeviceEventStore persist) so an offline device
+	// receives it on IDENTIFY replay. The client decides what to
+	// do with the signal (clear local state, navigate to login).
 	//
 	// Multi-device fanout: ONE inbound event → N outbound
-	// SESSION_LOGOUT emits (one per device), then user:update:devices
-	// to presence subscribers of that userId. Per-device failure is
-	// isolated — one device's emit error logs + continues.
+	// SESSION_LOGOUT substrate events (one per device), then
+	// user:update:devices to presence subscribers of that userId.
 	TopicUserSessionsLogoutRequested = "user.sessions.logout_requested"
 
 	// TopicUserDevicesChanged carries advisory "this user's device
