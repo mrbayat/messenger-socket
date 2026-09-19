@@ -58,9 +58,9 @@ type GroupSettingsUpdatedData struct {
 
 // GroupMemberAddedData is the inbound `data` block for
 // TypeGroupMemberAdded. Field names match the producer's contract
-// bit-for-bit. Fan-out targets are UserIDs (the newly added
-// members). The socket action is group.YouWereAdded, not the Kafka
-// discriminator — the client hears "you were added to this group".
+// bit-for-bit. Fan-out is two sockets: group.YouWereAdded to
+// UserIDs, then group.MemberAdded {groupId, userIds, version} to
+// the remaining roster (GetGroupMemberIDs, excluding UserIDs).
 type GroupMemberAddedData struct {
 	GroupID string   `json:"groupId"`
 	Role    int      `json:"role"`
@@ -71,7 +71,7 @@ type GroupMemberAddedData struct {
 // GroupMemberRemovedData is the inbound `data` block for
 // TypeGroupMemberRemoved. Field names match the producer's contract
 // bit-for-bit. Fan-out is two sockets: group.YouWereRemoved to
-// UserID, then group.MemberRemoved {groupId, userId} to the
+// UserID, then group.MemberRemoved {groupId, userId, version} to the
 // remaining roster (GetGroupMemberIDs, excluding UserID).
 type GroupMemberRemovedData struct {
 	GroupID      string `json:"groupId"`
@@ -83,7 +83,7 @@ type GroupMemberRemovedData struct {
 // GroupMemberLeftData is the inbound `data` block for
 // TypeGroupMemberLeft. Field names match the producer's contract
 // bit-for-bit. Fan-out is two sockets: group.YouLeft to UserID,
-// then group.MemberLeft {groupId, userId} to the remaining roster
+// then group.MemberLeft {groupId, userId, version} to the remaining roster
 // (GetGroupMemberIDs, excluding UserID).
 type GroupMemberLeftData struct {
 	GroupID      string `json:"groupId"`

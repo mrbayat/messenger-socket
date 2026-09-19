@@ -5,18 +5,20 @@ import "context"
 // Client-facing action strings inside StateChangedPayload. These
 // are what the socket client switches on; they are not required to
 // match the Kafka discriminator (e.g. group.member_added becomes
-// YouWereAdded for the added user, group.member_removed becomes
-// YouWereRemoved for the removed user and MemberRemoved for the
-// remaining roster, group.member_left becomes YouLeft for the
-// leaving user and MemberLeft for the remaining roster,
-// group.member_role_changed becomes YourRoleChanged,
-// group.ownership_transferred becomes YouBecameOwner).
+// YouWereAdded for the added users and MemberAdded for the
+// remaining roster, group.member_removed becomes YouWereRemoved
+// for the removed user and MemberRemoved for the remaining roster,
+// group.member_left becomes YouLeft for the leaving user and
+// MemberLeft for the remaining roster, group.member_role_changed
+// becomes YourRoleChanged, group.ownership_transferred becomes
+// YouBecameOwner).
 const (
 	YouWereAdded    = "group.you_were_added"
 	YouWereRemoved  = "group.you_were_removed"
 	YouLeft         = "group.you_left"
 	YourRoleChanged = "group.your_role_changed"
 	YouBecameOwner  = "group.you_became_owner"
+	MemberAdded     = "group.member_added"
 	MemberRemoved   = "group.member_removed"
 	MemberLeft      = "group.member_left"
 )
@@ -27,6 +29,15 @@ const (
 type YouWereAddedData struct {
 	GroupID string `json:"groupId"`
 	Version int    `json:"version"`
+}
+
+// MemberAddedData is the `data` of group:state:changed when Action
+// is MemberAdded. Sent to remaining members so they can add the
+// new userIds to the local roster and reconcile group version.
+type MemberAddedData struct {
+	GroupID string   `json:"groupId"`
+	UserIDs []string `json:"userIds"`
+	Version int      `json:"version"`
 }
 
 // YouWereRemovedData is the `data` of group:state:changed when Action
@@ -46,18 +57,20 @@ type YouLeftData struct {
 
 // MemberRemovedData is the `data` of group:state:changed when Action
 // is MemberRemoved. Sent to remaining members so they can drop the
-// removed user from the local roster.
+// removed user from the local roster and reconcile group version.
 type MemberRemovedData struct {
 	GroupID string `json:"groupId"`
 	UserID  string `json:"userId"`
+	Version int    `json:"version"`
 }
 
 // MemberLeftData is the `data` of group:state:changed when Action is
 // MemberLeft. Sent to remaining members so they can drop the leaving
-// user from the local roster.
+// user from the local roster and reconcile group version.
 type MemberLeftData struct {
 	GroupID string `json:"groupId"`
 	UserID  string `json:"userId"`
+	Version int    `json:"version"`
 }
 
 // YourRoleChangedData is the `data` of group:state:changed when

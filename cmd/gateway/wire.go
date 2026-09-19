@@ -678,10 +678,11 @@ var kafkaConsumerSet = wire.NewSet(
 	// group.updated and group.settings_updated look up the live
 	// roster via GroupInfoService and fan out to those members.
 	// group.member_added fans out group.you_were_added to the added
-	// userIds. group.member_removed fans out group.you_were_removed
-	// to the removed userId and group.member_removed {groupId, userId}
+	// userIds and group.member_added {groupId, userIds, version} to
+	// remaining members. group.member_removed fans out group.you_were_removed
+	// to the removed userId and group.member_removed {groupId, userId, version}
 	// to remaining members. group.member_left fans out group.you_left
-	// to the leaving userId and group.member_left {groupId, userId}
+	// to the leaving userId and group.member_left {groupId, userId, version}
 	// to remaining members. group.member_role_changed fans out
 	// group.your_role_changed to the affected userId. group.ownership_transferred
 	// fans out group.you_became_owner to the new owner.

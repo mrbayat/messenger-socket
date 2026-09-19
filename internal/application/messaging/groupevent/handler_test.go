@@ -307,32 +307,54 @@ func TestHandler_Handle_GroupSettingsUpdated_InvalidData_ReturnsError(t *testing
 	assert.Empty(t, members.calls)
 }
 
-func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAdded(t *testing.T) {
+func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *testing.T) {
+	added := []string{
+		"01a07ae6-118c-74fd-9071-0bcd2bcf717c",
+		"01a07ae6-118c-7f5d-ae42-242ee08de081",
+	}
 	fanOut := &stubFanOut{}
-	h := testHandler(fanOut)
+	members := &stubMembers{ids: []string{"u1", added[0], added[1], "u2"}}
+	h := groupevent.NewHandler(fanOut, members)
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberAdded, memberAddedData())))
+	require.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
+	require.Len(t, fanOut.calls, 2)
+
+	assert.Equal(t, added, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.YouWereAdded, fanOut.calls[0].payload.Action)
+	personal, ok := fanOut.calls[0].payload.Data.(group.YouWereAddedData)
+	require.True(t, ok)
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", personal.GroupID)
+	assert.Equal(t, 8, personal.Version)
+
+	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
+	assert.Equal(t, group.MemberAdded, fanOut.calls[1].payload.Action)
+	roster, ok := fanOut.calls[1].payload.Data.(group.MemberAddedData)
+	require.True(t, ok)
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", roster.GroupID)
+	assert.Equal(t, added, roster.UserIDs)
+	assert.Equal(t, 8, roster.Version)
+}
+
+func TestHandler_Handle_GroupMemberAdded_RosterLookupError_StillFansOutPersonal(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberAdded, memberAddedData())))
 	require.Len(t, fanOut.calls, 1)
-	assert.Equal(t, []string{
-		"01a07ae6-118c-74fd-9071-0bcd2bcf717c",
-		"01a07ae6-118c-7f5d-ae42-242ee08de081",
-	}, fanOut.calls[0].memberIDs)
 	assert.Equal(t, group.YouWereAdded, fanOut.calls[0].payload.Action)
-	assert.NotEqual(t, messaging.TypeGroupMemberAdded, fanOut.calls[0].payload.Action)
-
-	data, ok := fanOut.calls[0].payload.Data.(group.YouWereAddedData)
-	require.True(t, ok)
-	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
-	assert.Equal(t, 8, data.Version)
 }
 
 func TestHandler_Handle_GroupMemberAdded_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := testHandler(fanOut)
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberAdded, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_added data")
 	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
 }
 
 func TestHandler_Handle_GroupMemberRemoved_FansOutYouWereRemovedAndRemaining(t *testing.T) {
@@ -357,6 +379,7 @@ func TestHandler_Handle_GroupMemberRemoved_FansOutYouWereRemovedAndRemaining(t *
 	require.True(t, ok)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", roster.GroupID)
 	assert.Equal(t, removed, roster.UserID)
+	assert.Equal(t, 10, roster.Version)
 }
 
 func TestHandler_Handle_GroupMemberRemoved_RosterLookupError_StillFansOutPersonal(t *testing.T) {
@@ -402,6 +425,7 @@ func TestHandler_Handle_GroupMemberLeft_FansOutYouLeftAndRemaining(t *testing.T)
 	require.True(t, ok)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", roster.GroupID)
 	assert.Equal(t, left, roster.UserID)
+	assert.Equal(t, 11, roster.Version)
 }
 
 func TestHandler_Handle_GroupMemberLeft_RosterLookupError_StillFansOutPersonal(t *testing.T) {
