@@ -6,15 +6,18 @@
 // GroupInfoService.GetGroupMemberIDs and fan out to those members.
 // group.member_added fans out group.you_were_added to
 // the added userIds; group.member_removed fans out
-// group.you_were_removed to the removed userId; group.member_left
-// fans out group.you_left to the leaving userId;
+// group.you_were_removed to the removed userId and
+// group.member_removed {groupId, userId} to remaining members;
+// group.member_left fans out group.you_left to the leaving userId
+// and group.member_left {groupId, userId} to remaining members;
 // group.member_role_changed fans out group.your_role_changed to
 // the affected userId; group.ownership_transferred fans out
 // group.you_became_owner to the new owner. Unknown actions
 // are accepted so a new group event never needs a gateway change to
 // be observed.
 //
-// Roster lookup for group.updated / group.settings_updated is the
+// Roster lookup for group.updated / group.settings_updated /
+// remaining-member fan-out of member_removed / member_left is the
 // only member listing this package does; socket emit still lives on
 // StateChangedFanOut, same split as mediaevent → quality fan-out
 // and userdeviceschanged → DevicesChangedFanOut.
@@ -217,6 +220,14 @@ func (h *Handler) handleMemberRemoved(ctx context.Context, env messaging.KafkaEn
 		Action: group.YouWereRemoved,
 		Data:   group.YouWereRemovedData{GroupID: data.GroupID},
 	})
+
+	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, data.UserID, group.StateChangedPayload{
+		Action: group.MemberRemoved,
+		Data: group.MemberRemovedData{
+			GroupID: data.GroupID,
+			UserID:  data.UserID,
+		},
+	})
 	return nil
 }
 
@@ -233,6 +244,14 @@ func (h *Handler) handleMemberLeft(ctx context.Context, env messaging.KafkaEnvel
 	h.fanOut.FanOut(ctx, []string{data.UserID}, group.StateChangedPayload{
 		Action: group.YouLeft,
 		Data:   group.YouLeftData{GroupID: data.GroupID},
+	})
+
+	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, data.UserID, group.StateChangedPayload{
+		Action: group.MemberLeft,
+		Data: group.MemberLeftData{
+			GroupID: data.GroupID,
+			UserID:  data.UserID,
+		},
 	})
 	return nil
 }
@@ -277,6 +296,35 @@ func (h *Handler) handleOwnershipTransferred(ctx context.Context, env messaging.
 		},
 	})
 	return nil
+}
+
+func (h *Handler) fanOutToRemainingMembers(ctx context.Context, envelopeID, groupID, excludedUserID string, payload group.StateChangedPayload) {
+	memberIDs, err := h.members.GetGroupMemberIDs(ctx, groupID)
+	if err != nil {
+		logkit.Error(ctx, "failed to load group members for remaining-member fan-out", err,
+			slog.String("envelope_id", envelopeID),
+			slog.String("group_id", groupID),
+			slog.String("event.action", payload.Action),
+			logkit.Component(component),
+		)
+		return
+	}
+	remaining := exceptUser(memberIDs, excludedUserID)
+	if len(remaining) == 0 {
+		return
+	}
+	h.fanOut.FanOut(ctx, remaining, payload)
+}
+
+func exceptUser(ids []string, userID string) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id == "" || id == userID {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 func knownGroupAction(action string) bool {

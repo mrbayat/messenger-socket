@@ -70,9 +70,9 @@ type GroupMemberAddedData struct {
 
 // GroupMemberRemovedData is the inbound `data` block for
 // TypeGroupMemberRemoved. Field names match the producer's contract
-// bit-for-bit. Fan-out target is UserID (the removed member). The
-// socket action is group.YouWereRemoved, not the Kafka
-// discriminator — the client hears "you were removed from this group".
+// bit-for-bit. Fan-out is two sockets: group.YouWereRemoved to
+// UserID, then group.MemberRemoved {groupId, userId} to the
+// remaining roster (GetGroupMemberIDs, excluding UserID).
 type GroupMemberRemovedData struct {
 	GroupID      string `json:"groupId"`
 	PreviousRole int    `json:"previousRole"`
@@ -82,9 +82,9 @@ type GroupMemberRemovedData struct {
 
 // GroupMemberLeftData is the inbound `data` block for
 // TypeGroupMemberLeft. Field names match the producer's contract
-// bit-for-bit. Fan-out target is UserID (the member who left). The
-// socket action is group.YouLeft, not the Kafka discriminator — the
-// client hears "you left this group" (voluntary, not kicked).
+// bit-for-bit. Fan-out is two sockets: group.YouLeft to UserID,
+// then group.MemberLeft {groupId, userId} to the remaining roster
+// (GetGroupMemberIDs, excluding UserID).
 type GroupMemberLeftData struct {
 	GroupID      string `json:"groupId"`
 	PreviousRole int    `json:"previousRole"`

@@ -335,52 +335,94 @@ func TestHandler_Handle_GroupMemberAdded_InvalidData_ReturnsError(t *testing.T) 
 	assert.Empty(t, fanOut.calls)
 }
 
-func TestHandler_Handle_GroupMemberRemoved_FansOutYouWereRemoved(t *testing.T) {
+func TestHandler_Handle_GroupMemberRemoved_FansOutYouWereRemovedAndRemaining(t *testing.T) {
+	removed := "01a07ae6-118c-7f5d-ae42-242ee08de081"
 	fanOut := &stubFanOut{}
-	h := testHandler(fanOut)
+	members := &stubMembers{ids: []string{"u1", removed, "u2"}}
+	h := groupevent.NewHandler(fanOut, members)
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRemoved, memberRemovedData())))
+	require.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
+	require.Len(t, fanOut.calls, 2)
+
+	assert.Equal(t, []string{removed}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.YouWereRemoved, fanOut.calls[0].payload.Action)
+	personal, ok := fanOut.calls[0].payload.Data.(group.YouWereRemovedData)
+	require.True(t, ok)
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", personal.GroupID)
+
+	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
+	assert.Equal(t, group.MemberRemoved, fanOut.calls[1].payload.Action)
+	roster, ok := fanOut.calls[1].payload.Data.(group.MemberRemovedData)
+	require.True(t, ok)
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", roster.GroupID)
+	assert.Equal(t, removed, roster.UserID)
+}
+
+func TestHandler_Handle_GroupMemberRemoved_RosterLookupError_StillFansOutPersonal(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRemoved, memberRemovedData())))
 	require.Len(t, fanOut.calls, 1)
-	assert.Equal(t, []string{"01a07ae6-118c-7f5d-ae42-242ee08de081"}, fanOut.calls[0].memberIDs)
 	assert.Equal(t, group.YouWereRemoved, fanOut.calls[0].payload.Action)
-	assert.NotEqual(t, messaging.TypeGroupMemberRemoved, fanOut.calls[0].payload.Action)
-
-	data, ok := fanOut.calls[0].payload.Data.(group.YouWereRemovedData)
-	require.True(t, ok)
-	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
 }
 
 func TestHandler_Handle_GroupMemberRemoved_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := testHandler(fanOut)
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRemoved, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_removed data")
 	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
 }
 
-func TestHandler_Handle_GroupMemberLeft_FansOutYouLeft(t *testing.T) {
+func TestHandler_Handle_GroupMemberLeft_FansOutYouLeftAndRemaining(t *testing.T) {
+	left := "01a07ae6-118c-70a0-a9b7-47aa99985cc3"
 	fanOut := &stubFanOut{}
-	h := testHandler(fanOut)
+	members := &stubMembers{ids: []string{"u1", left, "u2"}}
+	h := groupevent.NewHandler(fanOut, members)
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, memberLeftData())))
+	require.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
+	require.Len(t, fanOut.calls, 2)
+
+	assert.Equal(t, []string{left}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.YouLeft, fanOut.calls[0].payload.Action)
+	personal, ok := fanOut.calls[0].payload.Data.(group.YouLeftData)
+	require.True(t, ok)
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", personal.GroupID)
+
+	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
+	assert.Equal(t, group.MemberLeft, fanOut.calls[1].payload.Action)
+	roster, ok := fanOut.calls[1].payload.Data.(group.MemberLeftData)
+	require.True(t, ok)
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", roster.GroupID)
+	assert.Equal(t, left, roster.UserID)
+}
+
+func TestHandler_Handle_GroupMemberLeft_RosterLookupError_StillFansOutPersonal(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, memberLeftData())))
 	require.Len(t, fanOut.calls, 1)
-	assert.Equal(t, []string{"01a07ae6-118c-70a0-a9b7-47aa99985cc3"}, fanOut.calls[0].memberIDs)
 	assert.Equal(t, group.YouLeft, fanOut.calls[0].payload.Action)
-	assert.NotEqual(t, messaging.TypeGroupMemberLeft, fanOut.calls[0].payload.Action)
-
-	data, ok := fanOut.calls[0].payload.Data.(group.YouLeftData)
-	require.True(t, ok)
-	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
 }
 
 func TestHandler_Handle_GroupMemberLeft_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := testHandler(fanOut)
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_left data")
 	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
 }
 
 func TestHandler_Handle_GroupMemberRoleChanged_FansOutYourRoleChanged(t *testing.T) {

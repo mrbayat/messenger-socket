@@ -133,8 +133,10 @@ const (
 	// group.created fans out group:state:changed to memberIds.
 	// group.member_added fans out group.you_were_added to the added
 	// userIds. group.member_removed fans out group.you_were_removed
-	// to the removed userId. group.member_left fans out group.you_left
-	// to the leaving userId. group.member_role_changed fans out
+	// to the removed userId and group.member_removed {groupId, userId}
+	// to remaining members. group.member_left fans out group.you_left
+	// to the leaving userId and group.member_left {groupId, userId}
+	// to remaining members. group.member_role_changed fans out
 	// group.your_role_changed to the affected userId. group.ownership_transferred
 	// fans out group.you_became_owner to the new owner. group.updated
 	// and group.settings_updated fan out to the live roster.
