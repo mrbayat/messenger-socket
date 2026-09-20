@@ -138,7 +138,9 @@ const (
 	// to remaining members. group.member_left fans out group.you_left
 	// to the leaving userId and group.member_left {groupId, userId, version}
 	// to remaining members. group.member_role_changed fans out
-	// group.your_role_changed to the affected userId. group.ownership_transferred
+	// group.your_role_changed to the affected userId and
+	// group.member_role_changed {groupId, userId, fromRole, toRole, version}
+	// to remaining members. group.ownership_transferred
 	// fans out group.you_became_owner to the new owner. group.updated
 	// and group.settings_updated fan out to the live roster.
 	TopicGroupEvents = "group.events"

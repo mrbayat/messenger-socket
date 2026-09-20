@@ -48,11 +48,13 @@ func payloadJSON(t *testing.T, payload any) map[string]any {
 func createdData() messaging.GroupCreatedData {
 	return messaging.GroupCreatedData{
 		Description:  "apto",
+		GroupID:      "01a0811a-a01a-785c-b88d-3acb78ac8578",
 		MaxMembers:   200,
 		MemberIDs:    []string{"u1", "u2", "u3"},
 		MembersCount: 3,
 		Name:         "bene",
 		OwnerID:      "u1",
+		Version:      1,
 	}
 }
 
@@ -84,6 +86,7 @@ func TestFanOut_RoutesMembersWithActionAndData(t *testing.T) {
 	assert.Equal(t, float64(3), payloadData["membersCount"])
 	assert.Equal(t, "u1", payloadData["ownerId"])
 	assert.Equal(t, []any{"u1", "u2", "u3"}, payloadData["memberIds"])
+	assert.Equal(t, float64(1), payloadData["version"])
 }
 
 func TestFanOut_DedupesAndSkipsEmptyMemberIDs(t *testing.T) {

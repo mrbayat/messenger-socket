@@ -22,11 +22,13 @@ const (
 // targets are MemberIDs (every current member, including the owner).
 type GroupCreatedData struct {
 	Description  string   `json:"description"`
+	GroupID      string   `json:"groupId"`
 	MaxMembers   int      `json:"maxMembers"`
 	MemberIDs    []string `json:"memberIds"`
 	MembersCount int      `json:"membersCount"`
 	Name         string   `json:"name"`
 	OwnerID      string   `json:"ownerId"`
+	Version      int      `json:"version"`
 }
 
 // GroupUpdatedData is the inbound `data` block for TypeGroupUpdated.
@@ -94,10 +96,10 @@ type GroupMemberLeftData struct {
 
 // GroupMemberRoleChangedData is the inbound `data` block for
 // TypeGroupMemberRoleChanged. Field names match the producer's
-// contract bit-for-bit. Fan-out target is UserID (the member whose
-// role changed). The socket action is group.YourRoleChanged, not
-// the Kafka discriminator — the client hears "your role in this
-// group has changed".
+// contract bit-for-bit. Fan-out is two sockets: group.YourRoleChanged
+// to UserID, then group.MemberRoleChanged
+// {groupId, userId, fromRole, toRole, version} to the remaining
+// roster (GetGroupMemberIDs, excluding UserID).
 type GroupMemberRoleChangedData struct {
 	FromRole int    `json:"fromRole"`
 	GroupID  string `json:"groupId"`

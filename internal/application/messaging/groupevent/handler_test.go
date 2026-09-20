@@ -98,11 +98,13 @@ func groupEnvelope(action string, data any) []byte {
 func createdData() map[string]any {
 	return map[string]any{
 		"description":  "apto",
+		"groupId":      "01a0811a-a01a-785c-b88d-3acb78ac8578",
 		"maxMembers":   200,
 		"memberIds":    []string{"u1", "u2", "u3"},
 		"membersCount": 3,
 		"name":         "bene",
 		"ownerId":      "u1",
+		"version":      1,
 	}
 }
 
@@ -195,10 +197,12 @@ func TestHandler_Handle_GroupCreated_DelegatesToFanOut(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "bene", data.Name)
 	assert.Equal(t, "apto", data.Description)
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
 	assert.Equal(t, 200, data.MaxMembers)
 	assert.Equal(t, 3, data.MembersCount)
 	assert.Equal(t, "u1", data.OwnerID)
 	assert.Equal(t, []string{"u1", "u2", "u3"}, data.MemberIDs)
+	assert.Equal(t, 1, data.Version)
 }
 
 func TestHandler_Handle_GroupCreated_InvalidData_ReturnsError(t *testing.T) {
@@ -449,31 +453,55 @@ func TestHandler_Handle_GroupMemberLeft_InvalidData_ReturnsError(t *testing.T) {
 	assert.Empty(t, members.calls)
 }
 
-func TestHandler_Handle_GroupMemberRoleChanged_FansOutYourRoleChanged(t *testing.T) {
+func TestHandler_Handle_GroupMemberRoleChanged_FansOutYourRoleChangedAndRemaining(t *testing.T) {
+	affected := "01a07ae6-118c-7107-8cf8-b4cc931afe4a"
 	fanOut := &stubFanOut{}
-	h := testHandler(fanOut)
+	members := &stubMembers{ids: []string{"u1", affected, "u2"}}
+	h := groupevent.NewHandler(fanOut, members)
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, memberRoleChangedData())))
+	require.Equal(t, []string{"01a08105-17fe-7b71-9340-1eba4bb3b4d0"}, members.calls)
+	require.Len(t, fanOut.calls, 2)
+
+	assert.Equal(t, []string{affected}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.YourRoleChanged, fanOut.calls[0].payload.Action)
+	personal, ok := fanOut.calls[0].payload.Data.(group.YourRoleChangedData)
+	require.True(t, ok)
+	assert.Equal(t, "01a08105-17fe-7b71-9340-1eba4bb3b4d0", personal.GroupID)
+	assert.Equal(t, 3, personal.FromRole)
+	assert.Equal(t, 2, personal.ToRole)
+	assert.Equal(t, 2, personal.Version)
+
+	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
+	assert.Equal(t, group.MemberRoleChanged, fanOut.calls[1].payload.Action)
+	roster, ok := fanOut.calls[1].payload.Data.(group.MemberRoleChangedData)
+	require.True(t, ok)
+	assert.Equal(t, "01a08105-17fe-7b71-9340-1eba4bb3b4d0", roster.GroupID)
+	assert.Equal(t, affected, roster.UserID)
+	assert.Equal(t, 3, roster.FromRole)
+	assert.Equal(t, 2, roster.ToRole)
+	assert.Equal(t, 2, roster.Version)
+}
+
+func TestHandler_Handle_GroupMemberRoleChanged_RosterLookupError_StillFansOutPersonal(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, memberRoleChangedData())))
 	require.Len(t, fanOut.calls, 1)
-	assert.Equal(t, []string{"01a07ae6-118c-7107-8cf8-b4cc931afe4a"}, fanOut.calls[0].memberIDs)
 	assert.Equal(t, group.YourRoleChanged, fanOut.calls[0].payload.Action)
-	assert.NotEqual(t, messaging.TypeGroupMemberRoleChanged, fanOut.calls[0].payload.Action)
-
-	data, ok := fanOut.calls[0].payload.Data.(group.YourRoleChangedData)
-	require.True(t, ok)
-	assert.Equal(t, "01a08105-17fe-7b71-9340-1eba4bb3b4d0", data.GroupID)
-	assert.Equal(t, 3, data.FromRole)
-	assert.Equal(t, 2, data.ToRole)
-	assert.Equal(t, 2, data.Version)
 }
 
 func TestHandler_Handle_GroupMemberRoleChanged_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := testHandler(fanOut)
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_role_changed data")
 	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
 }
 
 func TestHandler_Handle_GroupOwnershipTransferred_FansOutYouBecameOwner(t *testing.T) {

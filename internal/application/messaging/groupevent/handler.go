@@ -12,14 +12,17 @@
 // group.member_left fans out group.you_left to the leaving userId
 // and group.member_left {groupId, userId, version} to remaining members;
 // group.member_role_changed fans out group.your_role_changed to
-// the affected userId; group.ownership_transferred fans out
+// the affected userId and group.member_role_changed
+// {groupId, userId, fromRole, toRole, version} to remaining members;
+// group.ownership_transferred fans out
 // group.you_became_owner to the new owner. Unknown actions
 // are accepted so a new group event never needs a gateway change to
 // be observed.
 //
 // Roster lookup for group.updated / group.settings_updated /
-// remaining-member fan-out of member_added / member_removed / member_left is the
-// only member listing this package does; socket emit still lives on
+// remaining-member fan-out of member_added / member_removed /
+// member_left / member_role_changed is the only member listing
+// this package does; socket emit still lives on
 // StateChangedFanOut, same split as mediaevent → quality fan-out
 // and userdeviceschanged → DevicesChangedFanOut.
 //
@@ -282,6 +285,17 @@ func (h *Handler) handleMemberRoleChanged(ctx context.Context, env messaging.Kaf
 		Action: group.YourRoleChanged,
 		Data: group.YourRoleChangedData{
 			GroupID:  data.GroupID,
+			FromRole: data.FromRole,
+			ToRole:   data.ToRole,
+			Version:  data.Version,
+		},
+	})
+
+	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, []string{data.UserID}, group.StateChangedPayload{
+		Action: group.MemberRoleChanged,
+		Data: group.MemberRoleChangedData{
+			GroupID:  data.GroupID,
+			UserID:   data.UserID,
 			FromRole: data.FromRole,
 			ToRole:   data.ToRole,
 			Version:  data.Version,

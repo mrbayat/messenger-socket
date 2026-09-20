@@ -10,17 +10,19 @@ import "context"
 // for the removed user and MemberRemoved for the remaining roster,
 // group.member_left becomes YouLeft for the leaving user and
 // MemberLeft for the remaining roster, group.member_role_changed
-// becomes YourRoleChanged, group.ownership_transferred becomes
-// YouBecameOwner).
+// becomes YourRoleChanged for the affected user and
+// MemberRoleChanged for the remaining roster,
+// group.ownership_transferred becomes YouBecameOwner).
 const (
-	YouWereAdded    = "group.you_were_added"
-	YouWereRemoved  = "group.you_were_removed"
-	YouLeft         = "group.you_left"
-	YourRoleChanged = "group.your_role_changed"
-	YouBecameOwner  = "group.you_became_owner"
-	MemberAdded     = "group.member_added"
-	MemberRemoved   = "group.member_removed"
-	MemberLeft      = "group.member_left"
+	YouWereAdded      = "group.you_were_added"
+	YouWereRemoved    = "group.you_were_removed"
+	YouLeft           = "group.you_left"
+	YourRoleChanged   = "group.your_role_changed"
+	YouBecameOwner    = "group.you_became_owner"
+	MemberAdded       = "group.member_added"
+	MemberRemoved     = "group.member_removed"
+	MemberLeft        = "group.member_left"
+	MemberRoleChanged = "group.member_role_changed"
 )
 
 // YouWereAddedData is the `data` of group:state:changed when Action
@@ -79,6 +81,17 @@ type MemberLeftData struct {
 // the group version.
 type YourRoleChangedData struct {
 	GroupID  string `json:"groupId"`
+	FromRole int    `json:"fromRole"`
+	ToRole   int    `json:"toRole"`
+	Version  int    `json:"version"`
+}
+
+// MemberRoleChangedData is the `data` of group:state:changed when
+// Action is MemberRoleChanged. Sent to remaining members so they
+// can update that user's role on the local roster.
+type MemberRoleChangedData struct {
+	GroupID  string `json:"groupId"`
+	UserID   string `json:"userId"`
 	FromRole int    `json:"fromRole"`
 	ToRole   int    `json:"toRole"`
 	Version  int    `json:"version"`
