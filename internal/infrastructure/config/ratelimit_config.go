@@ -92,13 +92,13 @@ type RateLimitConfig struct {
 	AuthCapacity     float64 `mapstructure:"RATELIMIT_AUTH_CAPACITY"`
 	AuthRefillPerSec float64 `mapstructure:"RATELIMIT_AUTH_REFILL_PER_SEC"`
 
-	// BOOTSTRAP (device-bootstrap request/accept): new-device onboarding —
-	// low abuse, strict. Default 3 / 0.5. (request_bootstrap → cost 2.)
+	// BOOTSTRAP (device-bootstrap request/accept/completed): new-device
+	// onboarding. Default 30 / 5. (request_bootstrap → cost 2.)
 	BootstrapCapacity     float64 `mapstructure:"RATELIMIT_BOOTSTRAP_CAPACITY"`
 	BootstrapRefillPerSec float64 `mapstructure:"RATELIMIT_BOOTSTRAP_REFILL_PER_SEC"`
 
 	// BOOTSTRAP_TRANSFER (bootstrap batch transfer): frequent during an
-	// onboarding transfer — headroom. Default 20 / 5.
+	// onboarding transfer — headroom. Default 200 / 50.
 	BootstrapTransferCapacity     float64 `mapstructure:"RATELIMIT_BOOTSTRAP_TRANSFER_CAPACITY"`
 	BootstrapTransferRefillPerSec float64 `mapstructure:"RATELIMIT_BOOTSTRAP_TRANSFER_REFILL_PER_SEC"`
 
