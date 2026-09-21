@@ -110,9 +110,10 @@ type GroupMemberRoleChangedData struct {
 
 // GroupOwnershipTransferredData is the inbound `data` block for
 // TypeGroupOwnershipTransferred. Field names match the producer's
-// contract bit-for-bit. Fan-out target is NewOwnerID. The socket
-// action is group.YouBecameOwner, not the Kafka discriminator — the
-// client hears "you are now the owner of this group".
+// contract bit-for-bit. Fan-out is two sockets: group.YouBecameOwner
+// to NewOwnerID, then group.OwnershipTransferred
+// {groupId, newOwnerId, previousOwnerId, version} to the remaining
+// roster (GetGroupMemberIDs, excluding NewOwnerID).
 type GroupOwnershipTransferredData struct {
 	GroupID              string `json:"groupId"`
 	NewOwnerID           string `json:"newOwnerId"`

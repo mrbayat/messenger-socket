@@ -14,15 +14,16 @@
 // group.member_role_changed fans out group.your_role_changed to
 // the affected userId and group.member_role_changed
 // {groupId, userId, fromRole, toRole, version} to remaining members;
-// group.ownership_transferred fans out
-// group.you_became_owner to the new owner. Unknown actions
-// are accepted so a new group event never needs a gateway change to
-// be observed.
+// group.ownership_transferred fans out group.you_became_owner to
+// the new owner and group.ownership_transferred
+// {groupId, newOwnerId, previousOwnerId, version} to remaining
+// members. Unknown actions are accepted so a new group event never
+// needs a gateway change to be observed.
 //
 // Roster lookup for group.updated / group.settings_updated /
 // remaining-member fan-out of member_added / member_removed /
-// member_left / member_role_changed is the only member listing
-// this package does; socket emit still lives on
+// member_left / member_role_changed / ownership_transferred is the
+// only member listing this package does; socket emit still lives on
 // StateChangedFanOut, same split as mediaevent → quality fan-out
 // and userdeviceschanged → DevicesChangedFanOut.
 //
@@ -319,6 +320,16 @@ func (h *Handler) handleOwnershipTransferred(ctx context.Context, env messaging.
 		Data: group.YouBecameOwnerData{
 			GroupID: data.GroupID,
 			Version: data.Version,
+		},
+	})
+
+	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, []string{data.NewOwnerID}, group.StateChangedPayload{
+		Action: group.OwnershipTransferred,
+		Data: group.OwnershipTransferredData{
+			GroupID:         data.GroupID,
+			NewOwnerID:      data.NewOwnerID,
+			PreviousOwnerID: data.PreviousOwnerID,
+			Version:         data.Version,
 		},
 	})
 	return nil

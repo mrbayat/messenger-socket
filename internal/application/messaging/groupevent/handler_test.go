@@ -504,29 +504,54 @@ func TestHandler_Handle_GroupMemberRoleChanged_InvalidData_ReturnsError(t *testi
 	assert.Empty(t, members.calls)
 }
 
-func TestHandler_Handle_GroupOwnershipTransferred_FansOutYouBecameOwner(t *testing.T) {
+func TestHandler_Handle_GroupOwnershipTransferred_FansOutYouBecameOwnerAndRemaining(t *testing.T) {
+	newOwner := "01a07ae6-118c-70a0-a9b7-47aa99985cc3"
+	previousOwner := "01a03f34-badc-73bd-8651-1e512a76d417"
 	fanOut := &stubFanOut{}
-	h := testHandler(fanOut)
+	members := &stubMembers{ids: []string{"u1", newOwner, previousOwner}}
+	h := groupevent.NewHandler(fanOut, members)
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, ownershipTransferredData())))
+	require.Equal(t, []string{"01a080ce-e6ee-7900-8b13-13e189416e23"}, members.calls)
+	require.Len(t, fanOut.calls, 2)
+
+	assert.Equal(t, []string{newOwner}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.YouBecameOwner, fanOut.calls[0].payload.Action)
+	assert.NotEqual(t, messaging.TypeGroupOwnershipTransferred, fanOut.calls[0].payload.Action)
+	personal, ok := fanOut.calls[0].payload.Data.(group.YouBecameOwnerData)
+	require.True(t, ok)
+	assert.Equal(t, "01a080ce-e6ee-7900-8b13-13e189416e23", personal.GroupID)
+	assert.Equal(t, 2, personal.Version)
+
+	assert.ElementsMatch(t, []string{"u1", previousOwner}, fanOut.calls[1].memberIDs)
+	assert.Equal(t, group.OwnershipTransferred, fanOut.calls[1].payload.Action)
+	roster, ok := fanOut.calls[1].payload.Data.(group.OwnershipTransferredData)
+	require.True(t, ok)
+	assert.Equal(t, "01a080ce-e6ee-7900-8b13-13e189416e23", roster.GroupID)
+	assert.Equal(t, newOwner, roster.NewOwnerID)
+	assert.Equal(t, previousOwner, roster.PreviousOwnerID)
+	assert.Equal(t, 2, roster.Version)
+}
+
+func TestHandler_Handle_GroupOwnershipTransferred_RosterLookupError_StillFansOutPersonal(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members)
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, ownershipTransferredData())))
 	require.Len(t, fanOut.calls, 1)
-	assert.Equal(t, []string{"01a07ae6-118c-70a0-a9b7-47aa99985cc3"}, fanOut.calls[0].memberIDs)
 	assert.Equal(t, group.YouBecameOwner, fanOut.calls[0].payload.Action)
-	assert.NotEqual(t, messaging.TypeGroupOwnershipTransferred, fanOut.calls[0].payload.Action)
-
-	data, ok := fanOut.calls[0].payload.Data.(group.YouBecameOwnerData)
-	require.True(t, ok)
-	assert.Equal(t, "01a080ce-e6ee-7900-8b13-13e189416e23", data.GroupID)
-	assert.Equal(t, 2, data.Version)
 }
 
 func TestHandler_Handle_GroupOwnershipTransferred_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
-	h := testHandler(fanOut)
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members)
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.ownership_transferred data")
 	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
 }
 
 func TestHandler_Handle_UnknownAction_StillLogs(t *testing.T) {

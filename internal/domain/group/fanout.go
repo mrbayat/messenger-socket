@@ -12,17 +12,20 @@ import "context"
 // MemberLeft for the remaining roster, group.member_role_changed
 // becomes YourRoleChanged for the affected user and
 // MemberRoleChanged for the remaining roster,
-// group.ownership_transferred becomes YouBecameOwner).
+// group.ownership_transferred becomes YouBecameOwner
+// for the new owner and OwnershipTransferred for the
+// remaining roster).
 const (
-	YouWereAdded      = "group.you_were_added"
-	YouWereRemoved    = "group.you_were_removed"
-	YouLeft           = "group.you_left"
-	YourRoleChanged   = "group.your_role_changed"
-	YouBecameOwner    = "group.you_became_owner"
-	MemberAdded       = "group.member_added"
-	MemberRemoved     = "group.member_removed"
-	MemberLeft        = "group.member_left"
-	MemberRoleChanged = "group.member_role_changed"
+	YouWereAdded         = "group.you_were_added"
+	YouWereRemoved       = "group.you_were_removed"
+	YouLeft              = "group.you_left"
+	YourRoleChanged      = "group.your_role_changed"
+	YouBecameOwner       = "group.you_became_owner"
+	MemberAdded          = "group.member_added"
+	MemberRemoved        = "group.member_removed"
+	MemberLeft           = "group.member_left"
+	MemberRoleChanged    = "group.member_role_changed"
+	OwnershipTransferred = "group.ownership_transferred"
 )
 
 // YouWereAddedData is the `data` of group:state:changed when Action
@@ -104,6 +107,16 @@ type MemberRoleChangedData struct {
 type YouBecameOwnerData struct {
 	GroupID string `json:"groupId"`
 	Version int    `json:"version"`
+}
+
+// OwnershipTransferredData is the `data` of group:state:changed
+// when Action is OwnershipTransferred. Sent to remaining members
+// so they can set newOwnerId as owner on the local roster.
+type OwnershipTransferredData struct {
+	GroupID         string `json:"groupId"`
+	NewOwnerID      string `json:"newOwnerId"`
+	PreviousOwnerID string `json:"previousOwnerId"`
+	Version         int    `json:"version"`
 }
 
 // StateChangedPayload is the `data` of the shared socket event

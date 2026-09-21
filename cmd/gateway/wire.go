@@ -686,8 +686,10 @@ var kafkaConsumerSet = wire.NewSet(
 	// to remaining members. group.member_role_changed fans out
 	// group.your_role_changed to the affected userId and
 	// group.member_role_changed {groupId, userId, fromRole, toRole, version}
-	// to remaining members. group.ownership_transferred
-	// fans out group.you_became_owner to the new owner.
+	// to remaining members. group.ownership_transferred fans out
+	// group.you_became_owner to the new owner and
+	// group.ownership_transferred {groupId, newOwnerId, previousOwnerId, version}
+	// to remaining members.
 	groupeventhandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,

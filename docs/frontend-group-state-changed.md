@@ -84,11 +84,12 @@ change. Use it to ignore stale frames (`if (incoming.version <= local.version) s
 | `group.your_role_changed` | The affected member only | **Your** role changed | Update your role badge / permissions |
 | `group.member_role_changed` | Other current members | Someone else's role changed | Update that `userId`'s role on the roster |
 | `group.you_became_owner` | The new owner only | **You** are now owner | Refresh as owner |
+| `group.ownership_transferred` | Other current members | Someone else became owner | Set `newOwnerId` as owner; demote `previousOwnerId` |
 
 `you_*` frames are personal. Roster frames (`member_added` /
-`member_removed` / `member_left` / `member_role_changed`) are for
-everyone else in the group and **never** include the subject user in
-the recipient set.
+`member_removed` / `member_left` / `member_role_changed` /
+`ownership_transferred`) are for everyone else in the group and
+**never** include the subject user in the recipient set.
 
 ---
 
@@ -427,8 +428,8 @@ Do not treat this as "my role changed".
 
 ### `group.you_became_owner`
 
-Sent **only** to the new owner. Remaining members do not get a
-dedicated ownership-roster event.
+Sent only to the new owner. Each recipient already knows their own
+user id.
 
 ```json
 {
@@ -445,6 +446,32 @@ dedicated ownership-roster event.
 ```
 
 Set local role to owner (`1`) for that group and refresh settings.
+
+---
+
+### `group.ownership_transferred`
+
+Sent to **other** current members, not to the new owner (the previous
+owner does receive this frame).
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.ownership_transferred",
+    "data": {
+      "groupId": "01a080ce-e6ee-7900-8b13-13e189416e23",
+      "newOwnerId": "01a07ae6-118c-70a0-a9b7-47aa99985cc3",
+      "previousOwnerId": "01a03f34-badc-73bd-8651-1e512a76d417",
+      "version": 2
+    }
+  }
+}
+```
+
+Set `newOwnerId`'s role to owner (`1`). Treat `previousOwnerId` as no
+longer owner (typically admin). Do not treat this as "I became owner".
 
 ---
 
@@ -469,7 +496,8 @@ type GroupStateChangedPayload =
   | { action: "group.member_left"; data: { groupId: string; userId: string; version: number } }
   | { action: "group.your_role_changed"; data: { groupId: string; fromRole: number; toRole: number; version: number } }
   | { action: "group.member_role_changed"; data: { groupId: string; userId: string; fromRole: number; toRole: number; version: number } }
-  | { action: "group.you_became_owner"; data: { groupId: string; version: number } };
+  | { action: "group.you_became_owner"; data: { groupId: string; version: number } }
+  | { action: "group.ownership_transferred"; data: { groupId: string; newOwnerId: string; previousOwnerId: string; version: number } };
 
 type GroupCreatedData = {
   groupId: string;
@@ -515,6 +543,8 @@ land without a client release.
       from those frames; only drop `data.userId`.
 - [ ] `your_role_changed` vs `member_role_changed`: update **your**
       permissions vs update that `userId`'s role on the roster.
+- [ ] `you_became_owner` vs `ownership_transferred`: refresh as owner
+      vs set `newOwnerId` as owner and demote `previousOwnerId`.
 - [ ] Apply `version` when present; skip older frames.
 - [ ] If the group is not in local state and the action is not
       `group.created` / `group.you_were_added`, ignore or lazy-fetch.
