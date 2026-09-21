@@ -15,6 +15,7 @@ const (
 	TypeGroupMemberLeft           = "group.member_left"
 	TypeGroupOwnershipTransferred = "group.ownership_transferred"
 	TypeGroupMemberRoleChanged    = "group.member_role_changed"
+	TypeGroupDeleted              = "group.deleted"
 )
 
 // GroupCreatedData is the inbound `data` block for TypeGroupCreated.
@@ -120,4 +121,16 @@ type GroupOwnershipTransferredData struct {
 	NewOwnerPreviousRole int    `json:"newOwnerPreviousRole"`
 	PreviousOwnerID      string `json:"previousOwnerId"`
 	Version              int    `json:"version"`
+}
+
+// GroupDeletedData is the inbound `data` block for TypeGroupDeleted.
+// Field names match the producer's contract bit-for-bit. MemberIDs
+// are routing-only (roster snapshotted at delete time;
+// GetGroupMemberIDs is not used). The socket payload is
+// group.DeletedData {groupId, deletedBy, version}.
+type GroupDeletedData struct {
+	DeletedBy string   `json:"deletedBy"`
+	GroupID   string   `json:"groupId"`
+	MemberIDs []string `json:"memberIds"`
+	Version   int      `json:"version"`
 }

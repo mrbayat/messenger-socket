@@ -85,6 +85,7 @@ change. Use it to ignore stale frames (`if (incoming.version <= local.version) s
 | `group.member_role_changed` | Other current members | Someone else's role changed | Update that `userId`'s role on the roster |
 | `group.you_became_owner` | The new owner only | **You** are now owner | Refresh as owner |
 | `group.ownership_transferred` | Other current members | Someone else became owner | Set `newOwnerId` as owner; demote `previousOwnerId` |
+| `group.deleted` | Every member in `memberIds` | Group was deleted | Remove the group from the list |
 
 `you_*` frames are personal. Roster frames (`member_added` /
 `member_removed` / `member_left` / `member_role_changed` /
@@ -475,6 +476,36 @@ longer owner (typically admin). Do not treat this as "I became owner".
 
 ---
 
+### `group.deleted`
+
+Sent to every user in `memberIds` (the roster at delete time).
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.deleted",
+    "data": {
+      "deletedBy": "u1",
+      "groupId": "01a0811a-a01a-785c-b88d-3acb78ac8578",
+      "version": 12
+    }
+  }
+}
+```
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `groupId` | `string` | Deleted group id |
+| `deletedBy` | `string` | User id of the actor who deleted the group |
+| `version` | `number` | Group version after the delete |
+
+Remove the group from the local chat list. Do not wait for a later
+`you_were_removed` / `you_left`.
+
+---
+
 ## TypeScript sketch
 
 ```ts
@@ -497,7 +528,8 @@ type GroupStateChangedPayload =
   | { action: "group.your_role_changed"; data: { groupId: string; fromRole: number; toRole: number; version: number } }
   | { action: "group.member_role_changed"; data: { groupId: string; userId: string; fromRole: number; toRole: number; version: number } }
   | { action: "group.you_became_owner"; data: { groupId: string; version: number } }
-  | { action: "group.ownership_transferred"; data: { groupId: string; newOwnerId: string; previousOwnerId: string; version: number } };
+  | { action: "group.ownership_transferred"; data: { groupId: string; newOwnerId: string; previousOwnerId: string; version: number } }
+  | { action: "group.deleted"; data: { groupId: string; deletedBy: string; version: number } };
 
 type GroupCreatedData = {
   groupId: string;
@@ -545,6 +577,8 @@ land without a client release.
       permissions vs update that `userId`'s role on the roster.
 - [ ] `you_became_owner` vs `ownership_transferred`: refresh as owner
       vs set `newOwnerId` as owner and demote `previousOwnerId`.
+- [ ] `group.deleted`: remove the group from the list for every
+      recipient; this is not a personal kick / leave.
 - [ ] Apply `version` when present; skip older frames.
 - [ ] If the group is not in local state and the action is not
       `group.created` / `group.you_were_added`, ignore or lazy-fetch.

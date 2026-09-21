@@ -17,7 +17,8 @@
 // group.ownership_transferred fans out group.you_became_owner to
 // the new owner and group.ownership_transferred
 // {groupId, newOwnerId, previousOwnerId, version} to remaining
-// members. Unknown actions are accepted so a new group event never
+// members; group.deleted fans out group.deleted to memberIds.
+// Unknown actions are accepted so a new group event never
 // needs a gateway change to be observed.
 //
 // Roster lookup for group.updated / group.settings_updated /
@@ -115,6 +116,8 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return h.handleMemberRoleChanged(ctx, env)
 	case messaging.TypeGroupOwnershipTransferred:
 		return h.handleOwnershipTransferred(ctx, env)
+	case messaging.TypeGroupDeleted:
+		return h.handleDeleted(ctx, env)
 	default:
 		return nil
 	}
@@ -133,6 +136,27 @@ func (h *Handler) handleCreated(ctx context.Context, env messaging.KafkaEnvelope
 	h.fanOut.FanOut(ctx, data.MemberIDs, group.StateChangedPayload{
 		Action: messaging.TypeGroupCreated,
 		Data:   data,
+	})
+	return nil
+}
+
+func (h *Handler) handleDeleted(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
+	var data messaging.GroupDeletedData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		logkit.Error(ctx, "failed to decode group.deleted data", err,
+			slog.String("envelope_id", env.ID),
+			logkit.Component(component),
+		)
+		return fmt.Errorf("group.events: decode group.deleted data: %w", err)
+	}
+
+	h.fanOut.FanOut(ctx, data.MemberIDs, group.StateChangedPayload{
+		Action: messaging.TypeGroupDeleted,
+		Data: group.DeletedData{
+			DeletedBy: data.DeletedBy,
+			GroupID:   data.GroupID,
+			Version:   data.Version,
+		},
 	})
 	return nil
 }
@@ -383,7 +407,8 @@ func knownGroupAction(action string) bool {
 		messaging.TypeGroupMemberRemoved,
 		messaging.TypeGroupMemberLeft,
 		messaging.TypeGroupOwnershipTransferred,
-		messaging.TypeGroupMemberRoleChanged:
+		messaging.TypeGroupMemberRoleChanged,
+		messaging.TypeGroupDeleted:
 		return true
 	default:
 		return false

@@ -143,7 +143,8 @@ const (
 	// to remaining members. group.ownership_transferred fans out
 	// group.you_became_owner to the new owner and
 	// group.ownership_transferred {groupId, newOwnerId, previousOwnerId, version}
-	// to remaining members. group.updated
+	// to remaining members. group.deleted fans out group.deleted
+	// to memberIds. group.updated
 	// and group.settings_updated fan out to the live roster.
 	TopicGroupEvents = "group.events"
 

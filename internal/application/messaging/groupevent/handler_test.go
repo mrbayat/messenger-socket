@@ -108,6 +108,15 @@ func createdData() map[string]any {
 	}
 }
 
+func deletedData() map[string]any {
+	return map[string]any{
+		"deletedBy": "u1",
+		"groupId":   "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		"memberIds": []string{"u1", "u2", "u3"},
+		"version":   12,
+	}
+}
+
 func updatedData() map[string]any {
 	return map[string]any{
 		"description": "vinculuma1",
@@ -203,6 +212,31 @@ func TestHandler_Handle_GroupCreated_DelegatesToFanOut(t *testing.T) {
 	assert.Equal(t, "u1", data.OwnerID)
 	assert.Equal(t, []string{"u1", "u2", "u3"}, data.MemberIDs)
 	assert.Equal(t, 1, data.Version)
+}
+
+func TestHandler_Handle_GroupDeleted_DelegatesToFanOut(t *testing.T) {
+	fanOut := &stubFanOut{}
+	h := testHandler(fanOut)
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupDeleted, deletedData())))
+	require.Len(t, fanOut.calls, 1)
+	assert.Equal(t, []string{"u1", "u2", "u3"}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, messaging.TypeGroupDeleted, fanOut.calls[0].payload.Action)
+
+	data, ok := fanOut.calls[0].payload.Data.(group.DeletedData)
+	require.True(t, ok)
+	assert.Equal(t, "u1", data.DeletedBy)
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
+	assert.Equal(t, 12, data.Version)
+}
+
+func TestHandler_Handle_GroupDeleted_InvalidData_ReturnsError(t *testing.T) {
+	fanOut := &stubFanOut{}
+	h := testHandler(fanOut)
+	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupDeleted, "not-an-object"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode group.deleted data")
+	assert.Empty(t, fanOut.calls)
 }
 
 func TestHandler_Handle_GroupCreated_InvalidData_ReturnsError(t *testing.T) {

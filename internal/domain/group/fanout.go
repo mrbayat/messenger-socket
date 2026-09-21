@@ -119,6 +119,15 @@ type OwnershipTransferredData struct {
 	Version         int    `json:"version"`
 }
 
+// DeletedData is the `data` of group:state:changed when Action is
+// TypeGroupDeleted. MemberIDs from Kafka are not forwarded; each
+// recipient already knows they were in the group.
+type DeletedData struct {
+	DeletedBy string `json:"deletedBy"`
+	GroupID   string `json:"groupId"`
+	Version   int    `json:"version"`
+}
+
 // StateChangedPayload is the `data` of the shared socket event
 // group:state:changed. Action is the client-facing discriminator;
 // Data is that action's typed payload. One socket event name, many
