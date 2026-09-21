@@ -81,8 +81,8 @@ type RateLimitConfig struct {
 	ReadCapacity     float64 `mapstructure:"RATELIMIT_READ_CAPACITY"`
 	ReadRefillPerSec float64 `mapstructure:"RATELIMIT_READ_REFILL_PER_SEC"`
 
-	// ROOM (chat join/leave, IDENTIFY, DEVICE_SYNC_NEXT, call lifecycle,
-	// bootstrap session-info): moderate. Default 10 / 2.
+	// ROOM (chat join/leave, IDENTIFY, DEVICE_SYNC_NEXT, call lifecycle):
+	// moderate. Default 10 / 2.
 	RoomCapacity     float64 `mapstructure:"RATELIMIT_ROOM_CAPACITY"`
 	RoomRefillPerSec float64 `mapstructure:"RATELIMIT_ROOM_REFILL_PER_SEC"`
 
@@ -97,8 +97,8 @@ type RateLimitConfig struct {
 	BootstrapCapacity     float64 `mapstructure:"RATELIMIT_BOOTSTRAP_CAPACITY"`
 	BootstrapRefillPerSec float64 `mapstructure:"RATELIMIT_BOOTSTRAP_REFILL_PER_SEC"`
 
-	// BOOTSTRAP_TRANSFER (bootstrap batch transfer): frequent during an
-	// onboarding transfer — headroom. Default 200 / 50.
+	// BOOTSTRAP_TRANSFER (bootstrap batch transfer + web pull of
+	// batches / session-info): frequent during onboarding. Default 200 / 50.
 	BootstrapTransferCapacity     float64 `mapstructure:"RATELIMIT_BOOTSTRAP_TRANSFER_CAPACITY"`
 	BootstrapTransferRefillPerSec float64 `mapstructure:"RATELIMIT_BOOTSTRAP_TRANSFER_REFILL_PER_SEC"`
 

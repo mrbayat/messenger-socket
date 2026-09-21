@@ -289,10 +289,10 @@ Validate سخت ندارند.
 | `RATELIMIT_MUTATE_*` | `5` / `1` | edit / delete / pin / archive |
 | `RATELIMIT_SIGNAL_*` | `30` / `20` | receipt، typing، presence، heartbeat |
 | `RATELIMIT_READ_*` | `5` / `1` | `GET_*_DEVICES` (هزینه ۲) |
-| `RATELIMIT_ROOM_*` | `10` / `2` | chat join/leave، IDENTIFY، device-sync، چرخه تماس |
+| `RATELIMIT_ROOM_*` | `10` / `2` | chat join/leave، IDENTIFY، `DEVICE_SYNC_NEXT`، چرخه تماس |
 | `RATELIMIT_AUTH_*` | `5` / `0.5` | `auth:access-token:resume` — باید جا برای refresh واقعی بماند |
 | `RATELIMIT_BOOTSTRAP_*` | `30` / `5` | request/accept/completed bootstrap |
-| `RATELIMIT_BOOTSTRAP_TRANSFER_*` | `200` / `50` | انتقال batch |
+| `RATELIMIT_BOOTSTRAP_TRANSFER_*` | `200` / `50` | batch + `get:conversions` + `session:info` |
 | `RATELIMIT_CALL_INIT_*` | `5` / `1` | `call:start` (هزینه ۲) |
 | `RATELIMIT_CALL_SIGNAL_*` | `30` / `10` | mute / produce / consume / get-producers |
 | `RATELIMIT_DEFAULT_*` | `0` / `0` | ایونت لیست‌نشده. **`0` = بدون سقف** |

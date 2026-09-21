@@ -334,8 +334,8 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		// Device bootstrap / sync.
 		event.SyncDeviceRequestBootstrap:        withCost(bootstrap, 2),
 		event.SyncDeviceBootstrapAccepted:       bootstrap,
-		event.SyncDeviceBootstrapSessionInfo:    room,
-		event.SyncDeviceBootstrapGetConversions: room,
+		event.SyncDeviceBootstrapSessionInfo:    bootstrapXfer,
+		event.SyncDeviceBootstrapGetConversions: bootstrapXfer,
 		event.SyncDeviceBootstrapCompleted:      bootstrap,
 		event.SyncDeviceBootstrapBatch:          bootstrapXfer,
 
