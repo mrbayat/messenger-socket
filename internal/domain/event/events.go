@@ -437,6 +437,13 @@ const (
 	// BOOTSTRAP_ESTIMATED_DURATION_MAX (default 10).
 	SyncDeviceBootstrapAccepted = "sync:device:bootstrap:accepted"
 
+	// SyncDeviceBootstrapCancelled is emitted when an inbound
+	// sync:device:bootstrap:accepted cannot proceed (invalid payload,
+	// missing session, unauthorized accept, or infra failure). Data:
+	// {sessionId}. Recipients depend on the failure: sender socket
+	// only, or sender socket plus the requesting web device.
+	SyncDeviceBootstrapCancelled = "sync:device:bootstrap:cancelled"
+
 	// SyncDeviceBootstrapStartTransfer is emitted back to the PRIMARY
 	// (mobile) device after it accepts a bootstrap, instructing it to
 	// begin the batch transfer. Sent to the accepting socket on every

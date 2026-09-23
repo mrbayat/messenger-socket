@@ -41,6 +41,7 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+	syncdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice"
 )
 
 // codeInvalidPayload is the sync:error code emitted on every client-fault
@@ -186,7 +187,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if err := h.validator.Validate(toValidatorPayload(payload)); err != nil {
 		slog.Warn("sync bootstrap:batch: invalid payload",
 			"socket_id", socketID, "err", err)
-		h.emitError(ctx, socketID, codeInvalidPayload)
+		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return nil
 	}
 	// Normalise nil → [] so the persisted blob carries an empty array
@@ -197,6 +198,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// Serialize the conversations once for persistence (opaque blob).
 	convBlob, err := json.Marshal(payload.Conversations)
 	if err != nil {
+		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return fmt.Errorf("sync bootstrap:batch: marshal conversations: %w", err)
 	}
 	sess, outcome, err := h.bootstrap.AppendBatch(
@@ -204,10 +206,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		*payload.BatchIndex, len(payload.Conversations), convBlob)
 	if err != nil {
 		// Infrastructure failure → INTERNAL_SERVER_ERROR via WithErrorRecovery.
+		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return fmt.Errorf("sync bootstrap:batch: %w", err)
 	}
 	if outcome == devicebootstrapsvc.BatchRejected {
-		h.emitError(ctx, socketID, codeInvalidPayload)
+		syncdevicehandler.EmitCancelledToWebAndSocket(ctx, h.dispatch, socketID, session.UserID, payload.TargetDeviceID, payload.SessionID)
 		return nil
 	}
 

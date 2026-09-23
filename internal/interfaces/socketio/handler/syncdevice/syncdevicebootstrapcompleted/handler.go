@@ -17,6 +17,7 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+	syncdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice"
 )
 
 const (
@@ -89,7 +90,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}); err != nil {
 		slog.Warn("sync bootstrap:completed: invalid payload",
 			"socket_id", socketID, "err", err)
-		h.emitError(ctx, socketID, codeInvalidPayload)
+		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return nil
 	}
 
@@ -100,10 +101,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	_, valid, err := h.bootstrap.CompleteBootstrap(ctx, payload.SessionID, session.UserID, session.DeviceID)
 	if err != nil {
+		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return fmt.Errorf("sync bootstrap:completed: %w", err)
 	}
 	if !valid {
-		h.emitError(ctx, socketID, codeInvalidPayload)
+		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return nil
 	}
 	return nil

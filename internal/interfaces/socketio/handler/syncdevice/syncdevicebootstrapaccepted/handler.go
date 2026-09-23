@@ -10,8 +10,10 @@
 //     so it can render accepted state (sessionId, primaryDeviceId,
 //     nextBatchIndex, totalBatches)
 //
-// Rejection paths (invalid payload, missing session, sessionId mismatch,
-// non-primary caller, infra failure) stay SILENT — logged, no emit.
+// Rejection paths emit sync:device:bootstrap:cancelled {sessionId}:
+//   - invalid payload / missing socket session → sender socket only
+//   - infra failure / unauthorized accept → sender socket and the
+//     requesting web device (payload.targetDeviceId)
 //
 // Transport responsibilities only: decode + validate the payload
 // ({sessionId, targetDeviceId, chatsCount} — chatsCount is a REQUIRED
@@ -42,6 +44,7 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
+	syncdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice"
 	syncdevicerequestbootstrap "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicerequestbootstrap"
 )
 
@@ -172,9 +175,8 @@ func (h *Handler) Bind(s *socket.Socket) {
 
 // handle decodes the payload, resolves the caller's authenticated
 // device, delegates the transition, and emits start_transfer back to
-// the accepting socket on an AUTHORIZED accept. Returns nil on EVERY
-// outcome — invalid payload, missing session, unauthorized, and infra
-// failure are all logged and swallowed (no client emit on those paths).
+// the accepting socket on an AUTHORIZED accept. Failure paths emit
+// cancelled and still return nil.
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, ok := decode(args)
 	if !ok {
@@ -190,12 +192,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		slog.Warn("sync bootstrap:accepted: invalid payload; ignoring",
 			"socket_id", socketID,
 			"err", err)
+		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return nil
 	}
 
 	session, ok := h.sessions.Get(socketID)
 	if !ok {
-		// Auth middleware should have gated this; defensive silent return.
+		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return nil
 	}
 
@@ -205,13 +208,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// is safe.
 	sess, authorized, err := h.bootstrap.AcceptBootstrap(ctx, payload.SessionID, payload.TargetDeviceID, session.DeviceID, *payload.ChatsCount)
 	if err != nil {
-		// Infra failures are logged, never emitted.
 		slog.Warn("sync bootstrap:accepted: accept failed",
 			"socket_id", socketID, "target_device_id", payload.TargetDeviceID, "err", err)
+		syncdevicehandler.EmitCancelledToWebAndSocket(ctx, h.dispatch, socketID, session.UserID, payload.TargetDeviceID, payload.SessionID)
 		return nil
 	}
 	if !authorized {
-		// Unauthorized / no session / sessionId mismatch — stay silent.
+		syncdevicehandler.EmitCancelledToWebAndSocket(ctx, h.dispatch, socketID, session.UserID, payload.TargetDeviceID, payload.SessionID)
 		return nil
 	}
 	// Tell the accepting (primary) device to begin the batch transfer.
