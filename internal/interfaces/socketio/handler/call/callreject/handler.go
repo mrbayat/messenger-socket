@@ -20,20 +20,20 @@
 //     call is no longer declinable.
 //     Neither branch reveals which case occurred.
 //
-//  5. Transition call:room's status to rejected, BEFORE notifying the
-//     caller. On a write failure the flow aborts and the caller is told
-//     nothing, so the call keeps ringing and the callee's retry re-runs
-//     everything; the retry is idempotent because UpdateCallStatus
-//     no-ops once the status is already rejected.
+//  5. Transition call:room's status to rejected, BEFORE notifying
+//     other envelope devices. On a write failure the flow aborts and
+//     nobody is told, so the call keeps ringing and the callee's
+//     retry re-runs everything; the retry is idempotent because
+//     UpdateCallStatus no-ops once the status is already rejected.
 //
-//  6. Emit the server→caller CALL_REJECTED to the original caller's
-//     initiating device so they learn the call was declined.
+//  6. Emit CALL_REJECTED to every envelope receiverDeviceID so
+//     ringing callee devices dismiss.
 //
 // Naming note: CALL_REJECTED is the same wire event name in both
 // directions. This handler LISTENS for the client→server variant
 // (the callee declining) over the socket.io event channel, and EMITS
-// the server→caller variant over the standard "message" channel to a
-// DIFFERENT user (the caller). They never collide — inbound is a
+// the server→device variant over the standard "message" channel to
+// other envelope devices. They never collide — inbound is a
 // socket.io event, outbound is a response envelope frame.
 //
 // Handler-recovery contract: handle() returns nil for ALL handled
@@ -70,7 +70,8 @@ import (
 //   - sessions  — per-socket authenticated identity (the declining
 //     user, who must be the call's callee)
 //   - callState — Redis-backed call-room read
-//   - dispatch  — directed routing (caller device + local notfound ACK)
+//   - dispatch  — directed routing (other envelope devices + local
+//     notfound ACK)
 //   - errors    — centralised SocketErrorResponder
 type Handler struct {
 	validator call.RejectCallValidator
@@ -174,12 +175,10 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Record the decline BEFORE notifying the caller. Ordering matters
-	// on the failure path: if the status write fails we abort without
-	// telling the caller anything, leaving the call ringing so the
-	// callee's retry re-runs the whole flow. Doing it the other way
-	// round could tell the caller "declined" while the server still
-	// believed the call was pending.
+	// Record the decline BEFORE notifying other envelope devices.
+	// Ordering matters on the failure path: if the status write fails
+	// we abort without telling anyone, leaving the call ringing so
+	// the callee's retry re-runs the whole flow.
 	//
 	// The retry is idempotent: RequireCall still finds the room, and
 	// UpdateCallStatus no-ops once the status is already rejected.
@@ -187,16 +186,37 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
-	// Notify the caller's initiating device only. NOT the callee (who
-	// just declined), NOT the sender socket.
-	if err := h.dispatch.RouteToDevice(ctx, callData.CallerID, callData.CallerDeviceID, response.Success(event.CallRejected, call.CallRoomRef{
+	h.notifyEnvelopeDevices(ctx, socketID, callRoomID, callData, response.Success(event.CallRejected, call.CallRoomRef{
 		CallRoomID: callRoomID,
-	})); err != nil {
-		return err
-	}
+	}))
 
-	slog.Info("call:rejected caller notified", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callData.CallerID, "callee_id", senderUserID)
+	slog.Info("call:rejected envelope devices notified", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callData.CallerID, "callee_id", senderUserID)
 	return nil
+}
+
+// notifyEnvelopeDevices sends payload to every envelope
+// receiverDeviceID. Empty ids are skipped. Per-target routing
+// failures are logged and do not fail the reject.
+func (h *Handler) notifyEnvelopeDevices(
+	ctx context.Context,
+	socketID, callRoomID string,
+	callData call.CallSignalingData,
+	payload any,
+) {
+	for _, env := range callData.Envelopes {
+		if env.ReceiverDeviceID == "" {
+			continue
+		}
+		if err := h.dispatch.RouteToDevice(ctx, callData.CalleeID, env.ReceiverDeviceID, payload); err != nil {
+			slog.Warn("call:rejected: notify envelope device failed; continuing",
+				"socket_id", socketID,
+				"call_room_id", callRoomID,
+				"callee_id", callData.CalleeID,
+				"receiver_device_id", env.ReceiverDeviceID,
+				"error", err.Error(),
+			)
+		}
+	}
 }
 
 // decode pulls the first event argument out of Socket.IO's variadic
