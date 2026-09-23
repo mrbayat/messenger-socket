@@ -34,4 +34,10 @@ type IdentifyConfig struct {
 	// passed through verbatim (NOT soft-corrected like the heartbeat).
 	// Default 0.
 	MaxAttempts int `mapstructure:"IDENTIFY_MAX_ATTEMPTS"`
+
+	// ContactsMaxPhoneNumbers is the max phone numbers the client may
+	// send in one contacts-sync request. Advertised on
+	// IDENTIFY_ACK.config.contacts.maxPhoneNumbers. Default 300. A
+	// non-positive value is soft-corrected to 300 by the provider.
+	ContactsMaxPhoneNumbers int `mapstructure:"IDENTIFY_CONTACTS_MAX_PHONE_NUMBERS"`
 }

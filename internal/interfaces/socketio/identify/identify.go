@@ -86,12 +86,13 @@ const (
 // describe the client's reconnect backoff policy and the gateway does
 // not act on them itself.
 type AckConfig struct {
-	HeartbeatIntervalMs int
-	InitialDelayMs      int
-	MaxDelayMs          int
-	BackoffMultiplier   float64
-	JitterPercentage    int
-	MaxAttempts         int
+	HeartbeatIntervalMs     int
+	InitialDelayMs          int
+	MaxDelayMs              int
+	BackoffMultiplier       float64
+	JitterPercentage        int
+	MaxAttempts             int
+	ContactsMaxPhoneNumbers int
 }
 
 // heartbeatIntervalWithJitterMs returns the env-configured base
@@ -127,11 +128,19 @@ type IdentifyAckSocketConfig struct {
 	MaxAttempts                   int     `json:"maxAttempts"`
 }
 
+// IdentifyAckContactsConfig is the contacts-sync advisory advertised
+// on IDENTIFY_ACK.config.contacts. MaxPhoneNumbers is the max phone
+// numbers the client may send in one contacts-sync request.
+type IdentifyAckContactsConfig struct {
+	MaxPhoneNumbers int `json:"maxPhoneNumbers"`
+}
+
 // IdentifyAckConfig is the IDENTIFY_ACK config block. It namespaces the
-// socket protocol-tuning constants under a "socket" key, leaving room
-// for sibling config groups to land alongside it later.
+// socket protocol-tuning constants under a "socket" key and contacts-
+// sync limits under "contacts".
 type IdentifyAckConfig struct {
-	Socket IdentifyAckSocketConfig `json:"socket"`
+	Socket   IdentifyAckSocketConfig   `json:"socket"`
+	Contacts IdentifyAckContactsConfig `json:"contacts"`
 }
 
 type IdentifyAckMessageState struct {
@@ -149,7 +158,7 @@ type IdentifyAckMessageState struct {
 //	  "status": "success",
 //	  "data": {
 //	    profile: { id: ... },
-//	    config: { socket: { ... } },
+//	    config: { socket: { ... }, contacts: { maxPhoneNumbers } },
 //	    devices: [...]
 //	  }
 //	}
@@ -461,6 +470,9 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 					BackoffMultiplier:             h.ackCfg.BackoffMultiplier,
 					JitterPercentage:              h.ackCfg.JitterPercentage,
 					MaxAttempts:                   h.ackCfg.MaxAttempts,
+				},
+				Contacts: IdentifyAckContactsConfig{
+					MaxPhoneNumbers: h.ackCfg.ContactsMaxPhoneNumbers,
 				},
 			},
 			Devices:       otherDevices,

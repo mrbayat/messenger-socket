@@ -140,6 +140,9 @@ Roles on the wire:
         "backoffMultiplier": 2,
         "jitterPercentage": 20,
         "maxAttempts": 8
+      },
+      "contacts": {
+        "maxPhoneNumbers": 300
       }
     },
     "devices": ["<otherDeviceId>"],
@@ -158,6 +161,7 @@ Roles on the wire:
 - `messageStates`: delivery/seen cursors. `[]` is valid.
 - Drive heartbeat from `heartbeatIntervalMilliSeconds`.
 - Drive reconnect backoff from the other `config.socket` fields.
+- Cap each contacts-sync batch at `config.contacts.maxPhoneNumbers`.
 
 If the server is ahead of your cursor it then emits an unsolicited
 `DEVICE_EVENT_BATCH`. Apply those events, then paginate with

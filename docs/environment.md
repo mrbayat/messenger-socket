@@ -233,7 +233,7 @@ MEDIA_GRPC_RESILIENCE_BREAKER_OPEN_TIMEOUT=5s
 
 ## ۱۲. IDENTIFY (advisory برای کلاینت)
 
-در `IDENTIFY_ACK.config.socket` به کلاینت تبلیغ می‌شود. استارت را fail نمی‌کند؛ مقدار غیرمثبت heartbeat/delay در provider نرم‌اصلاح می‌شود. در `.env.example` نیستند.
+در `IDENTIFY_ACK.config` به کلاینت تبلیغ می‌شود. استارت را fail نمی‌کند؛ مقدار غیرمثبت heartbeat/delay و سقف شمارهٔ contacts در provider نرم‌اصلاح می‌شود.
 
 | متغیر | پیش‌فرض | توضیح |
 |---|---|---|
@@ -243,6 +243,7 @@ MEDIA_GRPC_RESILIENCE_BREAKER_OPEN_TIMEOUT=5s
 | `IDENTIFY_BACKOFF_MULTIPLIER` | `2` | ضریب رشد تأخیر. اعشار مجاز. |
 | `IDENTIFY_JITTER_PERCENTAGE` | `20` | درصد jitter ± روی backoff. |
 | `IDENTIFY_MAX_ATTEMPTS` | `0` | سقف تلاش reconnect. **`0` = نامحدود** (این یکی نرم‌اصلاح نمی‌شود). |
+| `IDENTIFY_CONTACTS_MAX_PHONE_NUMBERS` | `300` | سقف شماره در یک درخواست sync contacts (`config.contacts.maxPhoneNumbers`). |
 
 برای retry حدود ۱ ثانیه و سقف ۲ ثانیه: `IDENTIFY_INITIAL_DELAY_MS=1000` و `IDENTIFY_MAX_DELAY_MS=2000`.
 

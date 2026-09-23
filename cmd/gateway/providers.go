@@ -249,13 +249,19 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 	if heartbeat <= 0 {
 		heartbeat = defaultHeartbeatIntervalMs
 	}
+	const defaultContactsMaxPhoneNumbers = 300
+	maxPhones := cfg.ContactsMaxPhoneNumbers
+	if maxPhones <= 0 {
+		maxPhones = defaultContactsMaxPhoneNumbers
+	}
 	return identifyhandler.AckConfig{
-		HeartbeatIntervalMs: heartbeat,
-		InitialDelayMs:      cfg.InitialDelayMs,
-		MaxDelayMs:          cfg.MaxDelayMs,
-		BackoffMultiplier:   cfg.BackoffMultiplier,
-		JitterPercentage:    cfg.JitterPercentage,
-		MaxAttempts:         cfg.MaxAttempts,
+		HeartbeatIntervalMs:     heartbeat,
+		InitialDelayMs:          cfg.InitialDelayMs,
+		MaxDelayMs:              cfg.MaxDelayMs,
+		BackoffMultiplier:       cfg.BackoffMultiplier,
+		JitterPercentage:        cfg.JitterPercentage,
+		MaxAttempts:             cfg.MaxAttempts,
+		ContactsMaxPhoneNumbers: maxPhones,
 	}
 }
 

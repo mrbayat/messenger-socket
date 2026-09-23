@@ -152,6 +152,7 @@ var envKeys = []string{
 	"IDENTIFY_BACKOFF_MULTIPLIER",
 	"IDENTIFY_JITTER_PERCENTAGE",
 	"IDENTIFY_MAX_ATTEMPTS",
+	"IDENTIFY_CONTACTS_MAX_PHONE_NUMBERS",
 	"ACCESS_TOKEN_EXPIRY_GRACE_PERIOD",
 	"JWT_MOBILE_ACCESS_SECRET",
 	"RATELIMIT_ENABLED", "RATELIMIT_LEASE_BATCH", "RATELIMIT_LEASE_TTL",
@@ -261,6 +262,7 @@ func Load() (*Config, error) {
 	v.SetDefault("IDENTIFY_BACKOFF_MULTIPLIER", 2)
 	v.SetDefault("IDENTIFY_JITTER_PERCENTAGE", 20)
 	v.SetDefault("IDENTIFY_MAX_ATTEMPTS", 0)
+	v.SetDefault("IDENTIFY_CONTACTS_MAX_PHONE_NUMBERS", 300)
 	// Per-event access-token expiry grace window (see AuthConfig).
 	// Default 2m when the env var is unset. Parsed as a Go duration by
 	// the StringToTimeDurationHookFunc decode hook below.
