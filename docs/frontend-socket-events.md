@@ -1,0 +1,1094 @@
+# Frontend: Socket.IO event contract
+
+Implementation spec for **every client-facing socket event** on this
+gateway. Hand this to web / iOS / Android.
+
+**Audience.** Frontend / mobile clients.
+
+If this file and the server disagree, trust the server:
+
+1. Event names: `internal/domain/event/events.go`
+2. Handlers under `internal/interfaces/socketio/handler/`
+3. Domain wire types (especially `internal/domain/call`)
+
+Deeper extracts (same wire, more detail):
+
+- Groups: [`frontend-group-state-changed.md`](./frontend-group-state-changed.md)
+- Call media path: [`frontend-call-join-with-webrtc-mute-toggle.md`](./frontend-call-join-with-webrtc-mute-toggle.md)
+- ICE restart: [`frontend-call-restart-ice.md`](./frontend-call-restart-ice.md)
+- Peer quality: [`frontend-call-peer-connection-quality.md`](./frontend-call-peer-connection-quality.md)
+
+---
+
+## 1. How the wire works
+
+### Inbound (you → server)
+
+```ts
+socket.emit("EVENT_NAME", payload);
+```
+
+The **Socket.IO event name** is the logical name (`IDENTIFY`,
+`DIRECT_MESSAGE_SEND`, `call:start`, …). Send **one JSON argument**
+(object, `JSON.stringify`, or empty for events with no body).
+
+`userId` / `deviceId` / `displayName` are **never** taken from your
+payload. They come from the authenticated socket session.
+
+### Outbound (server → you)
+
+Almost every server frame arrives on the **fixed channel `message`**.
+The real event lives **inside** the envelope:
+
+```json
+{
+  "event": "DIRECT_MESSAGE_SEND_RESPONSE",
+  "status": "success",
+  "data": {}
+}
+```
+
+```ts
+socket.on("message", (envelope) => {
+  switch (envelope.event) {
+    case "IDENTIFY_ACK":
+      break;
+    case "BAD_REQUEST":
+      break;
+    // ...
+  }
+});
+```
+
+Switch on `envelope.event`, **not only** `status`. Several lifecycle
+notices use `status: "success"` on purpose (`call:notfound`,
+`call:busy`, `call:already:accepted`, …).
+
+There is **no** `device:event` channel. Offline-replay events use the
+same `message` envelope as realtime.
+
+### Exceptions (not on `message`)
+
+| Socket.IO event | When |
+| --- | --- |
+| `rate_limit_exceeded` | Inbound event was rate-limited |
+
+### Dual-direction names
+
+These strings are used **both** as inbound Socket.IO names **and** as
+`envelope.event` outbound. They never collide: inbound is the emit
+name; outbound is inside `message`.
+
+| Name | Inbound meaning | Outbound meaning |
+| --- | --- | --- |
+| `user:presence:update` | Query one user | Privacy-gated presence reply |
+| `DIRECT_MESSAGE_DELIVERED_ACK` | Receiver confirms delivery | Echo to the same socket |
+| `DIRECT_MESSAGE_SEEN_ACK` | Receiver marks seen | Echo to the same socket |
+| `call:rejected` | Decline / cancel a ringing call | Notify the other side / other devices |
+| `call:ringing:accepted` | Callee accepted the ring UI | Notify caller device |
+| `call:reconnected` | I recovered mid-call | Tell other members |
+| `sync:device:bootstrap:accepted` | Mobile accepts bootstrap | Notify web |
+| `sync:device:bootstrap:session:info` | Query session | Same-name reply |
+| `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` | Sync request | Companion fan-out (plus `deviceEventSeq`) |
+
+---
+
+## 2. Connect, IDENTIFY, token refresh
+
+### 2.1 Connect
+
+Handshake identity is injected by the gateway / APISIX (headers such
+as `X-User-Id`, `X-Device-Id`, `X-User-Role`, `X-Platform-Id`,
+`X-User-Display-Name`, `X-Real-Ip`, `X-Token-Expire-Time`).
+
+If identity is missing or invalid the socket is **disconnected
+silently** — no error envelope.
+
+Roles on the wire:
+
+| `X-User-Role` | Meaning in this gateway |
+| --- | --- |
+| `user.mobile` | Primary / mobile (bootstrap accept + batch, token resume, `GET_MY_FULL_DEVICES`) |
+| `user.web` | Web client (request bootstrap, get conversions, completed) |
+
+### 2.2 `IDENTIFY` (required after connect)
+
+**Send**
+
+```json
+{ "lastDeviceEventSeq": 0 }
+```
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `lastDeviceEventSeq` | `number` (int64) | no (default `0`) | Highest device-event seq you have applied. Must be ≥ 0. Negative → `BAD_REQUEST` + disconnect. Empty body → `0`. |
+
+**Listen:** `IDENTIFY_ACK`
+
+```json
+{
+  "event": "IDENTIFY_ACK",
+  "status": "success",
+  "data": {
+    "profile": { "id": "<your userId>" },
+    "config": {
+      "socket": {
+        "timestamp": 1716553200,
+        "heartbeatIntervalMilliSeconds": 30100,
+        "initialDelayMilliseconds": 1000,
+        "maxDelayMilliseconds": 30000,
+        "backoffMultiplier": 2,
+        "jitterPercentage": 20,
+        "maxAttempts": 8
+      }
+    },
+    "devices": ["<otherDeviceId>"],
+    "messageStates": [
+      {
+        "chatId": "<uuid>",
+        "lastSeenMsgId": "<uuid>",
+        "lastDeliveredMsgId": "<uuid>"
+      }
+    ]
+  }
+}
+```
+
+- `devices`: your **other** device IDs (current device excluded). `[]` is valid.
+- `messageStates`: delivery/seen cursors. `[]` is valid.
+- Drive heartbeat from `heartbeatIntervalMilliSeconds`.
+- Drive reconnect backoff from the other `config.socket` fields.
+
+If the server is ahead of your cursor it then emits an unsolicited
+`DEVICE_EVENT_BATCH`. Apply those events, then paginate with
+`DEVICE_SYNC_NEXT` until `hasMore: false`.
+
+### 2.3 Token expiry (mobile)
+
+On `auth:access-token:expired` (`status: "error"`,
+`data.code: "ACCESS_TOKEN_EXPIRED"`):
+
+1. Refresh the access token.
+2. Send `auth:access-token:resume` `{ "accessToken": "<JWT>" }`.
+3. **No success ACK.** Failure → `BAD_REQUEST` or `ACCESS_DENIED`.
+
+This event is **mobile-only**. If the token is past the grace window
+the socket is disconnected after the expired notice.
+
+---
+
+## 3. Errors
+
+### Cross-cutting (on `message`)
+
+```json
+{
+  "event": "BAD_REQUEST",
+  "status": "error",
+  "data": {
+    "code": "BAD_REQUEST",
+    "message": "The request was invalid."
+  }
+}
+```
+
+Switch on `data.code` (stable). `message` is generic — never field-level.
+
+| `event` / `code` | What to do |
+| --- | --- |
+| `BAD_REQUEST` | Fix the request; do not retry the same payload |
+| `ACCESS_DENIED` | Re-authenticate or stop |
+| `INTERNAL_SERVER_ERROR` | Retry later |
+| `NOT_FOUND` | You emitted an unknown event name |
+| `auth:access-token:expired` / `ACCESS_TOKEN_EXPIRED` | Refresh token + `auth:access-token:resume` (mobile) |
+
+### Sync subdomain
+
+```json
+{
+  "event": "sync:error",
+  "status": "error",
+  "data": { "code": "INVALID_PAYLOAD" }
+}
+```
+
+Known `code` values: `INVALID_PAYLOAD`, `ADMIN_NOT_ALLOWED`,
+`BOOTSTRAP_NOT_ALLOWED`. Some handlers append a suffix for logs
+(treat anything starting with `INVALID_PAYLOAD` as invalid payload).
+
+### Rate limit (own channel)
+
+```ts
+socket.on("rate_limit_exceeded", (body) => {
+  // body.event, body.limited_by, body.retry_after (seconds)
+});
+```
+
+Socket stays connected. If you used `emitWithAck`, the ack is
+`{ error: "rate_limited", retry_after }`.
+
+---
+
+## 4. Client implementation checklist
+
+1. Connect, then emit `IDENTIFY` with your stored `lastDeviceEventSeq`.
+2. Register **one** `socket.on("message", …)` and switch on `event`.
+3. Register `rate_limit_exceeded` separately.
+4. Apply `DEVICE_EVENT_BATCH.events[]` with the **same** router as realtime.
+5. Persist `deviceEventSeq` from substrate events; use it as the next cursor.
+6. Never put `userId` / `deviceId` in inbound payloads (except where this
+   spec lists them: e.g. `GET_USER_DEVICES.userId`, bootstrap `targetDeviceId`).
+7. Treat `ciphertext` as opaque. Never log it.
+8. Fire-and-forget inbound (no success ACK): `CHAT_LEAVE`,
+   `CHAT_TYPING_START`, `CHAT_TYPING_END`, `auth:access-token:resume`
+   (success), `sync:device:bootstrap:completed`, `call:reconnected`
+   (no ack to sender).
+
+---
+
+## 5. Catalog (inbound → what comes back)
+
+| You send | Payload | Success / fan-out |
+| --- | --- | --- |
+| `IDENTIFY` | `{ lastDeviceEventSeq? }` | `IDENTIFY_ACK`; maybe `DEVICE_EVENT_BATCH` |
+| `HEARTBEAT` | none | `HEARTBEAT_ACK` `{}` |
+| `auth:access-token:resume` | `{ accessToken }` | none |
+| `CHAT_JOIN` | `{ chatId, chatType, receiverId? }` | `CHAT_JOIN_ACK` |
+| `CHAT_LEAVE` | same shape | none |
+| `CHAT_TYPING_START` | `{ chatId, chatType, receiverId?, messageType? }` | fan-out `CHAT_TYPING_START` |
+| `CHAT_TYPING_END` | `{ chatId, chatType, receiverId? }` | fan-out `CHAT_TYPING_END` |
+| `user:presence:update` | `{ userId }` | same event, presence view |
+| `user:presence:contacts` | `{ userIds[] }` (max 20) | `user:presence:contacts:ack` |
+| `GET_MY_DEVICES` | none | `GET_MY_DEVICES_ACK` `{ devices[] }` |
+| `GET_USER_DEVICES` | `{ userId }` (not self) | `GET_USER_DEVICES_ACK` `{ devices[] }` |
+| `GET_MY_FULL_DEVICES` | none | `GET_MY_FULL_DEVICES_ACK` `{ devices[] }` (mobile only) |
+| `DEVICE_SYNC_NEXT` | `{ lastDeviceEventSeq }` | `DEVICE_EVENT_BATCH` |
+| `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
+| `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
+| `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
+| `DIRECT_MESSAGE_SEEN_ACK` | `{ chatId, senderId, lastSeenMsgId }` | echo + maybe `DIRECT_MESSAGE_SEEN` |
+| `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | `{ chatId, messages[] }` | `…_ACK` + companion fan-out |
+| `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | `{ chatId, receiverId, messages[] }` | `…_ACK` + dual fan-out |
+| `DIRECT_MESSAGE_CLEAR_SYNC` | **top-level array** | `…_ACK` + companion fan-out |
+| `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | **top-level array** | `…_ACK` + companion fan-out |
+| `PIN_CHAT_SYNC` | **top-level array** | `PIN_CHAT_SYNC_ACK` + fan-out |
+| `ARCHIVE_CHAT_SYNC` | **top-level array** | `ARCHIVE_CHAT_SYNC_ACK` + fan-out |
+| `sync:device:request_bootstrap` | none | `…:started` + mobile `…:requested` |
+| `sync:device:bootstrap:accepted` | `{ sessionId, targetDeviceId, chatsCount }` | `…:start_transfer` + web `…:accepted` |
+| `sync:device:bootstrap:batch` | see §9 | `…:batch:ack` (two shapes) |
+| `sync:device:bootstrap:session:info` | `{ deviceId }` | same event name |
+| `sync:device:bootstrap:get:conversions` | `{ sessionId, batchIndex }` | `…:get:conversions:ack` |
+| `sync:device:bootstrap:completed` | `{ sessionId }` | none (or `cancelled`) |
+| `call:start` | see §10 | `call:ringing` + `call:incoming` or `call:busy` |
+| `call:ringing:accepted` | `{ callRoomId }` | `call:ringing:accepted` to caller |
+| `call:accept` | `{ callRoomId }` | `call:accepted` / already-accepted variants |
+| `call:rejected` | `{ callRoomId }` | `call:rejected` to other devices |
+| `call:join:with-webrtc` | `{ callRoomId }` | `call:join:with-webrtc:ack` |
+| `call:connect:webrtc` | `{ callRoomId, transports[2] }` | `call:connect:webrtc:ack` |
+| `call:restart:ice` | `{ callRoomId, transportId }` | `call:restart:ice:ack` |
+| `call:produce` | `{ transportId, callRoomId, kind, rtpParameters }` | ack + `call:new:producer` |
+| `call:consume` | `{ producerId, callRoomId, rtpCapabilities }` | `call:consume:ack` |
+| `call:set:preferred:layers` | `{ callRoomId, consumerId, spatialLayer, temporalLayer? }` | ack |
+| `call:get:producers` | `{ callRoomId }` | `call:get:producers:ack` |
+| `call:mute:toggle` | `{ producerId, callRoomId, muted, kind? }` | ack + `call:muted` / `call:unmuted` |
+| `call:status` | `{ callRoomId }` | `call:status:ack` or `call:notfound` |
+| `call:reconnected` | `{ callRoomId }` | `call:reconnected` to others |
+| `call:leaved` | `{ callRoomId }` | `call:ended` to whole room **including you** |
+
+Unknown inbound name → `NOT_FOUND`.
+
+---
+
+## 6. Chat, typing, presence, devices
+
+### `CHAT_JOIN`
+
+```json
+{
+  "chatId": "<uuid>",
+  "chatType": "DIRECT",
+  "receiverId": "<uuidv7>"
+}
+```
+
+`receiverId` is required when `chatType` is `DIRECT`.
+`GROUP` / `CHANNEL` are rejected today (`BAD_REQUEST`).
+
+**`CHAT_JOIN_ACK`**
+
+```json
+{
+  "chatId": "<uuid>",
+  "userId": "<receiverId>",
+  "chatType": "DIRECT",
+  "devices": ["<receiver device ids>"]
+}
+```
+
+`devices` is always an array (never `null`). Empty list is not an error.
+Presence is **not** on this ACK — query `user:presence:update`.
+
+### `CHAT_LEAVE`
+
+Same inbound shape. Fire-and-forget. Bad input is dropped silently.
+
+### Typing
+
+**Send start**
+
+```json
+{
+  "chatId": "<uuid>",
+  "chatType": "DIRECT",
+  "receiverId": "<uuidv7>",
+  "messageType": "text"
+}
+```
+
+`messageType` optional; default `text`. Allowed:
+`text`, `image`, `video`, `audio`, `document`, `voice`, `location`,
+`camera_video`, `call`.
+
+**You receive** (other party, not yourself)
+
+```json
+{ "chatId": "<uuid>", "senderId": "<userId>", "messageType": "text" }
+```
+
+**Send end:** `{ chatId, chatType, receiverId? }`  
+**You receive:** `{ chatId, senderId }`
+
+Bad typing payloads are dropped **silently** (no `BAD_REQUEST`).
+
+### Presence query
+
+**Send** `user:presence:update` `{ "userId": "<target>" }`
+
+**Receive** same event:
+
+```json
+{
+  "userId": "<target>",
+  "presence": {
+    "status": "ONLINE",
+    "lastSeenAt": 1716553200000,
+    "onlineDevices": 1
+  }
+}
+```
+
+Hidden / denied: `status: null`, `lastSeenAt: 0`, `onlineDevices: 0`.
+
+**Batch:** `user:presence:contacts` `{ "userIds": ["…"] }` — max **20**,
+all UUIDv7. Reply `user:presence:contacts:ack`
+`{ "presences": [ { "userId", "presence" }, … ] }` in inbound order.
+
+**Server push** `PRESENCE_UPDATE` (distinct name):
+
+```json
+{ "userId": "<who changed>", "status": "ONLINE", "lastSeenAt": 1716553200000 }
+```
+
+`status` is `ONLINE` | `OFFLINE`. Recipients are chosen server-side
+(people in an active chat with that user).
+
+### Devices
+
+| Event | Who | Reply |
+| --- | --- | --- |
+| `GET_MY_DEVICES` | any | `{ devices: string[] }` other devices |
+| `GET_USER_DEVICES` | any, `{ userId }` ≠ self | `{ devices: string[] }` all of target |
+| `GET_MY_FULL_DEVICES` | **mobile only** | `{ devices: UserDeviceInfo[] }` |
+
+Self-lookup on `GET_USER_DEVICES` → `BAD_REQUEST`. Non-mobile
+`GET_MY_FULL_DEVICES` → `ACCESS_DENIED`. Empty `devices` is success.
+
+```json
+{
+  "deviceId": "…",
+  "platform": "…",
+  "os": "…",
+  "osVersion": "…",
+  "screenResolution": "…",
+  "appVersion": "…"
+}
+```
+
+**Server nudge** `user:update:devices` `{ "userId" }` — list changed;
+re-fetch with `GET_MY_DEVICES` / `GET_USER_DEVICES`. Ephemeral (no replay).
+
+**Server nudge** `DEVICE_OPK_LOW` `{ "remaining": "LOW" }` — this
+device should upload more one-time prekeys. Ephemeral.
+
+---
+
+## 7. Direct messages (E2E)
+
+All message bodies are **per-device ciphertext**. The gateway routes
+them; it never decrypts.
+
+`messageType` uses the same enum as typing.
+
+### Send
+
+```json
+{
+  "messageId": "<your client id>",
+  "messageType": "text",
+  "replyToMessageId": "<optional>",
+  "isForward": false,
+  "chatId": "<uuid>",
+  "timestamp": 1716553200000,
+  "receiverUserId": "<uuidv7>",
+  "envelopes": [
+    {
+      "isSenderCompanion": false,
+      "deviceId": "<target device>",
+      "ciphertext": "<opaque>"
+    }
+  ]
+}
+```
+
+`envelopes`: 1–5 items. `isSenderCompanion: true` → your other devices;
+`false` → the receiver's devices.
+
+**`DIRECT_MESSAGE_SEND_RESPONSE`** (your socket only)
+
+```json
+{
+  "chatId": "<uuid>",
+  "messageId": "<server uuidv7>",
+  "clientMessageId": "<your original messageId>"
+}
+```
+
+Replace the optimistic id with `messageId`. Correlate via `clientMessageId`.
+
+**Receiver devices** get `DIRECT_MESSAGE_DELIVERED` (includes
+`deviceEventSeq`):
+
+```json
+{
+  "messageId": "…",
+  "messageType": "text",
+  "replyToMessageId": "…",
+  "isForward": false,
+  "chatId": "…",
+  "timestamp": 1716553200000,
+  "receiverUserId": "…",
+  "senderUserId": "…",
+  "senderDeviceId": "…",
+  "displayName": "…",
+  "ciphertext": "…",
+  "deviceEventSeq": 42
+}
+```
+
+**Your other devices** get `DIRECT_MESSAGE_SYNC` (same shape; usually
+no `displayName`) plus `deviceEventSeq`.
+
+### Edit
+
+**Send** `{ messageId, chatId, receiverUserId, envelopes[] }`
+
+**`EDIT_DIRECT_MESSAGE_RESPONSE`** `{ chatId, messageId }` (even if the
+receiver blocked you — block is invisible to the sender).
+
+- Receivers: `EDIT_DIRECT_MESSAGE` + `senderUserId` + `deviceEventSeq`
+- Your companions: `EDIT_DIRECT_MESSAGE_SYNC` (**no** `senderUserId`) +
+  `deviceEventSeq`
+
+### Delivery / seen receipts
+
+**Send** `DIRECT_MESSAGE_DELIVERED_ACK`
+
+```json
+{
+  "chatId": "…",
+  "senderId": "<original sender userId>",
+  "lastDeliveredMsgId": "<uuidv7>"
+}
+```
+
+Echo (same event, your socket): `{ chatId, lastDeliveredMsgId }`
+
+First time the receiver cursor **advances**, the **original sender**
+gets `DIRECT_MESSAGE_DELIVERED_CONFIRM` `{ chatId, lastDeliveredMsgId }`
+on all their live sessions. Older/duplicate acks only echo locally.
+
+**Seen** is the same pattern:
+
+| You send | Echo | First advance to sender |
+| --- | --- | --- |
+| `DIRECT_MESSAGE_SEEN_ACK` `{ chatId, senderId, lastSeenMsgId }` | same event `{ chatId, lastSeenMsgId }` | `DIRECT_MESSAGE_SEEN` `{ chatId, lastSeenMsgId }` |
+
+Confirm / seen broadcasts are **not** substrate events (no
+`deviceEventSeq`).
+
+### Delete / clear / pin / archive (companion sync)
+
+Durable DB writes are REST. These events only sync **UI** across
+devices.
+
+| You send | Inbound shape | ACK | Companions receive |
+| --- | --- | --- | --- |
+| `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | `{ chatId, messages: [{ deviceId, ciphertext }] }` (1–2) | `{ chatId }` | `DIRECT_MESSAGE_DELETED_FOR_ME` `{ chatId, ciphertext, senderDeviceId, deviceEventSeq }` |
+| `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | `{ chatId, receiverId, messages: [{ deviceId, isSenderCompanion, ciphertext }] }` (1–5) | `{ chatId }` | `DIRECT_MESSAGE_DELETED_FOR_EVERYONE` `{ chatId, ciphertext, senderId, senderDeviceId, deviceEventSeq }` |
+| `DIRECT_MESSAGE_CLEAR_SYNC` | **`[{ deviceId, ciphertext }, …]`** | `{}` | `DIRECT_MESSAGE_CLEAR_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
+| `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | **top-level array** | `{}` | `DIRECT_MESSAGE_CHAT_DELETED` `{ ciphertext, senderDeviceId, deviceEventSeq }` |
+| `PIN_CHAT_SYNC` | **top-level array** | `{}` | `PIN_CHAT_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
+| `ARCHIVE_CHAT_SYNC` | **top-level array** | `{}` | `ARCHIVE_CHAT_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
+
+The chat being cleared / deleted / pinned / archived is **inside** each
+ciphertext. The originating device is excluded from fan-out.
+
+---
+
+## 8. Offline replay (`DEVICE_EVENT_BATCH`)
+
+**Send** `DEVICE_SYNC_NEXT` `{ "lastDeviceEventSeq": 42 }`
+
+**Receive**
+
+```json
+{
+  "event": "DEVICE_EVENT_BATCH",
+  "status": "success",
+  "data": {
+    "events": [
+      { "event": "DIRECT_MESSAGE_DELIVERED", "status": "success", "data": {} }
+    ],
+    "nextSeq": 80,
+    "hasMore": true
+  }
+}
+```
+
+- Each `events[]` item is a **full envelope**. Route it like realtime.
+- Next request: `lastDeviceEventSeq = nextSeq`.
+- Stop when `hasMore: false`.
+- Realtime may arrive **in parallel** during sync — apply both; use
+  `deviceEventSeq` to ignore duplicates.
+
+### Events that carry `deviceEventSeq`
+
+`DIRECT_MESSAGE_DELIVERED`, `DIRECT_MESSAGE_SYNC`, `EDIT_DIRECT_MESSAGE`,
+`EDIT_DIRECT_MESSAGE_SYNC`, `DIRECT_MESSAGE_DELETED_FOR_ME`,
+`DIRECT_MESSAGE_DELETED_FOR_EVERYONE`, `DIRECT_MESSAGE_CLEAR_SYNC`,
+`DIRECT_MESSAGE_CHAT_DELETED`, `PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`,
+`SESSION_LOGOUT`.
+
+`SESSION_LOGOUT` data is only `{ deviceEventSeq }`. Treat it as a
+trigger: clear local session and go to login.
+
+---
+
+## 9. Device bootstrap (web ↔ mobile)
+
+Used when a **new web** device needs history from the **primary mobile**.
+
+```
+Web                         Server                      Mobile
+ |-- request_bootstrap ---->|                             |
+ |<-- bootstrap:started ----|                             |
+ |                          |-- bootstrap:requested ----->|
+ |                          |<-- bootstrap:accepted ------|
+ |                          |-- start_transfer ---------->|
+ |<-- bootstrap:accepted ---|                             |
+ |                          |<-- bootstrap:batch ---------|
+ |<-- batch:ack (light) ----|-- batch:ack (cursor) ------>|
+ |-- get:conversions ------>|                             |
+ |<-- get:conversions:ack --|                             |
+ |-- completed ------------>|                             |
+```
+
+### Web: `sync:device:request_bootstrap`
+
+No payload. Mobile role → `sync:error` `ADMIN_NOT_ALLOWED`.
+
+**`sync:device:bootstrap:started`** (web)
+
+```json
+{
+  "sessionId": "…",
+  "status": "pending",
+  "primaryDeviceId": "…",
+  "primaryStatus": "online",
+  "nextBatchIndex": 1,
+  "bootstrapTimeout": 5
+}
+```
+
+`bootstrapTimeout` is seconds to wait for mobile accept.
+
+**`sync:device:bootstrap:requested`** (mobile, if online)
+
+```json
+{
+  "sessionId": "…",
+  "targetDeviceId": "<web device>",
+  "status": "pending",
+  "nextBatchIndex": 1,
+  "timestamp": 1716553200000,
+  "scope": { "mode": "recent_per_chat", "lastMessageCount": 30 }
+}
+```
+
+If the mobile is offline this notify is skipped.
+
+### Mobile: `sync:device:bootstrap:accepted`
+
+```json
+{
+  "sessionId": "…",
+  "targetDeviceId": "<web device>",
+  "chatsCount": 42
+}
+```
+
+`chatsCount` is required, integer ≥ 0. Missing / negative → cancelled.
+
+**To mobile:** `sync:device:bootstrap:start_transfer`
+
+```json
+{
+  "sessionId": "…",
+  "targetDeviceId": "…",
+  "status": "in_progress",
+  "nextBatchIndex": 1,
+  "totalBatches": 5,
+  "chatsBatchSize": 10,
+  "scope": { "mode": "recent_per_chat", "lastMessageCount": 30 }
+}
+```
+
+Split chats into batches of `chatsBatchSize`. Send
+`totalBatches` pages. `lastMessageCount` is how many recent messages
+per chat.
+
+**To web:** `sync:device:bootstrap:accepted`
+
+```json
+{
+  "sessionId": "…",
+  "primaryDeviceId": "…",
+  "nextBatchIndex": 1,
+  "totalBatches": 5,
+  "estimatedDuration": 6
+}
+```
+
+`estimatedDuration` is seconds (capped server-side).
+
+### Mobile: `sync:device:bootstrap:batch`
+
+`batchIndex` is **1-based**. Required, integer ≥ 1.
+
+```json
+{
+  "sessionId": "…",
+  "targetDeviceId": "<web device>",
+  "batchIndex": 1,
+  "conversations": [
+    {
+      "conversationId": "…",
+      "receiverUserId": "…",
+      "receiverDisplayName": "optional",
+      "receiverUnreadMessage": 0,
+      "messages": [
+        {
+          "messageId": "…",
+          "messageType": "text",
+          "replyToMessageId": "optional",
+          "isForward": false,
+          "isOutgoing": true,
+          "ciphertext": "…",
+          "timestamp": 1716553200000
+        }
+      ]
+    }
+  ]
+}
+```
+
+`isForward`, `isOutgoing`, `timestamp`, `receiverUnreadMessage` are
+required (0 unread is valid).
+
+Same outbound name `sync:device:bootstrap:batch:ack`, **two shapes**:
+
+| Recipient | `data` |
+| --- | --- |
+| **Web** | `{ sessionId, batchIndex, isLastBatch }` — **no conversations** |
+| **Mobile** | `{ sessionId, nextBatchIndex, targetDeviceId, batchIndex, isLastBatch }` |
+
+Duplicates are idempotent: same ack is re-sent; do not treat as a new batch.
+
+Web fetches the persisted conversations with `get:conversions`.
+
+### Web: `sync:device:bootstrap:get:conversions`
+
+```json
+{ "sessionId": "…", "batchIndex": 1 }
+```
+
+**`sync:device:bootstrap:get:conversions:ack`**
+
+```json
+{
+  "sessionId": "…",
+  "batchIndex": 1,
+  "conversations": []
+}
+```
+
+`conversations` is the same array the mobile uploaded.
+
+### Web: `sync:device:bootstrap:session:info`
+
+**Send** `{ "deviceId": "<web device id>" }`  
+**Receive** same event:
+
+```json
+{
+  "primaryDeviceId": "…",
+  "nextBatchIndex": 2,
+  "totalBatches": 5,
+  "chatsBatchSize": 10,
+  "targetDeviceId": "<echo of input>",
+  "status": "in_progress"
+}
+```
+
+Non-admins may only query **their own** device.
+
+### Web: `sync:device:bootstrap:completed`
+
+**Send** `{ "sessionId" }`. No success ACK. Session is marked completed
+and batch keys are deleted.
+
+Mobile sending this → `sync:error` `ADMIN_NOT_ALLOWED`.
+
+### `sync:device:bootstrap:cancelled`
+
+```json
+{ "sessionId": "…" }
+```
+
+Listen and abort the transfer UI.
+
+Typical sources:
+
+| Path | Who receives cancelled |
+| --- | --- |
+| Accepted: bad payload / missing session | accepting socket |
+| Accepted: infra / unauthorized | accepting socket **and** web `targetDeviceId` |
+| Batch: invalid payload / marshal / infra | mobile socket |
+| Batch: `BatchRejected` | mobile socket **and** web `targetDeviceId` |
+| Completed: invalid payload / complete failed | originating (web) socket |
+
+---
+
+## 10. Calls
+
+Enums (case-sensitive):
+
+| Field | Values |
+| --- | --- |
+| `callType` | `VOICE`, `VIDEO` |
+| `chatType` | `DIRECT`, `GROUP` |
+| room `status` | `pending`, `inprogress`, `rejected`, `ended` |
+| `kind` | `audio`, `video` (lowercase) |
+| quality `status` | `poor`, `good` |
+
+`callRoomId` is a server UUIDv7. Echo it as-is.
+
+Opaque mediasoup fields (`routerRtpCapabilities`, `iceParameters`,
+`iceCandidates`, `dtlsParameters`, `rtpParameters`, `rtpCapabilities`)
+are **JSON strings**. `JSON.parse` them on the client.
+
+Removed inbound names (do not send): `call:join`, `call:create:webrtc`,
+`call:mute`, `call:unmute`, `call:reject`. Use `call:join:with-webrtc`,
+`call:mute:toggle`, `call:rejected`.
+
+### Start
+
+```json
+{
+  "calleeId": "<uuidv7>",
+  "callType": "VOICE",
+  "chatType": "DIRECT",
+  "envelopes": [
+    { "receiverDeviceID": "<callee device uuid>", "ciphertext": "…" }
+  ]
+}
+```
+
+Note the envelope key: **`receiverDeviceID`** (capital `ID`).
+
+**Caller** `call:ringing` `{ callRoomId }`  
+**Each envelope device** `call:incoming`:
+
+```json
+{
+  "callRoomId": "…",
+  "callerId": "…",
+  "callerDeviceId": "…",
+  "callerDisplayName": "…",
+  "callType": "VOICE",
+  "ciphertext": "…"
+}
+```
+
+If the callee has blocked the caller: **`call:busy`** `{ calleeId }`
+to the caller. No room is created. Do **not** tell the user they
+were blocked.
+
+Missing / unauthorized room on later events: **`call:notfound`**
+`{ callRoomId }` with `status: "success"`. Close UI; do not probe.
+
+### Ring accepted (pre-media)
+
+Callee sends `call:ringing:accepted` `{ callRoomId }`.  
+Caller device receives the same event `{ callRoomId }`.
+
+### Accept
+
+Callee sends `call:accept` `{ callRoomId }`.
+
+**DIRECT:** first callee device wins.
+
+| Event | Who | Client action |
+| --- | --- | --- |
+| `call:accepted` | Winner + caller device | Enter media. Data: `{ callRoomId, config: { urls, credential }, ciphertext?, callerDeviceId? }`. Ciphertext / `callerDeviceId` only on the **accepting** socket. |
+| `call:accepted:by:another:device` | Your other ringing devices | Close incoming UI. **Do not** Reject / Cancel / join. |
+| `call:already:accepted` | You sent accept too late | Close incoming UI. Do not join. |
+| `call:already:accepted:by:this:device` | You retried accept | Ignore; already in the call. |
+
+GROUP does not emit the already-accepted trio.
+
+### Reject / cancel — `call:rejected`
+
+**Send** `{ callRoomId }`. After the room is marked `rejected`:
+
+| Who cancelled | Who receives `call:rejected` `{ callRoomId }` |
+| --- | --- |
+| **Caller** (same `userId` as `callerId`) | Every envelope `receiverDeviceID` only |
+| **Callee** (anyone else) | `callerDeviceId` **and** every envelope device **except** this socket's `deviceId` |
+
+Close ringing / outgoing UI. Do not treat this like `call:busy`.
+
+### Media (after accept)
+
+Order: `call:join:with-webrtc` → `call:connect:webrtc` → `call:produce`
+/ `call:consume`.
+
+**Join ack**
+
+```json
+{
+  "callRoomId": "…",
+  "routerRtpCapabilities": "<json string>",
+  "sendTransport": {
+    "id": "…",
+    "iceParameters": "<json string>",
+    "iceCandidates": "<json string>",
+    "dtlsParameters": "<json string>"
+  },
+  "recvTransport": { "id": "…", "iceParameters": "…", "iceCandidates": "…", "dtlsParameters": "…" },
+  "existingProducers": [{ "producerId": "…", "peerId": "…", "kind": "audio" }]
+}
+```
+
+Consume `existingProducers` immediately (no extra poll required).
+`call:get:producers` remains as a rare fallback.
+
+**Connect** — exactly two transports:
+
+```json
+{
+  "callRoomId": "…",
+  "transports": [
+    { "transportId": "…", "dtlsParameters": "<json string>" },
+    { "transportId": "…", "dtlsParameters": "<json string>" }
+  ]
+}
+```
+
+Ack: `{ transports: [{ transportId, connected }] }`. `connected: false`
+is forwarded, not turned into `BAD_REQUEST`.
+
+**ICE blip** `call:restart:ice` `{ callRoomId, transportId }`  
+Ack: `{ success, callRoomId, transportId, iceParameters? }`.
+`success: false` → run full reconnect (`call:reconnected` + re-join).
+
+**Produce** `{ transportId, callRoomId, kind, rtpParameters }`  
+Ack `{ producerId }`. Others get `call:new:producer` `{ producerId, kind }`.
+
+**Consume** `{ producerId, callRoomId, rtpCapabilities }`  
+Ack `{ id, producerId, kind, rtpParameters }` (`id` is the consumer id).
+
+**Preferred layers** `{ callRoomId, consumerId, spatialLayer, temporalLayer? }`  
+Ack `{ success, spatialLayer, temporalLayer }`. If you omitted
+`temporalLayer`, do not treat ack `0` as “pinned to temporal 0”.
+
+**Mute** `{ producerId, callRoomId, muted: true|false, kind?: "audio"|"video" }`  
+You: `call:mute:toggle:ack` `{ callRoomId, muted }`.  
+Others: `call:muted` or `call:unmuted` `{ callRoomId, deviceId, kind }`.
+
+**Quality (listen only)** `call:peer:connection:quality`
+
+```json
+{ "callRoomId": "…", "deviceId": "<peer>", "status": "poor" }
+```
+
+### Status / reconnect / leave
+
+`call:status` `{ callRoomId }` → `call:status:ack`
+
+```json
+{
+  "callType": "VOICE",
+  "chatType": "DIRECT",
+  "status": "inprogress",
+  "callerId": "…",
+  "calleeId": "…"
+}
+```
+
+Not a participant / missing room → `call:notfound`.
+
+`call:reconnected` `{ callRoomId }` — no ack to you; others receive
+`{ callRoomId }`.
+
+`call:leaved` `{ callRoomId }` → **`call:ended`** `{ callRoomId, userId }`
+to **everyone including the leaver**. Tear down your own UI when you
+see it. Spelling on the wire is `leaved`, not `left`.
+
+---
+
+## 11. Server-pushed (you never send these)
+
+All on `message`, usually `status: "success"`.
+
+| Event | `data` | Client action |
+| --- | --- | --- |
+| `SESSION_LOGOUT` | `{ deviceEventSeq }` | Log this device out |
+| `user:update:devices` | `{ userId }` | Refetch device lists |
+| `DEVICE_OPK_LOW` | `{ remaining: "LOW" }` | Upload OPKs |
+| `user:sync:contacts` | `{ contacts: [{ contactUserId, directChatId, contactPhone, contactDisplayName }] }` | Replace / merge contacts |
+| `USER_BLOCKED` | `{ blockedId, blockerId }` | Update block UI |
+| `USER_UNBLOCKED` | `{ blockedId, blockerId, unblockedAt? }` | Clear block UI |
+| `user:update:profile` | `{ userId }` | Refresh **your** profile |
+| `user:update:profile:picture` | `{ userId }` | Refresh **that contact's** avatar |
+| `PRESENCE_UPDATE` | `{ userId, status, lastSeenAt }` | Update presence chip |
+| `group:state:changed` | `{ action, data }` | See §12 |
+| `call:peer:connection:quality` | `{ callRoomId, deviceId, status }` | Show poor/good uplink |
+
+Blocking may also push a `user:presence:update` for the other party
+(forced offline/online view).
+
+---
+
+## 12. Groups — `group:state:changed`
+
+You **do not send** this. One listener, then switch on `data.action`.
+
+```ts
+if (envelope.event !== "group:state:changed") return;
+const { action, data } = envelope.data;
+```
+
+| `action` | You received it because | Suggested UI |
+| --- | --- | --- |
+| `group.created` | You are a founding member | Insert the group |
+| `group.updated` | You are a current member | Patch name / description |
+| `group.settings_updated` | You are a current member | Refresh settings |
+| `group.you_were_added` | **You** were added | Insert the group |
+| `group.member_added` | Someone else was added | Append `userIds` to roster |
+| `group.you_were_removed` | **You** were kicked | Remove the group |
+| `group.member_removed` | Someone else was kicked | Drop `userId` from roster |
+| `group.you_left` | **You** left | Remove the group |
+| `group.member_left` | Someone else left | Drop `userId` from roster |
+| `group.your_role_changed` | **Your** role changed | Update your badge |
+| `group.member_role_changed` | Someone else's role changed | Update that member |
+| `group.you_became_owner` | **You** are the new owner | Refresh as owner |
+| `group.ownership_transferred` | Someone else became owner | Set `newOwnerId` / demote previous |
+| `group.deleted` | Group was deleted | Remove the group |
+
+`you_*` frames are personal. Roster frames never include the subject
+user.
+
+Roles: `0` unspecified, `1` owner, `2` admin, `3` member.  
+Join policy: `0` unspecified, `1` invite only, `2` anyone.
+
+When `version` is present, ignore frames with
+`incoming.version <= local.version`.
+
+Full JSON examples: [`frontend-group-state-changed.md`](./frontend-group-state-changed.md).
+
+---
+
+## 13. Minimal TypeScript sketch
+
+```ts
+type Envelope<T = unknown> = {
+  event: string;
+  status: "success" | "error" | "warning" | "info";
+  data: T;
+};
+
+socket.on("message", (envelope: Envelope) => {
+  if (envelope.status === "error") {
+    handleError(envelope);
+    return;
+  }
+  switch (envelope.event) {
+    case "IDENTIFY_ACK":
+      startHeartbeat(envelope.data);
+      break;
+    case "DEVICE_EVENT_BATCH":
+      for (const item of envelope.data.events) {
+        // recurse into the same switch
+      }
+      if (envelope.data.hasMore) {
+        socket.emit("DEVICE_SYNC_NEXT", {
+          lastDeviceEventSeq: envelope.data.nextSeq,
+        });
+      }
+      break;
+    case "group:state:changed":
+      handleGroup(envelope.data.action, envelope.data.data);
+      break;
+    default:
+      handleDomain(envelope);
+  }
+});
+
+socket.on("rate_limit_exceeded", (body) => {
+  retryAfter(body.event, body.retry_after);
+});
+```
+
+---
+
+## 14. Inbound event index
+
+`IDENTIFY`, `HEARTBEAT`, `auth:access-token:resume`,  
+`CHAT_JOIN`, `CHAT_LEAVE`, `CHAT_TYPING_START`, `CHAT_TYPING_END`,  
+`user:presence:update`, `user:presence:contacts`,  
+`GET_MY_DEVICES`, `GET_USER_DEVICES`, `GET_MY_FULL_DEVICES`,  
+`DEVICE_SYNC_NEXT`,  
+`DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
+`DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
+`DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  
+`DIRECT_MESSAGE_CLEAR_SYNC`, `DIRECT_MESSAGE_DELETE_CHAT_SYNC`,  
+`PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`,  
+`sync:device:request_bootstrap`, `sync:device:bootstrap:accepted`,  
+`sync:device:bootstrap:batch`, `sync:device:bootstrap:session:info`,  
+`sync:device:bootstrap:get:conversions`, `sync:device:bootstrap:completed`,  
+`call:start`, `call:ringing:accepted`, `call:accept`, `call:rejected`,  
+`call:join:with-webrtc`, `call:connect:webrtc`, `call:restart:ice`,  
+`call:produce`, `call:consume`, `call:set:preferred:layers`,  
+`call:get:producers`, `call:mute:toggle`, `call:status`,  
+`call:reconnected`, `call:leaved`.
