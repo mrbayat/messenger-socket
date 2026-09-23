@@ -26,8 +26,11 @@
 //     retry re-runs everything; the retry is idempotent because
 //     UpdateCallStatus no-ops once the status is already rejected.
 //
-//  6. Emit CALL_REJECTED to every envelope receiverDeviceID so
-//     ringing callee devices dismiss.
+//  6. Emit CALL_REJECTED:
+//     - if the cancelling user is the caller → every envelope
+//       receiverDeviceID (callee devices still ringing).
+//     - otherwise → the caller's CallerDeviceID and every envelope
+//       receiverDeviceID except the rejecting socket's device.
 //
 // Naming note: CALL_REJECTED is the same wire event name in both
 // directions. This handler LISTENS for the client→server variant
@@ -158,7 +161,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotFound, call.CallRoomRef{CallRoomID: callRoomID}))
 		return nil
 	}
-
 	// Status gate: a decline answers a RINGING call, so only pending
 	// qualifies. A call that was already accepted (inprogress) or has
 	// reached a terminal status collapses to the same CALL_NOTFOUND as a
@@ -186,25 +188,54 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
-	h.notifyEnvelopeDevices(ctx, socketID, callRoomID, callData, response.Success(event.CallRejected, call.CallRoomRef{
+	rejected := response.Success(event.CallRejected, call.CallRoomRef{
 		CallRoomID: callRoomID,
-	}))
+	})
+	if senderUserID == callData.CallerID {
+		h.notifyEnvelopeDevices(ctx, socketID, callRoomID, "", callData, rejected)
+	} else {
+		h.notifyCallerDevice(ctx, socketID, callRoomID, callData, rejected)
+		h.notifyEnvelopeDevices(ctx, socketID, callRoomID, session.DeviceID, callData, rejected)
+	}
 
-	slog.Info("call:rejected envelope devices notified", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callData.CallerID, "callee_id", senderUserID)
+	slog.Info("call:rejected devices notified", "socket_id", socketID, "call_room_id", callRoomID, "caller_id", callData.CallerID, "sender_id", senderUserID)
 	return nil
 }
 
-// notifyEnvelopeDevices sends payload to every envelope
-// receiverDeviceID. Empty ids are skipped. Per-target routing
-// failures are logged and do not fail the reject.
-func (h *Handler) notifyEnvelopeDevices(
+// notifyCallerDevice sends payload to the initiating caller device.
+// An empty CallerDeviceID is skipped. Routing failure is logged and
+// does not fail the reject.
+func (h *Handler) notifyCallerDevice(
 	ctx context.Context,
 	socketID, callRoomID string,
 	callData call.CallSignalingData,
 	payload any,
 ) {
+	if callData.CallerDeviceID == "" {
+		return
+	}
+	if err := h.dispatch.RouteToDevice(ctx, callData.CallerID, callData.CallerDeviceID, payload); err != nil {
+		slog.Warn("call:rejected: notify caller device failed; continuing",
+			"socket_id", socketID,
+			"call_room_id", callRoomID,
+			"caller_id", callData.CallerID,
+			"caller_device_id", callData.CallerDeviceID,
+			"error", err.Error(),
+		)
+	}
+}
+
+// notifyEnvelopeDevices sends payload to every envelope
+// receiverDeviceID. Empty ids and skipDeviceID are skipped.
+// Per-target routing failures are logged and do not fail the reject.
+func (h *Handler) notifyEnvelopeDevices(
+	ctx context.Context,
+	socketID, callRoomID, skipDeviceID string,
+	callData call.CallSignalingData,
+	payload any,
+) {
 	for _, env := range callData.Envelopes {
-		if env.ReceiverDeviceID == "" {
+		if env.ReceiverDeviceID == "" || env.ReceiverDeviceID == skipDeviceID {
 			continue
 		}
 		if err := h.dispatch.RouteToDevice(ctx, callData.CalleeID, env.ReceiverDeviceID, payload); err != nil {
