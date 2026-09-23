@@ -42,7 +42,7 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	syncdevicerequestbootstrap "socket-gateway-service/internal/interfaces/socketio/handler/syncdevicerequestbootstrap"
+	syncdevicerequestbootstrap "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicerequestbootstrap"
 )
 
 // scopeModeRecentPerChat is the fixed sync-scope mode advertised in the
