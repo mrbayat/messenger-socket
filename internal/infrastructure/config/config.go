@@ -241,9 +241,9 @@ func Load() (*Config, error) {
 	// default so an unset override inherits the value set here.
 	setResilienceDefaults(v)
 	v.SetDefault("DEVICE_REPLAY_BATCH_SIZE", 100)
-	// Bootstrap sync-scope last-message-count default — 50 when the
+	// Bootstrap sync-scope last-message-count default — 30 when the
 	// env var is unset (see BootstrapConfig.LastMessageCount).
-	v.SetDefault("BOOTSTRAP_SCOPE_LAST_MESSAGE_COUNT", 50)
+	v.SetDefault("BOOTSTRAP_SCOPE_LAST_MESSAGE_COUNT", 30)
 	// Chats-per-batch default — 5 when the env var is unset (see
 	// BootstrapConfig.ChatsBatchSize). Drives totalBatches on accept.
 	v.SetDefault("CHATS_BATCH_SIZE", 5)

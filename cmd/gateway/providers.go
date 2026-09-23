@@ -164,12 +164,12 @@ func provideRegistrars(
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
 // bootstrap config into the handler's typed scope last-message-count
-// value. A non-positive configured value is soft-corrected to the 50
+// value. A non-positive configured value is soft-corrected to the 30
 // default here (the composition root is the single place that knows
 // both shapes) so an invalid knob degrades gracefully rather than
 // failing startup.
 func provideBootstrapScopeLastMessageCount(cfg config.BootstrapConfig) syncdevicerequestbootstraphandler.ScopeLastMessageCount {
-	const defaultLastMessageCount = 50
+	const defaultLastMessageCount = 30
 	if cfg.LastMessageCount <= 0 {
 		return syncdevicerequestbootstraphandler.ScopeLastMessageCount(defaultLastMessageCount)
 	}

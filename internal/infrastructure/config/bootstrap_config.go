@@ -6,7 +6,7 @@ package config
 type BootstrapConfig struct {
 	// LastMessageCount is the number of recent messages per chat
 	// advertised in the sync:device:bootstrap:requested /
-	// sync:device:bootstrap:start_transfer scope. Default 50 (applied
+	// sync:device:bootstrap:start_transfer scope. Default 30 (applied
 	// at Load time when the env var is unset). A non-positive value is
 	// soft-corrected to the default by the composition-root provider
 	// rather than failing startup — this knob is advisory scope

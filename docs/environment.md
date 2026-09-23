@@ -223,7 +223,7 @@ MEDIA_GRPC_RESILIENCE_BREAKER_OPEN_TIMEOUT=5s
 | متغیر | پیش‌فرض واقعی در `Load()` | توضیح |
 |---|---|---|
 | `DEVICE_REPLAY_BATCH_SIZE` | `100` | اندازه صفحه replay (سرویس store مالک صفحه است؛ این کلید سازگاری است). |
-| `BOOTSTRAP_SCOPE_LAST_MESSAGE_COUNT` | `50` | تعداد پیام اخیر هر چت در scope bootstrap. |
+| `BOOTSTRAP_SCOPE_LAST_MESSAGE_COUNT` | `30` | تعداد پیام اخیر هر چت در scope bootstrap. |
 | `CHATS_BATCH_SIZE` | `5` | تعداد چت در هر batch انتقال. `totalBatches = ceil(chatsCount / این مقدار)`. |
 | `BOOTSTRAP_ESTIMATED_SECONDS_PER_BATCH` | `1.2` | ضریب ثانیه برای `estimatedDuration` کلاینت وب. اعشار مجاز. |
 | `BOOTSTRAP_ESTIMATED_DURATION_MAX` | `10` | سقف ثانیه برای `estimatedDuration`. |
