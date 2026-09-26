@@ -49,27 +49,22 @@ func run() error {
 	)
 	defer stop()
 
-	// Load config via Viper first so OTEL_* from .env are available even
-	// when they are not exported into the process environment (otelkit.Setup
-	// reads os.Getenv and would miss .env-only values).
-	cfg, err := config.Load()
+	bootCfg, cfg, err := loadProcessConfig()
 	if err != nil {
 		return &exitErr{code: exitCodeInit, msg: "config", err: err}
 	}
-
-	// Clear OTLP exporter env vars before otelkit.New so the OpenTelemetry
-	// SDK does not double-read a URL-shaped endpoint that conflicts with
-	// otelkit's host:port expectation. Values already live on cfg.OTEL.
-	_ = os.Unsetenv("OTEL_EXPORTER_OTLP_ENDPOINT")
-	_ = os.Unsetenv("OTEL_EXPORTER_OTLP_INSECURE")
-	_ = os.Unsetenv("OTEL_EXPORTER_OTLP_HEADERS")
+	slog.Info("config loaded",
+		slog.String("yaml", bootCfg.YAMLPath),
+		slog.String("env", cfg.App.Env),
+		logkit.Component("main"),
+	)
 
 	provider, err := otelkit.New(ctx, toOtelkitConfig(cfg.OTEL))
 	if err != nil {
 		return &exitErr{code: exitCodeInit, msg: "otelkit setup", err: err}
 	}
 
-	a, cleanup, err := initializeApp(ctx)
+	a, cleanup, err := initializeApp(ctx, cfg)
 	if err != nil {
 		_ = provider.Shutdown(context.Background())
 		return &exitErr{code: exitCodeInit, msg: "init", err: err}

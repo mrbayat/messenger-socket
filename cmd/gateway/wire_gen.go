@@ -26,7 +26,6 @@ import (
 	userpresence2 "socket-gateway-service/internal/application/messaging/userpresence"
 	"socket-gateway-service/internal/application/messaging/userprofilepictureevents"
 	"socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
-	"socket-gateway-service/internal/application/port"
 	ratelimitapp "socket-gateway-service/internal/application/ratelimit"
 	"socket-gateway-service/internal/application/service/account"
 	"socket-gateway-service/internal/application/service/adminonlinedevice"
@@ -112,15 +111,6 @@ import (
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	"socket-gateway-service/internal/application/usecase/userpresencecontacts"
 	"socket-gateway-service/internal/application/usecase/userpresenceupdate"
-	"socket-gateway-service/internal/domain/call"
-	"socket-gateway-service/internal/domain/chat/archivechat"
-	"socket-gateway-service/internal/domain/chat/directmessage"
-	"socket-gateway-service/internal/domain/chat/pinchat"
-	"socket-gateway-service/internal/domain/group"
-	"socket-gateway-service/internal/domain/notification"
-	"socket-gateway-service/internal/domain/session"
-	socketio2 "socket-gateway-service/internal/domain/socketio"
-	"socket-gateway-service/internal/domain/userdevice"
 	"socket-gateway-service/internal/infrastructure/async"
 	"socket-gateway-service/internal/infrastructure/cache/redis"
 	"socket-gateway-service/internal/infrastructure/config"
@@ -142,7 +132,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/socketio/deferrednoop"
 	"socket-gateway-service/internal/infrastructure/uuid"
 	"socket-gateway-service/internal/interfaces/socketio/handler"
-	archivechatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
+	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/auth/resumeaccesstoken"
 	"socket-gateway-service/internal/interfaces/socketio/handler/call/callaccept"
 	"socket-gateway-service/internal/interfaces/socketio/handler/call/callconnectwebrtc"
 	"socket-gateway-service/internal/interfaces/socketio/handler/call/callconsume"
@@ -162,7 +152,10 @@ import (
 	chatleave2 "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatleave"
 	chattypingend2 "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingend"
 	chattypingstart2 "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingstart"
-	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
+	"socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
+	"socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
+	"socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
+	archivechatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
 	directmessageclearsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
 	directmessagedeletechatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeleteforeveryonesync"
@@ -171,31 +164,22 @@ import (
 	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageseenack"
 	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagesend"
 	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/editdirectmessage"
-	"socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
-	"socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
-	"socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
 	pinchatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
-	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/auth/resumeaccesstoken"
+	userpresencecontacts2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
+	userpresenceupdate2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
+	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapaccepted"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapbatch"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapcompleted"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapgetconversions"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapsessioninfo"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicerequestbootstrap"
-	userpresencecontacts2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
-	userpresenceupdate2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
 	"socket-gateway-service/internal/interfaces/socketio/identify"
-
-	"github.com/google/wire"
 )
 
 // Injectors from wire.go:
 
-func initializeApp(ctx context.Context) (*app, func(), error) {
-	configConfig, err := config.Load()
-	if err != nil {
-		return nil, nil, err
-	}
+func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func(), error) {
 	redisConfig := config.RedisCfg(configConfig)
 	client, cleanup, err := redis.New(ctx, redisConfig)
 	if err != nil {
@@ -611,58 +595,3 @@ func initializeApp(ctx context.Context) (*app, func(), error) {
 		cleanup()
 	}, nil
 }
-
-// wire.go:
-
-// configSet provides the root Config and pulls each sub-config out so
-// individual adapters depend on just what they need (DIP).
-var configSet = wire.NewSet(config.Load, config.AppCfg, config.RedisCfg, config.KafkaCfg, config.NatsCfg, config.SocketIOCfg, config.GRPCCfg, config.AsyncRunnerCfg, config.NotificationBufferCfg, config.DeviceReplayCfg, config.BootstrapCfg, config.IdentifyCfg)
-
-// infraSet wires the Phase 1 adapters and binds them to their ports.
-var infraSet = wire.NewSet(redis.New, wire.Bind(new(port.Cache), new(*redis.Client)), kafka.NewProducer, wire.Bind(new(port.EventPublisher), new(*kafka.Producer)), kafka.NewConsumer, wire.Bind(new(port.EventConsumer), new(*kafka.Consumer)), kafka.NewSyncProducer, wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)), provideNotificationBuffer, wire.Bind(new(notification.NotificationBuffer), new(*kafka.NotificationBuffer)), natsinfra.New, wire.Bind(new(port.Publisher), new(*natsinfra.Client)))
-
-// gatewaySet wires the Phase 4 Socket.IO server, its Redis adapter,
-// the Emitter port, and the RoomJoiner port that use cases depend on.
-var gatewaySet = wire.NewSet(socketio.NewServer, provideSocketIOServer)
-
-// handlersSet wires every per-event handler and aggregates them into a
-// []Registrar that main installs after Wire builds the graph. Adding a
-// new event = one use case constructor + one handler constructor +
-// extending provideRegistrars to include it.
-var handlersSet = wire.NewSet(heartbeat.NewUseCase, handler.NewHeartbeatHandler, chatjoin.NewService, wire.Bind(new(chatjoin.UseCase), new(*chatjoin.Service)), chatjoin2.NewHandler, chatleave.NewService, wire.Bind(new(chatleave.UseCase), new(*chatleave.Service)), chatleave2.NewHandler, chattypingstart.NewService, wire.Bind(new(chattypingstart.UseCase), new(*chattypingstart.Service)), chattypingstart2.NewHandler, chattypingend.NewService, wire.Bind(new(chattypingend.UseCase), new(*chattypingend.Service)), chattypingend2.NewHandler, directmessagevalidator.NewService, wire.Bind(new(directmessage.DirectMessageSendValidator), new(*directmessagevalidator.Service)), uuid.NewV7Generator, wire.Bind(new(directmessage.MessageIDGenerator), new(*uuid.UUIDv7Generator)), wire.Bind(new(devicebootstrap.SessionIDGenerator), new(*uuid.UUIDv7Generator)), directmessageresponse.NewService, wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponse.Service)), socketerror.NewService, wire.Bind(new(socketio2.SocketErrorResponder), new(*socketerror.Service)), directmessagedelivery.NewService, wire.Bind(new(directmessage.DirectMessageDeliveryDispatcher), new(*directmessagedelivery.Service)), directmessagenotification.NewService, wire.Bind(new(directmessage.MessageNotificationProcessor), new(*directmessagenotification.Service)), directmessagesendersync.NewService, wire.Bind(new(directmessage.SenderDeviceSyncDispatcher), new(*directmessagesendersync.Service)), directmessagesend.NewHandler, directmessagedeliveredackvalidator.NewService, wire.Bind(new(directmessage.DirectMessageDeliveredAckValidator), new(*directmessagedeliveredackvalidator.Service)), messagestatecursor.NewService, wire.Bind(new(messagestatecursor.CursorChecker), new(*messagestatecursor.Service)), messagestatepublisher.NewService, wire.Bind(new(port.MessageStatePublisher), new(*messagestatepublisher.Service)), directmessagedeliveredack.NewHandler, directmessageseenackvalidator.NewService, wire.Bind(new(directmessage.DirectMessageSeenAckValidator), new(*directmessageseenackvalidator.Service)), directmessageseenack.NewHandler, directmessagedeleteformesyncvalidator.NewService, wire.Bind(new(directmessage.DirectMessageDeleteForMeSyncValidator), new(*directmessagedeleteformesyncvalidator.Service)), directmessagedeleteformesync.NewService, wire.Bind(new(directmessage.DirectMessageDeleteForMeSyncDispatcher), new(*directmessagedeleteformesync.Service)), directmessagedeleteformesync2.NewHandler, directmessagedeleteforeveryonesyncvalidator.NewService, wire.Bind(new(directmessage.DirectMessageDeleteForEveryoneSyncValidator), new(*directmessagedeleteforeveryonesyncvalidator.Service)), directmessagedeleteforeveryonesync.NewService, wire.Bind(new(directmessage.DirectMessageDeleteForEveryoneSyncDispatcher), new(*directmessagedeleteforeveryonesync.Service)), directmessagedeleteforeveryonesync2.NewHandler, directmessageclearsyncvalidator.NewService, wire.Bind(new(directmessage.DirectMessageClearSyncValidator), new(*directmessageclearsyncvalidator.Service)), directmessageclearsync.NewService, wire.Bind(new(directmessage.DirectMessageClearSyncDispatcher), new(*directmessageclearsync.Service)), directmessageclearsync2.NewHandler, pinchatsyncvalidator.NewService, wire.Bind(new(pinchat.PinChatSyncValidator), new(*pinchatsyncvalidator.Service)), pinchatsync.NewService, wire.Bind(new(pinchat.PinChatSyncDispatcher), new(*pinchatsync.Service)), pinchatsync2.NewHandler, archivechatsyncvalidator.NewService, wire.Bind(new(archivechat.ArchiveChatSyncValidator), new(*archivechatsyncvalidator.Service)), archivechatsync.NewService, wire.Bind(new(archivechat.ArchiveChatSyncDispatcher), new(*archivechatsync.Service)), archivechatsync2.NewHandler, directmessagedeletechatsyncvalidator.NewService, wire.Bind(new(directmessage.DirectMessageDeleteChatSyncValidator), new(*directmessagedeletechatsyncvalidator.Service)), directmessagedeletechatsync.NewService, wire.Bind(new(directmessage.DirectMessageDeleteChatSyncDispatcher), new(*directmessagedeletechatsync.Service)), directmessagedeletechatsync2.NewHandler, editdirectmessagevalidator.NewService, wire.Bind(new(directmessage.EditDirectMessageValidator), new(*editdirectmessagevalidator.Service)), editdirectmessagedelivery.NewService, wire.Bind(new(directmessage.EditDirectMessageDeliveryDispatcher), new(*editdirectmessagedelivery.Service)), editdirectmessagesendersync.NewService, wire.Bind(new(directmessage.EditDirectMessageSenderSyncDispatcher), new(*editdirectmessagesendersync.Service)), editdirectmessage.NewHandler, userpresenceupdate.NewService, wire.Bind(new(userpresenceupdate.UseCase), new(*userpresenceupdate.Service)), userpresenceupdate2.NewHandler, userpresencecontacts.NewService, wire.Bind(new(userpresencecontacts.UseCase), new(*userpresencecontacts.Service)), userpresencecontacts2.NewHandler, getmydevices.NewHandler, getuserdevices.NewHandler, getmyfulldevices.NewHandler, callstartvalidator.NewService, wire.Bind(new(call.StartCallValidator), new(*callstartvalidator.Service)), wire.Bind(new(call.CallRoomIDGenerator), new(*uuid.UUIDv7Generator)), callstate.NewService, wire.Bind(new(call.CallStateStore), new(*callstate.Service)), callpeerconnectionquality.NewService, wire.Bind(new(call.PeerConnectionQualityFanOut), new(*callpeerconnectionquality.Service)), callincomingnotification.NewService, wire.Bind(new(call.CallIncomingNotificationProcessor), new(*callincomingnotification.Service)), callstart.NewHandler, callrejectvalidator.NewService, wire.Bind(new(call.RejectCallValidator), new(*callrejectvalidator.Service)), callreject.NewHandler, callringingacceptedvalidator.NewService, wire.Bind(new(call.RingingAcceptedCallValidator), new(*callringingacceptedvalidator.Service)), callringingaccepted.NewHandler, callacceptvalidator.NewService, wire.Bind(new(call.AcceptCallValidator), new(*callacceptvalidator.Service)), callaccept.NewHandler, calljoinwithwebrtcvalidator.NewService, wire.Bind(new(call.JoinWithWebRTCValidator), new(*calljoinwithwebrtcvalidator.Service)), calljoinwithwebrtc.NewHandler, callconnectwebrtcvalidator.NewService, wire.Bind(new(call.ConnectWebRtcValidator), new(*callconnectwebrtcvalidator.Service)), callconnectwebrtc.NewHandler, callrestarticevalidator.NewService, wire.Bind(new(call.RestartIceValidator), new(*callrestarticevalidator.Service)), callrestartice.NewHandler, callproducevalidator.NewService, wire.Bind(new(call.ProduceValidator), new(*callproducevalidator.Service)), callproduce.NewHandler, callconsumevalidator.NewService, wire.Bind(new(call.ConsumeValidator), new(*callconsumevalidator.Service)), callconsume.NewHandler, callsetpreferredlayersvalidator.NewService, wire.Bind(new(call.SetPreferredLayersValidator), new(*callsetpreferredlayersvalidator.Service)), callsetpreferredlayers.NewHandler, callgetproducersvalidator.NewService, wire.Bind(new(call.GetProducersValidator), new(*callgetproducersvalidator.Service)), callgetproducers.NewHandler, callmutetogglevalidator.NewService, wire.Bind(new(call.MuteToggleValidator), new(*callmutetogglevalidator.Service)), callmutetoggle.NewHandler, callstatusvalidator.NewService, wire.Bind(new(call.CallStatusValidator), new(*callstatusvalidator.Service)), callstatus.NewHandler, callreconnectedvalidator.NewService, wire.Bind(new(call.ReconnectedCallValidator), new(*callreconnectedvalidator.Service)), callreconnected.NewHandler, callleavedvalidator.NewService, wire.Bind(new(call.EndCallValidator), new(*callleavedvalidator.Service)), callendednotification.NewService, wire.Bind(new(call.CallEndedNotificationProcessor), new(*callendednotification.Service)), callleaved.NewHandler, provideRegistrars)
-
-// grpcSet wires the gRPC connection manager and every per-service
-// client adapter. Adding a new gRPC service: append its New
-// constructor and the matching wire.Bind for its port. Nothing else
-// in this file needs to change.
-var grpcSet = wire.NewSet(manager.New, userpresence.New, wire.Bind(new(port.UserPresenceClient), new(*userpresence.Client)), useraccount.New, wire.Bind(new(port.UserAccountClient), new(*useraccount.Client)), media.New, wire.Bind(new(port.MediaClient), new(*media.Client)), userdevicecache.New, wire.Bind(new(port.UserDeviceCacheClient), new(*userdevicecache.Client)), deviceeventstoreclient.New, wire.Bind(new(port.DeviceEventStoreClient), new(*deviceeventstoreclient.Client)), messagestateclient.New, wire.Bind(new(port.MessageStateClient), new(*messagestateclient.Client)), groupclient.New, wire.Bind(new(port.GroupInternalClient), new(*groupclient.Client)))
-
-// asyncSet wires the bounded worker pool that backs the AsyncRunner
-// port. The use case depends only on the port; replacing the pool with
-// a queue-backed runner later is one swap here.
-var asyncSet = wire.NewSet(async.New, wire.Bind(new(port.AsyncRunner), new(*async.Runner)))
-
-// kafkaConsumerSet wires the reusable Kafka consumer framework: every
-// per-topic handler implementing port.TopicHandler, the aggregator
-// that gathers them into a slice, and the ConsumerRunner that owns
-// the Sarama lifecycle. Adding a new consumer = append a constructor
-// here AND a parameter to provideTopicHandlers; nothing else changes.
-var kafkaConsumerSet = wire.NewSet(usercontactsupdated.NewHandler, userblockingevents.NewHandler, useraccountsettings.NewHandler, keybundleopklow.NewHandler, userdeviceschanged.NewHandler, usersessionslogoutrequested.NewHandler, sendnotification.NewConsumer, userprofilepictureevents.NewHandler, userprofilepictureevents.NewSyncHandler, wire.Bind(
-	new(userprofilepictureevents.ProfilePictureEventHandler),
-	new(*userprofilepictureevents.SyncHandler),
-), groupevent.NewHandler, provideTopicHandlers, kafka.NewConsumerRunner,
-)
-
-// natsConsumerSet wires inbound NATS SubjectHandlers (QueueSubscribe
-// under NATS_CONSUMER_QUEUE_GROUP). Presence fan-out moved here from
-// Kafka; adding a new NATS consumer = append constructor here AND a
-// parameter to provideSubjectHandlers.
-var natsConsumerSet = wire.NewSet(provideUserPresenceSubject, userpresence2.NewHandler, provideMediaEventSubject, mediaevent.NewHandler, provideSubjectHandlers, natsinfra.NewConsumerRunner)
-
-// applicationServicesSet wires the reusable application-layer services
-// (cache-first orchestrators that compose ports). Future consumers
-// inject the interface; future services append a constructor + binding
-// here.
-var applicationServicesSet = wire.NewSet(account.NewService, wire.Bind(new(account.UserAccountService), new(*account.Service)), userblock.NewService, wire.Bind(new(userblock.UserBlockService), new(*userblock.Service)), userpresence3.NewService, wire.Bind(new(userpresence3.UserPresenceService), new(*userpresence3.Service)), usercontact.NewService, wire.Bind(new(usercontact.UserContactService), new(*usercontact.Service)), groupinfo.NewService, wire.Bind(new(groupinfo.GroupInfoService), new(*groupinfo.Service)), privacypolicy.NewService, wire.Bind(new(privacypolicy.PrivacyPolicyService), new(*privacypolicy.Service)), presenceresolver.NewService, wire.Bind(new(presenceresolver.PresenceResolver), new(*presenceresolver.Service)), typingbroadcaster.NewService, wire.Bind(new(typingbroadcaster.TypingBroadcaster), new(*typingbroadcaster.Service)), devicesequence.NewService, deviceeventstorepublisher.NewService, devicecheckpointpublisher.NewService, wire.Bind(new(eventdispatcher.Publisher), new(*deviceeventstorepublisher.Service)), eventdispatcher.NewService, devicemessage.NewService, devicechat.NewService, provideWireTransformerRegistry, devicereplay.NewService, devicesync.NewService, devicesyncnext.NewHandler, devicebootstrap.NewService, wire.Bind(new(devicebootstrap.BootstrapService), new(*devicebootstrap.Service)), provideChatsBatchSize, provideBootstrapEstimatedSecondsPerBatch, provideBootstrapTimeout, syncdevicerequestbootstrap.NewHandler, syncdevicebootstrapaccepted.NewHandler, syncdevicebootstrapbatch.NewHandler, syncdevicebootstrapsessioninfo.NewHandler, syncdevicebootstrapgetconversions.NewHandler, syncdevicebootstrapcompleted.NewHandler, devicecheckpoint2.NewService, usercachebootstrap.NewService, wire.Bind(new(usercachebootstrap.UserCacheBootstrapService), new(*usercachebootstrap.Service)), userdevicequery.NewService, wire.Bind(new(userdevicequery.UserDeviceQueryService), new(*userdevicequery.Service)), messagestatequerysvc.NewService, wire.Bind(new(messagestatequerysvc.MessageStateQueryService), new(*messagestatequerysvc.Service)), useronlinedevices.NewService, wire.Bind(new(useronlinedevices.UserOnlineDevicesService), new(*useronlinedevices.Service)), userupdatedevices.NewService, wire.Bind(new(userdevice.DevicesChangedFanOut), new(*userupdatedevices.Service)), groupstatechanged.NewService, wire.Bind(new(group.StateChangedFanOut), new(*groupstatechanged.Service)), sessionlogout.NewService, wire.Bind(new(session.LogoutFanOut), new(*sessionlogout.Service)), adminonlinedevice.NewService, wire.Bind(new(adminonlinedevice.AdminOnlineDeviceService), new(*adminonlinedevice.Service)), push.NewProvider, wire.Bind(new(port.NotificationProvider), new(*push.Provider)), notificationdispatcher.NewService, notificationhandler.NewService, notificationpublisher.NewService, socketsession.NewSocketSessionStore, socketsession.NewSocketAuthValidator, disconnect.NewService, wire.Bind(new(disconnect.Handler), new(*disconnect.Service)), provideIdentifyAckConfig, identify.NewHandler)
-
-var appSet = wire.NewSet(wire.Struct(new(app), "*"))

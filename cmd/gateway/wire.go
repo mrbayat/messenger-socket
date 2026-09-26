@@ -182,7 +182,6 @@ import (
 // configSet provides the root Config and pulls each sub-config out so
 // individual adapters depend on just what they need (DIP).
 var configSet = wire.NewSet(
-	config.Load,
 	config.AppCfg,
 	config.RedisCfg,
 	config.KafkaCfg,
@@ -919,7 +918,7 @@ var applicationServicesSet = wire.NewSet(
 
 var appSet = wire.NewSet(wire.Struct(new(app), "*"))
 
-func initializeApp(ctx context.Context) (*app, func(), error) {
+func initializeApp(ctx context.Context, cfg *config.Config) (*app, func(), error) {
 	wire.Build(configSet, infraSet, gatewaySet, routingSet, handlersSet, grpcSet, asyncSet, applicationServicesSet, kafkaConsumerSet, natsConsumerSet, appSet)
 	return nil, nil, nil
 }

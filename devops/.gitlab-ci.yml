@@ -1,7 +1,7 @@
 image: registry.hamdocker.ir/matfa/docker-images/docker:27.5.1
 
 variables:
-  APP_DIR_STAGE: '/opt/messenger/backend/socket-gateway-service'
+  APP_DIR: '/opt/messenger/backend/socket-gateway-service'
 
   DOCKER_FILE: 'devops/dockerfiles/Dockerfile'
   BASE_IMAGE_STAGE: 'docker-images/software-project/messenger/backend/socket-gateway-service/stage'
@@ -9,8 +9,8 @@ variables:
   ############################################################################################################
 
 stages:
-  - startup-stage-pipeline
-  - deploy-stage-pipeline
+  - startup-develop-pipeline
+  - deploy-develop-pipeline
 
   - startup-qa-pipeline
   - deploy-qa-pipeline
@@ -18,8 +18,8 @@ stages:
   ############################################################################################################
 
 include:
-  - local: 'devops/pipes-stage/startup.pipeline.yml'
-  - local: 'devops/pipes-stage/deploy.pipeline.yml'
+  - local: 'devops/pipes-develop/startup.pipeline.yml'
+  - local: 'devops/pipes-develop/deploy.pipeline.yml'
 
   - local: 'devops/pipes-qa/startup.pipeline.yml'
   - local: 'devops/pipes-qa/deploy.pipeline.yml'

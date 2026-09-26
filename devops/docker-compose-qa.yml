@@ -1,15 +1,26 @@
 services:
   socket-gateway-service:
     image: APPLICATION_IMAGE
-  #  container_name: socket-gateway-service
     restart: always
     networks:
       - shared_network
     extra_hosts:
-      - 'media-service:172.19.128.111'      
-    volumes:
-      - ./.env:/app/.env
-      
+      - 'media-service:172.19.128.111'
+    environment:
+      APP_ENV: ${APP_ENV}
+      CONFKIT_SERVICE: ${CONFKIT_SERVICE}
+      VAULT_ADDR: ${VAULT_ADDR}
+      CONFKIT_PREFIX: ${CONFKIT_PREFIX}
+      CONFKIT_KV_MOUNT: ${CONFKIT_KV_MOUNT}
+      VAULT_ROLE_ID: ${VAULT_ROLE_ID}
+    secrets:
+      - source: gateway_secret_id
+        target: /run/secrets/vault_secret_id
+
+secrets:
+  gateway_secret_id:
+    file: /opt/messenger/secrets/socket-gateway-service
+
 networks:
   shared_network:
     external: true

@@ -2,14 +2,10 @@ package config
 
 import (
 	"time"
-
-	"github.com/spf13/viper"
 )
 
-// DefaultRoutingConfig is the permanent Viper SetDefault source for
-// ROUTING_* (same pattern as RATELIMIT_*). Load() binds envKeys, applies
-// these defaults, unmarshals into Config.Routing, then Validate() —
-// env overrides always win. Not a temporary cutover stub.
+// DefaultRoutingConfig is the documented baseline for routing tunables.
+// YAML files copy these values; Validate() still rejects out-of-range input.
 //
 // Sources (not arbitrary):
 //
@@ -43,26 +39,4 @@ func DefaultRoutingConfig() RoutingConfig {
 		DedupTTL:                30 * time.Second,
 		DedupMax:                1_000_000,
 	}
-}
-
-// setRoutingDefaults applies DefaultRoutingConfig() through Viper so unset
-// ROUTING_* env vars still produce a Validate()-passing config.
-func setRoutingDefaults(v *viper.Viper) {
-	d := DefaultRoutingConfig()
-	v.SetDefault("ROUTING_NODE_ID", d.NodeID)
-	v.SetDefault("ROUTING_INBOX_SHARDS", d.InboxShards)
-	v.SetDefault("ROUTING_INBOX_QUEUE_SIZE", d.InboxQueueSize)
-	v.SetDefault("ROUTING_LEASE_TTL", d.LeaseTTL.String())
-	v.SetDefault("ROUTING_LEASE_RENEW", d.LeaseRenew.String())
-	v.SetDefault("ROUTING_REAP_GRACE", d.ReapGrace.String())
-	v.SetDefault("ROUTING_REAP_SCAN", d.ReapScan.String())
-	v.SetDefault("ROUTING_REAP_LOCK_TTL", d.ReapLockTTL.String())
-	v.SetDefault("ROUTING_CONN_TTL", d.ConnTTL.String())
-	v.SetDefault("ROUTING_CONN_REFRESH_WINDOW", d.ConnRefreshWindow.String())
-	v.SetDefault("ROUTING_EXPECTED_CLIENT_HEARTBEAT", d.ExpectedClientHeartbeat.String())
-	v.SetDefault("ROUTING_MIN_TTL_FACTOR", d.MinTTLFactor)
-	v.SetDefault("ROUTING_RESOLVE_CACHE_TTL", d.ResolveCacheTTL.String())
-	v.SetDefault("ROUTING_RESOLVE_CACHE_MAX", d.ResolveCacheMax)
-	v.SetDefault("ROUTING_DEDUP_TTL", d.DedupTTL.String())
-	v.SetDefault("ROUTING_DEDUP_MAX", d.DedupMax)
 }

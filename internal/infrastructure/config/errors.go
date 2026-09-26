@@ -1,5 +1,4 @@
-// Package config loads and validates runtime configuration from environment
-// variables (and an optional .env file) into strongly typed structs.
+// Package config holds runtime configuration structs consumed by adapters.
 package config
 
 import (

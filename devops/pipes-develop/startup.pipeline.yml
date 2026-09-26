@@ -1,9 +1,8 @@
-startup-stage:
-  stage: startup-stage-pipeline
+startup-develop:
+  stage: startup-develop-pipeline
   tags:
     - matfa-software-project
   script:
-  #  - exec &>/dev/null
     - |
       if [ -z "$PRIVATE_DOCKER_REGISTRY" ]; then
         echo "❌ PRIVATE_DOCKER_REGISTRY is empty!"
@@ -15,16 +14,31 @@ startup-stage:
         exit 1
       fi
 
-      if [ -z "$APPLICATION_STAGE_CONFIG" ]; then
-        echo "❌ APPLICATION_STAGE_CONFIG is empty!"
+      if [ -z "$APPLICATION_DEVELOP_CONFIG" ]; then
+        echo "❌ APPLICATION_DEVELOP_CONFIG is empty!"
         exit 1
       fi
 
     - echo "$PRIVATE_DOCKER_REGISTRY" | base64 -d > docker.env
     - source docker.env
 
-    - echo "$APPLICATION_STAGE_CONFIG" | base64 -d > app.env
+    - echo "$APPLICATION_DEVELOP_CONFIG" | base64 -d > app.env
+    - set -o allexport
     - source app.env
+    - set +o allexport
+
+    - |
+      for key in APP_ENV CONFKIT_SERVICE VAULT_ADDR CONFKIT_PREFIX CONFKIT_KV_MOUNT VAULT_ROLE_ID APP_DIR; do
+        eval "val=\$$key"
+        if [ -z "$val" ]; then
+          echo "❌ $key is empty in APPLICATION_DEVELOP_CONFIG!"
+          exit 1
+        fi
+      done
+      if [ "$APP_ENV" != "develop" ]; then
+        echo "❌ APP_ENV must be develop for this pipeline"
+        exit 1
+      fi
 
     - echo "$MESSENGER_DEVELOP_SERVER" | base64 -d > server_credentials.env
     - source server_credentials.env
@@ -32,7 +46,7 @@ startup-stage:
     - export SSH_SERVER_PORT=$SSH_SERVER_PORT
     - export SSH_SERVER_HOST=$SSH_SERVER_HOST
     - export SSH_SERVER_PASSPHRASE=$SSH_SERVER_PASSPHRASE
-    
+
     - echo "SSH_SERVER_HOST=$SSH_SERVER_HOST" > server.env
     - echo "SSH_SERVER_PASSPHRASE=$SSH_SERVER_PASSPHRASE" >> server.env
     - echo "SSH_SERVER_PORT=$SSH_SERVER_PORT" >> server.env
@@ -45,4 +59,4 @@ startup-stage:
       - app.env
     expire_in: 1h
   only:
-    - stage
+    - develop

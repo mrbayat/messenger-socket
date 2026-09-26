@@ -1,0 +1,222 @@
+server:
+  internal_port: 80
+  run_mode: debug
+
+identity:
+  service_name: socket-gateway-service
+  environment: qa
+
+otel:
+  service_name: websocket-gateway
+  namespace: messaging
+  deployment_environment: qa
+  otlp_insecure: true
+  traces_sampler_arg: 1.0
+
+redis:
+  pool_size: 100
+  min_idle_conns: 10
+
+kafka:
+  client_id: api-gateway-socket
+  consumer_group: gateway-group
+  sasl_enabled: true
+  sasl_mechanism: PLAIN
+  tls_enabled: false
+  tls_insecure_skip_verify: false
+
+nats:
+  client_name: socket-gateway
+  connect_timeout: 10s
+  reconnect_wait: 2s
+  max_reconnects: -1
+  ping_interval: 20s
+  consumer_queue_group: socket-gateway
+  device_heartbeat_subject: presence.device.heartbeat
+  device_online_subject: presence.device.online
+  device_offline_subject: presence.device.offline
+  user_presence_subject: presence.user
+  media_event_subject: media.events.>
+
+socketio:
+  path: /socket.io/
+  ping_interval: 45s
+  ping_timeout: 40s
+  max_http_buffer_size: 1048576
+  websocket_only: true
+  cors_allowed_origins:
+    - "*"
+  cors_allow_credentials: true
+  adapter_channel_prefix: socket.io
+
+grpc:
+  resilience:
+    retry:
+      enabled: true
+      max_attempts: 4
+      initial_backoff: 100ms
+      max_backoff: 2s
+      backoff_multiplier: 2.0
+      jitter: full
+      per_attempt_timeout: 0s
+      retryable_codes:
+        - UNAVAILABLE
+        - DEADLINE_EXCEEDED
+    breaker:
+      enabled: true
+      failure_threshold: 5
+      success_threshold: 2
+      open_timeout: 10s
+      half_open_max_requests: 1
+      request_timeout: 0s
+      trip_codes:
+        - UNAVAILABLE
+        - DEADLINE_EXCEEDED
+        - INTERNAL
+        - UNKNOWN
+        - DATA_LOSS
+        - RESOURCE_EXHAUSTED
+  user_presence:
+    host: user-presence-service
+    port: 80
+    timeout: 5s
+    keepalive_time: 60s
+    keepalive_timeout: 20s
+    keepalive_permit_without_stream: false
+    insecure: true
+  user_account:
+    host: user-account-service
+    port: 80
+    timeout: 5s
+    keepalive_time: 60s
+    keepalive_timeout: 20s
+    keepalive_permit_without_stream: false
+    insecure: true
+  media:
+    host: media-service
+    port: 5400
+    timeout: 5s
+    keepalive_time: 60s
+    keepalive_timeout: 20s
+    keepalive_permit_without_stream: false
+    insecure: true
+  user_device_cache:
+    host: signal-keys-service
+    port: 8090
+    timeout: 5s
+    keepalive_time: 60s
+    keepalive_timeout: 20s
+    keepalive_permit_without_stream: false
+    insecure: true
+  device_event_store:
+    host: device-event-store-service
+    port: 80
+    timeout: 5s
+    keepalive_time: 30s
+    keepalive_timeout: 10s
+    keepalive_permit_without_stream: false
+    insecure: true
+  message_state:
+    host: message-state-service
+    port: 80
+    timeout: 5s
+    keepalive_time: 30s
+    keepalive_timeout: 10s
+    keepalive_permit_without_stream: false
+    insecure: true
+  group:
+    host: group-service
+    port: 80
+    timeout: 5s
+    keepalive_time: 30s
+    keepalive_timeout: 10s
+    keepalive_permit_without_stream: false
+    insecure: true
+
+async_runner:
+  task_timeout: 5s
+  shutdown_grace: 10s
+  workers: 64
+  queue_size: 10000
+
+notification_buffer:
+  size: 100
+  flush_interval: 200ms
+  shutdown_timeout: 5s
+
+device_replay:
+  batch_size: 100
+
+bootstrap:
+  last_message_count: 30
+  chats_batch_size: 5
+  estimated_seconds_per_batch: 2
+  estimated_duration_max: 15
+  timeout_seconds: 10
+
+identify:
+  heartbeat_interval_ms: 30000
+  initial_delay_ms: 1000
+  max_delay_ms: 2000
+  backoff_multiplier: 2
+  jitter_percentage: 20
+  max_attempts: 0
+  contacts_max_phone_numbers: 300
+
+auth:
+  access_token_expiry_grace_period: 3m
+
+ratelimit:
+  enabled: true
+  lease_batch: 8
+  lease_ttl: 1s
+  l2_timeout: 50ms
+  key_ttl: 10m
+  l1_max_keys: 1000000
+  l1_sweep_interval: 30s
+  ip_multiplier: 3
+  user_id_header: X-User-Id
+  real_ip_header: X-Real-Ip
+  reject_on_missing_user: true
+  deny_log_sample_n: 100
+  fail_open_log_sample_n: 20
+  send_capacity: 10
+  send_refill_per_sec: 5
+  mutate_capacity: 5
+  mutate_refill_per_sec: 1
+  signal_capacity: 30
+  signal_refill_per_sec: 20
+  read_capacity: 5
+  read_refill_per_sec: 1
+  room_capacity: 10
+  room_refill_per_sec: 2
+  auth_capacity: 5
+  auth_refill_per_sec: 0.5
+  bootstrap_capacity: 30
+  bootstrap_refill_per_sec: 5
+  bootstrap_transfer_capacity: 200
+  bootstrap_transfer_refill_per_sec: 50
+  call_init_capacity: 10
+  call_init_refill_per_sec: 3
+  call_signal_capacity: 50
+  call_signal_refill_per_sec: 40
+  default_capacity: 0
+  default_refill_per_sec: 0
+
+routing:
+  node_id: ""
+  inbox_shards: 4
+  inbox_queue_size: 2048
+  lease_ttl: 15s
+  lease_renew: 5s
+  reap_grace: 10s
+  reap_scan: 10s
+  reap_lock_ttl: 20s
+  conn_ttl: 100s
+  conn_refresh_window: 5s
+  expected_client_heartbeat: 30s
+  min_ttl_factor: 2
+  resolve_cache_ttl: 2s
+  resolve_cache_max: 100000
+  dedup_ttl: 30s
+  dedup_max: 1000000

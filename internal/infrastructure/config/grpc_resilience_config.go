@@ -4,7 +4,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spf13/viper"
 	"google.golang.org/grpc/codes"
 )
 
@@ -35,53 +34,6 @@ type BreakerPolicyConfig struct {
 	HalfOpenMaxRequests int
 	RequestTimeout      time.Duration
 	TripCodes           []string // UPPER_SNAKE gRPC code names
-}
-
-// resilienceSuffixes are the env-key suffixes shared by the global
-// (prefix "GRPC") and every per-service block. Kept in one place so the
-// binder, the defaults, and the readers can never drift.
-var resilienceSuffixes = []string{
-	"_RESILIENCE_RETRY_ENABLED",
-	"_RESILIENCE_RETRY_MAX_ATTEMPTS",
-	"_RESILIENCE_RETRY_INITIAL_BACKOFF",
-	"_RESILIENCE_RETRY_MAX_BACKOFF",
-	"_RESILIENCE_RETRY_BACKOFF_MULTIPLIER",
-	"_RESILIENCE_RETRY_JITTER",
-	"_RESILIENCE_RETRY_PER_ATTEMPT_TIMEOUT",
-	"_RESILIENCE_RETRY_RETRYABLE_CODES",
-	"_RESILIENCE_BREAKER_ENABLED",
-	"_RESILIENCE_BREAKER_FAILURE_THRESHOLD",
-	"_RESILIENCE_BREAKER_SUCCESS_THRESHOLD",
-	"_RESILIENCE_BREAKER_OPEN_TIMEOUT",
-	"_RESILIENCE_BREAKER_HALF_OPEN_MAX_REQUESTS",
-	"_RESILIENCE_BREAKER_REQUEST_TIMEOUT",
-	"_RESILIENCE_BREAKER_TRIP_CODES",
-}
-
-// resiliencePrefixes are the env-key prefixes carrying resilience config:
-// "GRPC" for the process-wide defaults, plus one per downstream service
-// for optional overrides.
-var resiliencePrefixes = []string{
-	"GRPC",
-	"USER_PRESENCE_GRPC",
-	"USER_ACCOUNT_GRPC",
-	"MEDIA_GRPC",
-	"USER_DEVICE_CACHE_GRPC",
-	"DEVICE_EVENT_STORE_GRPC",
-	"GROUP_GRPC",
-}
-
-// resilienceEnvKeys returns every resilience env var (global + per-service
-// overrides) so Load can BindEnv them. Generated rather than listed so
-// adding a service or a knob touches exactly one slice above.
-func resilienceEnvKeys() []string {
-	keys := make([]string, 0, len(resiliencePrefixes)*len(resilienceSuffixes))
-	for _, p := range resiliencePrefixes {
-		for _, s := range resilienceSuffixes {
-			keys = append(keys, p+s)
-		}
-	}
-	return keys
 }
 
 // validJitters is the accepted set for RetryPolicyConfig.Jitter.
@@ -147,131 +99,6 @@ func (c BreakerPolicyConfig) Validate(prefix string) error {
 		}
 	}
 	return nil
-}
-
-// loadResilience reads a service's retry + breaker policy, resolving each
-// field from its per-service override key (prefix+"_RESILIENCE_...") and
-// falling back to the already-resolved global default when the override
-// is unset. Passing the globals in (rather than re-reading GRPC_RESILIENCE
-// keys per service) keeps the fallback in one place.
-func loadResilience(v *viper.Viper, prefix string, gr RetryPolicyConfig, gb BreakerPolicyConfig) (RetryPolicyConfig, BreakerPolicyConfig) {
-	rp := prefix + "_RESILIENCE_RETRY"
-	retry := RetryPolicyConfig{
-		Enabled:           resolveBool(v, rp+"_ENABLED", gr.Enabled),
-		MaxAttempts:       resolveInt(v, rp+"_MAX_ATTEMPTS", gr.MaxAttempts),
-		InitialBackoff:    resolveDuration(v, rp+"_INITIAL_BACKOFF", gr.InitialBackoff),
-		MaxBackoff:        resolveDuration(v, rp+"_MAX_BACKOFF", gr.MaxBackoff),
-		BackoffMultiplier: resolveFloat(v, rp+"_BACKOFF_MULTIPLIER", gr.BackoffMultiplier),
-		Jitter:            resolveString(v, rp+"_JITTER", gr.Jitter),
-		PerAttemptTimeout: resolveDuration(v, rp+"_PER_ATTEMPT_TIMEOUT", gr.PerAttemptTimeout),
-		RetryableCodes:    resolveCSV(v, rp+"_RETRYABLE_CODES", gr.RetryableCodes),
-	}
-
-	bp := prefix + "_RESILIENCE_BREAKER"
-	breaker := BreakerPolicyConfig{
-		Enabled:             resolveBool(v, bp+"_ENABLED", gb.Enabled),
-		FailureThreshold:    resolveInt(v, bp+"_FAILURE_THRESHOLD", gb.FailureThreshold),
-		SuccessThreshold:    resolveInt(v, bp+"_SUCCESS_THRESHOLD", gb.SuccessThreshold),
-		OpenTimeout:         resolveDuration(v, bp+"_OPEN_TIMEOUT", gb.OpenTimeout),
-		HalfOpenMaxRequests: resolveInt(v, bp+"_HALF_OPEN_MAX_REQUESTS", gb.HalfOpenMaxRequests),
-		RequestTimeout:      resolveDuration(v, bp+"_REQUEST_TIMEOUT", gb.RequestTimeout),
-		TripCodes:           resolveCSV(v, bp+"_TRIP_CODES", gb.TripCodes),
-	}
-	return retry, breaker
-}
-
-// loadGlobalResilience reads the process-wide GRPC_RESILIENCE_* defaults.
-// These keys carry viper SetDefault values, so every field is always
-// populated; per-service loads fall back to the result.
-func loadGlobalResilience(v *viper.Viper) (RetryPolicyConfig, BreakerPolicyConfig) {
-	retry := RetryPolicyConfig{
-		Enabled:           v.GetBool("GRPC_RESILIENCE_RETRY_ENABLED"),
-		MaxAttempts:       v.GetInt("GRPC_RESILIENCE_RETRY_MAX_ATTEMPTS"),
-		InitialBackoff:    v.GetDuration("GRPC_RESILIENCE_RETRY_INITIAL_BACKOFF"),
-		MaxBackoff:        v.GetDuration("GRPC_RESILIENCE_RETRY_MAX_BACKOFF"),
-		BackoffMultiplier: v.GetFloat64("GRPC_RESILIENCE_RETRY_BACKOFF_MULTIPLIER"),
-		Jitter:            v.GetString("GRPC_RESILIENCE_RETRY_JITTER"),
-		PerAttemptTimeout: v.GetDuration("GRPC_RESILIENCE_RETRY_PER_ATTEMPT_TIMEOUT"),
-		RetryableCodes:    splitCSV(v.GetString("GRPC_RESILIENCE_RETRY_RETRYABLE_CODES")),
-	}
-	breaker := BreakerPolicyConfig{
-		Enabled:             v.GetBool("GRPC_RESILIENCE_BREAKER_ENABLED"),
-		FailureThreshold:    v.GetInt("GRPC_RESILIENCE_BREAKER_FAILURE_THRESHOLD"),
-		SuccessThreshold:    v.GetInt("GRPC_RESILIENCE_BREAKER_SUCCESS_THRESHOLD"),
-		OpenTimeout:         v.GetDuration("GRPC_RESILIENCE_BREAKER_OPEN_TIMEOUT"),
-		HalfOpenMaxRequests: v.GetInt("GRPC_RESILIENCE_BREAKER_HALF_OPEN_MAX_REQUESTS"),
-		RequestTimeout:      v.GetDuration("GRPC_RESILIENCE_BREAKER_REQUEST_TIMEOUT"),
-		TripCodes:           splitCSV(v.GetString("GRPC_RESILIENCE_BREAKER_TRIP_CODES")),
-	}
-	return retry, breaker
-}
-
-// setResilienceDefaults registers the process-wide GRPC_RESILIENCE_*
-// defaults. Per-service override keys deliberately have NO default so an
-// unset override means "inherit the global".
-func setResilienceDefaults(v *viper.Viper) {
-	v.SetDefault("GRPC_RESILIENCE_RETRY_ENABLED", true)
-	v.SetDefault("GRPC_RESILIENCE_RETRY_MAX_ATTEMPTS", 4)
-	v.SetDefault("GRPC_RESILIENCE_RETRY_INITIAL_BACKOFF", "100ms")
-	v.SetDefault("GRPC_RESILIENCE_RETRY_MAX_BACKOFF", "2s")
-	v.SetDefault("GRPC_RESILIENCE_RETRY_BACKOFF_MULTIPLIER", 2.0)
-	v.SetDefault("GRPC_RESILIENCE_RETRY_JITTER", "full")
-	v.SetDefault("GRPC_RESILIENCE_RETRY_PER_ATTEMPT_TIMEOUT", "0s")
-	v.SetDefault("GRPC_RESILIENCE_RETRY_RETRYABLE_CODES", "UNAVAILABLE,DEADLINE_EXCEEDED")
-
-	v.SetDefault("GRPC_RESILIENCE_BREAKER_ENABLED", true)
-	v.SetDefault("GRPC_RESILIENCE_BREAKER_FAILURE_THRESHOLD", 5)
-	v.SetDefault("GRPC_RESILIENCE_BREAKER_SUCCESS_THRESHOLD", 2)
-	v.SetDefault("GRPC_RESILIENCE_BREAKER_OPEN_TIMEOUT", "10s")
-	v.SetDefault("GRPC_RESILIENCE_BREAKER_HALF_OPEN_MAX_REQUESTS", 1)
-	v.SetDefault("GRPC_RESILIENCE_BREAKER_REQUEST_TIMEOUT", "0s")
-	v.SetDefault("GRPC_RESILIENCE_BREAKER_TRIP_CODES", "UNAVAILABLE,DEADLINE_EXCEEDED,INTERNAL,UNKNOWN,DATA_LOSS,RESOURCE_EXHAUSTED")
-}
-
-// --- resolution helpers: use the per-service key only when explicitly set,
-// otherwise return the resolved global fallback. Viper cannot chain
-// key→key fallbacks, so this is done in code. ---
-
-func resolveBool(v *viper.Viper, key string, fallback bool) bool {
-	if v.IsSet(key) {
-		return v.GetBool(key)
-	}
-	return fallback
-}
-
-func resolveInt(v *viper.Viper, key string, fallback int) int {
-	if v.IsSet(key) {
-		return v.GetInt(key)
-	}
-	return fallback
-}
-
-func resolveFloat(v *viper.Viper, key string, fallback float64) float64 {
-	if v.IsSet(key) {
-		return v.GetFloat64(key)
-	}
-	return fallback
-}
-
-func resolveString(v *viper.Viper, key string, fallback string) string {
-	if v.IsSet(key) {
-		return v.GetString(key)
-	}
-	return fallback
-}
-
-func resolveDuration(v *viper.Viper, key string, fallback time.Duration) time.Duration {
-	if v.IsSet(key) {
-		return v.GetDuration(key)
-	}
-	return fallback
-}
-
-func resolveCSV(v *viper.Viper, key string, fallback []string) []string {
-	if v.IsSet(key) {
-		return splitCSV(v.GetString(key))
-	}
-	return fallback
 }
 
 // splitCSV splits a comma-separated env value into trimmed, non-empty

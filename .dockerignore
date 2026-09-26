@@ -1,0 +1,10 @@
+.git
+.gitignore
+.env
+.env.*
+secrets/
+run.local.sh
+*.md
+docs/
+devops
+!devops/docker-compose.yml

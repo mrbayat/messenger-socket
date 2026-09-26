@@ -1,5 +1,8 @@
 /bin/
-/.env
+.env
+.env.*
+secrets/
+run.local.sh
 *.test
 *.out
 *.exe

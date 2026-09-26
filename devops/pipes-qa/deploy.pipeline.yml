@@ -22,7 +22,7 @@ publish-to-server-qa:
     - set -o allexport
     - source server.env
     - source app.env
-    - source docker.env    
+    - source docker.env
     - set +o allexport
 
     - mkdir -p ~/.ssh
@@ -33,9 +33,9 @@ publish-to-server-qa:
   script:
     - mv app.env .env
     - sed -i 's|APPLICATION_IMAGE|'"$PRIVATE_DOCKER_REGISTRY_URL"'\/'"$BASE_IMAGE_STAGE"':'"$CI_PIPELINE_ID"'|g' ./devops/docker-compose-qa.yml
-    - scp -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -P $SSH_SERVER_PORT -r ./devops/docker-compose-qa.yml .env $SSH_SERVER_HOST:"$APP_DIR_STAGE"
+    - scp -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -P $SSH_SERVER_PORT -r ./devops/docker-compose-qa.yml .env $SSH_SERVER_HOST:"$APP_DIR"
     - ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no $SSH_SERVER_HOST -p $SSH_SERVER_PORT  \
-      'cd /opt/messenger/backend/socket-gateway-service && docker compose -f docker-compose-qa.yml up -d'
+      "cd $APP_DIR && docker compose -f docker-compose-qa.yml up -d"
   only:
     - qa
   tags:

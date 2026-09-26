@@ -63,6 +63,10 @@ func NewServer(
 	io := socket.NewServer(nil, opts)
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	})
 	mux.Handle(sioCfg.Path, io.ServeHandler(nil))
 
 	srv := &Server{
