@@ -15,9 +15,9 @@
 //  1. Decode the inbound lastDeviceEventSeq payload (sync cursor).
 //  2. Read the stored session (populated by hello.OnConnect). Missing
 //     is a shouldn't-happen state — the socket is disconnected.
-//  3. Mark the device online, track admin devices, fetch the user's
-//     other device ids, emit IDENTIFY_ACK, publish device-online on
-//     NATS, bootstrap the per-user cache, and run the device-sync hook.
+//  3. Track admin devices, fetch the user's other device ids, emit
+//     IDENTIFY_ACK, publish device-online on NATS, bootstrap the
+//     per-user cache, and run the device-sync hook.
 package identify
 
 import (
@@ -41,7 +41,6 @@ import (
 	messagestatequerysvc "socket-gateway-service/internal/application/service/messagestatequery"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/service/userdevicequery"
-	"socket-gateway-service/internal/application/service/useronlinedevices"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/presence"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -202,7 +201,6 @@ type Handler struct {
 	bootstrap         usercachebootstrap.UserCacheBootstrapService
 	userDeviceQuery   userdevicequery.UserDeviceQueryService
 	messageStateQuery messagestatequerysvc.MessageStateQueryService
-	onlineDevices     useronlinedevices.UserOnlineDevicesService
 	adminDevices      adminonlinedevice.AdminOnlineDeviceService
 	sync              *devicesyncsvc.Service
 	ackCfg            AckConfig
@@ -218,9 +216,7 @@ type DeviceOnlineSubject string
 // presence service learns about the device at connect time. bootstrap
 // drives the per-user cache-warmup: it checks each registered warmup
 // cache and publishes a Kafka populate-request for any that's missing,
-// all detached from the IDENTIFY_ACK latency path. onlineDevices is the
-// gateway's Redis-backed currently-connected-devices SET (added on
-// IDENTIFY, removed on disconnect; see useronlinedevices package).
+// all detached from the IDENTIFY_ACK latency path.
 func NewHandler(
 	store socketsession.SocketSessionStore,
 	dispatch dispatcher.Dispatcher,
@@ -231,7 +227,6 @@ func NewHandler(
 	bootstrap usercachebootstrap.UserCacheBootstrapService,
 	userDeviceQuery userdevicequery.UserDeviceQueryService,
 	messageStateQuery messagestatequerysvc.MessageStateQueryService,
-	onlineDevices useronlinedevices.UserOnlineDevicesService,
 	adminDevices adminonlinedevice.AdminOnlineDeviceService,
 	sync *devicesyncsvc.Service,
 	ackCfg AckConfig,
@@ -246,7 +241,6 @@ func NewHandler(
 		bootstrap:         bootstrap,
 		userDeviceQuery:   userDeviceQuery,
 		messageStateQuery: messageStateQuery,
-		onlineDevices:     onlineDevices,
 		adminDevices:      adminDevices,
 		sync:              sync,
 		ackCfg:            ackCfg,
@@ -330,46 +324,17 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			return nil
 		}
 
-		// Step 4.4 — mark this device ONLINE in the gateway's
-		// Redis-backed user-online-devices SET. FIRE-AND-FORGET via
-		// the AsyncRunner: the handler submits the SADD task and
-		// returns immediately, never waiting on the Redis round-trip.
-		// Best-effort connect-time state that must not block
-		// IDENTIFY_ACK latency or affect the handler's success path.
-		//
-		// CAPTURE BY VALUE before the spawn. The closure receives
-		// the runner's taskCtx — a fresh background-derived
-		// context with the runner's per-task timeout. The handler's
-		// ctx MUST NOT be captured: the disconnect from the
-		// handler's lifetime would Cancel mid-Redis.
-		//
-		// FAILURE: logged WARN inside the goroutine + swallowed.
-		// The user-online registry is gateway-ephemeral; a single
-		// missed SADD is recovered on the next IDENTIFY. DISTINCT
-		// from the UserDeviceQueryService HASH at keys.UserDevices
-		// — that's registration truth; this is connection truth.
-		addUserID := session.UserID
-		addDeviceID := session.DeviceID
-		onlineDevs := h.onlineDevices
-		h.async.Run(func(taskCtx context.Context) {
-			if err := onlineDevs.AddDevice(taskCtx, addUserID, addDeviceID); err != nil {
-				slog.Warn("identify: AddDevice failed (best-effort; fire-and-forget)",
-					"user_id", addUserID,
-					"device_id", addDeviceID,
-					"err", err,
-				)
-			}
-		})
-
-		// Step 4.45 — ADMIN sessions only: record the device this
-		// admin is connected on in the admin-online-device key (SET
-		// with a 30-minute TTL). Gated on the session role so a
-		// non-admin IDENTIFY does zero extra Redis work. Same
-		// fire-and-forget discipline as Step 4.4: submit the SET and
-		// return immediately, capture identity by value, never block
-		// IDENTIFY_ACK; the disconnect handler clears the key on a
-		// graceful close and the TTL reaps it on an ungraceful one.
+		// ADMIN sessions only: record the device this admin is
+		// connected on in the admin-online-device key (SET with a
+		// 30-minute TTL). Gated on the session role so a non-admin
+		// IDENTIFY does zero extra Redis work. Fire-and-forget:
+		// submit the SET and return immediately, capture identity
+		// by value, never block IDENTIFY_ACK; the disconnect
+		// handler clears the key on a graceful close and the TTL
+		// reaps it on an ungraceful one.
 		if socketsession.IsMobile(session.Role) {
+			addUserID := session.UserID
+			addDeviceID := session.DeviceID
 			adminDevs := h.adminDevices
 			h.async.Run(func(taskCtx context.Context) {
 				if err := adminDevs.Track(taskCtx, addUserID, addDeviceID); err != nil {

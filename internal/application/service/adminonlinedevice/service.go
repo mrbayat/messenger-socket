@@ -16,7 +16,7 @@
 //
 // Onion: this package depends only on the application Cache port and
 // the domain key-builder. The go-redis driver never crosses this
-// boundary — same shape as userdevicequery / useronlinedevices.
+// boundary — same shape as userdevicequery.
 //
 // Authorization gating lives at the call sites (the IDENTIFY and
 // disconnect handlers, which hold the session and decide via a
@@ -75,11 +75,20 @@ type AdminOnlineDeviceService interface {
 // project's Cache port. Stateless; safe for concurrent use.
 type Service struct {
 	cache port.Cache
+	ttl   time.Duration
 }
 
-// NewService wires the service from its single dependency.
+// NewService wires the service with the package default TTL (tests).
 func NewService(cache port.Cache) *Service {
-	return &Service{cache: cache}
+	return NewServiceWithTTL(cache, adminOnlineDeviceTTL)
+}
+
+// NewServiceWithTTL wires the service with an explicit Redis key TTL.
+func NewServiceWithTTL(cache port.Cache, ttl time.Duration) *Service {
+	if ttl <= 0 {
+		ttl = adminOnlineDeviceTTL
+	}
+	return &Service{cache: cache, ttl: ttl}
 }
 
 // Track implements AdminOnlineDeviceService.Track.
@@ -88,7 +97,7 @@ func (s *Service) Track(ctx context.Context, userID, deviceID string) error {
 		return nil
 	}
 	key := keys.AdminOnlineDevice(userID)
-	if err := s.cache.Set(ctx, key, []byte(deviceID), adminOnlineDeviceTTL); err != nil {
+	if err := s.cache.Set(ctx, key, []byte(deviceID), s.ttl); err != nil {
 		slog.Warn("admin-online-device: SET failed",
 			"category", "ADMIN_ONLINE_DEVICE",
 			"user_id", userID,
@@ -100,7 +109,7 @@ func (s *Service) Track(ctx context.Context, userID, deviceID string) error {
 		"category", "ADMIN_ONLINE_DEVICE",
 		"user_id", userID,
 		"device_id", deviceID,
-		"ttl", adminOnlineDeviceTTL.String())
+		"ttl", s.ttl.String())
 	return nil
 }
 

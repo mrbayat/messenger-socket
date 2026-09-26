@@ -65,25 +65,6 @@ func (p *stubPublisher) Publish(_ context.Context, subject string, data []byte) 
 	return p.err
 }
 
-type removeCall struct{ userID, deviceID string }
-
-type stubOnlineDevices struct {
-	mu          sync.Mutex
-	removeCalls []removeCall
-	removeErr   error
-}
-
-func (s *stubOnlineDevices) AddDevice(context.Context, string, string) error { return nil }
-func (s *stubOnlineDevices) RemoveDevice(_ context.Context, userID, deviceID string) error {
-	s.mu.Lock()
-	s.removeCalls = append(s.removeCalls, removeCall{userID, deviceID})
-	s.mu.Unlock()
-	return s.removeErr
-}
-func (s *stubOnlineDevices) GetDevices(context.Context, string) ([]string, error) { return nil, nil }
-func (s *stubOnlineDevices) IsOnline(context.Context, string) (bool, error)       { return false, nil }
-func (s *stubOnlineDevices) CountDevices(context.Context, string) (int64, error)  { return 0, nil }
-
 type stubAdminDevices struct {
 	mu           sync.Mutex
 	untrackCalls []string
@@ -113,9 +94,8 @@ type harness struct {
 	sessions socketsession.SocketSessionStore
 	dereg    *stubDeregistrar
 	async    *stubAsync
-	pub      *stubPublisher
-	online   *stubOnlineDevices
-	admin    *stubAdminDevices
+	pub   *stubPublisher
+	admin *stubAdminDevices
 }
 
 func newHarness(t *testing.T) *harness {
@@ -124,12 +104,11 @@ func newHarness(t *testing.T) *harness {
 	dereg := &stubDeregistrar{}
 	async := &stubAsync{}
 	pub := &stubPublisher{}
-	online := &stubOnlineDevices{}
 	admin := &stubAdminDevices{}
 	// checkpoint is nil: the async stub never executes the submitted closure,
 	// so the nil *devicecheckpoint.Service is never dereferenced.
-	svc := NewService(sessions, dereg, async, pub, DeviceOfflineSubject(testSubject), nil, online, admin)
-	return &harness{svc, sessions, dereg, async, pub, online, admin}
+	svc := NewService(sessions, dereg, async, pub, DeviceOfflineSubject(testSubject), nil, admin)
+	return &harness{svc, sessions, dereg, async, pub, admin}
 }
 
 func (h *harness) withSession(role string) {
@@ -148,7 +127,6 @@ func TestDisconnect_EmptySocketIDIsNoop(t *testing.T) {
 	h.svc.Handle("")
 	assert.Empty(t, h.dereg.calls)
 	assert.Empty(t, h.pub.calls)
-	assert.Empty(t, h.online.removeCalls)
 }
 
 func TestDisconnect_MissingSessionIsNoop(t *testing.T) {
@@ -157,7 +135,6 @@ func TestDisconnect_MissingSessionIsNoop(t *testing.T) {
 	h.svc.Handle(testSocketID)
 	assert.Empty(t, h.dereg.calls, "no deregister for an unauthenticated disconnect")
 	assert.Empty(t, h.pub.calls)
-	assert.Empty(t, h.online.removeCalls)
 	assert.Equal(t, 0, h.async.count())
 }
 
@@ -166,10 +143,6 @@ func TestDisconnect_MobileSuccessFullCleanup(t *testing.T) {
 	h.withSession(socketsession.RoleUserMobile)
 
 	h.svc.Handle(testSocketID)
-
-	// Online-device prune.
-	require.Len(t, h.online.removeCalls, 1)
-	assert.Equal(t, removeCall{testUserID, testDeviceID}, h.online.removeCalls[0])
 
 	// Admin untrack (mobile role gates it).
 	assert.Equal(t, []string{testUserID}, h.admin.untrackCalls)
@@ -197,19 +170,6 @@ func TestDisconnect_NonMobileSkipsAdminUntrack(t *testing.T) {
 
 	assert.Empty(t, h.admin.untrackCalls, "web session issues no admin untrack")
 	// The rest of cleanup still runs.
-	assert.Len(t, h.online.removeCalls, 1)
-	assert.Equal(t, []routing.SocketID{testSocketID}, h.dereg.calls)
-	assert.Len(t, h.pub.calls, 1)
-}
-
-func TestDisconnect_RemoveDeviceErrorContinuesCleanup(t *testing.T) {
-	h := newHarness(t)
-	h.online.removeErr = errors.New("redis down")
-	h.withSession(socketsession.RoleUserMobile)
-
-	h.svc.Handle(testSocketID)
-
-	// Best-effort: a RemoveDevice failure must not abort deregister/publish.
 	assert.Equal(t, []routing.SocketID{testSocketID}, h.dereg.calls)
 	assert.Len(t, h.pub.calls, 1)
 }

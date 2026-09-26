@@ -1,5 +1,7 @@
 package config
 
+import "time"
+
 // RedisConfig captures connection settings and pool tuning for the go-redis
 // client. Defaults are deliberately omitted: every value comes from env.
 type RedisConfig struct {
@@ -8,6 +10,17 @@ type RedisConfig struct {
 	DB           int    `mapstructure:"REDIS_DB"`
 	PoolSize     int    `mapstructure:"REDIS_POOL_SIZE"`
 	MinIdleConns int    `mapstructure:"REDIS_MIN_IDLE_CONNS"`
+}
+
+// RedisTTLConfig is the lifetime of Redis keys this process writes
+// (except routing lease/conn/reap_lock and ratelimit.key_ttl).
+type RedisTTLConfig struct {
+	AdminOnlineDevice   time.Duration
+	PresenceSubscribers time.Duration
+	CallRoom            time.Duration
+	CallMembers         time.Duration
+	BootstrapSession    time.Duration
+	BootstrapBatch      time.Duration
 }
 
 // Validate enforces field presence and pool-sizing sanity. Password is

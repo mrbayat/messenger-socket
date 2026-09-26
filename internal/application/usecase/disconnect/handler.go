@@ -34,7 +34,6 @@ import (
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
-	"socket-gateway-service/internal/application/service/useronlinedevices"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/presence"
 	"socket-gateway-service/internal/domain/routing"
@@ -67,9 +66,8 @@ type Service struct {
 	async          port.AsyncRunner
 	publisher      port.Publisher
 	offlineSubject DeviceOfflineSubject
-	checkpoint     *devicecheckpointsvc.Service
-	onlineDevices  useronlinedevices.UserOnlineDevicesService
-	adminDevices   adminonlinedevice.AdminOnlineDeviceService
+	checkpoint   *devicecheckpointsvc.Service
+	adminDevices adminonlinedevice.AdminOnlineDeviceService
 }
 
 // SessionDeregistrar is the narrow directed-routing port used on
@@ -88,14 +86,9 @@ type SessionDeregistrar interface {
 // disconnect. Submitted to the AsyncRunner so publish latency
 // doesn't slow down the in-process disconnect path.
 //
-// onlineDevices is the gateway's Redis-backed currently-connected
-// devices SET (mirror of the IDENTIFY-side AddDevice). Pruned
-// synchronously inside Handle — Redis is cheap (sub-ms) so async-
-// dispatching it would be overkill; failure logged + swallowed.
-//
 // adminDevices owns the admin-online-device key (mirror of the
 // IDENTIFY-side Track). Cleared synchronously inside Handle ONLY for
-// admin sessions; same best-effort discipline as onlineDevices.
+// admin sessions; failure is logged and swallowed.
 func NewService(
 	sessions socketsession.SocketSessionStore,
 	deregister SessionDeregistrar,
@@ -103,7 +96,6 @@ func NewService(
 	publisher port.Publisher,
 	offlineSubject DeviceOfflineSubject,
 	checkpoint *devicecheckpointsvc.Service,
-	onlineDevices useronlinedevices.UserOnlineDevicesService,
 	adminDevices adminonlinedevice.AdminOnlineDeviceService,
 ) *Service {
 	return &Service{
@@ -113,15 +105,14 @@ func NewService(
 		publisher:      publisher,
 		offlineSubject: offlineSubject,
 		checkpoint:     checkpoint,
-		onlineDevices:  onlineDevices,
 		adminDevices:   adminDevices,
 	}
 }
 
 // Handle implements Handler.Handle.
 //
-// Synchronous work: session lookup, local captures, online-device prune,
-// admin untrack, DeregisterConnection, NATS device-offline publish.
+// Synchronous work: session lookup, local captures, admin untrack,
+// DeregisterConnection, NATS device-offline publish.
 // Checkpoint publish stays on the AsyncRunner (Kafka latency).
 //
 // Empty socketID is a defensive no-op; the installer always passes
@@ -150,30 +141,10 @@ func (s *Service) Handle(socketID string) {
 		slog.String("socket_id", socketID), slog.String("device_id", deviceID),
 		logkit.Component("disconnect"))
 
-	// Prune this device from the gateway's currently-connected
-	// devices SET — mirror of the IDENTIFY-side AddDevice. Sync
-	// (Redis is sub-ms; submitting to AsyncRunner would be
-	// overkill).
-	//
-	// BEST-EFFORT: failure logged + swallowed; the rest of
-	// disconnect cleanup MUST proceed regardless. Redis auto-
-	// deletes the SET key when the last member is SREM'd —
-	// no explicit cleanup needed.
-	if err := s.onlineDevices.RemoveDevice(ctx, userID, deviceID); err != nil {
-		logkit.Error(ctx, "disconnect: RemoveDevice failed (best-effort; continuing cleanup)", err,
-			logkit.UserID(userID),
-			slog.String("kind", "disconnect"), slog.String("scope", "websocket"),
-			slog.String("device_id", deviceID),
-			logkit.Component("disconnect"))
-		// Do NOT return — the remaining cleanup steps below
-		// MUST proceed.
-	}
-
 	// Admin sessions only: drop the admin-online-device key (mirror
 	// of the IDENTIFY-side Track). Gated on the session role so a
-	// non-admin disconnect issues no needless DELETE. Same best-
-	// effort + synchronous discipline as RemoveDevice above; failure
-	// logged + swallowed, cleanup continues.
+	// non-admin disconnect issues no needless DELETE. Best-effort:
+	// failure is logged and swallowed, cleanup continues.
 	if socketsession.IsMobile(session.Role) {
 		if err := s.adminDevices.Untrack(ctx, userID); err != nil {
 			logkit.Error(ctx, "disconnect: admin Untrack failed (best-effort; continuing cleanup)", err,

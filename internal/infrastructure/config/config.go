@@ -5,6 +5,7 @@ package config
 type Config struct {
 	App                AppConfig
 	Redis              RedisConfig
+	RedisTTL           RedisTTLConfig
 	Kafka              KafkaConfig
 	NATS               NATSConfig
 	SocketIO           SocketIOConfig
@@ -61,6 +62,7 @@ func (c Config) Validate() error {
 
 func AppCfg(c *Config) AppConfig                 { return c.App }
 func RedisCfg(c *Config) RedisConfig             { return c.Redis }
+func RedisTTLCfg(c *Config) RedisTTLConfig       { return c.RedisTTL }
 func KafkaCfg(c *Config) KafkaConfig             { return c.Kafka }
 func NatsCfg(c *Config) NATSConfig               { return c.NATS }
 func SocketIOCfg(c *Config) SocketIOConfig       { return c.SocketIO }

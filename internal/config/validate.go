@@ -54,6 +54,21 @@ func (c *Config) Validate(service, env string) error {
 	if c.Redis.MinIdleConns < 0 || c.Redis.MinIdleConns > c.Redis.PoolSize {
 		errs = append(errs, "redis.min_idle_conns must be in range 0..pool_size")
 	}
+	for _, item := range []struct {
+		name string
+		d    Duration
+	}{
+		{"redis.ttl.admin_online_device", c.Redis.TTL.AdminOnlineDevice},
+		{"redis.ttl.presence_subscribers", c.Redis.TTL.PresenceSubscribers},
+		{"redis.ttl.call_room", c.Redis.TTL.CallRoom},
+		{"redis.ttl.call_members", c.Redis.TTL.CallMembers},
+		{"redis.ttl.bootstrap_session", c.Redis.TTL.BootstrapSession},
+		{"redis.ttl.bootstrap_batch", c.Redis.TTL.BootstrapBatch},
+	} {
+		if item.d.Duration() <= 0 {
+			errs = append(errs, item.name+" must be > 0")
+		}
+	}
 
 	if len(splitCSV(c.Secrets.Kafka.Brokers)) == 0 {
 		errs = append(errs, "KAFKA_BROKERS is empty")

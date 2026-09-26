@@ -48,8 +48,20 @@ type OtelConfig struct {
 }
 
 type RedisConfig struct {
-	PoolSize     int `yaml:"pool_size"`
-	MinIdleConns int `yaml:"min_idle_conns"`
+	PoolSize     int            `yaml:"pool_size"`
+	MinIdleConns int            `yaml:"min_idle_conns"`
+	TTL          RedisTTLConfig `yaml:"ttl"`
+}
+
+// RedisTTLConfig is the lifetime of every Redis key this process writes.
+// Routing lease/conn/reap_lock and ratelimit.key_ttl stay in those sections.
+type RedisTTLConfig struct {
+	AdminOnlineDevice   Duration `yaml:"admin_online_device"`
+	PresenceSubscribers Duration `yaml:"presence_subscribers"`
+	CallRoom            Duration `yaml:"call_room"`
+	CallMembers         Duration `yaml:"call_members"`
+	BootstrapSession    Duration `yaml:"bootstrap_session"`
+	BootstrapBatch      Duration `yaml:"bootstrap_batch"`
 }
 
 type KafkaConfig struct {

@@ -9,7 +9,6 @@ import (
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
-	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
 	"socket-gateway-service/internal/domain/account"
 	"socket-gateway-service/internal/domain/contact"
 	"socket-gateway-service/internal/domain/event"
@@ -43,21 +42,20 @@ type profilePictureUpdate struct {
 //
 //   - Part A — notify the user's contacts, gated by the user's
 //     ProfilePhotoVisibility privacy setting.
-//   - Part B — sync the user's OWN other devices (always runs,
-//     independent of privacy) when more than one device is online.
+//   - Part B — sync the user's own devices (always runs,
+//     independent of privacy).
 //
 // Onion: depends only on application-layer service interfaces
-// (UserAccountService, UserContactService, UserOnlineDevicesService)
-// and the Emitter port, plus domain types/constants. No infrastructure
-// (Kafka, Redis, socket transport) leaks in — the consumer Handler
-// strips the wire envelope before calling the use-case.
+// (UserAccountService, UserContactService) and the Dispatcher, plus
+// domain types/constants. No infrastructure (Kafka, Redis, socket
+// transport) leaks in — the consumer Handler strips the wire envelope
+// before calling the use-case.
 //
 // Stateless beyond its injected collaborators; safe to construct once
 // and share across the consumer-group session.
 type SyncHandler struct {
 	account  accountsvc.UserAccountService
 	contacts usercontactsvc.UserContactService
-	devices  useronlinedevicessvc.UserOnlineDevicesService
 	dispatch dispatcher.Dispatcher
 }
 
@@ -67,10 +65,9 @@ type SyncHandler struct {
 func NewSyncHandler(
 	account accountsvc.UserAccountService,
 	contacts usercontactsvc.UserContactService,
-	devices useronlinedevicessvc.UserOnlineDevicesService,
 	dispatch dispatcher.Dispatcher,
 ) *SyncHandler {
-	return &SyncHandler{account: account, contacts: contacts, devices: devices, dispatch: dispatch}
+	return &SyncHandler{account: account, contacts: contacts, dispatch: dispatch}
 }
 
 // Compile-time assertion that SyncHandler satisfies the inner
@@ -95,10 +92,9 @@ func (h *SyncHandler) OnDeleted(ctx context.Context, evt ProfilePictureEvent) er
 // Part A (notifyContacts) and Part B (notifyOwnDevices) are
 // independent and run concurrently. They are deliberately NOT joined
 // with errgroup's cancel-on-first-error semantics: one leg failing
-// must not abort the other (a failed device-count read should still
-// let the contacts fan-out proceed, and vice versa). Each leg logs its
-// own failure; socket fan-out is best-effort and non-transactional, so
-// handle always returns nil and the consumer commits the offset.
+// must not abort the other. Each leg logs its own failure; socket
+// fan-out is best-effort and non-transactional, so handle always
+// returns nil and the consumer commits the offset.
 func (h *SyncHandler) handle(ctx context.Context, userID string, status pictureStatus) error {
 	var wg sync.WaitGroup
 	wg.Add(2)
@@ -177,23 +173,12 @@ func (h *SyncHandler) notifyContacts(ctx context.Context, userID string, status 
 	return h.dispatch.RouteToUsers(ctx, contactIDs, payloadFor(userID, status))
 }
 
-// notifyOwnDevices implements Part B. It counts the user's online
-// devices and, when more than one is connected, emits the event to the
-// user's OWN personal room so their other devices refresh the avatar.
-// room.UserPersonal(userID) is the room every one of a user's sockets
-// joins — the canonical multi-device-sync target.
+// notifyOwnDevices implements Part B. It emits the event to every
+// live session of the user so their other devices refresh the avatar.
 //
 // Runs for both update and delete and is independent of the privacy
 // setting.
 func (h *SyncHandler) notifyOwnDevices(ctx context.Context, userID string, status pictureStatus) error {
-	count, err := h.devices.CountDevices(ctx, userID)
-	if err != nil {
-		return err
-	}
-	if count <= 1 {
-		// 0 or 1 device → no OTHER device to sync.
-		return nil
-	}
 	return h.dispatch.RouteToUser(ctx, userID, payloadFor(userID, status))
 }
 

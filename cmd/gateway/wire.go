@@ -85,12 +85,10 @@ import (
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
 	sessionlogoutsvc "socket-gateway-service/internal/application/service/sessionlogout"
 	socketerrorsvc "socket-gateway-service/internal/application/service/socketerror"
-	typingbroadcastersvc "socket-gateway-service/internal/application/service/typingbroadcaster"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	usercachebootstrapsvc "socket-gateway-service/internal/application/service/usercachebootstrap"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
 	userdevicequerysvc "socket-gateway-service/internal/application/service/userdevicequery"
-	useronlinedevicessvc "socket-gateway-service/internal/application/service/useronlinedevices"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
 	userupdatedevicessvc "socket-gateway-service/internal/application/service/userupdatedevices"
 	"socket-gateway-service/internal/application/socketsession"
@@ -133,7 +131,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/socketio/deferrednoop"
 	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
+	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/auth/resumeaccesstoken"
 	callaccepthandler "socket-gateway-service/internal/interfaces/socketio/handler/call/callaccept"
 	callconnectwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/call/callconnectwebrtc"
 	callconsumehandler "socket-gateway-service/internal/interfaces/socketio/handler/call/callconsume"
@@ -153,7 +151,10 @@ import (
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatleave"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingstart"
-	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
+	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
+	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
+	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
+	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
 	directmessagedeletechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeleteforeveryonesync"
@@ -162,19 +163,16 @@ import (
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageseenack"
 	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagesend"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/editdirectmessage"
-	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
-	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
-	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
-	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/auth/resumeaccesstoken"
+	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
+	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
+	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapbatch"
 	syncdevicebootstrapcompletedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapcompleted"
 	syncdevicebootstrapgetconversionshandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapgetconversions"
 	syncdevicebootstrapsessioninfohandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapsessioninfo"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicerequestbootstrap"
-	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
-	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove with the identify package.
 	identifyhandler "socket-gateway-service/internal/interfaces/socketio/identify"
 )
@@ -197,6 +195,7 @@ var configSet = wire.NewSet(
 	config.JWTCfg,
 	config.RateLimitCfg,
 	config.RoutingCfg,
+	config.RedisTTLCfg,
 )
 
 // NOTE: the per-event rate limiter's component graph (Redis L2 store,
@@ -435,7 +434,7 @@ var handlersSet = wire.NewSet(
 
 	wire.Bind(new(call.CallRoomIDGenerator), new(*uuidinfra.UUIDv7Generator)),
 
-	callstatesvc.NewService,
+	provideCallState,
 	wire.Bind(new(call.CallStateStore), new(*callstatesvc.Service)),
 
 	// PeerConnectionQualityFanOut — NATS producer.quality.* →
@@ -716,7 +715,7 @@ var applicationServicesSet = wire.NewSet(
 	accountsvc.NewService,
 	wire.Bind(new(accountsvc.UserAccountService), new(*accountsvc.Service)),
 
-	presencesubscribersvc.NewService,
+	providePresenceSubscriber,
 	wire.Bind(new(presencesubscribersvc.PresenceSubscriber), new(*presencesubscribersvc.Service)),
 
 	// DevicesChangedFanOut — Kafka user.devices.changed →
@@ -753,9 +752,6 @@ var applicationServicesSet = wire.NewSet(
 	presenceresolversvc.NewService,
 	wire.Bind(new(presenceresolversvc.PresenceResolver), new(*presenceresolversvc.Service)),
 
-	typingbroadcastersvc.NewService,
-	wire.Bind(new(typingbroadcastersvc.TypingBroadcaster), new(*typingbroadcastersvc.Service)),
-
 	// Phase 1 device-event substrate. See docs/device-events.md for
 	// the architecture. Business services depend on the dispatcher;
 	// the dispatcher depends on the sequence service + device-event
@@ -789,7 +785,7 @@ var applicationServicesSet = wire.NewSet(
 	// sync:device:request_bootstrap transport seam. The session id is
 	// the server-owned UUIDv7 (same generator bound for message/call
 	// ids, exposed to this domain via its own SessionIDGenerator).
-	devicebootstrapsvc.NewService,
+	provideDeviceBootstrap,
 	wire.Bind(new(devicebootstrapsvc.BootstrapService), new(*devicebootstrapsvc.Service)),
 	provideBootstrapScopeLastMessageCount,
 	provideChatsBatchSize,
@@ -846,24 +842,13 @@ var applicationServicesSet = wire.NewSet(
 	messagestatequerysvc.NewService,
 	wire.Bind(new(messagestatequerysvc.MessageStateQueryService), new(*messagestatequerysvc.Service)),
 
-	// UserOnlineDevicesService — gateway-owned Redis SET tracking
-	// CURRENTLY-CONNECTED devices per user. Populated on
-	// IDENTIFY (SADD), pruned on disconnect (SREM); ephemeral.
-	// Distinct from userdevicequery.UserDeviceQueryService (which
-	// reads the REGISTERED-devices HASH owned by signal-keys-
-	// service). Two distinct keys + two distinct lifecycles; never
-	// conflate. See useronlinedevices package + keys.UserOnlineDevices
-	// for the contract details.
-	useronlinedevicessvc.NewService,
-	wire.Bind(new(useronlinedevicessvc.UserOnlineDevicesService), new(*useronlinedevicessvc.Service)),
-
 	// AdminOnlineDeviceService — gateway-owned Redis key tracking the
 	// device an ADMIN user is currently connected on
 	// (admin:online-device:{userID} = deviceID, 30-min TTL). Written
 	// on IDENTIFY and deleted on disconnect, both gated on the
 	// session's admin role. See adminonlinedevice package +
 	// keys.AdminOnlineDevice for the contract.
-	adminonlinedevicesvc.NewService,
+	provideAdminOnlineDevice,
 	wire.Bind(new(adminonlinedevicesvc.AdminOnlineDeviceService), new(*adminonlinedevicesvc.Service)),
 
 	// NOTIFICATION infrastructure stack — four-layer chain:

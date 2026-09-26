@@ -171,10 +171,9 @@ type Cache interface {
 	// SAddWithExpireBatch (which refreshes a TTL on every call).
 	//
 	// Use this for SETs whose lifecycle is event-driven rather than
-	// time-driven — e.g., the user-online-devices registry (SADD on
-	// IDENTIFY, SREM on disconnect). Adding a TTL there would
-	// silently evict long-connected sessions, which is wrong; this
-	// method lets callers maintain such SETs without TTL plumbing.
+	// time-driven. Adding a TTL there would silently evict members
+	// that are still valid; this method lets callers maintain such
+	// SETs without TTL plumbing.
 	//
 	// Empty members is a no-op (returns nil without contacting the
 	// backend). SADD on an existing member is a no-op server-side.

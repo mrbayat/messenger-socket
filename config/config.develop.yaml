@@ -16,6 +16,15 @@ otel:
 redis:
   pool_size: 100
   min_idle_conns: 10
+  # Key TTLs this process writes. Routing lease/conn/reap_lock and
+  # ratelimit.key_ttl stay in those sections.
+  ttl:
+    admin_online_device: 60m
+    presence_subscribers: 1h
+    call_room: 1h
+    call_members: 1h
+    bootstrap_session: 2h
+    bootstrap_batch: 2h
 
 kafka:
   client_id: api-gateway-socket
@@ -40,8 +49,8 @@ nats:
 
 socketio:
   path: /socket.io/
-  ping_interval: 45s
-  ping_timeout: 40s
+  ping_interval: 25s
+  ping_timeout: 20s
   max_http_buffer_size: 1048576
   websocket_only: true
   cors_allowed_origins:

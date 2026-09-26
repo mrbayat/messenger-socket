@@ -34,12 +34,25 @@ const CallMembersTTL = 1 * time.Hour
 // Service is the canonical call.CallStateStore implementation.
 // Stateless beyond the injected cache port.
 type Service struct {
-	cache port.Cache
+	cache      port.Cache
+	roomTTL    time.Duration
+	membersTTL time.Duration
 }
 
-// NewService wires the service from its single dependency.
+// NewService wires the service with the package default TTLs (tests).
 func NewService(cache port.Cache) *Service {
-	return &Service{cache: cache}
+	return NewServiceWithTTL(cache, DefaultCallTTL, CallMembersTTL)
+}
+
+// NewServiceWithTTL wires the service with explicit Redis key TTLs.
+func NewServiceWithTTL(cache port.Cache, roomTTL, membersTTL time.Duration) *Service {
+	if roomTTL <= 0 {
+		roomTTL = DefaultCallTTL
+	}
+	if membersTTL <= 0 {
+		membersTTL = CallMembersTTL
+	}
+	return &Service{cache: cache, roomTTL: roomTTL, membersTTL: membersTTL}
 }
 
 // CreateCall persists data under call:room:{callRoomID} with
@@ -50,7 +63,7 @@ func (s *Service) CreateCall(ctx context.Context, callRoomID string, data call.C
 	if err != nil {
 		return fmt.Errorf("callstate: marshal call %s: %w", callRoomID, err)
 	}
-	if err := s.cache.Set(ctx, keys.CallRoom(callRoomID), value, DefaultCallTTL); err != nil {
+	if err := s.cache.Set(ctx, keys.CallRoom(callRoomID), value, s.roomTTL); err != nil {
 		return fmt.Errorf("callstate: persist call %s: %w", callRoomID, err)
 	}
 	return nil
@@ -155,7 +168,7 @@ func (s *Service) RequireCallMember(ctx context.Context, callRoomID, deviceID st
 // One pipelined round-trip via HSetWithExpire. Idempotent: re-adding the
 // same device overwrites the field and refreshes the TTL.
 func (s *Service) AddCallMember(ctx context.Context, callRoomID, deviceID, userID string) error {
-	if err := s.cache.HSetWithExpire(ctx, keys.CallMembers(callRoomID), deviceID, userID, CallMembersTTL); err != nil {
+	if err := s.cache.HSetWithExpire(ctx, keys.CallMembers(callRoomID), deviceID, userID, s.membersTTL); err != nil {
 		return fmt.Errorf("callstate: add member to call %s: %w", callRoomID, err)
 	}
 	return nil

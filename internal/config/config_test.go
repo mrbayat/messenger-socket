@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -93,6 +94,9 @@ func TestDevelopYAMLParses(t *testing.T) {
 	}
 	if cfg.Redis.PoolSize != 100 {
 		t.Fatalf("pool=%d", cfg.Redis.PoolSize)
+	}
+	if cfg.Redis.TTL.BootstrapSession.Duration() != 2*time.Hour {
+		t.Fatalf("bootstrap_session ttl=%s", cfg.Redis.TTL.BootstrapSession.Duration())
 	}
 }
 

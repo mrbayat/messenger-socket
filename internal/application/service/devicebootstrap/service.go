@@ -278,10 +278,12 @@ return 1`
 // Service is the canonical BootstrapService. Stateless; safe for
 // concurrent use.
 type Service struct {
-	cache     port.Cache
-	primary   adminonlinedevicesvc.AdminOnlineDeviceService
-	idgen     SessionIDGenerator
-	batchSize int
+	cache      port.Cache
+	primary    adminonlinedevicesvc.AdminOnlineDeviceService
+	idgen      SessionIDGenerator
+	batchSize  int
+	sessionTTL time.Duration
+	batchTTL   time.Duration
 }
 
 // NewService wires the service from the Cache port, the primary-device
@@ -295,11 +297,31 @@ func NewService(
 	idgen SessionIDGenerator,
 	batchSize ChatsBatchSize,
 ) *Service {
+	return NewServiceWithTTL(cache, primary, idgen, batchSize, bootstrapSessionTTL, batchTTL)
+}
+
+// NewServiceWithTTL is NewService with explicit Redis key TTLs.
+func NewServiceWithTTL(
+	cache port.Cache,
+	primary adminonlinedevicesvc.AdminOnlineDeviceService,
+	idgen SessionIDGenerator,
+	batchSize ChatsBatchSize,
+	sessionTTL, keyBatchTTL time.Duration,
+) *Service {
 	size := int(batchSize)
 	if size < 1 {
 		size = defaultChatsBatchSize
 	}
-	return &Service{cache: cache, primary: primary, idgen: idgen, batchSize: size}
+	if sessionTTL <= 0 {
+		sessionTTL = bootstrapSessionTTL
+	}
+	if keyBatchTTL <= 0 {
+		keyBatchTTL = batchTTL
+	}
+	return &Service{
+		cache: cache, primary: primary, idgen: idgen, batchSize: size,
+		sessionTTL: sessionTTL, batchTTL: keyBatchTTL,
+	}
 }
 
 // StartBootstrap implements BootstrapService.StartBootstrap.
@@ -375,7 +397,7 @@ func (s *Service) resolveSession(ctx context.Context, userID, deviceID string) (
 	// Atomic create-if-absent — SET key value NX EX 7200. NX guarantees
 	// only the first concurrent request creates the session; EX bounds
 	// its lifetime. created==false means another request won the race.
-	created, err := s.cache.SetNX(ctx, key, blob, bootstrapSessionTTL)
+	created, err := s.cache.SetNX(ctx, key, blob, s.sessionTTL)
 	if err != nil {
 		return Session{}, fmt.Errorf("device-bootstrap: setnx session: %w", err)
 	}
@@ -553,7 +575,7 @@ func (s *Service) AppendBatch(ctx context.Context, sessionID, targetDeviceID, ca
 
 	key := keys.BootstrapSession(targetDeviceID)
 	batchKey := keys.BootstrapBatch(sessionID, batchIndex)
-	ttlSeconds := int(batchTTL / time.Second)
+	ttlSeconds := int(s.batchTTL / time.Second)
 
 	for range casMaxRetries {
 		session, raw, ok, err := s.readSessionRaw(ctx, key)

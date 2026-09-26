@@ -65,6 +65,14 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			PoolSize:     c.Redis.PoolSize,
 			MinIdleConns: c.Redis.MinIdleConns,
 		},
+		RedisTTL: infracfg.RedisTTLConfig{
+			AdminOnlineDevice:   c.Redis.TTL.AdminOnlineDevice.Duration(),
+			PresenceSubscribers: c.Redis.TTL.PresenceSubscribers.Duration(),
+			CallRoom:            c.Redis.TTL.CallRoom.Duration(),
+			CallMembers:         c.Redis.TTL.CallMembers.Duration(),
+			BootstrapSession:    c.Redis.TTL.BootstrapSession.Duration(),
+			BootstrapBatch:      c.Redis.TTL.BootstrapBatch.Duration(),
+		},
 		Kafka: infracfg.KafkaConfig{
 			Brokers:               splitCSV(c.Secrets.Kafka.Brokers),
 			ClientID:              c.Kafka.ClientID,

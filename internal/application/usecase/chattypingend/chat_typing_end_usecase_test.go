@@ -13,29 +13,36 @@ import (
 	"socket-gateway-service/internal/domain/chat"
 	"socket-gateway-service/internal/domain/chat/chatevent"
 	"socket-gateway-service/internal/domain/event"
+	domainresponse "socket-gateway-service/internal/domain/response"
+	"socket-gateway-service/internal/domain/routing"
 )
 
-type broadcastCall struct {
-	chatID    string
-	senderID  string
-	userIds   []string
-	eventName string
-	payload   any
+type routeCall struct {
+	userID  string
+	payload any
 }
 
-type stubBroadcaster struct {
+type stubDispatcher struct {
 	mu    sync.Mutex
-	calls []broadcastCall
+	calls []routeCall
 	err   error
 }
 
-func (b *stubBroadcaster) BroadcastToOtherActiveUsers(
-	_ context.Context, chatID, senderID string, userIds []string, eventName string, payload any,
-) error {
-	b.mu.Lock()
-	b.calls = append(b.calls, broadcastCall{chatID, senderID, userIds, eventName, payload})
-	b.mu.Unlock()
-	return b.err
+func (d *stubDispatcher) EmitLocal(context.Context, string, any) error { return nil }
+func (d *stubDispatcher) RouteToUser(_ context.Context, userID string, payload any) error {
+	d.mu.Lock()
+	d.calls = append(d.calls, routeCall{userID: userID, payload: payload})
+	d.mu.Unlock()
+	return d.err
+}
+func (d *stubDispatcher) RouteToUsers(context.Context, []string, any) error {
+	return nil
+}
+func (d *stubDispatcher) RouteToDevice(context.Context, string, string, any) error {
+	return nil
+}
+func (d *stubDispatcher) Route(context.Context, routing.OutboundMessage) (routing.DeliveryOutcome, error) {
+	return routing.DeliveryOutcome{}, nil
 }
 
 const (
@@ -53,11 +60,11 @@ func validReq() Request {
 	}
 }
 
-func newHarness(t *testing.T) (*Service, socketsession.SocketSessionStore, *stubBroadcaster) {
+func newHarness(t *testing.T) (*Service, socketsession.SocketSessionStore, *stubDispatcher) {
 	t.Helper()
 	sessions := socketsession.NewSocketSessionStore()
-	bc := &stubBroadcaster{}
-	return NewService(bc, sessions), sessions, bc
+	dispatch := &stubDispatcher{}
+	return NewService(dispatch, sessions), sessions, dispatch
 }
 
 func withSession(s socketsession.SocketSessionStore) {
@@ -68,44 +75,44 @@ func withSession(s socketsession.SocketSessionStore) {
 }
 
 func TestTypingEnd_InvalidRequestIsSilentNoop(t *testing.T) {
-	svc, sessions, bc := newHarness(t)
+	svc, sessions, dispatch := newHarness(t)
 	withSession(sessions)
 	err := svc.Handle(context.Background(), testSocketID, Request{ChatID: "", ChatType: chat.ChatTypeDirect, ReceiverID: testReceiver})
 	require.NoError(t, err)
-	assert.Empty(t, bc.calls)
+	assert.Empty(t, dispatch.calls)
 }
 
 func TestTypingEnd_MissingSessionIsNoop(t *testing.T) {
-	svc, _, bc := newHarness(t)
+	svc, _, dispatch := newHarness(t)
 	err := svc.Handle(context.Background(), testSocketID, validReq())
 	require.NoError(t, err)
-	assert.Empty(t, bc.calls)
+	assert.Empty(t, dispatch.calls)
 }
 
-func TestTypingEnd_SuccessBroadcasts(t *testing.T) {
-	svc, sessions, bc := newHarness(t)
+func TestTypingEnd_SuccessRoutesToUser(t *testing.T) {
+	svc, sessions, dispatch := newHarness(t)
 	withSession(sessions)
 
 	err := svc.Handle(context.Background(), testSocketID, validReq())
 	require.NoError(t, err)
 
-	require.Len(t, bc.calls, 1)
-	c := bc.calls[0]
-	assert.Equal(t, testChatID, c.chatID)
-	assert.Equal(t, testUserID, c.senderID)
-	assert.Equal(t, []string{testReceiver}, c.userIds)
-	assert.Equal(t, event.ChatTypingEnd, c.eventName)
+	require.Len(t, dispatch.calls, 1)
+	c := dispatch.calls[0]
+	assert.Equal(t, testReceiver, c.userID)
 
-	payload := c.payload.(chatevent.ChatTypingEndEvent)
-	assert.Equal(t, testChatID, payload.ChatID)
-	assert.Equal(t, testUserID, payload.SenderID)
+	payload, ok := c.payload.(domainresponse.ResponsePayload[chatevent.ChatTypingEndEvent])
+	require.True(t, ok)
+	assert.Equal(t, event.ChatTypingEnd, payload.Event)
+	assert.Equal(t, domainresponse.StatusSuccess, payload.Status)
+	assert.Equal(t, testChatID, payload.Data.ChatID)
+	assert.Equal(t, testUserID, payload.Data.SenderID)
 }
 
-func TestTypingEnd_PropagatesBroadcastError(t *testing.T) {
-	svc, sessions, bc := newHarness(t)
-	bc.err = errors.New("broadcast boom")
+func TestTypingEnd_PropagatesRouteError(t *testing.T) {
+	svc, sessions, dispatch := newHarness(t)
+	dispatch.err = errors.New("route boom")
 	withSession(sessions)
 
 	err := svc.Handle(context.Background(), testSocketID, validReq())
-	require.ErrorIs(t, err, bc.err)
+	require.ErrorIs(t, err, dispatch.err)
 }

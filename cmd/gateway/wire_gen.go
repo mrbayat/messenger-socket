@@ -28,7 +28,6 @@ import (
 	"socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	ratelimitapp "socket-gateway-service/internal/application/ratelimit"
 	"socket-gateway-service/internal/application/service/account"
-	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	"socket-gateway-service/internal/application/service/archivechatsync"
 	"socket-gateway-service/internal/application/service/archivechatsyncvalidator"
 	"socket-gateway-service/internal/application/service/callacceptvalidator"
@@ -48,9 +47,7 @@ import (
 	"socket-gateway-service/internal/application/service/callringingacceptedvalidator"
 	"socket-gateway-service/internal/application/service/callsetpreferredlayersvalidator"
 	"socket-gateway-service/internal/application/service/callstartvalidator"
-	"socket-gateway-service/internal/application/service/callstate"
 	"socket-gateway-service/internal/application/service/callstatusvalidator"
-	"socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/service/devicechat"
 	devicecheckpoint2 "socket-gateway-service/internal/application/service/devicecheckpoint"
 	devicecheckpointpublisher "socket-gateway-service/internal/application/service/devicecheckpointpublisher"
@@ -89,16 +86,13 @@ import (
 	"socket-gateway-service/internal/application/service/pinchatsync"
 	"socket-gateway-service/internal/application/service/pinchatsyncvalidator"
 	"socket-gateway-service/internal/application/service/presenceresolver"
-	"socket-gateway-service/internal/application/service/presencesubscriber"
 	"socket-gateway-service/internal/application/service/privacypolicy"
 	"socket-gateway-service/internal/application/service/sessionlogout"
 	"socket-gateway-service/internal/application/service/socketerror"
-	"socket-gateway-service/internal/application/service/typingbroadcaster"
 	"socket-gateway-service/internal/application/service/userblock"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/service/usercontact"
 	"socket-gateway-service/internal/application/service/userdevicequery"
-	"socket-gateway-service/internal/application/service/useronlinedevices"
 	userpresence3 "socket-gateway-service/internal/application/service/userpresence"
 	"socket-gateway-service/internal/application/service/userupdatedevices"
 	"socket-gateway-service/internal/application/socketsession"
@@ -181,6 +175,7 @@ import (
 
 func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func(), error) {
 	redisConfig := config.RedisCfg(configConfig)
+	redisTTLConfig := config.RedisTTLCfg(configConfig)
 	client, cleanup, err := redis.New(ctx, redisConfig)
 	if err != nil {
 		return nil, nil, err
@@ -307,10 +302,10 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	usercontactsupdatedHandler := usercontactsupdated.NewHandler(routingDispatcher)
 	userblockingeventsHandler := userblockingevents.NewHandler(routingDispatcher)
 	useraccountsettingsHandler := useraccountsettings.NewHandler(routingDispatcher)
-	presencesubscriberService := presencesubscriber.NewService(client)
+	presencesubscriberService := providePresenceSubscriber(client, redisTTLConfig)
 	userPresenceSubject := provideUserPresenceSubject(natsConfig)
 	userpresenceHandler := userpresence2.NewHandler(routingDispatcher, presencesubscriberService, userPresenceSubject)
-	callstateService := callstate.NewService(client)
+	callstateService := provideCallState(client, redisTTLConfig)
 	callpeerconnectionqualityService := callpeerconnectionquality.NewService(callstateService, routingDispatcher)
 	mediaEventSubject := provideMediaEventSubject(natsConfig)
 	mediaeventHandler := mediaevent.NewHandler(mediaEventSubject, callpeerconnectionqualityService)
@@ -326,8 +321,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	accountService := account.NewService(client, useraccountClient)
 	userblockService := userblock.NewService(client)
 	usercontactService := usercontact.NewService(client, userblockService)
-	useronlinedevicesService := useronlinedevices.NewService(client)
-	syncHandler := userprofilepictureevents.NewSyncHandler(accountService, usercontactService, useronlinedevicesService, routingDispatcher)
+	syncHandler := userprofilepictureevents.NewSyncHandler(accountService, usercontactService, routingDispatcher)
 	userprofilepictureeventsHandler := userprofilepictureevents.NewHandler(syncHandler)
 	groupClient, err := groupclient.New(connectionManager, grpcConfig)
 	if err != nil {
@@ -399,14 +393,13 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(presencesubscriberService, runner, socketSessionStore)
 	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
-	typingbroadcasterService := typingbroadcaster.NewService(useronlinedevicesService, routingDispatcher)
-	chattypingstartService := chattypingstart.NewService(typingbroadcasterService, socketSessionStore)
+	chattypingstartService := chattypingstart.NewService(routingDispatcher, socketSessionStore)
 	chattypingstartHandler := chattypingstart2.NewHandler(chattypingstartService)
-	chattypingendService := chattypingend.NewService(typingbroadcasterService, socketSessionStore)
+	chattypingendService := chattypingend.NewService(routingDispatcher, socketSessionStore)
 	chattypingendHandler := chattypingend2.NewHandler(chattypingendService)
 	callstartvalidatorService := callstartvalidator.NewService()
 	notificationpublisherService := notificationpublisher.NewService(notificationBuffer)
-	adminonlinedeviceService := adminonlinedevice.NewService(client)
+	adminonlinedeviceService := provideAdminOnlineDevice(client, redisTTLConfig)
 	callincomingnotificationService := callincomingnotification.NewService(adminonlinedeviceService, notificationpublisherService, runner)
 	callstartHandler := callstart.NewHandler(callstartvalidatorService, socketSessionStore, userblockService, uuiDv7Generator, callstateService, routingDispatcher, callincomingnotificationService, socketerrorService)
 	callrejectvalidatorService := callrejectvalidator.NewService()
@@ -497,7 +490,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	getmyfulldevicesHandler := getmyfulldevices.NewHandler(userdevicequeryService, routingDispatcher, socketerrorService, socketSessionStore)
 	bootstrapConfig := config.BootstrapCfg(configConfig)
 	chatsBatchSize := provideChatsBatchSize(bootstrapConfig)
-	devicebootstrapService := devicebootstrap.NewService(client, adminonlinedeviceService, uuiDv7Generator, chatsBatchSize)
+	devicebootstrapService := provideDeviceBootstrap(client, adminonlinedeviceService, uuiDv7Generator, chatsBatchSize, redisTTLConfig)
 
 	scopeLastMessageCount := provideBootstrapScopeLastMessageCount(bootstrapConfig)
 	estimatedSecondsPerBatch := provideBootstrapEstimatedSecondsPerBatch(bootstrapConfig)
@@ -514,7 +507,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	identifyConfig := config.IdentifyCfg(configConfig)
 	ackConfig := provideIdentifyAckConfig(identifyConfig)
 	deviceOnlineSubject := provideDeviceOnlineSubject(natsConfig)
-	identifyHandler := identify.NewHandler(socketSessionStore, routingDispatcher, socketerrorService, natsClient, deviceOnlineSubject, runner, usercachebootstrapService, userdevicequeryService, messageStateQueryService, useronlinedevicesService, adminonlinedeviceService, devicesyncService, ackConfig)
+	identifyHandler := identify.NewHandler(socketSessionStore, routingDispatcher, socketerrorService, natsClient, deviceOnlineSubject, runner, usercachebootstrapService, userdevicequeryService, messageStateQueryService, adminonlinedeviceService, devicesyncService, ackConfig)
 	jwtConfig := config.JWTCfg(configConfig)
 	mobileAccessVerifier := jwtinfra.NewMobileAccessVerifier(jwtConfig.MobileAccessSecret)
 	resumeAccessTokenUseCase := resumeaccesstokenuc.NewUseCase(mobileAccessVerifier, socketSessionStore)
@@ -526,7 +519,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	devicecheckpointService := devicecheckpoint2.NewService(service, devicecheckpointpublisherService)
 	// HAND-EDIT (cutover step 2): Deregister replaces RoomJoiner on disconnect.
 	deviceOfflineSubject := provideDeviceOfflineSubject(natsConfig)
-	disconnectService := disconnect.NewService(socketSessionStore, routingModule.Deregister, runner, natsClient, deviceOfflineSubject, devicecheckpointService, useronlinedevicesService, adminonlinedeviceService)
+	disconnectService := disconnect.NewService(socketSessionStore, routingModule.Deregister, runner, natsClient, deviceOfflineSubject, devicecheckpointService, adminonlinedeviceService)
 	rateLimitConfig := config.RateLimitCfg(configConfig)
 	rateLimitStore, cleanup9, err := ratelimitinfra.NewRedisTokenBucketStore(ctx, redisConfig, rateLimitConfig.KeyTTL, rateLimitConfig.L2Timeout)
 	if err != nil {

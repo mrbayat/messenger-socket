@@ -19,7 +19,9 @@ import (
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	routingport "socket-gateway-service/internal/application/routing/port"
+	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
+	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
@@ -30,6 +32,7 @@ import (
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
+	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	sessionlogoutsvc "socket-gateway-service/internal/application/service/sessionlogout"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
@@ -45,7 +48,7 @@ import (
 	socketioinfra "socket-gateway-service/internal/infrastructure/socketio"
 	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
-	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
+	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/auth/resumeaccesstoken"
 	callaccepthandler "socket-gateway-service/internal/interfaces/socketio/handler/call/callaccept"
 	callconnectwebrtchandler "socket-gateway-service/internal/interfaces/socketio/handler/call/callconnectwebrtc"
 	callconsumehandler "socket-gateway-service/internal/interfaces/socketio/handler/call/callconsume"
@@ -65,7 +68,10 @@ import (
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatleave"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingstart"
-	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
+	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
+	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
+	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
+	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
 	directmessagedeletechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeleteforeveryonesync"
@@ -74,19 +80,16 @@ import (
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageseenack"
 	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagesend"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/editdirectmessage"
-	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
-	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
-	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
-	resumeaccesstokenhandler "socket-gateway-service/internal/interfaces/socketio/handler/auth/resumeaccesstoken"
+	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
+	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
+	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapbatch"
 	syncdevicebootstrapcompletedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapcompleted"
 	syncdevicebootstrapgetconversionshandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapgetconversions"
 	syncdevicebootstrapsessioninfohandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapsessioninfo"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicerequestbootstrap"
-	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
-	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
 	// TODO(cleanup): temporary IDENTIFY handler — remove this import,
 	// the param, and the slice entry when the identify package is
 	// deleted.
@@ -182,6 +185,28 @@ func provideBootstrapScopeLastMessageCount(cfg config.BootstrapConfig) syncdevic
 // here (matching the Load-time CHATS_BATCH_SIZE default), mirroring
 // provideBootstrapScopeLastMessageCount — so an invalid knob degrades
 // gracefully rather than failing startup or dividing by zero downstream.
+func providePresenceSubscriber(cache port.Cache, ttl config.RedisTTLConfig) *presencesubscribersvc.Service {
+	return presencesubscribersvc.NewServiceWithTTL(cache, ttl.PresenceSubscribers)
+}
+
+func provideCallState(cache port.Cache, ttl config.RedisTTLConfig) *callstatesvc.Service {
+	return callstatesvc.NewServiceWithTTL(cache, ttl.CallRoom, ttl.CallMembers)
+}
+
+func provideAdminOnlineDevice(cache port.Cache, ttl config.RedisTTLConfig) *adminonlinedevicesvc.Service {
+	return adminonlinedevicesvc.NewServiceWithTTL(cache, ttl.AdminOnlineDevice)
+}
+
+func provideDeviceBootstrap(
+	cache port.Cache,
+	primary adminonlinedevicesvc.AdminOnlineDeviceService,
+	idgen devicebootstrapsvc.SessionIDGenerator,
+	batchSize devicebootstrapsvc.ChatsBatchSize,
+	ttl config.RedisTTLConfig,
+) *devicebootstrapsvc.Service {
+	return devicebootstrapsvc.NewServiceWithTTL(cache, primary, idgen, batchSize, ttl.BootstrapSession, ttl.BootstrapBatch)
+}
+
 func provideChatsBatchSize(cfg config.BootstrapConfig) devicebootstrapsvc.ChatsBatchSize {
 	const defaultChatsBatchSize = 5
 	if cfg.ChatsBatchSize <= 0 {

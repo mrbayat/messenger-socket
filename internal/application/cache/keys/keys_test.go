@@ -48,7 +48,6 @@ func TestPresenceKeys(t *testing.T) {
 
 func TestUserDeviceKeys(t *testing.T) {
 	assert.Equal(t, "user:u1:devices", UserDevices("u1"))
-	assert.Equal(t, "user:u1:online-devices", UserOnlineDevices("u1"))
 }
 
 func TestMessageStateKeys(t *testing.T) {

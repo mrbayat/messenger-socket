@@ -16,7 +16,7 @@
 //
 // Naming (business vocabulary):
 //   - watchedUserID       — the user whose presence is being observed
-//                           (chat DIRECT "receiver" / partner)
+//     (chat DIRECT "receiver" / partner)
 //   - subscriberDeviceID  — the observing device that joined the chat
 //   - subscriberUserID    — the user who owns that observing device
 //
@@ -73,12 +73,20 @@ type PresenceSubscriber interface {
 // underlying Redis client (HSET / HDEL are atomic per field).
 type Service struct {
 	cache port.Cache
+	ttl   time.Duration
 }
 
-// NewService wires the service from its single dependency (Cache port
-// in, concrete *Service out).
+// NewService wires the service with the package default TTL (tests).
 func NewService(cache port.Cache) *Service {
-	return &Service{cache: cache}
+	return NewServiceWithTTL(cache, subscriptionTTL)
+}
+
+// NewServiceWithTTL wires the service with an explicit Redis key TTL.
+func NewServiceWithTTL(cache port.Cache, ttl time.Duration) *Service {
+	if ttl <= 0 {
+		ttl = subscriptionTTL
+	}
+	return &Service{cache: cache, ttl: ttl}
 }
 
 // Subscribe marks the subscriber device as watching watchedUserID:
@@ -97,7 +105,7 @@ func (s *Service) Subscribe(ctx context.Context, watchedUserID, subscriberDevice
 		keys.PresenceSubscribers(watchedUserID),
 		subscriberDeviceID,
 		subscriberUserID,
-		subscriptionTTL,
+		s.ttl,
 	)
 }
 
