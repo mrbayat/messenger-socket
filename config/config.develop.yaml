@@ -155,7 +155,7 @@ bootstrap:
   timeout_seconds: 10
 
 identify:
-  heartbeat_interval_ms: 30000
+  heartbeat_interval_ms: 15000
   initial_delay_ms: 1000
   max_delay_ms: 2000
   backoff_multiplier: 2

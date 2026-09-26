@@ -5,11 +5,8 @@ package config
 //
 // Paths (one KV read each):
 //
-//	shared/redis   shared/kafka   shared/otel
-//	self/jwt       self/grpc      self/nats
-//
-// self/nats is not in the platform shared table — report to Vault ops
-// (this gateway cannot start without NATS credentials).
+//	shared/redis   shared/kafka   shared/otel   shared/nats
+//	self/jwt       self/grpc
 type Secrets struct {
 	Redis RedisSecrets
 	Kafka KafkaSecrets
@@ -52,7 +49,7 @@ type GRPCSecrets struct {
 }
 
 type NATSSecrets struct {
-	URL      string `vault:"self/nats:NATS_URL"`
-	User     string `vault:"self/nats:NATS_USER"`
-	Password string `vault:"self/nats:NATS_PASSWORD"`
+	URL      string `vault:"shared/nats:NATS_URL"`
+	User     string `vault:"shared/nats:NATS_USER"`
+	Password string `vault:"shared/nats:NATS_PASSWORD"`
 }
