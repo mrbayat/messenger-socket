@@ -46,6 +46,7 @@ type sessionInfoPayload struct {
 
 // sessionInfoData is the outbound response data block.
 type sessionInfoData struct {
+	SessionID       string `json:"sessionId"`
 	PrimaryDeviceID string `json:"primaryDeviceId"`
 	NextBatchIndex  int    `json:"nextBatchIndex"`
 	TotalBatches    int    `json:"totalBatches"`
@@ -140,6 +141,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	data := sessionInfoData{
+		SessionID:       sess.SessionID,
 		PrimaryDeviceID: sess.PrimaryDeviceID,
 		NextBatchIndex:  sess.NextBatchIndex,
 		TotalBatches:    sess.TotalBatches,

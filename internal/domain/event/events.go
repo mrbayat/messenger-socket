@@ -494,7 +494,7 @@ const (
 	// device's bootstrap session exists, the requesting user's userId equals
 	// the session's userId, and — for NON-admins — the session's deviceId
 	// equals the requester's own deviceId (admins are exempt from the device
-	// match). On success it echoes {primaryDeviceId, nextBatchIndex,
+	// match). On success it echoes {sessionId, primaryDeviceId, nextBatchIndex,
 	// totalBatches, chatsBatchSize, targetDeviceId (= input deviceId),
 	// status}. No state is mutated.
 	// Client-fault failures surface as sync:error{code:INVALID_PAYLOAD}.
