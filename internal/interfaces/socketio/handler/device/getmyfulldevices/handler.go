@@ -34,6 +34,7 @@ import (
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
+	"socket-gateway-service/internal/application/service/devicelastactivity"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
@@ -52,20 +53,22 @@ type AckData struct {
 
 // Handler implements socketiohandler.Registrar for GET_MY_FULL_DEVICES.
 type Handler struct {
-	query    userdevicequery.UserDeviceQueryService
-	dispatch dispatcher.Dispatcher
-	errors   domainsocketio.SocketErrorResponder
-	sessions socketsession.SocketSessionStore
+	query        userdevicequery.UserDeviceQueryService
+	lastActivity devicelastactivity.DeviceLastActivityService
+	dispatch     dispatcher.Dispatcher
+	errors       domainsocketio.SocketErrorResponder
+	sessions     socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler.
 func NewHandler(
 	query userdevicequery.UserDeviceQueryService,
+	lastActivity devicelastactivity.DeviceLastActivityService,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
-	return &Handler{query: query, dispatch: dispatch, errors: errors, sessions: sessions}
+	return &Handler{query: query, lastActivity: lastActivity, dispatch: dispatch, errors: errors, sessions: sessions}
 }
 
 // Event returns the event-name constant this handler binds to.
@@ -150,6 +153,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 	if devices == nil {
 		devices = []userdevice.UserDeviceInfo{}
 	}
+	devices = h.attachLastActivity(ctx, devices)
 
 	slog.Info("get-my-full-devices: ack",
 		"user_id", session.UserID,
@@ -165,4 +169,28 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 			"socket_id", socketID, "user_id", session.UserID, "err", err)
 	}
 	return nil
+}
+
+// attachLastActivity fills LastActivity on each device from
+// presence:last_activity:{deviceId}. Missing keys stay nil. A
+// cache error degrades to all-nil rather than failing the ACK —
+// the device list is the primary payload.
+func (h *Handler) attachLastActivity(ctx context.Context, devices []userdevice.UserDeviceInfo) []userdevice.UserDeviceInfo {
+	if len(devices) == 0 {
+		return devices
+	}
+	ids := make([]string, len(devices))
+	for i, d := range devices {
+		ids[i] = d.DeviceID
+	}
+	activities, err := h.lastActivity.GetLastActivities(ctx, ids)
+	if err != nil {
+		slog.Warn("get-my-full-devices: last-activity lookup failed; leaving lastActivity nil",
+			"err", err)
+		return devices
+	}
+	for i := range devices {
+		devices[i].LastActivity = activities[devices[i].DeviceID]
+	}
+	return devices
 }

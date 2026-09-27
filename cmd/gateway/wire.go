@@ -88,6 +88,7 @@ import (
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	usercachebootstrapsvc "socket-gateway-service/internal/application/service/usercachebootstrap"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
+	devicelastactivitysvc "socket-gateway-service/internal/application/service/devicelastactivity"
 	userdevicequerysvc "socket-gateway-service/internal/application/service/userdevicequery"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
 	userupdatedevicessvc "socket-gateway-service/internal/application/service/userupdatedevices"
@@ -836,6 +837,9 @@ var applicationServicesSet = wire.NewSet(
 	// rather than re-implementing the orchestration.
 	userdevicequerysvc.NewService,
 	wire.Bind(new(userdevicequerysvc.UserDeviceQueryService), new(*userdevicequerysvc.Service)),
+
+	devicelastactivitysvc.NewService,
+	wire.Bind(new(devicelastactivitysvc.DeviceLastActivityService), new(*devicelastactivitysvc.Service)),
 
 	// MessageStateQueryService — cache-first orchestration for
 	// per-chat persisted cursors stored in Redis.

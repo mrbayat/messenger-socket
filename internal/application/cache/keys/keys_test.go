@@ -43,6 +43,7 @@ func TestBlockKeys(t *testing.T) {
 func TestPresenceKeys(t *testing.T) {
 	assert.Equal(t, "presence:u1", PresenceDevicesOnline("u1"))
 	assert.Equal(t, "presence:last_seen:u1", PresenceLastSeen("u1"))
+	assert.Equal(t, "presence:last_activity:d1", PresenceLastActivity("d1"))
 	assert.Equal(t, "presence:subs:u1", PresenceSubscribers("u1"))
 }
 

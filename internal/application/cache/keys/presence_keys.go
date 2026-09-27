@@ -26,6 +26,17 @@ func PresenceLastSeen(userID string) string {
 	return presencePrefix + "last_seen:" + userID
 }
 
+// PresenceLastActivity is the per-device key holding the last-activity
+// Unix timestamp (milliseconds) as a Redis string. Owned by the
+// presence service; this gateway only reads it.
+//
+// Format:
+//
+//	presence:last_activity:{deviceID}
+func PresenceLastActivity(deviceID string) string {
+	return presencePrefix + "last_activity:" + deviceID
+}
+
 // PresenceSubscribers is the Hash of devices currently subscribed
 // (watching) a given user's presence. Format:
 //

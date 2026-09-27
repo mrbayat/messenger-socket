@@ -667,10 +667,9 @@ const (
 
 	// GetMyFullDevicesAck is the server → client acknowledgement.
 	// Data shape: {"devices": [...UserDeviceInfo]} — each entry
-	// carries deviceId + the 6 metadata fields the signal-keys-
-	// service writes into the HASH value. Empty array on cache
-	// miss + gRPC failure or zero-device user. Current device
-	// excluded.
+	// carries deviceId + HASH metadata + lastActivity (Unix millis
+	// or null). Empty array on cache miss + gRPC failure or
+	// zero-device user. Current device excluded.
 	GetMyFullDevicesAck = "GET_MY_FULL_DEVICES_ACK"
 
 	// GetUserDevices is the client → server request asking for

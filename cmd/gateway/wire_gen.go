@@ -54,6 +54,7 @@ import (
 	"socket-gateway-service/internal/application/service/deviceeventstorepublisher"
 	"socket-gateway-service/internal/application/service/devicemessage"
 	"socket-gateway-service/internal/application/service/devicereplay"
+	"socket-gateway-service/internal/application/service/devicelastactivity"
 	"socket-gateway-service/internal/application/service/devicesequence"
 	"socket-gateway-service/internal/application/service/devicesync"
 	"socket-gateway-service/internal/application/service/directmessageclearsync"
@@ -487,7 +488,8 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	devicesyncnextHandler := devicesyncnext.NewHandler(devicesyncService, socketerrorService, socketSessionStore)
 	getmydevicesHandler := getmydevices.NewHandler(userdevicequeryService, routingDispatcher, socketerrorService, socketSessionStore)
 	getuserdevicesHandler := getuserdevices.NewHandler(userdevicequeryService, routingDispatcher, socketerrorService, socketSessionStore)
-	getmyfulldevicesHandler := getmyfulldevices.NewHandler(userdevicequeryService, routingDispatcher, socketerrorService, socketSessionStore)
+	deviceLastActivityService := devicelastactivity.NewService(client)
+	getmyfulldevicesHandler := getmyfulldevices.NewHandler(userdevicequeryService, deviceLastActivityService, routingDispatcher, socketerrorService, socketSessionStore)
 	bootstrapConfig := config.BootstrapCfg(configConfig)
 	chatsBatchSize := provideChatsBatchSize(bootstrapConfig)
 	devicebootstrapService := provideDeviceBootstrap(client, adminonlinedeviceService, uuiDv7Generator, chatsBatchSize, redisTTLConfig)

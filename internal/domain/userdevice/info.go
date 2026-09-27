@@ -19,9 +19,9 @@ package userdevice
 // serialised so it appears on the wire (the field name in Redis is
 // stripped at read time, then re-added to this struct).
 //
-// Field set is fixed at six entries per the cross-platform spec.
-// Adding a field is a coordinated cross-service change: the
-// producer must also write it into the HASH value.
+// HASH metadata is five fields plus DeviceID. LastActivity is NOT
+// in the HASH — GET_MY_FULL_DEVICES fills it from
+// presence:last_activity:{deviceId} (nil when the key is missing).
 //
 // REMOVED: the prior `deviceType` field is gone. If a future
 // requirement re-introduces it, add the field back here AND in
@@ -35,4 +35,5 @@ type UserDeviceInfo struct {
 	OSVersion        string `json:"osVersion"`
 	ScreenResolution string `json:"screenResolution"`
 	AppVersion       string `json:"appVersion"`
+	LastActivity     *int64 `json:"lastActivity"`
 }
