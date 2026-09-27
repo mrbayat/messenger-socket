@@ -222,6 +222,18 @@ const (
 	// _CONFIRM — that would diverge from the published contract.
 	DirectMessageSeen = "DIRECT_MESSAGE_SEEN"
 
+	// DirectMessageSeenSync is the receiver-side companion notify.
+	// After the first cursor-advancing DIRECT_MESSAGE_SEEN_ACK, the
+	// gateway RouteToUser's this to every live session of the
+	// acking user so their other devices (e.g. mobile) can drop
+	// unread for that chat. Distinct from DirectMessageSeen, which
+	// is for the ORIGINAL SENDER's ticks.
+	//
+	// Payload: {chatId, lastSeenMsgId, deviceId}. The originating
+	// device also receives the frame and ignores it when deviceId
+	// is its own.
+	DirectMessageSeenSync = "DIRECT_MESSAGE_SEEN_SYNC"
+
 	// DirectMessageDeleteForMeSync is sent by the originating device
 	// when the user deletes messages "for me" on that device. The
 	// payload carries per-device-encrypted tombstone ciphertexts for

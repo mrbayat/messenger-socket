@@ -152,6 +152,24 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		)
 	}
 
+	// Companion notify: every live session of the acking user,
+	// including the originator (that device ignores when deviceId
+	// is its own). Offline companions pick up lastSeen via IDENTIFY.
+	if err := h.dispatch.RouteToUser(ctx, session.UserID, response.Success(
+		event.DirectMessageSeenSync,
+		directmessage.DirectMessageSeenSyncEvent{
+			ChatID:        payload.ChatID,
+			LastSeenMsgID: payload.LastSeenMsgID,
+			DeviceID:      receiverDeviceID,
+		},
+	)); err != nil {
+		slog.Error("direct-message-seen-ack: seen-sync fanout failed (best-effort; ack flow continues)",
+			"user_id", session.UserID,
+			"last_seen_msg_id", payload.LastSeenMsgID,
+			"err", err,
+		)
+	}
+
 	return nil
 }
 
