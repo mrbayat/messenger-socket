@@ -25,7 +25,6 @@ import (
 	"encoding/json"
 	"log/slog"
 	"math/rand/v2"
-	"net/http"
 	"sync"
 	"time"
 
@@ -466,18 +465,9 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		// time instead of waiting for the client's first HEARTBEAT
 		// ~30s later. Publish is local/buffered; failures are logged
 		// and swallowed — the client's first HEARTBEAT retries naturally.
-		//
-		// userAgent / ip populate the optional DeviceOnline fields. ip
-		// is the authenticated real IP the gateway injected
-		// (session.RealIP, from X-Real-Ip). userAgent is read from the
-		// raw handshake User-Agent header. Either may be empty if the
-		// upstream did not forward it; empty is a legitimate absent
-		// value, not a placeholder.
 		payloadOnline, err := json.Marshal(presence.DeviceOnline{
-			UserID:    session.UserID,
-			DeviceID:  session.DeviceID,
-			UserAgent: handshakeUserAgent(s),
-			IP:        session.RealIP,
+			UserID:   session.UserID,
+			DeviceID: session.DeviceID,
 		})
 		if err != nil {
 			slog.Warn("identify: marshal device-online failed",
@@ -578,17 +568,3 @@ func decodeIdentifyPayload(args []any) (IdentifyPayload, bool) {
 // requirement adds a payload shape (e.g., a client-supplied
 // sessionId override or e2ee key-exchange material), add a DTO +
 // decode call inside handleWith above.
-
-// handshakeUserAgent returns the client's User-Agent from the raw
-// WebSocket handshake headers, or "" if the handshake or header is
-// absent (e.g. the upstream proxy did not forward it). The
-// gateway-injected X-* claims don't carry a user agent, so this reads
-// the standard HTTP User-Agent header from the upgrade request that the
-// device-online NATS payload needs.
-func handshakeUserAgent(s *socket.Socket) string {
-	hs := s.Handshake()
-	if hs == nil {
-		return ""
-	}
-	return http.Header(hs.Headers).Get("User-Agent")
-}

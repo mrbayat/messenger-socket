@@ -12,10 +12,8 @@ package presence
 // NATS_SUBJECT_DEVICE_ONLINE when a device completes IDENTIFY.
 // JSON tags use lowerCamelCase to match the cross-service contract.
 type DeviceOnline struct {
-	UserID    string `json:"userId"`
-	DeviceID  string `json:"deviceId"`
-	UserAgent string `json:"userAgent"`
-	IP        string `json:"ip"`
+	UserID   string `json:"userId"`
+	DeviceID string `json:"deviceId"`
 }
 
 // DeviceHeartbeat is the NATS payload published on
