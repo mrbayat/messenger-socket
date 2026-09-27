@@ -134,6 +134,7 @@ func (s *Service) Handle(socketID string) {
 
 	userID := session.UserID
 	deviceID := session.DeviceID
+	platform := session.Platform
 
 	slog.InfoContext(ctx, "websocket disconnect cleanup",
 		logkit.UserID(userID),
@@ -177,6 +178,7 @@ func (s *Service) Handle(socketID string) {
 	payload, err := json.Marshal(presence.DeviceOffline{
 		UserID:   userID,
 		DeviceID: deviceID,
+		Platform: platform,
 	})
 	if err != nil {
 		logkit.Error(ctx, "disconnect: marshal device-offline failed", err,

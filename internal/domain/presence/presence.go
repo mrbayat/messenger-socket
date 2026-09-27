@@ -14,6 +14,7 @@ package presence
 type DeviceOnline struct {
 	UserID   string `json:"userId"`
 	DeviceID string `json:"deviceId"`
+	Platform string `json:"platform"`
 }
 
 // DeviceHeartbeat is the NATS payload published on
@@ -31,6 +32,7 @@ type DeviceHeartbeat struct {
 type DeviceOffline struct {
 	UserID   string `json:"userId"`
 	DeviceID string `json:"deviceId"`
+	Platform string `json:"platform"`
 }
 
 // IsUserOnlineRequest is the input for the online-state query.

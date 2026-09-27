@@ -468,6 +468,7 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		payloadOnline, err := json.Marshal(presence.DeviceOnline{
 			UserID:   session.UserID,
 			DeviceID: session.DeviceID,
+			Platform: session.Platform,
 		})
 		if err != nil {
 			slog.Warn("identify: marshal device-online failed",

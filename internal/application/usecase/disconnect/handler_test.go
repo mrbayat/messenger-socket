@@ -160,6 +160,7 @@ func TestDisconnect_MobileSuccessFullCleanup(t *testing.T) {
 	require.NoError(t, json.Unmarshal(h.pub.calls[0].data, &off))
 	assert.Equal(t, testUserID, off.UserID)
 	assert.Equal(t, testDeviceID, off.DeviceID)
+	assert.Equal(t, socketsession.PlatformAndroid, off.Platform)
 }
 
 func TestDisconnect_NonMobileSkipsAdminUntrack(t *testing.T) {
