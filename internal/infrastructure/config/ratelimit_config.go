@@ -77,7 +77,7 @@ type RateLimitConfig struct {
 	SignalRefillPerSec float64 `mapstructure:"RATELIMIT_SIGNAL_REFILL_PER_SEC"`
 
 	// READ (GET_MY_DEVICES / GET_USER_DEVICES / GET_MY_FULL_DEVICES):
-	// cache + gRPC fallback — moderate cap, cost 2. Default 5 / 1.
+	// cache + gRPC fallback — cost 2. Default 20 / 5.
 	ReadCapacity     float64 `mapstructure:"RATELIMIT_READ_CAPACITY"`
 	ReadRefillPerSec float64 `mapstructure:"RATELIMIT_READ_REFILL_PER_SEC"`
 

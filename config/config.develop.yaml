@@ -195,8 +195,8 @@ ratelimit:
   mutate_refill_per_sec: 1
   signal_capacity: 30
   signal_refill_per_sec: 20
-  read_capacity: 5
-  read_refill_per_sec: 1
+  read_capacity: 20
+  read_refill_per_sec: 5
   room_capacity: 10
   room_refill_per_sec: 2
   auth_capacity: 5
