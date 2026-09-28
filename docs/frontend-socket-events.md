@@ -14,6 +14,7 @@ If this file and the server disagree, trust the server:
 Deeper extracts (same wire, more detail):
 
 - Groups: [`frontend-group-state-changed.md`](./frontend-group-state-changed.md)
+- Device bootstrap (`sync:device:*`): [`frontend-sync-device-bootstrap.md`](./frontend-sync-device-bootstrap.md)
 - Call media path: [`frontend-call-join-with-webrtc-mute-toggle.md`](./frontend-call-join-with-webrtc-mute-toggle.md)
 - ICE restart: [`frontend-call-restart-ice.md`](./frontend-call-restart-ice.md)
 - Peer quality: [`frontend-call-peer-connection-quality.md`](./frontend-call-peer-connection-quality.md)
@@ -592,6 +593,10 @@ trigger: clear local session and go to login.
 
 Used when a **new web** device needs history from the **primary mobile**.
 
+**Full contract** (payloads, validation, resume, cancelled matrix,
+rate limits, current timeouts):
+[`frontend-sync-device-bootstrap.md`](./frontend-sync-device-bootstrap.md).
+
 ```
 Web                         Server                      Mobile
  |-- request_bootstrap ---->|                             |
@@ -607,189 +612,10 @@ Web                         Server                      Mobile
  |-- completed ------------>|                             |
 ```
 
-### Web: `sync:device:request_bootstrap`
-
-No payload. Mobile role → `sync:error` `ADMIN_NOT_ALLOWED`.
-
-**`sync:device:bootstrap:started`** (web)
-
-```json
-{
-  "sessionId": "…",
-  "status": "pending",
-  "primaryDeviceId": "…",
-  "primaryStatus": "online",
-  "nextBatchIndex": 1,
-  "bootstrapTimeout": 5
-}
-```
-
-`bootstrapTimeout` is seconds to wait for mobile accept.
-
-**`sync:device:bootstrap:requested`** (mobile, if online)
-
-```json
-{
-  "sessionId": "…",
-  "targetDeviceId": "<web device>",
-  "status": "pending",
-  "nextBatchIndex": 1,
-  "timestamp": 1716553200000,
-  "scope": { "mode": "recent_per_chat", "lastMessageCount": 30 }
-}
-```
-
-If the mobile is offline this notify is skipped.
-
-### Mobile: `sync:device:bootstrap:accepted`
-
-```json
-{
-  "sessionId": "…",
-  "targetDeviceId": "<web device>",
-  "chatsCount": 42
-}
-```
-
-`chatsCount` is required, integer ≥ 0. Missing / negative → cancelled.
-
-**To mobile:** `sync:device:bootstrap:start_transfer`
-
-```json
-{
-  "sessionId": "…",
-  "targetDeviceId": "…",
-  "status": "in_progress",
-  "nextBatchIndex": 1,
-  "totalBatches": 5,
-  "chatsBatchSize": 10,
-  "scope": { "mode": "recent_per_chat", "lastMessageCount": 30 }
-}
-```
-
-Split chats into batches of `chatsBatchSize`. Send
-`totalBatches` pages. `lastMessageCount` is how many recent messages
-per chat.
-
-**To web:** `sync:device:bootstrap:accepted`
-
-```json
-{
-  "sessionId": "…",
-  "primaryDeviceId": "…",
-  "nextBatchIndex": 1,
-  "totalBatches": 5,
-  "estimatedDuration": 6
-}
-```
-
-`estimatedDuration` is seconds (capped server-side).
-
-### Mobile: `sync:device:bootstrap:batch`
-
-`batchIndex` is **1-based**. Required, integer ≥ 1.
-
-```json
-{
-  "sessionId": "…",
-  "targetDeviceId": "<web device>",
-  "batchIndex": 1,
-  "conversations": [
-    {
-      "conversationId": "…",
-      "receiverUserId": "…",
-      "receiverDisplayName": "optional",
-      "receiverUnreadMessage": 0,
-      "messages": [
-        {
-          "messageId": "…",
-          "messageType": "text",
-          "replyToMessageId": "optional",
-          "isForward": false,
-          "isOutgoing": true,
-          "ciphertext": "…",
-          "timestamp": 1716553200000
-        }
-      ]
-    }
-  ]
-}
-```
-
-`isForward`, `isOutgoing`, `timestamp`, `receiverUnreadMessage` are
-required (0 unread is valid).
-
-Same outbound name `sync:device:bootstrap:batch:ack`, **two shapes**:
-
-| Recipient | `data` |
-| --- | --- |
-| **Web** | `{ sessionId, batchIndex, isLastBatch }` — **no conversations** |
-| **Mobile** | `{ sessionId, nextBatchIndex, targetDeviceId, batchIndex, isLastBatch }` |
-
-Duplicates are idempotent: same ack is re-sent; do not treat as a new batch.
-
-Web fetches the persisted conversations with `get:conversions`.
-
-### Web: `sync:device:bootstrap:get:conversions`
-
-```json
-{ "sessionId": "…", "batchIndex": 1 }
-```
-
-**`sync:device:bootstrap:get:conversions:ack`**
-
-```json
-{
-  "sessionId": "…",
-  "batchIndex": 1,
-  "conversations": []
-}
-```
-
-`conversations` is the same array the mobile uploaded.
-
-### Web: `sync:device:bootstrap:session:info`
-
-**Send** `{ "deviceId": "<web device id>" }`  
-**Receive** same event:
-
-```json
-{
-  "primaryDeviceId": "…",
-  "nextBatchIndex": 2,
-  "totalBatches": 5,
-  "chatsBatchSize": 10,
-  "targetDeviceId": "<echo of input>",
-  "status": "in_progress"
-}
-```
-
-Non-admins may only query **their own** device.
-
-### Web: `sync:device:bootstrap:completed`
-
-**Send** `{ "sessionId" }`. No success ACK. Session is marked completed
-and batch keys are deleted.
-
-Mobile sending this → `sync:error` `ADMIN_NOT_ALLOWED`.
-
-### `sync:device:bootstrap:cancelled`
-
-```json
-{ "sessionId": "…" }
-```
-
-Listen and abort the transfer UI.
-
-Typical sources:
-
-| Path | Who receives cancelled |
-| --- | --- |
-| Accepted: bad payload / missing session | accepting socket |
-| Accepted: infra / unauthorized | accepting socket **and** web `targetDeviceId` |
-| Batch: invalid payload / marshal / infra | mobile socket |
-| Batch: `BatchRejected` | mobile socket **and** web `targetDeviceId` |
-| Completed: invalid payload / complete failed | originating (web) socket |
+Web pulls ciphertext with `get:conversions` **before** `completed`.
+Conversations are not on the web `batch:ack`. `session:info` now
+includes `sessionId`. Read `bootstrapTimeout` / `scope.lastMessageCount`
+from the frames (do not hard-code).
 
 ---
 
