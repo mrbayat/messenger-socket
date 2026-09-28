@@ -115,6 +115,15 @@ func (h *harness) withSession(role string) {
 	h.sessions.Set(testSocketID, socketsession.UserSessionData{
 		UserID: testUserID, DeviceID: testDeviceID, Role: role,
 		Platform: socketsession.PlatformAndroid,
+		Active:   true,
+	})
+}
+
+func (h *harness) withInactiveSession(role string) {
+	h.sessions.Set(testSocketID, socketsession.UserSessionData{
+		UserID: testUserID, DeviceID: testDeviceID, Role: role,
+		Platform: socketsession.PlatformAndroid,
+		Active:   false,
 	})
 }
 
@@ -194,4 +203,15 @@ func TestDisconnect_PublishErrorSwallowed(t *testing.T) {
 	assert.NotPanics(t, func() { h.svc.Handle(testSocketID) })
 	assert.Len(t, h.pub.calls, 1)
 	assert.Equal(t, []routing.SocketID{testSocketID}, h.dereg.calls)
+}
+
+func TestDisconnect_InactiveSkipsPresenceOffline(t *testing.T) {
+	h := newHarness(t)
+	h.withInactiveSession(socketsession.RoleUserMobile)
+
+	h.svc.Handle(testSocketID)
+
+	assert.Equal(t, []routing.SocketID{testSocketID}, h.dereg.calls, "routing cleanup still runs")
+	assert.Equal(t, 1, h.async.count(), "checkpoint still scheduled")
+	assert.Empty(t, h.pub.calls, "never-online background socket must not emit offline")
 }

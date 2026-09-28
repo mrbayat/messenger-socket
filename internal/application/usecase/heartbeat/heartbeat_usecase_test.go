@@ -105,6 +105,15 @@ func (h *harness) withSession() {
 	h.sessions.Set(testSocketID, socketsession.UserSessionData{
 		UserID: testUserID, DeviceID: testDeviceID, Role: socketsession.RoleUserMobile,
 		Platform: socketsession.PlatformAndroid,
+		Active:   true,
+	})
+}
+
+func (h *harness) withInactiveSession() {
+	h.sessions.Set(testSocketID, socketsession.UserSessionData{
+		UserID: testUserID, DeviceID: testDeviceID, Role: socketsession.RoleUserMobile,
+		Platform: socketsession.PlatformAndroid,
+		Active:   false,
 	})
 }
 
@@ -167,6 +176,17 @@ func TestHeartbeat_PublishErrorSwallowed(t *testing.T) {
 	require.NoError(t, h.uc.Handle(context.Background(), testSocketID))
 	assert.Len(t, h.pub.calls, 1)
 	assert.Len(t, h.hb.touched, 1)
+}
+
+func TestHeartbeat_InactiveSkipsPresencePublish(t *testing.T) {
+	h := newHarness(t)
+	h.withInactiveSession()
+
+	require.NoError(t, h.uc.Handle(context.Background(), testSocketID))
+
+	assert.Len(t, h.dispatch.emitCalls, 1, "keep-alive ack still sent")
+	assert.Len(t, h.hb.touched, 1, "routing TTL still refreshed")
+	assert.Empty(t, h.pub.calls, "background socket must not refresh presence")
 }
 
 func marshalJSON(t *testing.T, v any) map[string]any {

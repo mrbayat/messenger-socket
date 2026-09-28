@@ -45,6 +45,13 @@ type SocketSessionStore interface {
 	// the read-modify-write race of Get + Set (which could resurrect a
 	// just-deleted entry).
 	UpdateTokenExpireTime(socketID string, expiry time.Time) bool
+
+	// SetActive atomically sets Active on an EXISTING session.
+	// Returns (changed, found). found is false when no session is
+	// stored (nothing is created). changed is true only when the
+	// stored value differed from active — callers use that to skip
+	// redundant device-online / device-offline NATS publishes.
+	SetActive(socketID string, active bool) (changed bool, found bool)
 }
 
 // inMemorySocketSessionStore is the default SocketSessionStore.
@@ -128,4 +135,23 @@ func (s *inMemorySocketSessionStore) UpdateTokenExpireTime(socketID string, expi
 	session.TokenExpireTime = expiry
 	s.sessions[socketID] = session
 	return true
+}
+
+// SetActive sets Active on an existing session under the write lock.
+// Does NOT create an entry for a missing socket — returns
+// (false, false) so an app:state that races a disconnect cannot
+// resurrect a deleted session.
+func (s *inMemorySocketSessionStore) SetActive(socketID string, active bool) (changed bool, found bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	session, ok := s.sessions[socketID]
+	if !ok {
+		return false, false
+	}
+	if session.Active == active {
+		return false, true
+	}
+	session.Active = active
+	s.sessions[socketID] = session
+	return true, true
 }

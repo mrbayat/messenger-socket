@@ -102,6 +102,7 @@ import (
 	"socket-gateway-service/internal/application/usecase/chattypingend"
 	"socket-gateway-service/internal/application/usecase/chattypingstart"
 	"socket-gateway-service/internal/application/usecase/disconnect"
+	"socket-gateway-service/internal/application/usecase/appstate"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	"socket-gateway-service/internal/application/usecase/userpresencecontacts"
@@ -162,6 +163,7 @@ import (
 	pinchatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
 	userpresencecontacts2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdate2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
+	appstate2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapaccepted"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapbatch"
@@ -471,6 +473,10 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
 	userpresencecontactsService := userpresencecontacts.NewService(presenceresolverService, routingDispatcher, socketerrorService, socketSessionStore)
 	userpresencecontactsHandler := userpresencecontacts2.NewHandler(userpresencecontactsService)
+	appStateDeviceOnlineSubject := provideAppStateDeviceOnlineSubject(natsConfig)
+	appStateDeviceOfflineSubject := provideAppStateDeviceOfflineSubject(natsConfig)
+	appstateService := appstate.NewService(socketSessionStore, routingDispatcher, socketerrorService, natsClient, appStateDeviceOnlineSubject, appStateDeviceOfflineSubject)
+	appstateHandler := appstate2.NewHandler(appstateService)
 	registry, err := provideWireTransformerRegistry()
 	if err != nil {
 		cleanup8()
@@ -514,7 +520,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	mobileAccessVerifier := jwtinfra.NewMobileAccessVerifier(jwtConfig.MobileAccessSecret)
 	resumeAccessTokenUseCase := resumeaccesstokenuc.NewUseCase(mobileAccessVerifier, socketSessionStore)
 	resumeAccessTokenHandler := resumeaccesstokenhandler.NewHandler(resumeAccessTokenUseCase, socketerrorService)
-	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinwithwebrtcHandler, callconnectwebrtcHandler, callrestarticeHandler, callproduceHandler, callconsumeHandler, callsetpreferredlayersHandler, callgetproducersHandler, callmutetoggleHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatsyncHandler, archivechatsyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapsessioninfoHandler, syncdevicebootstrapgetconversionsHandler, syncdevicebootstrapcompletedHandler, identifyHandler, resumeAccessTokenHandler)
+	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinwithwebrtcHandler, callconnectwebrtcHandler, callrestarticeHandler, callproduceHandler, callconsumeHandler, callsetpreferredlayersHandler, callgetproducersHandler, callmutetoggleHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatsyncHandler, archivechatsyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, appstateHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapsessioninfoHandler, syncdevicebootstrapgetconversionsHandler, syncdevicebootstrapcompletedHandler, identifyHandler, resumeAccessTokenHandler)
 	authConfig := config.AuthCfg(configConfig)
 	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, authConfig.AccessTokenExpiryGracePeriod)
 	devicecheckpointpublisherService := devicecheckpointpublisher.NewService(syncProducer)

@@ -109,6 +109,7 @@ import (
 	chattypingenduc "socket-gateway-service/internal/application/usecase/chattypingend"
 	chattypingstartuc "socket-gateway-service/internal/application/usecase/chattypingstart"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
+	appstateuc "socket-gateway-service/internal/application/usecase/appstate"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	userpresencecontactsuc "socket-gateway-service/internal/application/usecase/userpresencecontacts"
@@ -167,6 +168,7 @@ import (
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
+	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapbatch"
@@ -405,6 +407,12 @@ var handlersSet = wire.NewSet(
 	userpresencecontactsuc.NewService,
 	wire.Bind(new(userpresencecontactsuc.UseCase), new(*userpresencecontactsuc.Service)),
 	userpresencecontactshandler.NewHandler,
+
+	appstateuc.NewService,
+	wire.Bind(new(appstateuc.UseCase), new(*appstateuc.Service)),
+	provideAppStateDeviceOnlineSubject,
+	provideAppStateDeviceOfflineSubject,
+	appstatehandler.NewHandler,
 
 	// GET_MY_DEVICES — read-through handler over the per-user
 	// device HASH cache. Depends on UserDeviceQueryService (also

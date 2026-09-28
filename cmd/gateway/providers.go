@@ -36,6 +36,7 @@ import (
 	sessionlogoutsvc "socket-gateway-service/internal/application/service/sessionlogout"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
+	appstateuc "socket-gateway-service/internal/application/usecase/appstate"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	"socket-gateway-service/internal/domain/event"
 	ratelimitdomain "socket-gateway-service/internal/domain/ratelimit"
@@ -83,6 +84,7 @@ import (
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
+	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapbatch"
@@ -147,6 +149,7 @@ func provideRegistrars(
 	acs *archivechatsynchandler.Handler,
 	upu *userpresenceupdatehandler.Handler,
 	upc *userpresencecontactshandler.Handler,
+	aps *appstatehandler.Handler,
 	dsn *devicesyncnexthandler.Handler,
 	gmd *getmydeviceshandler.Handler,
 	gud *getuserdeviceshandler.Handler,
@@ -162,7 +165,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, aps, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -256,6 +259,20 @@ func provideDeviceOnlineSubject(cfg config.NATSConfig) identifyhandler.DeviceOnl
 // use case's typed device-offline subject.
 func provideDeviceOfflineSubject(cfg config.NATSConfig) disconnectuc.DeviceOfflineSubject {
 	return disconnectuc.DeviceOfflineSubject(cfg.DeviceOfflineSubject)
+}
+
+// provideAppStateDeviceOnlineSubject maps NATS config onto the
+// app:state use case's typed device-online subject (distinct type
+// from IDENTIFY's so Wire can inject both).
+func provideAppStateDeviceOnlineSubject(cfg config.NATSConfig) appstateuc.DeviceOnlineSubject {
+	return appstateuc.DeviceOnlineSubject(cfg.DeviceOnlineSubject)
+}
+
+// provideAppStateDeviceOfflineSubject maps NATS config onto the
+// app:state use case's typed device-offline subject (distinct type
+// from disconnect's so Wire can inject both).
+func provideAppStateDeviceOfflineSubject(cfg config.NATSConfig) appstateuc.DeviceOfflineSubject {
+	return appstateuc.DeviceOfflineSubject(cfg.DeviceOfflineSubject)
 }
 
 // provideIdentifyAckConfig translates the infrastructure-side identify

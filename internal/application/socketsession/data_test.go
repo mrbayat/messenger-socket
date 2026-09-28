@@ -26,6 +26,28 @@ func TestIsMobile(t *testing.T) {
 	assert.False(t, IsMobile("admin"))
 }
 
+func TestParseAppState(t *testing.T) {
+	tests := []struct {
+		in         string
+		wantActive bool
+		wantOK     bool
+	}{
+		{in: "", wantActive: true, wantOK: true},
+		{in: "foreground", wantActive: true, wantOK: true},
+		{in: "background", wantActive: false, wantOK: true},
+		{in: "  foreground  ", wantActive: true, wantOK: true},
+		{in: "idle", wantOK: false},
+		{in: "Foreground", wantOK: false},
+	}
+	for _, tt := range tests {
+		active, ok := ParseAppState(tt.in)
+		assert.Equal(t, tt.wantOK, ok, "in=%q", tt.in)
+		if tt.wantOK {
+			assert.Equal(t, tt.wantActive, active, "in=%q", tt.in)
+		}
+	}
+}
+
 func TestHasValidIdentity(t *testing.T) {
 	valid := UserSessionData{
 		UserID:   newUUIDv7(t),

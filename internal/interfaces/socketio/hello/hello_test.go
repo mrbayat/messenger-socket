@@ -52,6 +52,20 @@ func (s *stubStore) UpdateTokenExpireTime(socketID string, expire time.Time) boo
 	s.data[socketID] = v
 	return true
 }
+func (s *stubStore) SetActive(socketID string, active bool) (bool, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.data[socketID]
+	if !ok {
+		return false, false
+	}
+	if v.Active == active {
+		return false, true
+	}
+	v.Active = active
+	s.data[socketID] = v
+	return true, true
+}
 
 type stubRegistrar struct {
 	fn    func(ctx context.Context, p routinguc.RegisterParams) (routing.Session, error)

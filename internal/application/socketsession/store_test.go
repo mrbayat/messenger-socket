@@ -79,6 +79,32 @@ func TestStore_UpdateTokenExpireTimeMissingReturnsFalse(t *testing.T) {
 	assert.False(t, exists, "no entry created for a missing socket")
 }
 
+func TestStore_SetActive(t *testing.T) {
+	s := NewSocketSessionStore()
+	s.Set("sock1", UserSessionData{UserID: "u1", Active: false})
+
+	changed, found := s.SetActive("sock1", true)
+	assert.True(t, found)
+	assert.True(t, changed)
+
+	got, _ := s.Get("sock1")
+	assert.True(t, got.Active)
+	assert.Equal(t, "u1", got.UserID, "other fields preserved")
+
+	changed, found = s.SetActive("sock1", true)
+	assert.True(t, found)
+	assert.False(t, changed, "idempotent set must report unchanged")
+}
+
+func TestStore_SetActiveMissingReturnsNotFound(t *testing.T) {
+	s := NewSocketSessionStore()
+	changed, found := s.SetActive("ghost", true)
+	assert.False(t, found)
+	assert.False(t, changed)
+	_, exists := s.Get("ghost")
+	assert.False(t, exists, "must not resurrect a missing session")
+}
+
 func TestStore_ConcurrentAccess(t *testing.T) {
 	s := NewSocketSessionStore()
 	const n = 500

@@ -312,6 +312,12 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			s.Disconnect(true)
 			return nil
 		}
+		active, appStateOK := socketsession.ParseAppState(payload.AppState)
+		if !appStateOK {
+			_ = h.errors.EmitBadRequest(ctx, socketID)
+			s.Disconnect(true)
+			return nil
+		}
 		// Read the session stored at connect time by hello.OnConnect.
 		// A missing entry is a shouldn't-happen state (OnConnect
 		// populates the store and the auth middleware gates IDENTIFY on
@@ -319,6 +325,15 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		// a session never proceeds.
 		session, ok := h.store.Get(socketID)
 		if !ok {
+			s.Disconnect(true)
+			return nil
+		}
+
+		// Persist presence-visibility before the ACK so a concurrent
+		// HEARTBEAT (or a later app:state) sees the correct Active
+		// flag. Zero-value at connect is Active=false; IDENTIFY is
+		// the first authoritative signal.
+		if _, found := h.store.SetActive(socketID, active); !found {
 			s.Disconnect(true)
 			return nil
 		}
@@ -460,26 +475,30 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			return nil
 		}
 
-		// Step 6 — ACK delivered. Publish device-online on NATS so the
-		// presence service registers this device immediately at connect
-		// time instead of waiting for the client's first HEARTBEAT
-		// ~30s later. Publish is local/buffered; failures are logged
-		// and swallowed — the client's first HEARTBEAT retries naturally.
-		payloadOnline, err := json.Marshal(presence.DeviceOnline{
-			UserID:   session.UserID,
-			DeviceID: session.DeviceID,
-			Platform: session.Platform,
-		})
-		if err != nil {
-			slog.Warn("identify: marshal device-online failed",
-				"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
-		} else if err := h.publisher.Publish(ctx, string(h.onlineSubject), payloadOnline); err != nil {
-			// TODO(observability): structured log + metric.
-			slog.Warn("identify: nats device-online publish failed",
-				"subject", h.onlineSubject,
-				"user_id", session.UserID,
-				"device_id", session.DeviceID,
-				"err", err)
+		// Step 6 — ACK delivered. Publish device-online on NATS only
+		// when the client reported foreground (Active). A background
+		// IDENTIFY (mobile keep-alive socket) stays registered for
+		// delivery but must NOT flip the user online in presence.
+		// Publish is local/buffered; failures are logged and
+		// swallowed — the client's first foreground HEARTBEAT / app:state
+		// retries naturally.
+		if active {
+			payloadOnline, err := json.Marshal(presence.DeviceOnline{
+				UserID:   session.UserID,
+				DeviceID: session.DeviceID,
+				Platform: session.Platform,
+			})
+			if err != nil {
+				slog.Warn("identify: marshal device-online failed",
+					"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
+			} else if err := h.publisher.Publish(ctx, string(h.onlineSubject), payloadOnline); err != nil {
+				// TODO(observability): structured log + metric.
+				slog.Warn("identify: nats device-online publish failed",
+					"subject", h.onlineSubject,
+					"user_id", session.UserID,
+					"device_id", session.DeviceID,
+					"err", err)
+			}
 		}
 
 		userID := session.UserID
@@ -518,8 +537,14 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 // decodes as 0; the server treats the device as having missed
 // everything and replays from the beginning of the device_events
 // partition (bounded by the 1-year TTL set on the table).
+//
+// AppState is the client's foreground/background signal. Empty
+// (legacy clients) defaults to foreground via ParseAppState so
+// presence behaviour stays backward-compatible. Invalid values are
+// rejected with BAD_REQUEST + disconnect.
 type IdentifyPayload struct {
-	LastDeviceEventSeq int64 `json:"lastDeviceEventSeq"`
+	LastDeviceEventSeq int64  `json:"lastDeviceEventSeq"`
+	AppState           string `json:"appState"`
 }
 
 // decodeIdentifyPayload parses args[0] into IdentifyPayload.

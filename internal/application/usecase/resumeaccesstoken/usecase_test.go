@@ -133,8 +133,9 @@ func (r *raceStore) Set(string, socketsession.UserSessionData) {}
 func (r *raceStore) Get(string) (socketsession.UserSessionData, bool) {
 	return r.session, true
 }
-func (r *raceStore) Delete(string)                                    {}
-func (r *raceStore) UpdateTokenExpireTime(string, time.Time) bool     { return false }
+func (r *raceStore) Delete(string)                                {}
+func (r *raceStore) UpdateTokenExpireTime(string, time.Time) bool { return false }
+func (r *raceStore) SetActive(string, bool) (bool, bool)          { return false, false }
 
 func TestResume_UpdateRacesDisconnect(t *testing.T) {
 	store := &raceStore{session: mobileSession()}

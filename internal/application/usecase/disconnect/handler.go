@@ -5,9 +5,11 @@
 //     per-socket SocketSessionStore populated at connect).
 //  2. If absent — unauthenticated socket, never authenticated or
 //     already cleaned up — returns immediately.
-//  3. If present — deregisters the directed-routing session and
-//     publishes a device-offline event on NATS so the presence
-//     service flips the device offline.
+//  3. If present — deregisters the directed-routing session and,
+//     when session.Active is true, publishes a device-offline event
+//     on NATS so the presence service flips the device offline.
+//     Background keep-alive sockets (Active=false) skip the presence
+//     publish because they were never marked online.
 //
 // Lifecycle ordering (enforced at the call site in
 // internal/interfaces/socketio/handler/registrar.go):
@@ -171,10 +173,15 @@ func (s *Service) Handle(socketID string) {
 		checkpoint.Checkpoint(taskCtx, deviceID)
 	})
 
-	// Publish device-offline on NATS so the presence service can flip
-	// the device offline. Best-effort: failures logged + swallowed;
-	// presence will time the device out independently if the message
-	// never lands.
+	// Publish device-offline on NATS only when the device was
+	// presence-visible (Active). A background keep-alive socket was
+	// never published as online, so emitting offline would be a
+	// no-op at best and a spurious PRESENCE_UPDATE at worst.
+	// Best-effort: failures logged + swallowed; presence will time
+	// the device out independently if the message never lands.
+	if !session.Active {
+		return
+	}
 	payload, err := json.Marshal(presence.DeviceOffline{
 		UserID:   userID,
 		DeviceID: deviceID,

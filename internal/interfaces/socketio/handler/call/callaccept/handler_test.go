@@ -253,6 +253,7 @@ func (s *stubSessions) Delete(string) {}
 func (s *stubSessions) UpdateTokenExpireTime(string, time.Time) bool {
 	return false
 }
+func (s *stubSessions) SetActive(string, bool) (bool, bool) { return false, false }
 
 type stubCallState struct {
 	data              call.CallSignalingData

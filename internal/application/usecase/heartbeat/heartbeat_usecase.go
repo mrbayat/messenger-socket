@@ -65,13 +65,17 @@ func NewUseCase(
 
 // Handle runs synchronously on the WebSocket goroutine. Sequence:
 //
-//	emit ACK → resolve session → TouchSession → NATS publish → return
+//	emit ACK → resolve session → TouchSession → (if Active) NATS publish → return
 //
 // Publish failures are logged and swallowed: the client already has its
 // ACK, and the next HEARTBEAT is the natural retry. A missing session
 // (shouldn't happen under the auth middleware) still emits the ACK so
 // keep-alive isn't broken, but skips the NATS publish rather than
 // sending empty IDs.
+//
+// Presence publish is gated on session.Active: background keep-alive
+// sockets must refresh routing TTL (TouchSession) so messages still
+// deliver, but must NOT refresh last-seen / online state.
 func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 	if err := u.dispatch.EmitLocal(ctx, socketID,
 		response.SuccessEmpty(event.HeartbeatAck)); err != nil {
@@ -91,6 +95,10 @@ func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 	// it for the batched TTL flush). Passing a SocketID-only value avoids
 	// exposing SessionTable outside the routing module.
 	u.routingHB.TouchSession(routing.Session{SocketID: routing.SocketID(socketID)})
+
+	if !session.Active {
+		return nil
+	}
 
 	payload, err := json.Marshal(presence.DeviceHeartbeat{
 		UserID:   session.UserID,

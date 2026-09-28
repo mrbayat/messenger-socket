@@ -97,6 +97,23 @@ const (
 	HeartbeatAck = "HEARTBEAT_ACK"
 )
 
+// App-lifecycle events. Separate from HEARTBEAT: a background socket
+// may keep the connection alive (and refresh routing TTL) without
+// being presence-visible. Wire names follow the colon-delimited
+// convention used by auth: / sync:device: / user:presence:.
+const (
+	// AppState is sent by the client when the app moves between
+	// foreground and background. Payload: { "appState": "foreground" |
+	// "background" }. appState is optional — omitted / empty defaults
+	// to foreground. The gateway updates session.Active and publishes
+	// device-online / device-offline accordingly.
+	AppState = "app:state"
+
+	// AppStateAck acknowledges a valid AppState. Sent server → client
+	// only; data is {}.
+	AppStateAck = "app:state:ack"
+)
+
 // Chat-join events.
 const (
 	// ChatJoin is sent by the client when it opens a chat. The gateway

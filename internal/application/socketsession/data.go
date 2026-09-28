@@ -47,6 +47,16 @@ const (
 	PlatformWeb     = "Web"
 )
 
+// Client-reported app lifecycle states. Carried on IDENTIFY and
+// app:state as the optional `appState` field (empty → foreground).
+// Presence (device-online / device-heartbeat / device-offline) is
+// gated on Active, which is derived from these values — a background
+// socket stays connected for delivery but is NOT shown as online.
+const (
+	AppStateForeground = "foreground"
+	AppStateBackground = "background"
+)
+
 // UserSessionData is the per-socket session, built from the
 // gateway-injected handshake headers at connect time and held for the
 // lifetime of the connection by the SocketSessionStore.
@@ -58,6 +68,11 @@ const (
 // TokenExpireTime is the parsed access-token expiry (from
 // X-Token-Expire-Time). The per-event guard rejects a socket whose
 // token has expired since connect.
+//
+// Active is the presence-visibility flag. False at connect (zero
+// value); IDENTIFY / app:state set it from the client's app state.
+// HEARTBEAT always refreshes routing TTL, but only publishes a
+// presence heartbeat while Active is true.
 type UserSessionData struct {
 	UserID          string
 	DeviceID        string
@@ -66,6 +81,23 @@ type UserSessionData struct {
 	DisplayName     string
 	RealIP          string
 	TokenExpireTime time.Time
+	Active          bool
+}
+
+// ParseAppState maps a client-supplied app-state string to the
+// session Active flag. Empty string defaults to foreground so legacy
+// clients that omit the field keep today's online-on-IDENTIFY
+// behaviour. Returns (active, ok); ok is false for unrecognized
+// values.
+func ParseAppState(s string) (bool, bool) {
+	switch strings.TrimSpace(s) {
+	case "", AppStateForeground:
+		return true, true
+	case AppStateBackground:
+		return false, true
+	default:
+		return false, false
+	}
 }
 
 // IsMobile reports whether role identifies a mobile client
