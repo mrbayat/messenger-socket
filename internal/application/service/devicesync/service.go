@@ -17,6 +17,7 @@ package devicesync
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 
 	"socket-gateway-service/internal/application/response"
@@ -88,6 +89,7 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 		return nil
 	}
 
+	fmt.Println("OnIdentify last device", "currentSeq :", currentSeq, "lastDeviceEventSeq : ", lastDeviceEventSeq)
 	if currentSeq <= lastDeviceEventSeq {
 		slog.Info("devicesync: no replay required",
 			"category", "DEVICE_SYNC",
