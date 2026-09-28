@@ -159,9 +159,9 @@ device_replay:
 bootstrap:
   last_message_count: 20
   chats_batch_size: 10
-  estimated_seconds_per_batch: 5
+  estimated_seconds_per_batch: 10
   estimated_duration_max: 20
-  timeout_seconds: 15
+  timeout_seconds: 35
 
 identify:
   heartbeat_interval_ms: 15000
