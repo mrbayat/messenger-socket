@@ -1,9 +1,16 @@
 // Package resolver implements port.ConnectionResolver: a short-TTL, local
 // (per-node) cache in front of the Connection Registry. TTL-only — there is
 // NO invalidation of any kind (no broadcast, no targeted), so nothing here
-// fans out to other nodes. Stale entries self-correct: a message routed on a
-// stale entry is reported as a miss by the destination/publisher and the
-// entry expires within the TTL.
+// fans out to other nodes.
+//
+// A user-level cache hit that does not contain a device-targeted recipient
+// is NOT treated as "device offline". The cache is populated with whatever
+// sessions existed at fetch time (e.g. mobile only). A web device that
+// registered a moment later would otherwise miss until TTL expiry — which
+// is exactly the bootstrap accept race (notifyWebDevice via RouteToDevice
+// while the web socket is still alive and heartbeating locally). Device
+// narrowing that matches zero cached sessions refetches that user from the
+// registry before reporting MissNoConnection.
 package resolver
 
 import (
@@ -60,40 +67,69 @@ func (r *Resolver) Resolve(ctx context.Context, m routing.OutboundMessage) (port
 	}
 
 	byUser := make(map[routing.UserID][]routing.Session, len(want))
+	cached := make(map[routing.UserID]struct{}, len(want))
 	var cold []routing.UserID
 	for _, u := range want {
 		if s, ok := r.getFresh(u, now); ok {
 			r.metrics.ObserveCacheHit(true)
 			byUser[u] = s
+			cached[u] = struct{}{}
 		} else {
 			r.metrics.ObserveCacheHit(false)
 			cold = append(cold, u)
 		}
 	}
 
-	if len(cold) > 0 {
-		start := r.clock.Now()
-		fetched, err := r.registry.LookupByUsers(ctx, cold)
-		r.metrics.ObserveRegistryLookupLatency(r.clock.Now().Sub(start))
-		if err != nil {
-			// Degrade: report RegistryUnavailable for the cold recipients;
-			// cached users still route below in a partial result.
-			res := port.ResolveResult{Identity: map[routing.SocketID]routing.Recipient{}}
-			for _, rcpt := range m.Recipients {
-				if _, isCold := indexOf(cold, rcpt.UserID); isCold {
-					res.Misses = append(res.Misses, routing.DeliveryMiss{
-						MessageID: m.MessageID, UserID: rcpt.UserID, DeviceID: rcpt.DeviceID,
-						Reason: routing.MissRegistryUnavailable, ObservedAt: now, TraceID: m.TraceID,
-					})
-				}
+	if err := r.fetchInto(ctx, cold, byUser, now); err != nil {
+		// Degrade: report RegistryUnavailable for the cold recipients;
+		// cached users still route below in a partial result.
+		res := port.ResolveResult{Identity: map[routing.SocketID]routing.Recipient{}}
+		for _, rcpt := range m.Recipients {
+			if _, isCold := indexOf(cold, rcpt.UserID); isCold {
+				res.Misses = append(res.Misses, routing.DeliveryMiss{
+					MessageID: m.MessageID, UserID: rcpt.UserID, DeviceID: rcpt.DeviceID,
+					Reason: routing.MissRegistryUnavailable, ObservedAt: now, TraceID: m.TraceID,
+				})
 			}
-			return res, err
 		}
-		for _, u := range cold {
-			s := fetched[u] // nil for offline users
-			r.put(u, s, now)
-			byUser[u] = s
+		return res, err
+	}
+
+	// Device-targeted recipients that miss in a *cached* user snapshot may
+	// just be absent from a stale entry. Refetch those users once before
+	// declaring MissNoConnection. Users fetched in this Resolve are already
+	// fresh — a miss there is a real offline device.
+	var staleDevice []routing.UserID
+	seenStale := make(map[routing.UserID]struct{})
+	for _, rcpt := range m.Recipients {
+		if !rcpt.TargetsDevice() {
+			continue
 		}
+		if _, fromCache := cached[rcpt.UserID]; !fromCache {
+			continue
+		}
+		if deviceIn(byUser[rcpt.UserID], rcpt.DeviceID) {
+			continue
+		}
+		if _, dup := seenStale[rcpt.UserID]; dup {
+			continue
+		}
+		seenStale[rcpt.UserID] = struct{}{}
+		staleDevice = append(staleDevice, rcpt.UserID)
+		delete(cached, rcpt.UserID)
+		r.metrics.ObserveCacheHit(false)
+	}
+	if err := r.fetchInto(ctx, staleDevice, byUser, now); err != nil {
+		res := port.ResolveResult{Identity: map[routing.SocketID]routing.Recipient{}}
+		for _, rcpt := range m.Recipients {
+			if _, hit := seenStale[rcpt.UserID]; hit {
+				res.Misses = append(res.Misses, routing.DeliveryMiss{
+					MessageID: m.MessageID, UserID: rcpt.UserID, DeviceID: rcpt.DeviceID,
+					Reason: routing.MissRegistryUnavailable, ObservedAt: now, TraceID: m.TraceID,
+				})
+			}
+		}
+		return res, err
 	}
 
 	// Build the target set per recipient (applying device narrowing) and the
@@ -125,6 +161,35 @@ func (r *Resolver) Resolve(ctx context.Context, m routing.OutboundMessage) (port
 		Identity: identity,
 		Misses:   misses,
 	}, nil
+}
+
+// fetchInto loads users from the registry, writes them into the local cache,
+// and updates byUser. Empty users is a no-op.
+func (r *Resolver) fetchInto(ctx context.Context, users []routing.UserID, byUser map[routing.UserID][]routing.Session, now time.Time) error {
+	if len(users) == 0 {
+		return nil
+	}
+	start := r.clock.Now()
+	fetched, err := r.registry.LookupByUsers(ctx, users)
+	r.metrics.ObserveRegistryLookupLatency(r.clock.Now().Sub(start))
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		s := fetched[u] // nil for offline users
+		r.put(u, s, now)
+		byUser[u] = s
+	}
+	return nil
+}
+
+func deviceIn(sessions []routing.Session, device routing.DeviceID) bool {
+	for _, s := range sessions {
+		if s.DeviceID == device {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Resolver) getFresh(u routing.UserID, now time.Time) ([]routing.Session, bool) {

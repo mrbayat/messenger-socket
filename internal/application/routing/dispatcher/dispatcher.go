@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"socket-gateway-service/internal/application/routing/port"
@@ -88,7 +89,8 @@ func (f *Facade) RouteToUser(ctx context.Context, userID string, payload any) er
 	if userID == "" {
 		return fmt.Errorf("dispatcher: empty user id")
 	}
-	return f.routeRecipients(ctx, payload, []routing.Recipient{{UserID: routing.UserID(userID)}})
+	_, err := f.routeRecipients(ctx, payload, []routing.Recipient{{UserID: routing.UserID(userID)}})
+	return err
 }
 
 // RouteToUsers routes to one Recipient per userID.
@@ -103,7 +105,8 @@ func (f *Facade) RouteToUsers(ctx context.Context, userIDs []string, payload any
 		}
 		recipients = append(recipients, routing.Recipient{UserID: routing.UserID(u)})
 	}
-	return f.routeRecipients(ctx, payload, recipients)
+	_, err := f.routeRecipients(ctx, payload, recipients)
+	return err
 }
 
 // RouteToDevice routes to Recipient{UserID, DeviceID}.
@@ -114,10 +117,29 @@ func (f *Facade) RouteToDevice(ctx context.Context, userID, deviceID string, pay
 	if deviceID == "" {
 		return fmt.Errorf("dispatcher: empty device id")
 	}
-	return f.routeRecipients(ctx, payload, []routing.Recipient{{
+	outcome, err := f.routeRecipients(ctx, payload, []routing.Recipient{{
 		UserID:   routing.UserID(userID),
 		DeviceID: routing.DeviceID(deviceID),
 	}})
+	if err != nil {
+		return err
+	}
+	// Resolve misses used to be silent here (Route returns nil even when
+	// Targets==0). HEARTBEAT still works in that window because it is
+	// EmitLocal; RouteToDevice does not. Surface it so callers like
+	// notifyWebDevice can see the drop in logs.
+	if outcome.Targets == 0 {
+		reason := routing.MissNoConnection
+		if len(outcome.Misses) > 0 {
+			reason = outcome.Misses[0].Reason
+		}
+		slog.Warn("dispatcher: RouteToDevice resolved no live session",
+			"user_id", userID,
+			"device_id", deviceID,
+			"miss_reason", reason,
+			"miss_count", len(outcome.Misses))
+	}
+	return nil
 }
 
 // Route delegates to the underlying MessageRouter unchanged.
@@ -125,19 +147,22 @@ func (f *Facade) Route(ctx context.Context, msg routing.OutboundMessage) (routin
 	return f.router.Route(ctx, msg)
 }
 
-func (f *Facade) routeRecipients(ctx context.Context, payload any, recipients []routing.Recipient) error {
+func (f *Facade) routeRecipients(ctx context.Context, payload any, recipients []routing.Recipient) (routing.DeliveryOutcome, error) {
 	raw, err := marshalPayload(payload)
 	if err != nil {
-		return fmt.Errorf("dispatcher: marshal route payload: %w", err)
+		return routing.DeliveryOutcome{}, fmt.Errorf("dispatcher: marshal route payload: %w", err)
 	}
-	_, err = f.router.Route(ctx, routing.OutboundMessage{
+	outcome, err := f.router.Route(ctx, routing.OutboundMessage{
 		MessageID:  f.ids.NewMessageID(),
 		Payload:    raw,
 		Recipients: recipients,
 		CreatedAt:  f.clock.Now(),
 		TraceID:    f.ids.NewTraceID(),
 	})
-	return err
+	if err != nil {
+		return outcome, err
+	}
+	return outcome, nil
 }
 
 // marshalPayload encodes any → []byte. []byte and json.RawMessage pass
