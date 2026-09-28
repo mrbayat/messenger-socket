@@ -359,11 +359,12 @@ func (s *Service) fetchDevices(ctx context.Context, key, userID string) ([]userd
 		// BOTH places — here and on UserDeviceInfo — and verify the
 		// producer writes it into the HASH value.
 		var meta struct {
-			Platform         string `json:"platform"`
-			OS               string `json:"os"`
-			OSVersion        string `json:"osVersion"`
-			ScreenResolution string `json:"screenResolution"`
-			AppVersion       string `json:"appVersion"`
+			Platform         string                     `json:"platform"`
+			OS               string                     `json:"os"`
+			OSVersion        string                     `json:"osVersion"`
+			ScreenResolution string                     `json:"screenResolution"`
+			AppVersion       string                     `json:"appVersion"`
+			Location         *userdevice.DeviceLocation `json:"location"`
 		}
 		if err := json.Unmarshal([]byte(raw), &meta); err != nil {
 			slog.Warn("user-device query: corrupt device metadata; skipping entry",
@@ -377,6 +378,7 @@ func (s *Service) fetchDevices(ctx context.Context, key, userID string) ([]userd
 			OSVersion:        meta.OSVersion,
 			ScreenResolution: meta.ScreenResolution,
 			AppVersion:       meta.AppVersion,
+			Location:         meta.Location,
 		})
 	}
 	return devices, nil

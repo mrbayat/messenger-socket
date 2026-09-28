@@ -19,21 +19,30 @@ package userdevice
 // serialised so it appears on the wire (the field name in Redis is
 // stripped at read time, then re-added to this struct).
 //
-// HASH metadata is five fields plus DeviceID. LastActivity is NOT
-// in the HASH — GET_MY_FULL_DEVICES fills it from
-// presence:last_activity:{deviceId} (nil when the key is missing).
-//
+// HASH metadata is DeviceID plus the fields below. Location is
+// nullable in the HASH JSON. LastActivity is NOT in the HASH —
+// GET_MY_FULL_DEVICES fills it from presence:last_activity:{deviceId}
+// (nil when the key is missing).
+
+// DeviceLocation is the optional geo snapshot on a registered device.
+// A missing or explicit-null HASH `location` stays nil on the wire.
+type DeviceLocation struct {
+	Country string `json:"country"`
+	City    string `json:"city"`
+}
+
 // REMOVED: the prior `deviceType` field is gone. If a future
 // requirement re-introduces it, add the field back here AND in
 // the staging-struct parse inside userdevicequery.fetchDevices —
 // the producer must also write it into the HASH value for any
 // new consumer to read.
 type UserDeviceInfo struct {
-	DeviceID         string `json:"deviceId"`
-	Platform         string `json:"platform"`
-	OS               string `json:"os"`
-	OSVersion        string `json:"osVersion"`
-	ScreenResolution string `json:"screenResolution"`
-	AppVersion       string `json:"appVersion"`
-	LastActivity     *int64 `json:"lastActivity"`
+	DeviceID         string          `json:"deviceId"`
+	Platform         string          `json:"platform"`
+	OS               string          `json:"os"`
+	OSVersion        string          `json:"osVersion"`
+	ScreenResolution string          `json:"screenResolution"`
+	AppVersion       string          `json:"appVersion"`
+	Location         *DeviceLocation `json:"location"`
+	LastActivity     *int64          `json:"lastActivity"`
 }
