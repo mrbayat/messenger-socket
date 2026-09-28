@@ -250,6 +250,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 // requesting web device (sess.DeviceID) so it knows the primary
 // accepted. Best-effort: a notify failure is logged and swallowed.
 func (h *Handler) notifyWebDevice(ctx context.Context, sess devicebootstrapsvc.Session) {
+	fmt.Println("syncdevicebootstrapaccepted", "web_device_id", sess.DeviceID)
 	slog.Info("sync bootstrap:accepted: routing accepted to web device",
 		"session_id", sess.SessionID,
 		"user_id", sess.UserID,
