@@ -177,6 +177,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		return nil
 	}
 
+	fmt.Println("syncdevicerequestbootstrap")
 	// (3) Create or idempotently reuse the bootstrap session. Identity
 	// comes from the authenticated session, never a client payload.
 	sess, err := h.bootstrap.StartBootstrap(ctx, session.UserID, session.DeviceID)

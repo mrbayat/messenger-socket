@@ -31,6 +31,7 @@ package syncdevicebootstrapaccepted
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 
 	"github.com/matfagroup/otelkit/wskit"
@@ -196,6 +197,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
+	fmt.Println("syncdevicebootstrapaccepted")
 	session, ok := h.sessions.Get(socketID)
 	if !ok {
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)

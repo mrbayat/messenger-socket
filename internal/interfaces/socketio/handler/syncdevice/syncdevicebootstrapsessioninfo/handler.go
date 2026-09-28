@@ -130,6 +130,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
+	fmt.Println("syncdevicebootstrapsessioninfo")
 	isAdmin := socketsession.IsMobile(session.Role)
 	sess, valid, err := h.bootstrap.SessionInfo(ctx, payload.DeviceID, session.UserID, session.DeviceID, isAdmin)
 	if err != nil {

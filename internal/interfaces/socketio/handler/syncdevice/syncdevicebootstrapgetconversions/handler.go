@@ -116,6 +116,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
+	fmt.Println("syncdevicebootstrapgetconversions")
 	blob, found, err := h.bootstrap.GetBatch(ctx, payload.SessionID, *payload.BatchIndex)
 	if err != nil {
 		return fmt.Errorf("sync bootstrap:get:conversions: %w", err)
