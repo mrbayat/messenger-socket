@@ -22,12 +22,16 @@
 // → HGETALL → parse → exclude current) lives ENTIRELY in
 // userdevicequery.UserDeviceQueryService. This handler does no
 // Redis, no gRPC, no parsing — just session, admin check, service
-// call, emit.
+// call, Web-platform filter, emit.
+//
+// Only devices whose platform is Web are returned; every other
+// platform is dropped before the ACK.
 package getmyfulldevices
 
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
@@ -104,7 +108,8 @@ func (h *Handler) Bind(s *socket.Socket) {
 //  3. Delegate to UserDeviceQueryService.GetOtherUserDevices
 //     (full metadata, excluding the current device — exclusion in
 //     the thin wrapper, not the core method).
-//  4. Emit ACK.
+//  4. Keep only Web-platform devices.
+//  5. Emit ACK.
 //
 // Returns nil for every handled outcome; returns non-nil only for
 // genuinely unexpected failures (Redis transport down) so
@@ -150,9 +155,9 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		// already resolve to [] inside the service.
 		return err
 	}
-	if devices == nil {
-		devices = []userdevice.UserDeviceInfo{}
-	}
+	// (4) Web-only. Filtered before the last-activity lookup so
+	// dropped devices cost no cache reads.
+	devices = filterWebDevices(devices)
 	devices = h.attachLastActivity(ctx, devices)
 
 	slog.Info("get-my-full-devices: ack",
@@ -160,7 +165,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		"excluded_device_id", session.DeviceID,
 		"device_count", len(devices))
 
-	// (4) ACK on the standardized "message" channel. Same envelope
+	// (5) ACK on the standardized "message" channel. Same envelope
 	// shape as every other server→client frame.
 	ack := response.Success(event.GetMyFullDevicesAck, AckData{Devices: devices})
 	if err := h.dispatch.EmitLocal(ctx, socketID, ack); err != nil {
@@ -169,6 +174,20 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 			"socket_id", socketID, "user_id", session.UserID, "err", err)
 	}
 	return nil
+}
+
+// filterWebDevices returns only the devices whose platform is Web.
+// The match is case-insensitive because the HASH value is written
+// by another service. Always returns a non-nil slice so the wire
+// field is [] rather than null.
+func filterWebDevices(devices []userdevice.UserDeviceInfo) []userdevice.UserDeviceInfo {
+	out := make([]userdevice.UserDeviceInfo, 0, len(devices))
+	for _, d := range devices {
+		if strings.EqualFold(strings.TrimSpace(d.Platform), socketsession.PlatformWeb) {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // attachLastActivity fills LastActivity on each device from
