@@ -15,11 +15,12 @@
 //
 //  4. Self-call guard (calleeId == callerUserId) → BAD_REQUEST.
 //
-//  5. Block check — "has the CALLEE blocked the CALLER?". Parameter
-//     order IsBlocked(blockerID=calleeId, blockedID=callerUserId).
-//     On block → emit CALL_BUSY { calleeId } and stop; the
-//     receiver-side work never runs. No reason field: the caller sees
-//     an occupied callee, not a decline and not a block.
+//  5. Call permission — CallPermissionService.CanCall(caller, callee)
+//     applies the callee's block list and CallsVisibility setting:
+//     - Blocked → emit CALL_BUSY { calleeId } and stop. No reason
+//     field: the caller sees an occupied callee, not a block.
+//     - Denied  → emit CALL_NOT_ALLOWED { calleeId } and stop.
+//     The receiver-side work never runs in either case.
 //
 //  6. Generate the server-side callRoomId (UUIDv7).
 //
@@ -33,9 +34,9 @@
 //     via RouteToDevice (per-device ciphertext).
 //
 // Handler-recovery contract: handle() returns nil for ALL handled
-// outcomes (success, decode/validation/self-call rejection, block
+// outcomes (success, decode/validation/self-call rejection, permission
 // rejection). Non-nil is reserved for genuinely unexpected failures
-// (block-service transport error, cache write failure) which the
+// (permission-lookup transport error, cache write failure) which the
 // WithErrorRecovery wrapper translates into INTERNAL_SERVER_ERROR
 // with generic data — internals are logged server-side, never leaked.
 package callstart
@@ -54,7 +55,7 @@ import (
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	userblocksvc "socket-gateway-service/internal/application/service/userblock"
+	callpermissionsvc "socket-gateway-service/internal/application/service/callpermission"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
 	"socket-gateway-service/internal/domain/event"
@@ -67,7 +68,7 @@ import (
 //
 //   - validator  — structural payload validation (fail → BAD_REQUEST)
 //   - sessions   — per-socket authenticated identity (callerUserId)
-//   - userBlocks — block-list lookup on the privacy-sensitive guard
+//   - permission — caller→callee call permission (block + calls privacy)
 //   - idgen      — UUIDv7 callRoomId generator
 //   - callState  — Redis-backed call-room persistence (owns the TTL)
 //   - emit       — single-socket + room emit
@@ -77,7 +78,7 @@ import (
 type Handler struct {
 	validator    call.StartCallValidator
 	sessions     socketsession.SocketSessionStore
-	userBlocks   userblocksvc.UserBlockService
+	permission   callpermissionsvc.CallPermissionService
 	idgen        call.CallRoomIDGenerator
 	callState    call.CallStateStore
 	dispatch     dispatcher.Dispatcher
@@ -94,7 +95,7 @@ type Handler struct {
 func NewHandler(
 	validator call.StartCallValidator,
 	sessions socketsession.SocketSessionStore,
-	userBlocks userblocksvc.UserBlockService,
+	permission callpermissionsvc.CallPermissionService,
 	idgen call.CallRoomIDGenerator,
 	callState call.CallStateStore,
 	dispatch dispatcher.Dispatcher,
@@ -104,7 +105,7 @@ func NewHandler(
 	return &Handler{
 		validator:    validator,
 		sessions:     sessions,
-		userBlocks:   userBlocks,
+		permission:   permission,
 		idgen:        idgen,
 		callState:    callState,
 		dispatch:     dispatch,
@@ -181,28 +182,31 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Block-validation guard.
+	// Call-permission guard (block + callee's CallsVisibility).
 	//
-	// Direction: "has the CALLEE (the blocker) blocked the CALLER
-	// (the blocked)?" — preventing the caller from reaching someone
-	// who blocked them. IsBlocked's parameter order is
-	// (blockerID, blockedID); the call below honours that.
-	//
-	// On block-service transport error: return the error → the
-	// recovery wrapper emits a generic INTERNAL_SERVER_ERROR (call
-	// connection is a deliberate, intrusive action — fail CLOSED
-	// rather than risk reaching a user who may have blocked the
-	// caller). The error detail is logged server-side, never leaked.
-	blocked, err := h.userBlocks.IsBlocked(ctx, calleeID, callerUserID)
+	// On lookup transport error: return the error → the recovery
+	// wrapper emits a generic INTERNAL_SERVER_ERROR (call connection
+	// is a deliberate, intrusive action — fail CLOSED rather than risk
+	// reaching a user who blocked or restricted the caller). The error
+	// detail is logged server-side, never leaked.
+	permission, err := h.permission.CanCall(ctx, callerUserID, calleeID)
 	if err != nil {
 		return err
 	}
-	if blocked {
+	switch permission {
+	case call.CallPermissionAllowed:
+	case call.CallPermissionBlocked:
 		// Occupied-line cover: CALL_BUSY with calleeId so the client
 		// can correlate the attempt. NO reason field — preserves
 		// block invisibility.
 		slog.Info("call:start blocked; emitting call:busy", "socket_id", socketID, "caller_id", callerUserID, "callee_id", calleeID)
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallBusy, call.CallBusyData{
+			CalleeID: calleeID,
+		}))
+		return nil
+	default:
+		slog.Info("call:start refused by callee privacy; emitting call:not:allowed", "socket_id", socketID, "caller_id", callerUserID, "callee_id", calleeID)
+		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallNotAllowed, call.CallNotAllowedData{
 			CalleeID: calleeID,
 		}))
 		return nil

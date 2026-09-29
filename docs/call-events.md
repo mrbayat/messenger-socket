@@ -79,7 +79,7 @@ server → client frame goes out on the fixed channel `message`
 Envelope type: `response.ResponsePayload[T]`. `status` is one of
 `success` | `error` | `warning` | `info`.
 
-Call lifecycle outcomes (`call:notfound`, `call:busy`, `call:already:accepted`,
+Call lifecycle outcomes (`call:notfound`, `call:busy`, `call:not:allowed`, `call:already:accepted`,
 `call:accepted:by:another:device`, `call:already:accepted:by:this:device`)
 use `status: "success"`. Switch on `envelope.event`, not only `status`.
 
@@ -175,6 +175,7 @@ All of these still use `status: "success"` except the categorical errors in
 | --- | --- | --- |
 | `call:notfound` | `{ callRoomId }` | Access failure (missing room, wrong party, bad status, not a member). Also `call:mute:toggle` when media returns `NOT_FOUND` (no producer of that `kind`). |
 | `call:busy` | `{ calleeId }` | `call:start` when the callee has blocked the caller (no room created). The caller sees an occupied line, not a decline. |
+| `call:not:allowed` | `{ calleeId }` | `call:start` refused by the callee's calls-privacy setting (`callsVisibility` is `nobody`, or `contacts` and the caller is not in the callee's contacts). No room created. Show "this user doesn't accept calls from you". |
 | `call:already:accepted` | `{ callRoomId }` | **DIRECT** `call:accept` after another of the callee's devices already accepted. Close incoming UI; do not enter the call. |
 | `call:accepted:by:another:device` | `{ callRoomId }` | **DIRECT**, pushed to still-ringing callee devices after a successful accept. Close incoming/ringing UI; do **not** Reject/Cancel. |
 | `call:already:accepted:by:this:device` | `{ callRoomId }` | **DIRECT** same-device `call:accept` retry. No state change. |
@@ -261,6 +262,7 @@ same media steps**.
 | Another member's video uplink dropped / recovered | `call:peer:connection:quality` `{ callRoomId, deviceId, status: "poor"\|"good" }` (push-only; no inbound) |
 | Mid-call joiner missed `call:new:producer` | `call:get:producers` → `call:get:producers:ack` (also on `call:join:with-webrtc:ack.existingProducers`) |
 | Callee has blocked the caller | `call:busy` `{ calleeId }` — occupied-line cover; no room created |
+| Callee's calls-privacy setting refuses the caller | `call:not:allowed` `{ calleeId }` — no room created |
 | Callee declines while still ringing | `call:rejected` → caller gets `call:rejected` `{ callRoomId }` |
 | Caller hangs up while still ringing | `call:leaved` → callee devices get `call:ended` (from envelopes) |
 | DIRECT: another of your devices accepted while you are still ringing | `call:accepted:by:another:device` — close incoming UI; do not Reject/Cancel |
@@ -552,8 +554,16 @@ validation → `BAD_REQUEST`.
 
 1. Decode, session, validate.
 2. Self-call → `BAD_REQUEST`.
-3. Block check: `IsBlocked(blocker=calleeId, blocked=callerId)`. Transport
-   error → `INTERNAL_SERVER_ERROR` (fail closed).
+3. Call permission (`CallPermissionService.CanCall`), first match wins:
+   - callee blocked caller → `call:busy`
+   - callee `callsVisibility` = `everyone` (or unset) → allowed
+   - `nobody` → `call:not:allowed`
+   - `contacts` → allowed only if the caller is in the **callee's own**
+     contacts (one direction — the caller having saved the callee does not
+     count); otherwise `call:not:allowed`
+   - any other value → `call:not:allowed`
+
+   Transport error → `INTERNAL_SERVER_ERROR` (fail closed).
 4. Generate `callRoomId` (UUIDv7).
 5. Concurrent: `CreateCall` + `AddCallMember(caller device)`. Either I/O error
    aborts with no emits.
@@ -589,7 +599,8 @@ timestamp.
 | --- | --- |
 | Decode / validation / self-call | `BAD_REQUEST` |
 | Callee has blocked the caller | `call:busy` `{ calleeId }` — no reason |
-| Block-service transport error | `INTERNAL_SERVER_ERROR` |
+| Callee's calls-privacy setting refuses the caller | `call:not:allowed` `{ calleeId }` |
+| Permission-lookup transport error | `INTERNAL_SERVER_ERROR` |
 | Redis write failure | `INTERNAL_SERVER_ERROR` |
 
 ---
@@ -1354,6 +1365,7 @@ and swallowed.
 | `call:ringing:accepted` | `{ callRoomId }` |
 | `call:rejected` (decline) | `{ callRoomId }` |
 | `call:busy` (blocked / occupied) | `{ calleeId }` |
+| `call:not:allowed` (calls privacy) | `{ calleeId }` |
 | `call:accepted` (caller) | `{ callRoomId, config: { urls, credential } }` |
 | `call:accepted` (callee) | same + `ciphertext`, `callerDeviceId` |
 | `call:already:accepted` | `{ callRoomId }` |
@@ -1471,6 +1483,7 @@ All call constants. Inbound = registered Socket.IO `On(...)`. Outbound =
 | `CallIncoming` | `call:incoming` | outbound |
 | `CallRingingAccepted` | `call:ringing:accepted` | dual |
 | `CallBusy` | `call:busy` | outbound (`{ calleeId }` when callee has blocked caller) |
+| `CallNotAllowed` | `call:not:allowed` | outbound (`{ calleeId }` when callee's calls-privacy refuses caller) |
 | `CallRejected` | `call:rejected` | dual |
 | `CallNotFound` | `call:notfound` | outbound (`status: success`) |
 | `CallAccept` | `call:accept` | inbound |

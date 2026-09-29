@@ -168,6 +168,14 @@ type CallBusyData struct {
 	CalleeID string `json:"calleeId"`
 }
 
+// CallNotAllowedData is the `data` payload of CALL_NOT_ALLOWED emitted
+// to the CALLER socket when the callee's calls-privacy setting refuses
+// the call. No room is created; CalleeID lets the client correlate the
+// outgoing attempt.
+type CallNotAllowedData struct {
+	CalleeID string `json:"calleeId"`
+}
+
 // StartCallIncomingData is the `data` payload of the CALL_INCOMING
 // event emitted to one callee device via directed routing. Carries
 // the server-assigned room id, caller identity (user + device +

@@ -33,6 +33,7 @@ import (
 	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
 	callmutetogglevalidatorsvc "socket-gateway-service/internal/application/service/callmutetogglevalidator"
 	callpeerconnectionqualitysvc "socket-gateway-service/internal/application/service/callpeerconnectionquality"
+	callpermissionsvc "socket-gateway-service/internal/application/service/callpermission"
 	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
 	callreconnectedvalidatorsvc "socket-gateway-service/internal/application/service/callreconnectedvalidator"
 	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
@@ -435,11 +436,14 @@ var handlersSet = wire.NewSet(
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the
-	// call-room id interface) and the userblock service for the
-	// callee-has-blocked-caller guard; callstate owns the Redis
-	// room state + TTL.
+	// call-room id interface); callpermission composes block +
+	// account + contact services for the caller→callee guard;
+	// callstate owns the Redis room state + TTL.
 	callstartvalidatorsvc.NewService,
 	wire.Bind(new(call.StartCallValidator), new(*callstartvalidatorsvc.Service)),
+
+	callpermissionsvc.NewService,
+	wire.Bind(new(callpermissionsvc.CallPermissionService), new(*callpermissionsvc.Service)),
 
 	wire.Bind(new(call.CallRoomIDGenerator), new(*uuidinfra.UUIDv7Generator)),
 

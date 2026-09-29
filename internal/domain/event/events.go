@@ -835,7 +835,8 @@ const (
 // in future phases.
 const (
 	// CallStart is sent by the caller to initiate a voice/video
-	// call. The handler validates the payload, runs a block check,
+	// call. The handler validates the payload, runs the call-permission
+	// check (block + callee's calls-privacy setting),
 	// generates a callRoomId, persists call state, then emits
 	// CallRinging to the caller and CallIncoming to the callee.
 	CallStart = "call:start"
@@ -868,6 +869,13 @@ const (
 	// they were blocked. Distinct from CallRejected, which is a real
 	// decline of an existing pending room.
 	CallBusy = "call:busy"
+
+	// CallNotAllowed is emitted (server → CALLER's socket) when
+	// CALL_START is refused by the callee's calls-privacy setting
+	// (nobody, or contacts-only and the caller is not in the callee's
+	// contacts). No room is created; data is { calleeId }. A block is
+	// NOT reported here — that stays hidden behind CallBusy.
+	CallNotAllowed = "call:not:allowed"
 
 	// CallRejected is dual-direction:
 	//   - server → CALLER: the callee declined an incoming call.
