@@ -267,6 +267,9 @@ func (c *Config) Validate(service, env string) error {
 	if c.Identify.ContactsMaxPhoneNumbers <= 0 {
 		errs = append(errs, "identify.contacts_max_phone_numbers must be > 0")
 	}
+	if c.Identify.DirectMessageEditWindowMinutes < 0 {
+		errs = append(errs, "identify.direct_message_edit_window_minutes must be >= 0 (0 = default)")
+	}
 	if c.Auth.AccessTokenExpiryGracePeriod.Duration() <= 0 {
 		errs = append(errs, "auth.access_token_expiry_grace_period must be > 0")
 	}

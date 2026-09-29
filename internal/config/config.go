@@ -178,6 +178,8 @@ type IdentifyAckConfig struct {
 	JitterPercentage        int     `yaml:"jitter_percentage"`
 	MaxAttempts             int     `yaml:"max_attempts"`
 	ContactsMaxPhoneNumbers int     `yaml:"contacts_max_phone_numbers"`
+
+	DirectMessageEditWindowMinutes int `yaml:"direct_message_edit_window_minutes"`
 }
 
 type AuthConfig struct {

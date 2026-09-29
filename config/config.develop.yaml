@@ -171,6 +171,7 @@ identify:
   jitter_percentage: 20
   max_attempts: 0
   contacts_max_phone_numbers: 300
+  direct_message_edit_window_minutes: 30
 
 auth:
   access_token_expiry_grace_period: 3m

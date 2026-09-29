@@ -146,6 +146,8 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			JitterPercentage:        c.Identify.JitterPercentage,
 			MaxAttempts:             c.Identify.MaxAttempts,
 			ContactsMaxPhoneNumbers: c.Identify.ContactsMaxPhoneNumbers,
+
+			DirectMessageEditWindowMinutes: c.Identify.DirectMessageEditWindowMinutes,
 		},
 		Auth: infracfg.AuthConfig{
 			AccessTokenExpiryGracePeriod: c.Auth.AccessTokenExpiryGracePeriod.Duration(),

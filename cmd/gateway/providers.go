@@ -296,6 +296,11 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 	if maxPhones <= 0 {
 		maxPhones = defaultContactsMaxPhoneNumbers
 	}
+	const defaultDirectMessageEditWindowMinutes = 30
+	editWindow := cfg.DirectMessageEditWindowMinutes
+	if editWindow <= 0 {
+		editWindow = defaultDirectMessageEditWindowMinutes
+	}
 	return identifyhandler.AckConfig{
 		HeartbeatIntervalMs:     heartbeat,
 		InitialDelayMs:          cfg.InitialDelayMs,
@@ -304,6 +309,8 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 		JitterPercentage:        cfg.JitterPercentage,
 		MaxAttempts:             cfg.MaxAttempts,
 		ContactsMaxPhoneNumbers: maxPhones,
+
+		DirectMessageEditWindowMinutes: editWindow,
 	}
 }
 

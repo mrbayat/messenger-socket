@@ -40,4 +40,10 @@ type IdentifyConfig struct {
 	// IDENTIFY_ACK.config.contacts.maxPhoneNumbers. Default 300. A
 	// non-positive value is soft-corrected to 300 by the provider.
 	ContactsMaxPhoneNumbers int `mapstructure:"IDENTIFY_CONTACTS_MAX_PHONE_NUMBERS"`
+
+	// DirectMessageEditWindowMinutes is how many minutes after sending
+	// a DIRECT message its sender may still edit it. Advertised on
+	// IDENTIFY_ACK.chatConfig.directMessageEditWindowMinutes. Default
+	// 30. A non-positive value is soft-corrected to 30 by the provider.
+	DirectMessageEditWindowMinutes int `mapstructure:"IDENTIFY_DIRECT_MESSAGE_EDIT_WINDOW_MINUTES"`
 }

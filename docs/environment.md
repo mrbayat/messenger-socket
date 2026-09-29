@@ -244,6 +244,7 @@ MEDIA_GRPC_RESILIENCE_BREAKER_OPEN_TIMEOUT=5s
 | `IDENTIFY_JITTER_PERCENTAGE` | `20` | درصد jitter ± روی backoff. |
 | `IDENTIFY_MAX_ATTEMPTS` | `0` | سقف تلاش reconnect. **`0` = نامحدود** (این یکی نرم‌اصلاح نمی‌شود). |
 | `IDENTIFY_CONTACTS_MAX_PHONE_NUMBERS` | `300` | سقف شماره در یک درخواست sync contacts (`config.contacts.maxPhoneNumbers`). |
+| `IDENTIFY_DIRECT_MESSAGE_EDIT_WINDOW_MINUTES` | `30` | تا چند دقیقه بعد از ارسال، پیام چت direct قابل ادیت است (`chatConfig.directMessageEditWindowMinutes`). مقدار `0` یا نبودن کلید = `30`. |
 
 برای retry حدود ۱ ثانیه و سقف ۲ ثانیه: `IDENTIFY_INITIAL_DELAY_MS=1000` و `IDENTIFY_MAX_DELAY_MS=2000`.
 

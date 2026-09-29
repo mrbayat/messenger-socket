@@ -92,6 +92,9 @@ func TestDevelopYAMLParses(t *testing.T) {
 	if cfg.Identify.ContactsMaxPhoneNumbers != 300 {
 		t.Fatalf("contacts=%d", cfg.Identify.ContactsMaxPhoneNumbers)
 	}
+	if cfg.Identify.DirectMessageEditWindowMinutes != 30 {
+		t.Fatalf("direct_message_edit_window_minutes=%d", cfg.Identify.DirectMessageEditWindowMinutes)
+	}
 	if cfg.Redis.PoolSize != 100 {
 		t.Fatalf("pool=%d", cfg.Redis.PoolSize)
 	}

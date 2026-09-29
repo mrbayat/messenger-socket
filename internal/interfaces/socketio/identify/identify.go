@@ -91,6 +91,8 @@ type AckConfig struct {
 	JitterPercentage        int
 	MaxAttempts             int
 	ContactsMaxPhoneNumbers int
+
+	DirectMessageEditWindowMinutes int
 }
 
 // heartbeatIntervalWithJitterMs returns the env-configured base
@@ -141,6 +143,13 @@ type IdentifyAckConfig struct {
 	Contacts IdentifyAckContactsConfig `json:"contacts"`
 }
 
+// IdentifyAckChatConfig is the chat-feature config advertised on
+// IDENTIFY_ACK.chatConfig. DirectMessageEditWindowMinutes is how many
+// minutes after sending a DIRECT message its sender may still edit it.
+type IdentifyAckChatConfig struct {
+	DirectMessageEditWindowMinutes int `json:"directMessageEditWindowMinutes"`
+}
+
 type IdentifyAckMessageState struct {
 	ChatID             string `json:"chatId"`
 	LastSeenMsgID      string `json:"lastSeenMsgId"`
@@ -157,6 +166,7 @@ type IdentifyAckMessageState struct {
 //	  "data": {
 //	    profile: { id: ... },
 //	    config: { socket: { ... }, contacts: { maxPhoneNumbers } },
+//	    chatConfig: { directMessageEditWindowMinutes },
 //	    devices: [...]
 //	  }
 //	}
@@ -175,6 +185,7 @@ type IdentifyAckMessageState struct {
 type IdentifyAckData struct {
 	Profile       IdentifyAckProfile        `json:"profile"`
 	Config        IdentifyAckConfig         `json:"config"`
+	ChatConfig    IdentifyAckChatConfig     `json:"chatConfig"`
 	Devices       []string                  `json:"devices"`
 	MessageStates []IdentifyAckMessageState `json:"messageStates"`
 }
@@ -453,6 +464,9 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 				Contacts: IdentifyAckContactsConfig{
 					MaxPhoneNumbers: h.ackCfg.ContactsMaxPhoneNumbers,
 				},
+			},
+			ChatConfig: IdentifyAckChatConfig{
+				DirectMessageEditWindowMinutes: h.ackCfg.DirectMessageEditWindowMinutes,
 			},
 			Devices:       otherDevices,
 			MessageStates: messageStates,
