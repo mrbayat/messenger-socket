@@ -5,7 +5,7 @@
 // code lives here; the service composes three peer ports:
 //
 //   - UserAccountService  — privacy settings (Phase 8)
-//   - UserBlockService    — either-direction block check (Phase 14)
+//   - UserBlockService    — target-blocked-viewer check (Phase 14)
 //   - UserContactService  — contact membership (Phase 13)
 //
 // Onion: the service depends on three application-layer interfaces.
@@ -95,8 +95,11 @@ func (s *Service) CanViewLastSeen(ctx context.Context, viewerUserID, targetUserI
 // targets with conditional batch I/O:
 //
 //	0. Self-check — a user always sees their own last-seen. (0 I/O)
-//	1. Concurrent batch privacy fetch + batch block check. (~1 parallel RTT)
-//	2. In-memory `nobody` + block filter; collect contacts candidates.
+//	1. Concurrent batch privacy fetch (targets only — the viewer's own
+//	   visibility setting is not consulted) + batch "target blocked
+//	   viewer" check. The viewer blocking a target does NOT hide the
+//	   target's last-seen from the viewer. (~1 parallel RTT)
+//	2. In-memory target `nobody` + block filter; collect contacts candidates.
 //	3. Conditional batch contact check (only targets with visibility=contacts).
 //	4. `everyone` allows; any unknown value denies.
 //
@@ -137,12 +140,8 @@ func (s *Service) CanViewLastSeenMany(ctx context.Context, viewerUserID string, 
 		return result, nil
 	}
 
-	// Step 1 — batch privacy fetch (viewer + all real targets) in
-	// parallel with the batch block check.
-	allUsersForPrivacy := make([]string, 0, len(realTargets)+1)
-	allUsersForPrivacy = append(allUsersForPrivacy, viewerUserID)
-	allUsersForPrivacy = append(allUsersForPrivacy, realTargets...)
-
+	// Step 1 — batch privacy fetch (real targets only) in parallel with
+	// the batch block check.
 	var (
 		privacyMap map[string]account.UserPrivacySettings
 		blockMap   map[string]bool
@@ -152,13 +151,13 @@ func (s *Service) CanViewLastSeenMany(ctx context.Context, viewerUserID string, 
 
 	g.Go(func() error {
 		var err error
-		privacyMap, err = s.accountSvc.GetUsersPrivacySettingsMany(gCtx, allUsersForPrivacy)
+		privacyMap, err = s.accountSvc.GetUsersPrivacySettingsMany(gCtx, realTargets)
 		return err
 	})
 
 	g.Go(func() error {
 		var err error
-		blockMap, err = s.blockSvc.IsEitherBlockedMany(gCtx, viewerUserID, realTargets)
+		blockMap, err = s.blockSvc.IsBlockedByMany(gCtx, viewerUserID, realTargets)
 		return err
 	})
 
@@ -166,18 +165,11 @@ func (s *Service) CanViewLastSeenMany(ctx context.Context, viewerUserID string, 
 		return nil, err
 	}
 
-	// Step 2 — in-memory "nobody" + block check; collect contacts-gate candidates.
-	viewerPrivacy := privacyMap[viewerUserID]
-	viewerIsNobody := viewerPrivacy.LastSeenVisibility == account.VisibilityNobody
-
+	// Step 2 — in-memory target "nobody" + block check; collect
+	// contacts-gate candidates.
 	needContactCheck := make([]string, 0)
 
 	for _, tid := range realTargets {
-		if viewerIsNobody {
-			result[tid] = false
-			continue
-		}
-
 		targetPrivacy := privacyMap[tid]
 
 		if targetPrivacy.LastSeenVisibility == account.VisibilityNobody {
@@ -190,9 +182,9 @@ func (s *Service) CanViewLastSeenMany(ctx context.Context, viewerUserID string, 
 			continue
 		}
 
-		// Contacts gate — target owns the list; we ask whether viewer
-		// is in target's contacts (same semantic as single-user
-		// HasContact(target, viewer)).
+		// Contacts gate — target owns the list; we ask whether target
+		// has added viewer as a contact (target's outgoing set only).
+		// Viewer having added target does NOT grant visibility.
 		if targetPrivacy.LastSeenVisibility == account.VisibilityContacts {
 			needContactCheck = append(needContactCheck, tid)
 			continue
@@ -210,7 +202,7 @@ func (s *Service) CanViewLastSeenMany(ctx context.Context, viewerUserID string, 
 	// Step 3 — conditional batch contact check. Skipped entirely when
 	// no target has visibility=contacts.
 	if len(needContactCheck) > 0 {
-		contactMap, err := s.contactSvc.IsViewerInTargetsContacts(ctx, viewerUserID, needContactCheck, contact.ContactTypeAll)
+		contactMap, err := s.contactSvc.IsViewerInTargetsContacts(ctx, viewerUserID, needContactCheck, contact.ContactTypeOutgoing)
 		if err != nil {
 			return nil, err
 		}

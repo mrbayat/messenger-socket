@@ -241,3 +241,53 @@ func TestIsEitherBlockedMany_EmptyTargetID_ReturnsErr(t *testing.T) {
 	_, err := svc.IsEitherBlockedMany(context.Background(), "viewer", []string{""})
 	assert.ErrorIs(t, err, block.ErrEmptyUserID)
 }
+
+func TestIsBlockedByMany_EmptyViewer_ReturnsErr(t *testing.T) {
+	svc := userblock.NewService(&stubCache{})
+	_, err := svc.IsBlockedByMany(context.Background(), "", []string{"t"})
+	assert.ErrorIs(t, err, block.ErrEmptyUserID)
+}
+
+func TestIsBlockedByMany_EmptyTargets_NoIO(t *testing.T) {
+	cache := &stubCache{smembersBatchFn: func(context.Context, []string) ([][]string, error) {
+		t.Fatal("should not call cache")
+		return nil, nil
+	}}
+	svc := userblock.NewService(cache)
+	got, err := svc.IsBlockedByMany(context.Background(), "viewer", nil)
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Empty(t, got)
+}
+
+func TestIsBlockedByMany_OnlyTargetDirection(t *testing.T) {
+	cache := &stubCache{smembersBatchFn: func(_ context.Context, ks []string) ([][]string, error) {
+		assert.Equal(t, []string{keys.UserBlockList("t1"), keys.UserBlockList("t2")}, ks,
+			"viewer's own block set must not be read")
+		return [][]string{
+			{"someone-else"}, // t1 has not blocked viewer
+			{"viewer"},       // t2 blocked viewer
+		}, nil
+	}}
+	svc := userblock.NewService(cache)
+
+	got, err := svc.IsBlockedByMany(context.Background(), "viewer", []string{"viewer", "t1", "t2", "t1"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"viewer": false, "t1": false, "t2": true}, got)
+}
+
+func TestIsBlockedByMany_CacheErrorPropagates(t *testing.T) {
+	boom := errors.New("redis down")
+	cache := &stubCache{smembersBatchFn: func(context.Context, []string) ([][]string, error) {
+		return nil, boom
+	}}
+	svc := userblock.NewService(cache)
+	_, err := svc.IsBlockedByMany(context.Background(), "viewer", []string{"t1"})
+	assert.ErrorIs(t, err, boom)
+}
+
+func TestIsBlockedByMany_EmptyTargetID_ReturnsErr(t *testing.T) {
+	svc := userblock.NewService(&stubCache{})
+	_, err := svc.IsBlockedByMany(context.Background(), "viewer", []string{""})
+	assert.ErrorIs(t, err, block.ErrEmptyUserID)
+}

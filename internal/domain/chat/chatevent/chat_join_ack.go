@@ -32,9 +32,14 @@ import (
 // On the wire, always a JSON array (never null) — the use case
 // normalises a nil slice to []string{} before emit so clients can
 // rely on the array's presence.
+//
+// CanViewLastSeen reports whether the requester is allowed to see the
+// receiver's (UserID's) last-seen under the privacy policy. Fails
+// closed: a policy lookup error yields false, never an error ACK.
 type ChatJoinAckData struct {
-	ChatID   string        `json:"chatId"`
-	UserID   string        `json:"userId"`
-	ChatType chat.ChatType `json:"chatType"`
-	Devices  []string      `json:"devices"`
+	ChatID          string        `json:"chatId"`
+	UserID          string        `json:"userId"`
+	ChatType        chat.ChatType `json:"chatType"`
+	Devices         []string      `json:"devices"`
+	CanViewLastSeen bool          `json:"canViewLastSeen"`
 }

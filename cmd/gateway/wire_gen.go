@@ -392,7 +392,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	}
 	userdevicequeryService := userdevicequery.NewService(client, userdevicecacheClient, runner)
 	messageStateQueryService := messagestatequerysvc.NewService(client, messageStateClient)
-	chatjoinService := chatjoin.NewService(presencesubscriberService, routingDispatcher, runner, socketerrorService, socketSessionStore, userdevicequeryService)
+	chatjoinService := chatjoin.NewService(presencesubscriberService, routingDispatcher, runner, socketerrorService, socketSessionStore, userdevicequeryService, privacypolicyService)
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(presencesubscriberService, runner, socketSessionStore)
 	chatleaveHandler := chatleave2.NewHandler(chatleaveService)

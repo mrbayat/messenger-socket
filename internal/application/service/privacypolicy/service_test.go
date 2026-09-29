@@ -42,7 +42,10 @@ func (s *stubBlock) IsBlocked(context.Context, string, string) (bool, error) { r
 func (s *stubBlock) IsEitherBlocked(context.Context, string, string) (bool, error) {
 	return false, nil
 }
-func (s *stubBlock) IsEitherBlockedMany(ctx context.Context, viewer string, targets []string) (map[string]bool, error) {
+func (s *stubBlock) IsEitherBlockedMany(context.Context, string, []string) (map[string]bool, error) {
+	return nil, errors.New("privacypolicy must use IsBlockedByMany, not IsEitherBlockedMany")
+}
+func (s *stubBlock) IsBlockedByMany(ctx context.Context, viewer string, targets []string) (map[string]bool, error) {
 	if s.manyFn != nil {
 		return s.manyFn(ctx, viewer, targets)
 	}
@@ -139,23 +142,20 @@ func TestCanViewLastSeenMany_TargetNobody_Denies(t *testing.T) {
 	assert.False(t, got)
 }
 
-func TestCanViewLastSeenMany_ViewerNobody_DeniesAll(t *testing.T) {
+func TestCanViewLastSeenMany_ViewerPrivacyNotConsulted(t *testing.T) {
 	acct := &stubAccount{manyFn: func(_ context.Context, ids []string) (map[string]account.UserPrivacySettings, error) {
+		assert.Equal(t, []string{"t1", "t2"}, ids, "viewer's privacy must not be fetched")
 		out := map[string]account.UserPrivacySettings{}
 		for _, id := range ids {
-			vis := account.VisibilityEveryone
-			if id == "viewer" {
-				vis = account.VisibilityNobody
-			}
-			out[id] = account.UserPrivacySettings{LastSeenVisibility: vis}
+			out[id] = account.UserPrivacySettings{LastSeenVisibility: account.VisibilityEveryone}
 		}
 		return out, nil
 	}}
 	svc := privacypolicy.NewService(acct, &stubBlock{}, &stubContact{})
 	got, err := svc.CanViewLastSeenMany(context.Background(), "viewer", []string{"t1", "t2"})
 	require.NoError(t, err)
-	assert.False(t, got["t1"])
-	assert.False(t, got["t2"])
+	assert.True(t, got["t1"])
+	assert.True(t, got["t2"])
 }
 
 func TestCanViewLastSeenMany_Blocked_Denies(t *testing.T) {
@@ -185,7 +185,7 @@ func TestCanViewLastSeenMany_ContactsGate_UsesContactCheck(t *testing.T) {
 	contactSvc := &stubContact{inTargetsFn: func(_ context.Context, viewer string, targets []string, ct contact.ContactType) (map[string]bool, error) {
 		assert.Equal(t, "viewer", viewer)
 		assert.Equal(t, []string{"target"}, targets)
-		assert.Equal(t, contact.ContactTypeAll, ct)
+		assert.Equal(t, contact.ContactTypeOutgoing, ct, "only target's outgoing contacts grant visibility")
 		return map[string]bool{"target": true}, nil
 	}}
 	svc := privacypolicy.NewService(acct, &stubBlock{}, contactSvc)
@@ -221,7 +221,7 @@ func TestCanViewLastSeenMany_DownstreamError_Propagates(t *testing.T) {
 
 func TestCanViewLastSeenMany_SkipsEmptyTargetIDs(t *testing.T) {
 	acct := &stubAccount{manyFn: func(_ context.Context, ids []string) (map[string]account.UserPrivacySettings, error) {
-		assert.Equal(t, []string{"viewer", "t1"}, ids)
+		assert.Equal(t, []string{"t1"}, ids)
 		out := make(map[string]account.UserPrivacySettings, len(ids))
 		for _, id := range ids {
 			out[id] = account.UserPrivacySettings{LastSeenVisibility: account.VisibilityEveryone}
