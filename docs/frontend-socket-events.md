@@ -144,10 +144,10 @@ Roles on the wire:
       },
       "contacts": {
         "maxPhoneNumbers": 300
+      },
+      "chat": {
+        "directMessageEditWindowMinutes": 30
       }
-    },
-    "chatConfig": {
-      "directMessageEditWindowMinutes": 30
     },
     "devices": ["<otherDeviceId>"],
     "messageStates": [
@@ -166,7 +166,7 @@ Roles on the wire:
 - Drive heartbeat from `heartbeatIntervalMilliSeconds`.
 - Drive reconnect backoff from the other `config.socket` fields.
 - Cap each contacts-sync batch at `config.contacts.maxPhoneNumbers`.
-- `chatConfig.directMessageEditWindowMinutes`: a DIRECT message can be
+- `config.chat.directMessageEditWindowMinutes`: a DIRECT message can be
   edited by its sender only within this many minutes after it was sent.
   Hide the "Edit" action once the window has passed.
 

@@ -135,19 +135,20 @@ type IdentifyAckContactsConfig struct {
 	MaxPhoneNumbers int `json:"maxPhoneNumbers"`
 }
 
-// IdentifyAckConfig is the IDENTIFY_ACK config block. It namespaces the
-// socket protocol-tuning constants under a "socket" key and contacts-
-// sync limits under "contacts".
-type IdentifyAckConfig struct {
-	Socket   IdentifyAckSocketConfig   `json:"socket"`
-	Contacts IdentifyAckContactsConfig `json:"contacts"`
-}
-
 // IdentifyAckChatConfig is the chat-feature config advertised on
-// IDENTIFY_ACK.chatConfig. DirectMessageEditWindowMinutes is how many
+// IDENTIFY_ACK.config.chat. DirectMessageEditWindowMinutes is how many
 // minutes after sending a DIRECT message its sender may still edit it.
 type IdentifyAckChatConfig struct {
 	DirectMessageEditWindowMinutes int `json:"directMessageEditWindowMinutes"`
+}
+
+// IdentifyAckConfig is the IDENTIFY_ACK config block. It namespaces the
+// socket protocol-tuning constants under a "socket" key, contacts-sync
+// limits under "contacts", and chat-feature config under "chat".
+type IdentifyAckConfig struct {
+	Socket   IdentifyAckSocketConfig   `json:"socket"`
+	Contacts IdentifyAckContactsConfig `json:"contacts"`
+	Chat     IdentifyAckChatConfig     `json:"chat"`
 }
 
 type IdentifyAckMessageState struct {
@@ -165,8 +166,11 @@ type IdentifyAckMessageState struct {
 //	  "status": "success",
 //	  "data": {
 //	    profile: { id: ... },
-//	    config: { socket: { ... }, contacts: { maxPhoneNumbers } },
-//	    chatConfig: { directMessageEditWindowMinutes },
+//	    config: {
+//	      socket: { ... },
+//	      contacts: { maxPhoneNumbers },
+//	      chat: { directMessageEditWindowMinutes },
+//	    },
 //	    devices: [...]
 //	  }
 //	}
@@ -185,7 +189,6 @@ type IdentifyAckMessageState struct {
 type IdentifyAckData struct {
 	Profile       IdentifyAckProfile        `json:"profile"`
 	Config        IdentifyAckConfig         `json:"config"`
-	ChatConfig    IdentifyAckChatConfig     `json:"chatConfig"`
 	Devices       []string                  `json:"devices"`
 	MessageStates []IdentifyAckMessageState `json:"messageStates"`
 }
@@ -464,9 +467,9 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 				Contacts: IdentifyAckContactsConfig{
 					MaxPhoneNumbers: h.ackCfg.ContactsMaxPhoneNumbers,
 				},
-			},
-			ChatConfig: IdentifyAckChatConfig{
-				DirectMessageEditWindowMinutes: h.ackCfg.DirectMessageEditWindowMinutes,
+				Chat: IdentifyAckChatConfig{
+					DirectMessageEditWindowMinutes: h.ackCfg.DirectMessageEditWindowMinutes,
+				},
 			},
 			Devices:       otherDevices,
 			MessageStates: messageStates,
