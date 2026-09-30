@@ -49,6 +49,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return errors.New("user-contacts-updated: missing userId in payload")
 	}
 
+	fmt.Println(">>>>>>>>>>>>", env.Data)
 	if err := h.fanOut.FanOut(ctx, userID, env.Data.DeviceID, env.Data.NewContacts); err != nil {
 		return fmt.Errorf("user-contacts-updated: %w", err)
 	}
