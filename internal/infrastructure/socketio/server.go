@@ -88,9 +88,6 @@ func NewServer(
 // can register listeners or emit events.
 func (s *Server) IO() *socket.Server { return s.io }
 
-// Mux exposes the HTTP mux so non-Socket.IO routes can be added.
-func (s *Server) Mux() *http.ServeMux { return s.mux }
-
 // Start binds the listener and serves until ctx is cancelled. Returns
 // nil on graceful shutdown.
 func (s *Server) Start(ctx context.Context) error {

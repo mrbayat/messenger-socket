@@ -6,7 +6,6 @@
 //
 //   - One Redis key per device: deviceevent.DeviceSeqKey(deviceID)
 //     i.e. "device_seq:{deviceID}".
-//   - Single allocation via GetNextSeq → atomic Redis INCR.
 //   - Batch allocation via GetNextSeqBatch → pipelined INCRs in ONE
 //     network round-trip (NOT N sequential INCRs — see the doc on
 //     GetNextSeqBatch for the perf rationale).
@@ -40,26 +39,6 @@ type Service struct {
 // NewService constructs the service from its single port dependency.
 func NewService(cache port.Cache) *Service {
 	return &Service{cache: cache}
-}
-
-// GetNextSeq atomically allocates the next monotonic sequence
-// number for one device. Single Redis INCR — the key is created
-// with initial value 1 on first call; concurrent callers see
-// distinct strictly-increasing values.
-func (s *Service) GetNextSeq(ctx context.Context, deviceID string) (int64, error) {
-	if deviceID == "" {
-		return 0, errors.New("device-sequence: deviceID is required")
-	}
-	seq, err := s.cache.Incr(ctx, deviceevent.DeviceSeqKey(deviceID))
-	if err != nil {
-		slog.Error("device-sequence: INCR failed",
-			"category", "SEQUENCE",
-			"deviceId", deviceID,
-			"error", err.Error(),
-		)
-		return 0, fmt.Errorf("device-sequence: incr: %w", err)
-	}
-	return seq, nil
 }
 
 // GetNextSeqBatch allocates next sequences for many devices in ONE
@@ -113,7 +92,7 @@ func (s *Service) GetNextSeqBatch(ctx context.Context, deviceIDs []string) (map[
 // allocated for this device).
 //
 // Intended for debugging / observability — production dispatch
-// flows use GetNextSeq / GetNextSeqBatch.
+// flows use GetNextSeqBatch.
 func (s *Service) GetCurrentSeq(ctx context.Context, deviceID string) (int64, error) {
 	if deviceID == "" {
 		return 0, errors.New("device-sequence: deviceID is required")

@@ -85,22 +85,6 @@ func TestNewSession_UnicodeIDs_Accepted(t *testing.T) {
 	}
 }
 
-func TestSession_WithHeartbeat_DoesNotMutateOriginal(t *testing.T) {
-	at := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	s, err := NewSession("u", "d", "s", "n", 1, at, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	later := at.Add(30 * time.Second)
-	updated := s.WithHeartbeat(later)
-	if !s.LastHeartbeatAt.Equal(at) {
-		t.Fatal("original session was mutated")
-	}
-	if !updated.LastHeartbeatAt.Equal(later) {
-		t.Fatalf("updated heartbeat = %v, want %v", updated.LastHeartbeatAt, later)
-	}
-}
-
 func TestSession_WithEpoch_DoesNotMutateOriginal(t *testing.T) {
 	at := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	s, err := NewSession("u", "d", "s", "n", 1, at, nil)

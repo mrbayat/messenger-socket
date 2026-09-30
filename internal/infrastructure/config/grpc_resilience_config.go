@@ -1,7 +1,6 @@
 package config
 
 import (
-	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -99,20 +98,6 @@ func (c BreakerPolicyConfig) Validate(prefix string) error {
 		}
 	}
 	return nil
-}
-
-// splitCSV splits a comma-separated env value into trimmed, non-empty
-// elements. Viper's GetStringSlice splits on whitespace (not commas) for
-// scalar string values, so code lists are parsed explicitly here.
-func splitCSV(s string) []string {
-	parts := strings.Split(s, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if p = strings.TrimSpace(p); p != "" {
-			out = append(out, p)
-		}
-	}
-	return out
 }
 
 // CodeFromName maps an UPPER_SNAKE_CASE google.rpc.Code name (as used in

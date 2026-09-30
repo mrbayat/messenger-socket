@@ -7,25 +7,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestPresenceStatusIsValid(t *testing.T) {
-	tests := []struct {
-		name string
-		in   PresenceStatus
-		want bool
-	}{
-		{name: "online", in: PresenceStatusOnline, want: true},
-		{name: "offline", in: PresenceStatusOffline, want: true},
-		{name: "empty_invalid", in: PresenceStatus(""), want: false},
-		{name: "lowercase_invalid", in: PresenceStatus("online"), want: false},
-		{name: "unknown_invalid", in: PresenceStatus("AWAY"), want: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, tt.in.IsValid())
-		})
-	}
-}
-
 func TestPtrPresenceStatus(t *testing.T) {
 	p := PtrPresenceStatus(PresenceStatusOnline)
 	require.NotNil(t, p)

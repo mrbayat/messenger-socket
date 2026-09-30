@@ -6,26 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestVisibilityIsKnown(t *testing.T) {
-	tests := []struct {
-		name string
-		in   Visibility
-		want bool
-	}{
-		{name: "everyone", in: VisibilityEveryone, want: true},
-		{name: "contacts", in: VisibilityContacts, want: true},
-		{name: "nobody", in: VisibilityNobody, want: true},
-		{name: "empty_unknown", in: Visibility(""), want: false},
-		{name: "arbitrary_unknown", in: Visibility("friends"), want: false},
-		{name: "uppercase_unknown", in: Visibility("EVERYONE"), want: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, tt.in.IsKnown())
-		})
-	}
-}
-
 func TestVisibilityIsVisible(t *testing.T) {
 	tests := []struct {
 		name string

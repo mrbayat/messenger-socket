@@ -13,8 +13,6 @@ import (
 	ratelimitapp "socket-gateway-service/internal/application/ratelimit"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	accountsvc "socket-gateway-service/internal/application/service/account"
-	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
-	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
 	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	groupinfosvc "socket-gateway-service/internal/application/service/groupinfo"
@@ -67,13 +65,9 @@ type app struct {
 	Group        port.GroupInternalClient
 
 	// Phase 1 device-event substrate. The dispatcher is the SOLE
-	// entry point for the new device:event channel; example services
-	// are registered so Wire materializes the graph (no consumers
-	// yet — future feature handlers will inject them).
+	// entry point for the new device:event channel.
 	DeviceSequence  *devicesequencesvc.Service
 	EventDispatcher *eventdispatchersvc.Service
-	DeviceMessage   *devicemessagesvc.Service
-	DeviceChat      *devicechatsvc.Service
 
 	AsyncRunner *async.Runner
 

@@ -4,8 +4,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-
-	"socket-gateway-service/internal/domain/chat/directmessage"
 )
 
 // These tests pin the exact wire format of every cache key. The key
@@ -62,24 +60,4 @@ func TestSyncKeys(t *testing.T) {
 	assert.Equal(t, "sync:device:bootstrap:allow:d1", BootstrapAllow("d1"))
 	assert.Equal(t, "sync:device:bootstrap:batches:s1:0", BootstrapBatch("s1", 0))
 	assert.Equal(t, "sync:device:bootstrap:batches:s1:42", BootstrapBatch("s1", 42))
-}
-
-func TestMessageAckHash(t *testing.T) {
-	// The {chatID:userID} braces are a Redis Cluster hash-tag pinning all
-	// of one (chat,user)'s ack fields to a single slot.
-	assert.Equal(t, "deliveryAck:{c1:u1}", MessageAckHash(directmessage.AckTypeDelivered, "c1", "u1"))
-	assert.Equal(t, "seenAck:{c1:u1}", MessageAckHash(directmessage.AckTypeSeen, "c1", "u1"))
-}
-
-func TestMessageAckHash_DeliveredAndSeenNeverCollide(t *testing.T) {
-	delivered := MessageAckHash(directmessage.AckTypeDelivered, "c1", "u1")
-	seen := MessageAckHash(directmessage.AckTypeSeen, "c1", "u1")
-	assert.NotEqual(t, delivered, seen, "DELIVERED and SEEN markers must occupy distinct keys")
-}
-
-func TestMessageAckHash_UnknownTypeFallsBackToLowercase(t *testing.T) {
-	// An unclassified AckType falls back to the lowercased enum so it is
-	// never silently aliased onto an existing namespace.
-	got := MessageAckHash(directmessage.AckType("CUSTOM"), "c1", "u1")
-	assert.Equal(t, "customAck:{c1:u1}", got)
 }

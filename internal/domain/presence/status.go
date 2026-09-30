@@ -11,11 +11,6 @@ const (
 	PresenceStatusOffline PresenceStatus = "OFFLINE"
 )
 
-// IsValid reports whether s is one of the canonical values.
-func (s PresenceStatus) IsValid() bool {
-	return s == PresenceStatusOnline || s == PresenceStatusOffline
-}
-
 // PtrPresenceStatus returns a pointer to s — useful for filling
 // nullable Status fields where you can't take &Constant directly. The
 // helper exists at package level so every caller spells the cast the

@@ -44,11 +44,9 @@ import (
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	callstatusvalidatorsvc "socket-gateway-service/internal/application/service/callstatusvalidator"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
-	devicechatsvc "socket-gateway-service/internal/application/service/devicechat"
 	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	devicecheckpointpublishersvc "socket-gateway-service/internal/application/service/devicecheckpointpublisher"
 	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
-	devicemessagesvc "socket-gateway-service/internal/application/service/devicemessage"
 	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
 	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
@@ -194,13 +192,11 @@ var configSet = wire.NewSet(
 	config.GRPCCfg,
 	config.AsyncRunnerCfg,
 	config.NotificationBufferCfg,
-	config.DeviceReplayCfg,
 	config.BootstrapCfg,
 	config.IdentifyCfg,
 	config.AuthCfg,
 	config.JWTCfg,
 	config.RateLimitCfg,
-	config.RoutingCfg,
 	config.RedisTTLCfg,
 )
 
@@ -784,8 +780,6 @@ var applicationServicesSet = wire.NewSet(
 	deviceeventstorepublishersvc.NewService,
 	wire.Bind(new(eventdispatchersvc.Publisher), new(*deviceeventstorepublishersvc.Service)),
 	eventdispatchersvc.NewService,
-	devicemessagesvc.NewService,
-	devicechatsvc.NewService,
 
 	// Phase 3 sync stack. Per-device runtime state +
 	// DeviceEventStore gRPC replay + IDENTIFY/DEVICE_SYNC_NEXT

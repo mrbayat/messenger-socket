@@ -12,8 +12,7 @@ package chat
 // service, chat-join handler) reference chat.ChatType directly.
 //
 // DIRECT is fully implemented across services; GROUP and CHANNEL are
-// reserved enum values — services reject them with
-// ErrChatTypeNotSupported until per-type logic lands.
+// reserved enum values until per-type logic lands.
 type ChatType string
 
 const (

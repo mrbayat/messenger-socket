@@ -574,9 +574,3 @@ func (c *Client) Close() error {
 	c.inner = nil
 	return err
 }
-
-// Inner returns the underlying go-redis client for adapters that need
-// command-level access. Returns nil after Close.
-func (c *Client) Inner() *redis.Client {
-	return c.inner
-}

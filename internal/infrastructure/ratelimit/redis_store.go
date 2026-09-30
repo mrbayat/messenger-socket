@@ -75,13 +75,6 @@ func NewRedisTokenBucketStore(
 	return s, func() { _ = s.Close() }, nil
 }
 
-// newStoreWithScripter is the test/seam constructor: inject any
-// redis.Scripter (e.g. a client pointed at miniredis or a live Redis in
-// an integration test) without the PING/lifecycle plumbing.
-func newStoreWithScripter(c redis.Scripter, keyTTL, l2Timeout time.Duration) *RedisTokenBucketStore {
-	return &RedisTokenBucketStore{client: c, keyTTL: keyTTL, l2Timeout: l2Timeout}
-}
-
 // Lease implements domain.TokenBucketStore. One atomic round-trip: the
 // Lua script refills the bucket using the server clock and hands back up
 // to `batch` whole tokens. A store error (unreachable / timeout) is

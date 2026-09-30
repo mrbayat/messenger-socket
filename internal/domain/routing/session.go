@@ -51,13 +51,6 @@ func NewSession(
 	}, nil
 }
 
-// WithHeartbeat returns a copy whose LastHeartbeatAt is advanced. Value
-// semantics keep the stored copy immutable from a caller's view.
-func (s Session) WithHeartbeat(at time.Time) Session {
-	s.LastHeartbeatAt = at
-	return s
-}
-
 // WithEpoch returns a copy bumped to a higher epoch (used on re-assert).
 func (s Session) WithEpoch(e Epoch) Session {
 	s.Epoch = e

@@ -201,18 +201,6 @@ func (c *InMemoryLeaseCache) sweep() {
 	}
 }
 
-// Len reports the total number of live L1 entries (test/observability).
-func (c *InMemoryLeaseCache) Len() int {
-	n := 0
-	for i := range c.shards {
-		sh := &c.shards[i]
-		sh.mu.RLock()
-		n += len(sh.m)
-		sh.mu.RUnlock()
-	}
-	return n
-}
-
 // Stop halts the sweeper. Idempotent.
 func (c *InMemoryLeaseCache) Stop() {
 	c.stopOnce.Do(func() { close(c.stop) })

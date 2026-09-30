@@ -55,7 +55,6 @@ per-socket **ACKs** in every call handler (`call*` `CALL_*_ACK`). **→ Local.**
 | Site | Target | Becomes |
 |---|---|---|
 | `eventdispatcher/dispatcher.go` (DM + device-event substrate) | `DeviceEventEmitter.EmitToRoom(DeviceRoom(deviceID))` with `DeviceUserIDs[deviceID]=userID` | **→ Route(user,device)** — userID is available in `DeviceUserIDs` |
-| `devicemessage/service.go` | DeviceRoom | **→ Route(user,device)** |
 | `messaging/userdeviceschanged`, `usersessionslogoutrequested`, `keybundleopklow` (DeviceEventEmitter) | DeviceRoom | **→ Route(user,device)** (each has the owning userID) |
 | `syncdevicebootstrapbatch`, `syncdevicerequestbootstrap` (EmitToRooms of device rooms) | UserDevice/DeviceRoom | **→ Route(user,device)** |
 

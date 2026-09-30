@@ -27,15 +27,6 @@ func TestDurationYAML(t *testing.T) {
 	}
 }
 
-func TestNormalizeOTLPEndpoint(t *testing.T) {
-	if got := NormalizeOTLPEndpoint("http://127.0.0.1:4317"); got != "127.0.0.1:4317" {
-		t.Fatalf("got %q", got)
-	}
-	if !EndpointIsHTTPS("https://otel:4317") {
-		t.Fatal("expected https")
-	}
-}
-
 func TestRedisPortAndDB(t *testing.T) {
 	s := RedisSecrets{Host: "localhost", Port: "6379", DB: "0"}
 	addr, err := s.Addr()

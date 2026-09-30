@@ -6,10 +6,7 @@ import (
 	"fmt"
 )
 
-const (
-	MinLen = 1
-	MaxLen = 65536
-)
+const MaxLen = 65536
 
 var (
 	ErrRequired      = errors.New("required")

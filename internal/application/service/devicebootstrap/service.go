@@ -286,21 +286,12 @@ type Service struct {
 	batchTTL   time.Duration
 }
 
-// NewService wires the service from the Cache port, the primary-device
-// lookup, the session-id generator, and the chats-per-batch size used to
-// derive a session's TotalBatches on accept. batchSize is soft-corrected
-// to a positive default here so a direct caller (or a misconfigured
-// provider) can never make totalBatches divide by zero.
-func NewService(
-	cache port.Cache,
-	primary adminonlinedevicesvc.AdminOnlineDeviceService,
-	idgen SessionIDGenerator,
-	batchSize ChatsBatchSize,
-) *Service {
-	return NewServiceWithTTL(cache, primary, idgen, batchSize, bootstrapSessionTTL, batchTTL)
-}
-
-// NewServiceWithTTL is NewService with explicit Redis key TTLs.
+// NewServiceWithTTL wires the service from the Cache port, the
+// primary-device lookup, the session-id generator, the chats-per-batch
+// size used to derive a session's TotalBatches on accept, and the Redis
+// key TTLs. batchSize is soft-corrected to a positive default here so a
+// misconfigured provider can never make totalBatches divide by zero;
+// non-positive TTLs fall back to the package defaults.
 func NewServiceWithTTL(
 	cache port.Cache,
 	primary adminonlinedevicesvc.AdminOnlineDeviceService,

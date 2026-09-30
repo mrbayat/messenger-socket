@@ -143,7 +143,7 @@ func sampleCall() call.CallSignalingData {
 
 func TestCreateCall_PersistsJSONWithTTL(t *testing.T) {
 	c := &fakeCache{}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 
 	require.NoError(t, svc.CreateCall(context.Background(), "room-1", sampleCall()))
 
@@ -158,7 +158,7 @@ func TestCreateCall_PersistsJSONWithTTL(t *testing.T) {
 
 func TestCreateCall_SetErrorWrapped(t *testing.T) {
 	c := &fakeCache{setErr: errors.New("redis down")}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	err := svc.CreateCall(context.Background(), "room-1", sampleCall())
 	assert.Error(t, err)
 }
@@ -166,7 +166,7 @@ func TestCreateCall_SetErrorWrapped(t *testing.T) {
 func TestGetCall_Hit(t *testing.T) {
 	raw, _ := json.Marshal(sampleCall())
 	c := &fakeCache{getValue: raw, getFound: true}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 
 	got, found, err := svc.GetCall(context.Background(), "room-1")
 	require.NoError(t, err)
@@ -177,7 +177,7 @@ func TestGetCall_Hit(t *testing.T) {
 
 func TestGetCall_Miss(t *testing.T) {
 	c := &fakeCache{getFound: false}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	_, found, err := svc.GetCall(context.Background(), "room-1")
 	require.NoError(t, err)
 	assert.False(t, found)
@@ -185,7 +185,7 @@ func TestGetCall_Miss(t *testing.T) {
 
 func TestGetCall_CorruptTreatedAsMiss(t *testing.T) {
 	c := &fakeCache{getValue: []byte("{not json"), getFound: true}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	_, found, err := svc.GetCall(context.Background(), "room-1")
 	require.NoError(t, err, "corrupt entry is swallowed, not surfaced")
 	assert.False(t, found)
@@ -193,14 +193,14 @@ func TestGetCall_CorruptTreatedAsMiss(t *testing.T) {
 
 func TestGetCall_BackendErrorWrapped(t *testing.T) {
 	c := &fakeCache{getErr: errors.New("redis down")}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	_, _, err := svc.GetCall(context.Background(), "room-1")
 	assert.Error(t, err)
 }
 
 func TestRequireCall_MissReturnsNotFound(t *testing.T) {
 	c := &fakeCache{getFound: false}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	_, err := svc.RequireCall(context.Background(), "room-1")
 	assert.ErrorIs(t, err, call.ErrCallNotFound)
 }
@@ -208,7 +208,7 @@ func TestRequireCall_MissReturnsNotFound(t *testing.T) {
 func TestRequireCall_Hit(t *testing.T) {
 	raw, _ := json.Marshal(sampleCall())
 	c := &fakeCache{getValue: raw, getFound: true}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	got, err := svc.RequireCall(context.Background(), "room-1")
 	require.NoError(t, err)
 	assert.Equal(t, sampleCall(), got)
@@ -217,7 +217,7 @@ func TestRequireCall_Hit(t *testing.T) {
 func TestRequireCallMember_NotMember(t *testing.T) {
 	raw, _ := json.Marshal(sampleCall())
 	c := &fakeCache{getValue: raw, getFound: true, hexists: false}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	_, err := svc.RequireCallMember(context.Background(), "room-1", "dev-1")
 	assert.ErrorIs(t, err, call.ErrNotCallMember)
 	assert.Equal(t, []string{keys.CallMembers("room-1")}, c.hexKeys)
@@ -226,7 +226,7 @@ func TestRequireCallMember_NotMember(t *testing.T) {
 func TestRequireCallMember_Member(t *testing.T) {
 	raw, _ := json.Marshal(sampleCall())
 	c := &fakeCache{getValue: raw, getFound: true, hexists: true}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	got, err := svc.RequireCallMember(context.Background(), "room-1", "dev-1")
 	require.NoError(t, err)
 	assert.Equal(t, sampleCall(), got)
@@ -234,7 +234,7 @@ func TestRequireCallMember_Member(t *testing.T) {
 
 func TestRequireCallMember_RoomMissing(t *testing.T) {
 	c := &fakeCache{getFound: false}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	_, err := svc.RequireCallMember(context.Background(), "room-1", "dev-1")
 	assert.ErrorIs(t, err, call.ErrCallNotFound)
 	assert.Empty(t, c.hexKeys, "membership check skipped when the room is absent")
@@ -243,7 +243,7 @@ func TestRequireCallMember_RoomMissing(t *testing.T) {
 func TestUpdateCallStatus_RewritesOnlyStatusWithTTL(t *testing.T) {
 	raw, _ := json.Marshal(sampleCall())
 	c := &fakeCache{getValue: raw, getFound: true}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 
 	require.NoError(t, svc.UpdateCallStatus(context.Background(), "room-1", call.CallStatusEnded))
 
@@ -262,7 +262,7 @@ func TestUpdateCallStatus_RewritesOnlyStatusWithTTL(t *testing.T) {
 func TestUpdateCallStatus_SameStatusIsNoop(t *testing.T) {
 	raw, _ := json.Marshal(sampleCall())
 	c := &fakeCache{getValue: raw, getFound: true}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 
 	require.NoError(t, svc.UpdateCallStatus(context.Background(), "room-1", call.CallStatusPending))
 	assert.Empty(t, c.sets, "no write when the call already has that status")
@@ -270,7 +270,7 @@ func TestUpdateCallStatus_SameStatusIsNoop(t *testing.T) {
 
 func TestUpdateCallStatus_MissReturnsNotFound(t *testing.T) {
 	c := &fakeCache{getFound: false}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 
 	err := svc.UpdateCallStatus(context.Background(), "room-1", call.CallStatusEnded)
 	assert.ErrorIs(t, err, call.ErrCallNotFound)
@@ -279,7 +279,7 @@ func TestUpdateCallStatus_MissReturnsNotFound(t *testing.T) {
 
 func TestUpdateCallStatus_InvalidStatusRejectedBeforeRead(t *testing.T) {
 	c := &fakeCache{getValue: []byte("{}"), getFound: true}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 
 	err := svc.UpdateCallStatus(context.Background(), "room-1", call.CallStatus("bogus"))
 	assert.Error(t, err)
@@ -291,14 +291,14 @@ func TestUpdateCallStatus_InvalidStatusRejectedBeforeRead(t *testing.T) {
 func TestUpdateCallStatus_SetErrorWrapped(t *testing.T) {
 	raw, _ := json.Marshal(sampleCall())
 	c := &fakeCache{getValue: raw, getFound: true, setErr: errors.New("redis down")}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 
 	assert.Error(t, svc.UpdateCallStatus(context.Background(), "room-1", call.CallStatusEnded))
 }
 
 func TestAddCallMember_WritesFieldWithTTL(t *testing.T) {
 	c := &fakeCache{}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	require.NoError(t, svc.AddCallMember(context.Background(), "room-1", "dev-1", "user-1"))
 
 	require.Len(t, c.hsets, 1)
@@ -307,7 +307,7 @@ func TestAddCallMember_WritesFieldWithTTL(t *testing.T) {
 
 func TestRemoveCallMember_DeletesField(t *testing.T) {
 	c := &fakeCache{}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	require.NoError(t, svc.RemoveCallMember(context.Background(), "room-1", "dev-1"))
 	assert.Equal(t, []string{"dev-1"}, c.hdels)
 }
@@ -319,7 +319,7 @@ func TestListCallMembers_MapsAndFiltersExclusion(t *testing.T) {
 		"":      "user-x", // corrupt field skipped
 		"dev-3": "",       // corrupt value skipped
 	}}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 
 	out, err := svc.ListCallMembers(context.Background(), "room-1", "dev-2")
 	require.NoError(t, err)
@@ -328,7 +328,7 @@ func TestListCallMembers_MapsAndFiltersExclusion(t *testing.T) {
 
 func TestListCallMembers_ErrorWrapped(t *testing.T) {
 	c := &fakeCache{hgetallErr: errors.New("redis down")}
-	svc := NewService(c)
+	svc := NewServiceWithTTL(c, DefaultCallTTL, CallMembersTTL)
 	_, err := svc.ListCallMembers(context.Background(), "room-1", "")
 	assert.Error(t, err)
 }

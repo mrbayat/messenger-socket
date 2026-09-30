@@ -5,15 +5,6 @@ import (
 	"slices"
 )
 
-// RoutingTarget is one resolved destination socket: which node owns it, its
-// socket id, and the inbox shard it maps to. Shard is derived from SocketID
-// so a socket's messages always traverse the same shard (per-socket FIFO).
-type RoutingTarget struct {
-	NodeID   NodeID
-	SocketID SocketID
-	Shard    int
-}
-
 // ShardFor maps a SocketID to one of k inbox shards with a stable hash.
 // Same socket -> same shard, guaranteeing per-socket FIFO at the consumer.
 // k <= 1 collapses to a single shard (shard 0).
@@ -69,9 +60,6 @@ func BuildRoutingTable(sessions []Session, shards int) RoutingTable {
 
 // Len is the number of distinct target sockets.
 func (t RoutingTable) Len() int { return t.count }
-
-// IsEmpty reports no targets.
-func (t RoutingTable) IsEmpty() bool { return t.count == 0 }
 
 // Bucket is one publish unit: a destination node inbox shard and its sockets.
 type Bucket struct {

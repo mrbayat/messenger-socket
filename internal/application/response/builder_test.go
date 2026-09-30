@@ -27,18 +27,6 @@ func TestError(t *testing.T) {
 	assert.Equal(t, samplePayload{Message: "boom"}, got.Data)
 }
 
-func TestInfo(t *testing.T) {
-	got := Info("EVENT", 42)
-	assert.Equal(t, domain.StatusInfo, got.Status)
-	assert.Equal(t, 42, got.Data)
-}
-
-func TestWarning(t *testing.T) {
-	got := Warning("EVENT", "careful")
-	assert.Equal(t, domain.StatusWarning, got.Status)
-	assert.Equal(t, "careful", got.Data)
-}
-
 func TestSuccessEmpty_MarshalsToEmptyObject(t *testing.T) {
 	got := SuccessEmpty("HEARTBEAT_ACK")
 	assert.Equal(t, "HEARTBEAT_ACK", got.Event)
@@ -49,15 +37,6 @@ func TestSuccessEmpty_MarshalsToEmptyObject(t *testing.T) {
 	raw, err := json.Marshal(got)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"event":"HEARTBEAT_ACK","status":"success","data":{}}`, string(raw))
-}
-
-func TestErrorEmpty_MarshalsToEmptyObject(t *testing.T) {
-	got := ErrorEmpty("SOME_ERROR")
-	assert.Equal(t, domain.StatusError, got.Status)
-
-	raw, err := json.Marshal(got)
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"event":"SOME_ERROR","status":"error","data":{}}`, string(raw))
 }
 
 func TestBuilders_JSONShape(t *testing.T) {

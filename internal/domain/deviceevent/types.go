@@ -4,16 +4,14 @@
 //
 // What this package defines:
 //
-//   - EventType: enum of the six initial event types.
+//   - EventType: enum of the substrate event types.
 //   - DeviceEvent: the standardized wire envelope. ONE Socket.IO
 //     channel ("device:event") carries every event type; clients
 //     register a single handler and switch on EventType.
-//   - Six typed payload structs (MessageNewPayload, etc.) — the
-//     per-event contract.
-//   - SocketEventName: the fixed Socket.IO channel name.
-//   - DeviceRoom + DeviceSeqKey: single-source helpers for the room
-//     name and the Redis key used across the dispatcher, sequence
-//     service, and connect-hook.
+//   - One typed payload struct per event type — the per-event
+//     contract.
+//   - DeviceSeqKey: single-source helper for the Redis key used
+//     across the dispatcher and sequence service.
 //
 // What this package does NOT define:
 //
@@ -27,51 +25,12 @@ package deviceevent
 
 import "fmt"
 
-// SocketEventName is the Socket.IO channel name used by the
-// device-event dispatcher. It deliberately MATCHES the legacy
-// channel (event.MessageChannel = "message") so the existing
-// client routing — `socket.on("message", ...)` then switch on
-// `data.event` — receives substrate events without any client-side
-// change.
-//
-// The substrate is distinguished on the wire by its WRAPPED
-// envelope shape, not by a separate channel:
-//
-//	{
-//	  "event":  "<EventType>",        // legacy outer (response.Success)
-//	  "status": "success",
-//	  "data": {                        // substrate envelope inside
-//	    "device_seq":  <int64>,
-//	    "event_type":  "<EventType>",  // redundant with outer "event"
-//	    "payload":     { ... },        // per-device application body
-//	    "metadata":    { ... },        // optional
-//	    "created_at":  <unix ms>
-//	  }
-//	}
-//
-// The redundant `event_type` inside `data` is intentional — it
-// keeps the substrate's envelope shape self-contained for future
-// phases (persistence, replay) that consume the envelope without
-// the outer wrapper.
-//
-// HISTORICAL NOTE: the substrate originally emitted on its own
-// channel `"device:event"` per the Phase 1 spec. Aligning with
-// the project's "single Socket.IO channel = 'message'" convention
-// unblocks the existing client which only listens on "message".
-const SocketEventName = "message"
-
-// EventType enumerates the six Phase 1 event types. Wire values
-// (uppercase strings) match what clients switch on.
+// EventType enumerates the substrate event types. Each value is the
+// discriminator persisted with the event and used to pick the wire
+// transformer on replay.
 type EventType string
 
 const (
-	EventTypeMessageNew    EventType = "MESSAGE_NEW"
-	EventTypeMessageEdit   EventType = "MESSAGE_EDIT"
-	EventTypeMessageDelete EventType = "MESSAGE_DELETE"
-	EventTypeChatCreated   EventType = "CHAT_CREATED"
-	EventTypeChatUpdated   EventType = "CHAT_UPDATED"
-	EventTypeChatDeleted   EventType = "CHAT_DELETED"
-
 	// EventTypeDirectMessageCleared uses the long-form
 	// DIRECT_MESSAGE_CLEARED name on the wire (rather than the
 	// substrate's short-form CHAT_CLEARED) because the client
@@ -152,51 +111,6 @@ const (
 	// field.
 	EventTypeDirectMessageEditSync EventType = "EDIT_DIRECT_MESSAGE_SYNC"
 
-	// EventTypeDirectMessageDeliveredConfirm is the substrate-
-	// internal discriminator for the first-delivery confirmation
-	// fanout to the ORIGINAL SENDER's devices (every device of the
-	// sender renders "✓✓ delivered"). Triggered on the first
-	// DIRECT_MESSAGE_DELIVERED_ACK from a receiver-user (cursor
-	// advanced vs message-state cache; gated by messagestatecursor).
-	//
-	// Wire contract owned by the transformer in
-	// directmessagedeliveredconfirm/wire.go. Same string value as
-	// the wire event name (event.DirectMessageDeliveredConfirm); the
-	// two are formally independent — the transformer fully controls
-	// the wire `event` field.
-	//
-	// MIGRATION NOTE: replaces the legacy direct
-	// room.UserPersonal(senderID) broadcast that the
-	// DIRECT_MESSAGE_DELIVERED_ACK handler used to do inline.
-	// Per-device dispatch via EventDispatcher (allocate device_seq
-	// → Kafka persist → emit) — same shape as every other
-	// substrate-migrated state-sync event.
-	EventTypeDirectMessageDeliveredConfirm EventType = "DIRECT_MESSAGE_DELIVERED_CONFIRM"
-
-	// EventTypeDirectMessageSeen is the substrate-internal
-	// discriminator for the first-seen broadcast fanout to the
-	// ORIGINAL SENDER's devices (every device of the sender flips
-	// "delivered" → "seen" for the message). Triggered on the first
-	// DIRECT_MESSAGE_SEEN_ACK from a receiver-user (cursor advanced
-	// vs message-state cache; gated by messagestatecursor).
-	//
-	// NAMING ASYMMETRY with DIRECT_MESSAGE_DELIVERED_CONFIRM: the
-	// wire event is the UNSUFFIXED DIRECT_MESSAGE_SEEN (NOT
-	// _CONFIRM) per the cross-platform spec. Do NOT "fix" the
-	// asymmetry — the unsuffixed name is the contract client teams
-	// implement against.
-	//
-	// Wire contract owned by the transformer in
-	// directmessageseen/wire.go. Wire payload is MINIMAL — just
-	// {deviceEventSeq, chatId, messageId} (the sender's UI already
-	// knows everything else; the broadcast just trips one icon
-	// transition).
-	//
-	// MIGRATION NOTE: replaces the legacy direct
-	// room.UserPersonal(senderID) broadcast that the
-	// DIRECT_MESSAGE_SEEN_ACK handler used to do inline.
-	EventTypeDirectMessageSeen EventType = "DIRECT_MESSAGE_SEEN"
-
 	// EventTypeChatPinned is the substrate-internal discriminator
 	// for the PIN_CHAT_SYNC companion fanout. Same string value as
 	// the wire event name; the two are formally independent — the
@@ -241,8 +155,8 @@ const (
 //
 //   - Payload: type-specific body. The concrete struct depends on
 //     EventType — see the per-event payload structs in this package.
-//     Typed at the call site (each example service constructs the
-//     right concrete struct); the dispatcher serializes via JSON.
+//     Typed at the call site (each dispatcher constructs the right
+//     concrete struct); the dispatcher serializes via JSON.
 //
 //   - Metadata: optional cross-event annotations (trace IDs, etc.).
 //
@@ -254,83 +168,6 @@ type DeviceEvent struct {
 	Payload   any            `json:"payload"`
 	Metadata  map[string]any `json:"metadata,omitempty"`
 	CreatedAt int64          `json:"created_at"`
-}
-
-// MessageNewPayload — per-device body for EventTypeMessageNew. The
-// Ciphertext field is encrypted FOR THIS device (E2EE per-device
-// fanout); the encryption layer (out of scope here) produces one
-// ciphertext per receiving device including the sender's other
-// devices for sync.
-type MessageNewPayload struct {
-	ChatID            string `json:"chat_id"`
-	MessageID         string `json:"message_id"`
-	SenderUserID      string `json:"sender_user_id"`
-	SenderDeviceID    string `json:"sender_device_id"`
-	Ciphertext        string `json:"ciphertext"`
-	ReplyToMessageID  string `json:"reply_to_message_id,omitempty"`
-	IsForward         bool   `json:"is_forward,omitempty"`
-	SentAt            int64  `json:"sent_at"`
-}
-
-// MessageEditPayload — per-device body for EventTypeMessageEdit.
-type MessageEditPayload struct {
-	ChatID         string `json:"chat_id"`
-	MessageID      string `json:"message_id"`
-	SenderUserID   string `json:"sender_user_id"`
-	SenderDeviceID string `json:"sender_device_id"`
-	Ciphertext     string `json:"ciphertext"`
-	EditedAt       int64  `json:"edited_at"`
-}
-
-// MessageDeletePayload — per-device body for EventTypeMessageDelete.
-// Ciphertext carries the tombstone encrypted for this device (or an
-// empty string when delete-for-everyone makes the body opaque).
-type MessageDeletePayload struct {
-	ChatID         string `json:"chat_id"`
-	MessageID      string `json:"message_id"`
-	SenderUserID   string `json:"sender_user_id"`
-	SenderDeviceID string `json:"sender_device_id"`
-	Ciphertext     string `json:"ciphertext"`
-	DeletedAt      int64  `json:"deleted_at"`
-}
-
-// ChatType discriminates direct vs group chats on the wire. Constants
-// match what client SDKs key on.
-type ChatType string
-
-const (
-	ChatTypeDirect ChatType = "direct"
-	ChatTypeGroup  ChatType = "group"
-)
-
-// ChatCreatedPayload — per-device body for EventTypeChatCreated.
-// Ciphertext carries the chat metadata (name, members, etc.)
-// encrypted for this device.
-type ChatCreatedPayload struct {
-	ChatID          string   `json:"chat_id"`
-	ChatType        ChatType `json:"chat_type"`
-	CreatorUserID   string   `json:"creator_user_id"`
-	CreatorDeviceID string   `json:"creator_device_id"`
-	Ciphertext      string   `json:"ciphertext"`
-	CreatedAt       int64    `json:"created_at"`
-}
-
-// ChatUpdatedPayload — per-device body for EventTypeChatUpdated.
-type ChatUpdatedPayload struct {
-	ChatID          string `json:"chat_id"`
-	UpdaterUserID   string `json:"updater_user_id"`
-	UpdaterDeviceID string `json:"updater_device_id"`
-	Ciphertext      string `json:"ciphertext"`
-	UpdatedAt       int64  `json:"updated_at"`
-}
-
-// ChatDeletedPayload — per-device body for EventTypeChatDeleted.
-type ChatDeletedPayload struct {
-	ChatID          string `json:"chat_id"`
-	DeleterUserID   string `json:"deleter_user_id"`
-	DeleterDeviceID string `json:"deleter_device_id"`
-	Ciphertext      string `json:"ciphertext"`
-	DeletedAt       int64  `json:"deleted_at"`
 }
 
 // DirectMessageDeliveredPayload — INTERNAL per-device body for
@@ -500,66 +337,6 @@ type DirectMessageClearedPayload struct {
 	ClearedAt      int64  `json:"clearedAt"`
 }
 
-// DirectMessageDeliveredConfirmPayload — INTERNAL per-device body
-// for EventTypeDirectMessageDeliveredConfirm. Companion-style
-// fanout to the ORIGINAL SENDER's devices when the receiver's
-// delivered cursor advances (gated by messagestatecursor).
-//
-// SAME payload for every sender device (no per-device variation):
-// the receiver-side ack identifies who acked, the same
-// {chatId, lastDeliveredMsgId, userId, deviceId, status} reaches
-// every sender device so each can render "✓✓ delivered" with
-// per-device granularity if it cares.
-//
-// FIELD ROLES:
-//
-//   - ChatID: identifies the conversation.
-//   - LastDeliveredMsgID: the receiver's delivered cursor — wire
-//     field "lastDeliveredMsgId". Messages at or before this id
-//     are considered delivered by the acking user.
-//   - UserID: the RECEIVER's userId (who acked) — wire field
-//     "userId", semantically "the receiver-user whose device acked".
-//   - DeviceID: the RECEIVER's deviceId (which specific device
-//     acked) — wire field "deviceId", semantically "the
-//     receiver-device that acked".
-//   - Status: the AckType as a string ("DELIVERED" today, room
-//     for "SEEN" later via the same substrate path).
-//
-// Wire contract owned by the transformer in
-// directmessagedeliveredconfirm/wire.go: adds deviceEventSeq.
-//
-// Status is `string` (not directmessage.AckType) to keep this
-// substrate package free of cross-domain imports — wire-equivalent
-// either way (both serialize as "DELIVERED").
-type DirectMessageDeliveredConfirmPayload struct {
-	ChatID             string `json:"chatId"`
-	LastDeliveredMsgID string `json:"lastDeliveredMsgId"`
-	UserID             string `json:"userId"`
-	DeviceID           string `json:"deviceId"`
-	Status             string `json:"status"`
-}
-
-// DirectMessageSeenPayload — INTERNAL per-device body for
-// EventTypeDirectMessageSeen. Companion-style fanout to the
-// ORIGINAL SENDER's devices when the receiver's seen cursor
-// advances (gated by messagestatecursor).
-//
-// MINIMAL by cross-platform-spec design — just chatId +
-// lastSeenMsgId (the receiver's seen cursor; messages at or
-// before this id are considered seen). Asymmetric with
-// DirectMessageDeliveredConfirmPayload (which carries
-// user/device/status). Intentional: the sender's UI already knows the
-// chat and messages; the SEEN broadcast just flips icons. Do NOT add
-// UserID / DeviceID / Status here — that would expand the wire
-// contract beyond what the spec allows.
-//
-// Wire contract owned by the transformer in
-// directmessageseen/wire.go: adds deviceEventSeq.
-type DirectMessageSeenPayload struct {
-	ChatID        string `json:"chatId"`
-	LastSeenMsgID string `json:"lastSeenMsgId"`
-}
-
 // ChatPinnedPayload — INTERNAL per-device body for
 // EventTypeChatPinned. Companion-only fanout (every recipient
 // device belongs to the same user who initiated the pin), so
@@ -625,21 +402,6 @@ type UserSyncContact struct {
 	DirectChatID       string `json:"directChatId"`
 	ContactPhone       string `json:"contactPhone"`
 	ContactDisplayName string `json:"contactDisplayName"`
-}
-
-// DeviceRoom returns the Socket.IO room name a device joins on
-// connect AND that the dispatcher emits to. Single-source helper —
-// any string-literal construction of "device:..." elsewhere is a
-// bug (the connect-hook and the dispatcher MUST agree on the
-// format).
-//
-// Format: device:{deviceID}
-//
-// Distinct from room.UserDevice (which is user:room:{userId}:device:
-// {deviceId}, used by the legacy emitters). The new Phase 1
-// dispatcher uses this slimmer device-only room exclusively.
-func DeviceRoom(deviceID string) string {
-	return fmt.Sprintf("device:%s", deviceID)
 }
 
 // DeviceSeqKey returns the Redis key for a device's monotonic

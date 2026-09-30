@@ -2,7 +2,6 @@ package devicesequence_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -85,34 +84,6 @@ func (c *stubCache) Get(ctx context.Context, key string) ([]byte, bool, error) {
 		return c.getFn(ctx, key)
 	}
 	return nil, false, nil
-}
-
-func TestGetNextSeq_EmptyDeviceID_ReturnsError(t *testing.T) {
-	svc := devicesequence.NewService(&stubCache{})
-	_, err := svc.GetNextSeq(context.Background(), "")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "deviceID is required")
-}
-
-func TestGetNextSeq_Success_UsesDeviceSeqKey(t *testing.T) {
-	cache := &stubCache{incrFn: func(_ context.Context, key string) (int64, error) {
-		assert.Equal(t, deviceevent.DeviceSeqKey("dev-1"), key)
-		return 7, nil
-	}}
-	svc := devicesequence.NewService(cache)
-	seq, err := svc.GetNextSeq(context.Background(), "dev-1")
-	require.NoError(t, err)
-	assert.Equal(t, int64(7), seq)
-}
-
-func TestGetNextSeq_CacheError_Wrapped(t *testing.T) {
-	boom := errors.New("redis")
-	cache := &stubCache{incrFn: func(context.Context, string) (int64, error) { return 0, boom }}
-	svc := devicesequence.NewService(cache)
-	_, err := svc.GetNextSeq(context.Background(), "dev-1")
-	require.Error(t, err)
-	assert.ErrorIs(t, err, boom)
-	assert.Contains(t, err.Error(), "incr")
 }
 
 func TestGetNextSeqBatch_Empty_NoIO(t *testing.T) {

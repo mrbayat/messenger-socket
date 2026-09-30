@@ -76,12 +76,8 @@ type Service struct {
 	ttl   time.Duration
 }
 
-// NewService wires the service with the package default TTL (tests).
-func NewService(cache port.Cache) *Service {
-	return NewServiceWithTTL(cache, subscriptionTTL)
-}
-
-// NewServiceWithTTL wires the service with an explicit Redis key TTL.
+// NewServiceWithTTL wires the service with an explicit Redis key TTL;
+// a non-positive ttl selects the package default.
 func NewServiceWithTTL(cache port.Cache, ttl time.Duration) *Service {
 	if ttl <= 0 {
 		ttl = subscriptionTTL

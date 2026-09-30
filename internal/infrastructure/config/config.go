@@ -71,11 +71,8 @@ func AsyncRunnerCfg(c *Config) AsyncRunnerConfig { return c.AsyncRunner }
 func NotificationBufferCfg(c *Config) NotificationBufferConfig {
 	return c.NotificationBuffer
 }
-func DeviceReplayCfg(c *Config) DeviceReplayConfig { return c.DeviceReplay }
-func BootstrapCfg(c *Config) BootstrapConfig       { return c.Bootstrap }
-func IdentifyCfg(c *Config) IdentifyConfig         { return c.Identify }
-func AuthCfg(c *Config) AuthConfig                 { return c.Auth }
-func JWTCfg(c *Config) JWTConfig                   { return c.JWT }
-func RateLimitCfg(c *Config) RateLimitConfig       { return c.RateLimit }
-func RoutingCfg(c *Config) RoutingConfig           { return c.Routing }
-func OTELCfg(c *Config) OTELConfig                 { return c.OTEL }
+func BootstrapCfg(c *Config) BootstrapConfig { return c.Bootstrap }
+func IdentifyCfg(c *Config) IdentifyConfig   { return c.Identify }
+func AuthCfg(c *Config) AuthConfig           { return c.Auth }
+func JWTCfg(c *Config) JWTConfig             { return c.JWT }
+func RateLimitCfg(c *Config) RateLimitConfig { return c.RateLimit }

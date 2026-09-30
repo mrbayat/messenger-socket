@@ -52,7 +52,7 @@ func TestShardFor_DifferentSockets_CanDiffer(t *testing.T) {
 
 func TestBuildRoutingTable_EmptySessions(t *testing.T) {
 	table := BuildRoutingTable(nil, 4)
-	if !table.IsEmpty() || table.Len() != 0 {
+	if table.Len() != 0 {
 		t.Fatalf("expected empty table, got len=%d", table.Len())
 	}
 	if buckets := table.Buckets(); len(buckets) != 0 {

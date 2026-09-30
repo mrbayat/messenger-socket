@@ -13,8 +13,4 @@ var (
 	// ErrEmptyUserID is returned when a method is called with an empty
 	// user id. Validated before any I/O.
 	ErrEmptyUserID = errors.New("presence: empty user id")
-
-	// ErrEmptyChatID is returned when a method is called with an empty
-	// chat id. Validated before any I/O.
-	ErrEmptyChatID = errors.New("presence: empty chat id")
 )

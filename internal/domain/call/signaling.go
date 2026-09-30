@@ -93,7 +93,6 @@ const (
 	MinEnvelopesPerCallStart        = 1
 	MaxEnvelopesPerCallStart        = 3
 	MaxCallStartReceiverDeviceIDLen = 200
-	MaxCallStartCiphertextLen       = 600
 )
 
 // CallStartEnvelope is a per-callee-device E2EE blob carried in
@@ -273,11 +272,6 @@ const (
 	CallDirectionSend CallDirection = "send"
 	CallDirectionRecv CallDirection = "recv"
 )
-
-// IsValid reports whether d is one of the known directions.
-func (d CallDirection) IsValid() bool {
-	return d == CallDirectionSend || d == CallDirectionRecv
-}
 
 // ConnectWebRtcTransportItem is one transport entry in a
 // CALL_CONNECT_WEBRTC request. The client connects send and recv in a

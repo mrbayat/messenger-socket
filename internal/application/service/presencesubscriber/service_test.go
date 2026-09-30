@@ -89,7 +89,7 @@ func (c *stubCache) HGetAll(ctx context.Context, key string) (map[string]string,
 }
 
 func TestSubscribe_ValidationErrors(t *testing.T) {
-	svc := presencesubscriber.NewService(&stubCache{})
+	svc := presencesubscriber.NewServiceWithTTL(&stubCache{}, 0)
 	assert.ErrorIs(t, svc.Subscribe(context.Background(), "", "d", "u"), chat.ErrEmptyReceiverID)
 	assert.Error(t, svc.Subscribe(context.Background(), "w", "", "u"))
 	assert.Error(t, svc.Subscribe(context.Background(), "w", "d", ""))
@@ -103,12 +103,12 @@ func TestSubscribe_WritesHashWithTTL(t *testing.T) {
 		assert.Equal(t, time.Hour, ttl)
 		return nil
 	}}
-	svc := presencesubscriber.NewService(cache)
+	svc := presencesubscriber.NewServiceWithTTL(cache, 0)
 	require.NoError(t, svc.Subscribe(context.Background(), "watched", "dev", "sub-user"))
 }
 
 func TestUnsubscribe_ValidationAndCall(t *testing.T) {
-	svc := presencesubscriber.NewService(&stubCache{})
+	svc := presencesubscriber.NewServiceWithTTL(&stubCache{}, 0)
 	assert.ErrorIs(t, svc.Unsubscribe(context.Background(), "", "d"), chat.ErrEmptyReceiverID)
 	assert.Error(t, svc.Unsubscribe(context.Background(), "w", ""))
 
@@ -117,11 +117,11 @@ func TestUnsubscribe_ValidationAndCall(t *testing.T) {
 		assert.Equal(t, []string{"d"}, fields)
 		return nil
 	}}
-	require.NoError(t, presencesubscriber.NewService(cache).Unsubscribe(context.Background(), "w", "d"))
+	require.NoError(t, presencesubscriber.NewServiceWithTTL(cache, 0).Unsubscribe(context.Background(), "w", "d"))
 }
 
 func TestSubscribers_EmptyWatched_ReturnsErr(t *testing.T) {
-	svc := presencesubscriber.NewService(&stubCache{})
+	svc := presencesubscriber.NewServiceWithTTL(&stubCache{}, 0)
 	_, err := svc.Subscribers(context.Background(), "")
 	assert.ErrorIs(t, err, chat.ErrEmptyReceiverID)
 }
@@ -135,7 +135,7 @@ func TestSubscribers_SkipsCorruptEntries(t *testing.T) {
 			"dev4": "user4",
 		}, nil
 	}}
-	svc := presencesubscriber.NewService(cache)
+	svc := presencesubscriber.NewServiceWithTTL(cache, 0)
 	got, err := svc.Subscribers(context.Background(), "watched")
 	require.NoError(t, err)
 	assert.Len(t, got, 2)
@@ -152,6 +152,6 @@ func TestSubscribers_CacheError_Propagates(t *testing.T) {
 	cache := &stubCache{hgetAllFn: func(context.Context, string) (map[string]string, error) {
 		return nil, boom
 	}}
-	_, err := presencesubscriber.NewService(cache).Subscribers(context.Background(), "w")
+	_, err := presencesubscriber.NewServiceWithTTL(cache, 0).Subscribers(context.Background(), "w")
 	assert.ErrorIs(t, err, boom)
 }

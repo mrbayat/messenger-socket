@@ -152,14 +152,6 @@ const (
 	// reflect their own edit regardless of the receiver's block-state).
 	EditDirectMessage = "EDIT_DIRECT_MESSAGE"
 
-	// EditDirectMessageSync is the per-device sync event fanned out to
-	// the sender's OTHER devices when the sender edits a message.
-	// Distinct from EditDirectMessage so clients route directly
-	// instead of comparing senderUserId against their own userId.
-	// Companion devices know who they are — the companion wire
-	// payload INTENTIONALLY omits senderUserId.
-	EditDirectMessageSync = "EDIT_DIRECT_MESSAGE_SYNC"
-
 	// EditDirectMessageResponse is the server-side acknowledgment of
 	// a successfully-accepted EDIT_DIRECT_MESSAGE request. Server →
 	// originating socket only. Minimal payload by design — just
@@ -221,7 +213,7 @@ const (
 	// direction differs.
 	//
 	// Structurally parallel to DirectMessageDeliveredAck — same flow,
-	// same idempotency primitive, different AckType (AckTypeSeen).
+	// same idempotency primitive.
 	DirectMessageSeenAck = "DIRECT_MESSAGE_SEEN_ACK"
 
 	// DirectMessageSeen is broadcast to the ORIGINAL SENDER's

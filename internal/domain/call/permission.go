@@ -21,9 +21,6 @@ const (
 	CallPermissionAllowed
 )
 
-// IsAllowed reports whether the call may proceed.
-func (p CallPermission) IsAllowed() bool { return p == CallPermissionAllowed }
-
 // String returns a stable, log-friendly name.
 func (p CallPermission) String() string {
 	switch p {

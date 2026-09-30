@@ -1,6 +1,6 @@
 // Package metrics provides a dependency-free atomic implementation of the
-// routing Metrics port plus a Snapshot for a /metrics exporter or periodic
-// log. A Prometheus adapter can drop in behind the same port later.
+// routing Metrics port. A Prometheus adapter can drop in behind the same
+// port later.
 package metrics
 
 import (
@@ -87,46 +87,5 @@ func (m *Atomic) ObserveCacheHit(hit bool) {
 func (m *Atomic) IncTransportError()             { m.transportErrors.Add(1) }
 func (m *Atomic) IncReapRun()                    { m.reapRuns.Add(1) }
 func (m *Atomic) SetRegisteredConnections(n int) { m.registered.Store(int64(n)) }
-
-// Snapshot is a point-in-time copy for export.
-type Snapshot struct {
-	RoutingFailures, Dispatched, InboxDropped, StaleCleanup int64
-	HeartbeatFailures, TransportErrors, ReapRuns            int64
-	Registered, InboxQueueLen                               int64
-	MissNoConn, MissSocketGone, MissInboxOver               int64
-	MissPublishFail, MissRegistryDown                       int64
-	CacheHits, CacheMisses                                  int64
-}
-
-// CacheHitRatio is hits/(hits+misses); 0 when no traffic.
-func (s Snapshot) CacheHitRatio() float64 {
-	t := s.CacheHits + s.CacheMisses
-	if t == 0 {
-		return 0
-	}
-	return float64(s.CacheHits) / float64(t)
-}
-
-// Snapshot reads the counters.
-func (m *Atomic) Snapshot() Snapshot {
-	return Snapshot{
-		RoutingFailures:   m.routingFailures.Load(),
-		Dispatched:        m.dispatched.Load(),
-		InboxDropped:      m.inboxDropped.Load(),
-		StaleCleanup:      m.staleCleanup.Load(),
-		HeartbeatFailures: m.heartbeatFailures.Load(),
-		TransportErrors:   m.transportErrors.Load(),
-		ReapRuns:          m.reapRuns.Load(),
-		Registered:        m.registered.Load(),
-		InboxQueueLen:     m.inboxQueueLen.Load(),
-		MissNoConn:        m.missNoConn.Load(),
-		MissSocketGone:    m.missSocketGone.Load(),
-		MissInboxOver:     m.missInboxOver.Load(),
-		MissPublishFail:   m.missPublishFail.Load(),
-		MissRegistryDown:  m.missRegistryDown.Load(),
-		CacheHits:         m.cacheHits.Load(),
-		CacheMisses:       m.cacheMisses.Load(),
-	}
-}
 
 var _ port.Metrics = (*Atomic)(nil)

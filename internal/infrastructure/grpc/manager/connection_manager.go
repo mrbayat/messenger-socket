@@ -75,24 +75,6 @@ func New(cfg config.GRPCConfig, metrics resilience.Metrics) (*ConnectionManager,
 	return m, func() { _ = m.Close() }, nil
 }
 
-// Register adds (or replaces) a service binding. Useful in tests or for
-// services whose config does not yet live on the typed GRPCConfig.
-func (m *ConnectionManager) Register(name string, cfg config.GRPCServiceConfig) error {
-	if name == "" {
-		return errors.New("grpc manager: empty service name")
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.closed {
-		return errors.New("grpc manager: closed")
-	}
-	if existing, ok := m.services[name]; ok && existing.conn != nil {
-		_ = existing.conn.Close()
-	}
-	m.services[name] = &entry{cfg: cfg}
-	return nil
-}
-
 // Get returns the (possibly newly-dialled) ClientConn for name. Calls
 // from many goroutines hit the fast path (RLock-style) once the
 // connection exists; first-time dial holds the entry's mutex briefly.
@@ -120,24 +102,6 @@ func (m *ConnectionManager) Get(name string) (*grpc.ClientConn, error) {
 	e.conn = conn
 	m.mu.Unlock()
 	return conn, nil
-}
-
-// Warm dials every registered service eagerly. Optional — Get does the
-// same work on demand. Call from main when you want startup to surface
-// dial-time configuration errors immediately.
-func (m *ConnectionManager) Warm() error {
-	m.mu.Lock()
-	names := make([]string, 0, len(m.services))
-	for name := range m.services {
-		names = append(names, name)
-	}
-	m.mu.Unlock()
-	for _, name := range names {
-		if _, err := m.Get(name); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // Close tears down every connection. Safe to call multiple times.

@@ -49,11 +49,9 @@ import (
 	"socket-gateway-service/internal/application/service/callsetpreferredlayersvalidator"
 	"socket-gateway-service/internal/application/service/callstartvalidator"
 	"socket-gateway-service/internal/application/service/callstatusvalidator"
-	"socket-gateway-service/internal/application/service/devicechat"
 	devicecheckpoint2 "socket-gateway-service/internal/application/service/devicecheckpoint"
 	devicecheckpointpublisher "socket-gateway-service/internal/application/service/devicecheckpointpublisher"
 	"socket-gateway-service/internal/application/service/deviceeventstorepublisher"
-	"socket-gateway-service/internal/application/service/devicemessage"
 	"socket-gateway-service/internal/application/service/devicereplay"
 	"socket-gateway-service/internal/application/service/devicelastactivity"
 	"socket-gateway-service/internal/application/service/devicesequence"
@@ -289,8 +287,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	routingModule := provideRoutingModule(routingLifecycle)
 	routingDispatcher := provideRoutingDispatcher(routingLifecycle)
 	eventdispatcherService := eventdispatcher.NewService(routingDispatcher, service, deviceeventstorepublisherService)
-	devicemessageService := devicemessage.NewService(eventdispatcherService)
-	devicechatService := devicechat.NewService(eventdispatcherService)
 	asyncRunnerConfig := config.AsyncRunnerCfg(configConfig)
 	runner, cleanup8, err := async.New(asyncRunnerConfig)
 	if err != nil {
@@ -566,8 +562,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		Group:                 groupClient,
 		DeviceSequence:        service,
 		EventDispatcher:       eventdispatcherService,
-		DeviceMessage:         devicemessageService,
-		DeviceChat:            devicechatService,
 		AsyncRunner:           runner,
 		KafkaConsumerRunner:   consumerRunner,
 		NATSConsumerRunner:    natsConsumerRunner,

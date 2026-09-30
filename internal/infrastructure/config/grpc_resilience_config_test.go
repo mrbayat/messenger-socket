@@ -137,23 +137,3 @@ func TestCodeFromName(t *testing.T) {
 		})
 	}
 }
-
-func TestSplitCSV(t *testing.T) {
-	tests := []struct {
-		in   string
-		want []string
-	}{
-		{"", []string{}},
-		{"   ", []string{}},
-		{"A", []string{"A"}},
-		{"A,B,C", []string{"A", "B", "C"}},
-		{" A , B , C ", []string{"A", "B", "C"}}, // trims whitespace
-		{"A,,B", []string{"A", "B"}},             // drops empty elements
-		{",A,", []string{"A"}},
-	}
-	for _, tc := range tests {
-		t.Run(tc.in, func(t *testing.T) {
-			assert.Equal(t, tc.want, splitCSV(tc.in))
-		})
-	}
-}

@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -92,17 +91,4 @@ func (c OTELConfig) HeadersMap() (map[string]string, error) {
 		out[strings.TrimSpace(k)] = strings.TrimSpace(v)
 	}
 	return out, nil
-}
-
-// ParseSamplerArg is a helper for tests / defaults when the float arrives as a string.
-func ParseSamplerArg(s string, fallback float64) float64 {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return fallback
-	}
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return fallback
-	}
-	return f
 }

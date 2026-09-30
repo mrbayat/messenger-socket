@@ -28,25 +28,10 @@ func Error[T any](event string, data T) domain.ResponsePayload[T] {
 	return build(event, domain.StatusError, data)
 }
 
-// Info builds a response with status=info and the given data.
-func Info[T any](event string, data T) domain.ResponsePayload[T] {
-	return build(event, domain.StatusInfo, data)
-}
-
-// Warning builds a response with status=warning and the given data.
-func Warning[T any](event string, data T) domain.ResponsePayload[T] {
-	return build(event, domain.StatusWarning, data)
-}
-
 // SuccessEmpty is a convenience builder for events whose data field must
 // serialise as `{}` (HEARTBEAT_ACK is the canonical example).
 func SuccessEmpty(event string) domain.ResponsePayload[Empty] {
 	return build(event, domain.StatusSuccess, Empty{})
-}
-
-// ErrorEmpty mirrors SuccessEmpty for failure responses with no body.
-func ErrorEmpty(event string) domain.ResponsePayload[Empty] {
-	return build(event, domain.StatusError, Empty{})
 }
 
 // build is the single point where every response is born. Centralising

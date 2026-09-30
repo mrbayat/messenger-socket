@@ -97,9 +97,3 @@ func (p *Producer) Close() error {
 	}
 	return nil
 }
-
-// Inner exposes the underlying AsyncProducer so use cases can publish
-// messages once they are wired in later phases.
-func (p *Producer) Inner() sarama.AsyncProducer {
-	return p.inner
-}

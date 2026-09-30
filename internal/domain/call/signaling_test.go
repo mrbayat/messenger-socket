@@ -123,24 +123,6 @@ func TestCallStatusAllowsReject(t *testing.T) {
 	}
 }
 
-func TestCallDirectionIsValid(t *testing.T) {
-	tests := []struct {
-		name string
-		in   CallDirection
-		want bool
-	}{
-		{name: "send", in: CallDirectionSend, want: true},
-		{name: "recv", in: CallDirectionRecv, want: true},
-		{name: "empty", in: CallDirection(""), want: false},
-		{name: "uppercase_invalid", in: CallDirection("SEND"), want: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, tt.in.IsValid())
-		})
-	}
-}
-
 func TestMediaKindIsValid(t *testing.T) {
 	tests := []struct {
 		name string
@@ -259,7 +241,6 @@ func TestCallStartEnvelopeConstants(t *testing.T) {
 	assert.Equal(t, 1, MinEnvelopesPerCallStart)
 	assert.Equal(t, 3, MaxEnvelopesPerCallStart)
 	assert.Equal(t, 200, MaxCallStartReceiverDeviceIDLen)
-	assert.Equal(t, 600, MaxCallStartCiphertextLen)
 	assert.LessOrEqual(t, MinEnvelopesPerCallStart, MaxEnvelopesPerCallStart)
 }
 

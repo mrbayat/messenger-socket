@@ -74,9 +74,3 @@ func (c *Consumer) Close() error {
 	}
 	return nil
 }
-
-// Group exposes the underlying ConsumerGroup so use cases can run consume
-// loops once handlers are wired in later phases.
-func (c *Consumer) Group() sarama.ConsumerGroup {
-	return c.group
-}

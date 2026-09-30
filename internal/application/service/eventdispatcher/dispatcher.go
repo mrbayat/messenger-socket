@@ -53,7 +53,6 @@ package eventdispatcher
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log/slog"
 	stdsync "sync"
@@ -184,66 +183,6 @@ func NewService(
 		seq:       seq,
 		publisher: publisher,
 	}
-}
-
-// DispatchToDevice dispatches one event to one device. Fire-and-
-// forget: failures are logged and the method returns nil — never
-// propagates the error to the caller's business flow.
-//
-// PHASE 2 PIPELINE: INCR (sync) → async persist (detached, fire-and-
-// forget) → socket emit. The emit no longer waits on or gates on the
-// persist (see the BREAKING note in the package doc).
-//
-// Returns nil unless deviceID is empty (defensive — should never
-// happen on the established call sites).
-func (s *Service) DispatchToDevice(
-	ctx context.Context,
-	deviceID string,
-	eventType deviceevent.EventType,
-	payload any,
-	options *DispatchOptions,
-) error {
-	if deviceID == "" {
-		return errors.New("event-dispatcher: deviceID is required")
-	}
-
-	seq, err := s.seq.GetNextSeq(ctx, deviceID)
-	if err != nil {
-		slog.Error("event-dispatcher: sequence allocation failed",
-			"category", "DISPATCH",
-			"deviceId", deviceID,
-			"eventType", string(eventType),
-			"error", err.Error(),
-		)
-		return nil
-	}
-
-	now := time.Now()
-	envelope := deviceevent.DeviceEvent{
-		DeviceSeq: seq,
-		EventType: eventType,
-		Payload:   payload,
-		Metadata:  metadataOf(options),
-		CreatedAt: now.UnixMilli(),
-	}
-
-	// Phase 2 persistence — ASYNC fire-and-forget. Delivery proceeds
-	// immediately and NO LONGER gates on persistence (see the BREAKING
-	// note in the package doc).
-	s.publishToStoreAsync(ctx, deviceID, userIDFor(options, deviceID), envelope, now)
-
-	wire, ok := buildWirePayload(envelope, options)
-	if !ok {
-		slog.Warn("event-dispatcher: transformer returned nil; skipping emit",
-			"category", "DISPATCH",
-			"deviceId", deviceID,
-			"eventType", string(eventType),
-		)
-		return nil
-	}
-
-	s.deliver(ctx, userIDFor(options, deviceID), deviceID, envelope, wire)
-	return nil
 }
 
 // DispatchToDevices dispatches ONE logical event to MANY devices,

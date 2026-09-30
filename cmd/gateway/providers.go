@@ -315,16 +315,6 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 	}
 }
 
-// rateLimitExemptInboundEvents is the EXPLICIT exemption allow-list:
-// inbound events that are intentionally NOT rate-limited. Empty today —
-// every inbound event is ruled (signals/heartbeat get generous rules, so
-// even pathological spam stays bounded). The coverage test
-// (ratelimit_coverage_test.go) asserts every On-registered event is either
-// ruled here or listed in this set, so a new event can never silently
-// escape limiting. To exempt an event, add its event.* constant here with
-// a reason.
-var rateLimitExemptInboundEvents = map[string]struct{}{}
-
 // provideRateLimitRegistry maps EVERY inbound (client→server) event onto a
 // category rule, with per-event cost overrides for disproportionately
 // expensive operations. Category capacities/refills come from config

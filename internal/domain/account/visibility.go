@@ -23,18 +23,6 @@ const (
 	VisibilityNobody   Visibility = "nobody"
 )
 
-// IsKnown reports whether v is one of the canonical values. The adapter
-// does not enforce this — callers may use it for validation, but the
-// gateway forwards unknown values to handlers unchanged.
-func (v Visibility) IsKnown() bool {
-	switch v {
-	case VisibilityEveryone, VisibilityContacts, VisibilityNobody:
-		return true
-	default:
-		return false
-	}
-}
-
 // IsVisible reports whether v expresses an "observable" state — i.e.
 // `everyone` or `contacts`. The default `nobody` and any unknown value
 // (including the zero value) read as not-visible. Application services

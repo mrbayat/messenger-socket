@@ -54,7 +54,6 @@ Lifecycle اتصال جداگانه است: `Register` / `Deregister` / `Heartbe
 | `session.go` | aggregate یک اتصال زنده: user + device + socket + node + epoch + heartbeat |
 | `message.go` | `OutboundMessage`، recipientها (`user` یا `user+device`)، `DeliveryOutcome` |
 | `routing_table.go` | جدول مسیر: پیام به کدام `(node, shard)` و کدام سوکت‌ها برود |
-| `fence.go` | قوانین خالص compare-before-write / compare-and-delete / reap — مشخصات همان Luaها |
 | `miss.go` | `DeliveryMiss` و دلایل عدم‌تحویل (`no_connection`، `socket_gone`، …) |
 | `errors.go` | خطاهای دامنه (id نامعتبر، epoch صفر، …) |
 | `routing_test.go` / `fence_race_test.go` | تست invariantها و raceهای fencing |
@@ -193,7 +192,7 @@ Lifecycle اتصال جداگانه است: `Register` / `Deregister` / `Heartbe
 
 | سؤال | جا |
 |---|---|
-| قانون race روی reconnect؟ | `domain/routing/fence.go` + `dragonfly/scripts.go` |
+| قانون race روی reconnect؟ | `dragonfly/scripts.go` |
 | مسیر داغ ارسال پیام؟ | `usecase/deliver.go` + `resolver` + `pubsub` |
 | تحویل روی نود مقصد؟ | `usecase/dispatch.go` + `localdispatch` |
 | چه می‌شود اگر نود بمیرد؟ | `usecase/reap.go` + `heartbeat` + `dragonfly/lease.go` |
