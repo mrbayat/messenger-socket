@@ -131,10 +131,14 @@ type MessageTypeStrategy interface {
 //     unchanged from the inbound payload. Swapping these two is
 //     silent and wrong: the client can no longer match its
 //     optimistic-send record with the server's authoritative id.
+//   - CanSeen defaults to true; it is false ONLY when the receiver
+//     has blocked the sender (the message is never delivered, so it
+//     can never be seen).
 type DirectMessageSendResponseData struct {
 	ChatID          string `json:"chatId"`
 	MessageID       string `json:"messageId"`
 	ClientMessageID string `json:"clientMessageId"`
+	CanSeen         bool   `json:"canSeen"`
 }
 
 // DirectMessageSendResponseEnvelope is the outbound wire shape on

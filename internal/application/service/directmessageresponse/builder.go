@@ -35,6 +35,7 @@ func NewService(ids directmessage.MessageIDGenerator) *Service {
 //   - Data.MessageID       ← s.ids.NewMessageID()  (server's UUIDv7)
 //   - Data.ClientMessageID ← p.MessageID           (client's original)
 //   - Data.ChatID          ← p.ChatID              (passthrough)
+//   - Data.CanSeen         ← true                  (the handler clears it on block)
 func (s *Service) Build(p directmessage.DirectChatMessagePayload) directmessage.DirectMessageSendResponseEnvelope {
 	return directmessage.DirectMessageSendResponseEnvelope{
 		Event:  event.DirectMessageSendResponse,
@@ -43,6 +44,7 @@ func (s *Service) Build(p directmessage.DirectChatMessagePayload) directmessage.
 			ChatID:          p.ChatID,
 			MessageID:       s.ids.NewMessageID(),
 			ClientMessageID: p.MessageID,
+			CanSeen:         true,
 		},
 	}
 }

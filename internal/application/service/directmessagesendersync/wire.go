@@ -10,10 +10,8 @@ import (
 )
 
 // WireMappings — Phase 3 replay registration for the sender-
-// companion fanout. Same internal payload struct as the
-// receiver-side delivery (the two share
-// deviceevent.DirectMessageDeliveredPayload); only the wire event
-// name + transformer differ.
+// companion fanout. Internal payload is deviceevent.DirectMessageSyncPayload
+// (the receiver-side field set plus canSeen).
 func WireMappings() []wiretransformerregistry.Mapping {
 	return []wiretransformerregistry.Mapping{
 		{
@@ -24,8 +22,11 @@ func WireMappings() []wiretransformerregistry.Mapping {
 	}
 }
 
+// decodeSyncPayload pre-sets CanSeen=true: json.Unmarshal leaves absent
+// fields untouched, so payloads stored before canSeen existed replay as
+// canSeen=true.
 func decodeSyncPayload(b []byte) (any, error) {
-	var p deviceevent.DirectMessageDeliveredPayload
+	p := deviceevent.DirectMessageSyncPayload{CanSeen: true}
 	if err := json.Unmarshal(b, &p); err != nil {
 		return nil, err
 	}
@@ -45,20 +46,30 @@ func decodeSyncPayload(b []byte) (any, error) {
 // for internal classification, this constant is the wire contract.
 const WireEventDirectMessageSync = "DIRECT_MESSAGE_SYNC"
 
+// DirectMessageSyncWirePayload is the `data` shape of
+// DIRECT_MESSAGE_SYNC: the shared receiver-side field set plus
+// canSeen, which only the sender's devices receive. canSeen is false
+// only when the receiver has blocked the sender.
+type DirectMessageSyncWirePayload struct {
+	directmessagedelivery.DirectMessageDeliveredWirePayload
+	CanSeen bool `json:"canSeen"`
+}
+
 // toDirectMessageSyncWirePayload is the substrate-to-wire
 // transformer for the SENDER-COMPANION fanout.
 //
-// Same wire data shape as the receiver-side fanout
-// (directmessagedelivery.DirectMessageDeliveredWirePayload) —
-// imported here so the two transformers share one source of truth
-// for the field set. Only the outer `event` name differs.
+// Reuses directmessagedelivery.ToDirectMessageDeliveredWirePayload
+// for the shared field set, then adds canSeen.
 //
 // Defensive: returns nil when the envelope's Payload isn't the
 // expected type — substrate logs + skips that device's emit.
 func toDirectMessageSyncWirePayload(envelope deviceevent.DeviceEvent) any {
-	data, ok := directmessagedelivery.BuildDirectMessageDeliveredWirePayload(envelope)
+	payload, ok := envelope.Payload.(deviceevent.DirectMessageSyncPayload)
 	if !ok {
 		return nil
 	}
-	return response.Success(WireEventDirectMessageSync, data)
+	return response.Success(WireEventDirectMessageSync, DirectMessageSyncWirePayload{
+		DirectMessageDeliveredWirePayload: directmessagedelivery.ToDirectMessageDeliveredWirePayload(envelope.DeviceSeq, payload.DirectMessageDeliveredPayload),
+		CanSeen:                           payload.CanSeen,
+	})
 }

@@ -15,9 +15,8 @@
 //     5a. BLOCKED branch (receiver has blocked sender):
 //     - Run sender-device sync (sender's OTHER devices still need
 //     to see "you sent this").
-//     - Emit ack to the originating socket (block is invisible to
-//     sender per messenger UX convention — silent-drop would
-//     cause the sender's client to time out).
+//     - Emit ack to the originating socket with canSeen=false
+//     (silent-drop would cause the sender's client to time out).
 //     - SKIP receiver delivery. No downstream consumer
 //     learns of the attempt; receiver sees nothing.
 //
@@ -254,15 +253,14 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		// block too.
 		//
 		// The ack STILL emits — same wire shape as a successful
-		// non-blocked send. Suppressing the ack would leak the
-		// block to the sender via timing (their client would
-		// time out instead of receiving a normal response). The
-		// "block is invisible to sender" semantic matches
-		// WhatsApp / Signal / iMessage behavior.
+		// non-blocked send, except canSeen=false: the message is
+		// never delivered, so the sender's client must not wait for
+		// a seen receipt.
 		//
 		// TODO(observability): increment a "blocked_send_silenced"
 		// counter so chronic abusive-sender patterns are visible
 		// to operations (NEVER to the sender).
+		envelope.Data.CanSeen = false
 		_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID, serverTimestamp))
 		_ = h.dispatch.EmitLocal(ctx, socketID, envelope)
 		return nil
@@ -405,6 +403,7 @@ func (h *Handler) buildSenderSyncInput(
 		ReceiverUserID:      payload.ReceiverUserID,
 		SenderUserID:        senderUserID,
 		OriginatingDeviceID: senderDeviceID,
+		CanSeen:             envelope.Data.CanSeen,
 		Envelopes:           payload.Envelopes,
 	}
 }

@@ -67,6 +67,7 @@ func TestDirectMessageSendResponseEnvelopeJSON(t *testing.T) {
 			ChatID:          "c1",
 			MessageID:       "server-id",
 			ClientMessageID: "client-id",
+			CanSeen:         true,
 		},
 	}
 	raw, err := json.Marshal(env)
@@ -76,4 +77,10 @@ func TestDirectMessageSendResponseEnvelopeJSON(t *testing.T) {
 	assert.Contains(t, s, `"status":"success"`)
 	assert.Contains(t, s, `"messageId":"server-id"`)
 	assert.Contains(t, s, `"clientMessageId":"client-id"`)
+	assert.Contains(t, s, `"canSeen":true`)
+
+	env.Data.CanSeen = false
+	raw, err = json.Marshal(env)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"canSeen":false`, "false must be serialised, not omitted")
 }

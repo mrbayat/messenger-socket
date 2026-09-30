@@ -38,6 +38,7 @@ func TestBuild_MapsFieldsAndGeneratesID(t *testing.T) {
 	assert.Equal(t, "chat-1", env.Data.ChatID)
 	assert.Equal(t, "client-abc", env.Data.ClientMessageID, "client id preserved")
 	assert.Equal(t, "server-msg-1", env.Data.MessageID, "server id generated")
+	assert.True(t, env.Data.CanSeen, "canSeen defaults to true")
 }
 
 func TestBuild_GeneratesFreshIDPerCall(t *testing.T) {

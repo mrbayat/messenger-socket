@@ -43,6 +43,11 @@ type SenderDeviceSyncInput struct {
 	// will be reached only after auth lands.
 	OriginatingDeviceID string
 
+	// CanSeen is false only when the receiver has blocked the sender
+	// (the message is not delivered). Sent to the sender's other
+	// devices; the receiver never gets it.
+	CanSeen bool
+
 	// Envelopes are the per-device ciphertexts from the inbound DTO.
 	// SAME slice as DeliveryDispatchInput.Envelopes — the dispatcher
 	// receives the FULL slice (receiver + sender-companion envelopes

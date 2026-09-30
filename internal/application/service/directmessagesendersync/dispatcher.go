@@ -19,8 +19,8 @@
 //   - deviceevent.DeviceRoom(deviceID) target rooms — device-only;
 //     the IDENTIFY handler joins every connected device into its
 //     own "device:{deviceID}" room.
-//   - deviceevent.DirectMessageDeliveredPayload as the INTERNAL T
-//     (SHARED with the receiver-side dispatcher);
+//   - deviceevent.DirectMessageSyncPayload as the INTERNAL T (the
+//     receiver-side DirectMessageDeliveredPayload plus canSeen);
 //     deviceevent.DeviceEvent as the INTERNAL envelope.
 //   - toDirectMessageSyncWirePayload (see wire.go) maps the internal
 //     envelope to the public wire shape:
@@ -126,17 +126,20 @@ func (s *Service) Dispatch(ctx context.Context, in directmessage.SenderDeviceSyn
 		ct := env.Ciphertext
 		deviceIDs = append(deviceIDs, dID)
 		builders[dID] = func() any {
-			return deviceevent.DirectMessageDeliveredPayload{
-				MessageID:        in.MessageID,
-				MessageType:      string(in.MessageType),
-				ReplyToMessageID: in.ReplyToMessageID,
-				IsForward:        in.IsForward,
-				ChatID:           in.ChatID,
-				Timestamp:        in.Timestamp,
-				ReceiverUserID:   in.ReceiverUserID,
-				SenderUserID:     in.SenderUserID,
-				SenderDeviceID:   in.OriginatingDeviceID,
-				Ciphertext:       ct,
+			return deviceevent.DirectMessageSyncPayload{
+				DirectMessageDeliveredPayload: deviceevent.DirectMessageDeliveredPayload{
+					MessageID:        in.MessageID,
+					MessageType:      string(in.MessageType),
+					ReplyToMessageID: in.ReplyToMessageID,
+					IsForward:        in.IsForward,
+					ChatID:           in.ChatID,
+					Timestamp:        in.Timestamp,
+					ReceiverUserID:   in.ReceiverUserID,
+					SenderUserID:     in.SenderUserID,
+					SenderDeviceID:   in.OriginatingDeviceID,
+					Ciphertext:       ct,
+				},
+				CanSeen: in.CanSeen,
 			}
 		}
 	}

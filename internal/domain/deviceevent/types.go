@@ -372,6 +372,20 @@ type DirectMessageDeliveredPayload struct {
 	Ciphertext  string `json:"ciphertext"`
 }
 
+// DirectMessageSyncPayload — INTERNAL per-device body for
+// EventTypeDirectMessageSync (sender-companion fanout only). The
+// shared DirectMessageDeliveredPayload field set plus CanSeen, which
+// the receiver never gets. CanSeen is false only when the receiver
+// has blocked the sender.
+//
+// Decoders of stored payloads must pre-set CanSeen to true before
+// unmarshalling so events persisted before the field existed replay
+// as canSeen=true.
+type DirectMessageSyncPayload struct {
+	DirectMessageDeliveredPayload
+	CanSeen bool `json:"canSeen"`
+}
+
 // DirectMessageEditedPayload — INTERNAL per-device body for
 // EventTypeDirectMessageEdited. Used by BOTH fanouts of
 // EDIT_DIRECT_MESSAGE (receiver-side delivery + sender-companion

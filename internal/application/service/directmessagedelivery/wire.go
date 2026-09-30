@@ -124,8 +124,16 @@ func BuildDirectMessageDeliveredWirePayload(envelope deviceevent.DeviceEvent) (D
 	if !ok {
 		return DirectMessageDeliveredWirePayload{}, false
 	}
+	return ToDirectMessageDeliveredWirePayload(envelope.DeviceSeq, payload), true
+}
+
+// ToDirectMessageDeliveredWirePayload maps the shared internal payload
+// plus its device seq into the wire shape. Exported so the
+// sender-companion transformer, whose envelope carries a
+// DirectMessageSyncPayload, can reuse the shared field mapping.
+func ToDirectMessageDeliveredWirePayload(deviceSeq int64, payload deviceevent.DirectMessageDeliveredPayload) DirectMessageDeliveredWirePayload {
 	return DirectMessageDeliveredWirePayload{
-		DeviceEventSeq:   envelope.DeviceSeq,
+		DeviceEventSeq:   deviceSeq,
 		MessageID:        payload.MessageID,
 		MessageType:      chat.MessageType(payload.MessageType),
 		ReplyToMessageID: payload.ReplyToMessageID,
@@ -137,7 +145,7 @@ func BuildDirectMessageDeliveredWirePayload(envelope deviceevent.DeviceEvent) (D
 		SenderDeviceID:   payload.SenderDeviceID,
 		DisplayName:      payload.DisplayName,
 		Ciphertext:       payload.Ciphertext,
-	}, true
+	}
 }
 
 // toDirectMessageDeliveredWirePayload is the substrate-to-wire

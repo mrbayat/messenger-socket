@@ -470,11 +470,14 @@ them; it never decrypts.
 {
   "chatId": "<uuid>",
   "messageId": "<server uuidv7>",
-  "clientMessageId": "<your original messageId>"
+  "clientMessageId": "<your original messageId>",
+  "canSeen": true
 }
 ```
 
 Replace the optimistic id with `messageId`. Correlate via `clientMessageId`.
+`canSeen` is `true` by default and `false` only when the receiver has blocked
+you — the message is not delivered, so never expect a seen receipt for it.
 
 **Receiver devices** get `DIRECT_MESSAGE_DELIVERED` (includes
 `deviceEventSeq`):
@@ -497,7 +500,8 @@ Replace the optimistic id with `messageId`. Correlate via `clientMessageId`.
 ```
 
 **Your other devices** get `DIRECT_MESSAGE_SYNC` (same shape; usually
-no `displayName`) plus `deviceEventSeq`.
+no `displayName`) plus `deviceEventSeq` and `canSeen` — same meaning as in
+`DIRECT_MESSAGE_SEND_RESPONSE` (`false` only when the receiver has blocked you).
 
 ### Edit
 

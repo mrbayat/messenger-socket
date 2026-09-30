@@ -100,6 +100,7 @@ func TestTransformer_ProducesSuccessEnvelope(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, float64(9), data["deviceEventSeq"])
 	assert.Equal(t, "m1", data["messageId"])
+	assert.NotContains(t, data, "canSeen", "canSeen is sender-only")
 }
 
 func TestTransformer_WrongPayload_ReturnsNil(t *testing.T) {
