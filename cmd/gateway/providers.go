@@ -34,6 +34,7 @@ import (
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	sessionlogoutsvc "socket-gateway-service/internal/application/service/sessionlogout"
+	usersynccontactssvc "socket-gateway-service/internal/application/service/usersynccontacts"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	appstateuc "socket-gateway-service/internal/application/usecase/appstate"
@@ -442,6 +443,7 @@ func provideWireTransformerRegistry() (*wireregistrysvc.Registry, error) {
 		pinchatsyncsvc.WireMappings(),
 		archivechatsyncsvc.WireMappings(),
 		sessionlogoutsvc.WireMappings(),
+		usersynccontactssvc.WireMappings(),
 	}
 	for _, mappings := range all {
 		if err := r.RegisterAll(mappings); err != nil {

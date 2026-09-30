@@ -93,11 +93,13 @@ import (
 	userdevicequerysvc "socket-gateway-service/internal/application/service/userdevicequery"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
 	userupdatedevicessvc "socket-gateway-service/internal/application/service/userupdatedevices"
+	usersynccontactssvc "socket-gateway-service/internal/application/service/usersynccontacts"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
 	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/chat/pinchat"
+	domaincontact "socket-gateway-service/internal/domain/contact"
 	domaingroup "socket-gateway-service/internal/domain/group"
 	domainnotification "socket-gateway-service/internal/domain/notification"
 	domainsession "socket-gateway-service/internal/domain/session"
@@ -740,6 +742,10 @@ var applicationServicesSet = wire.NewSet(
 	sessionlogoutsvc.NewService,
 	wire.Bind(new(sessionlogoutsvc.DeviceEventDispatcher), new(*eventdispatchersvc.Service)),
 	wire.Bind(new(domainsession.LogoutFanOut), new(*sessionlogoutsvc.Service)),
+
+	usersynccontactssvc.NewService,
+	wire.Bind(new(usersynccontactssvc.DeviceEventDispatcher), new(*eventdispatchersvc.Service)),
+	wire.Bind(new(domaincontact.SyncFanOut), new(*usersynccontactssvc.Service)),
 
 	// StateChangedFanOut — Kafka group.events → group:state:changed
 	// {action, data} to memberIds. Same split as userdeviceschanged

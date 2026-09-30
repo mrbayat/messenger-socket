@@ -1,11 +1,12 @@
 // Package usercontactsupdated is the application-layer handler for
 // the user-contacts-updated Kafka topic. It consumes one message,
-// decodes the envelope, and pushes the wrapped payload to the
-// receiving user's personal Socket.IO room via the Emitter port.
+// decodes and validates the envelope, and hands the contacts list to
+// the contact.SyncFanOut port, which delivers user:sync:contacts to
+// the user's OTHER devices (excluding the device that triggered the
+// update) through the device-event substrate.
 //
-// Onion: depends only on application-layer ports (Emitter) and
-// domain types (envelope, payload, room builder, event constants).
-// Sarama types never reach this package.
+// Onion: depends only on domain ports and types. Sarama types never
+// reach this package.
 package usercontactsupdated
 
 import (
@@ -13,9 +14,7 @@ import (
 	"errors"
 	"fmt"
 
-	"socket-gateway-service/internal/application/response"
-	"socket-gateway-service/internal/application/routing/dispatcher"
-	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/contact"
 	"socket-gateway-service/internal/domain/messaging"
 )
 
@@ -23,39 +22,35 @@ import (
 // topic. Stateless beyond its injected dependencies — the runner
 // constructs one and reuses it across the consumer-group session.
 type Handler struct {
-	dispatch dispatcher.Dispatcher
+	fanOut contact.SyncFanOut
 }
 
-// NewHandler wires the handler from its single dependency.
-func NewHandler(dispatch dispatcher.Dispatcher) *Handler {
-	return &Handler{dispatch: dispatch}
+// NewHandler wires the handler from its dependencies.
+func NewHandler(fanOut contact.SyncFanOut) *Handler {
+	return &Handler{fanOut: fanOut}
 }
 
 // Topic returns the Kafka topic this handler consumes.
 func (*Handler) Topic() string { return messaging.TopicUserContactsUpdated }
 
-// Handle decodes one envelope of UserContactsUpdatedData and emits
-// the contacts list to the receiving user's personal room. Returns
-// an error on decode failure or missing userId; the runner logs and
-// skips per the documented commit policy.
-//
-// TODO: handle undelivered contact synchronization/messages — when
-// the target user has no active socket connection, the broadcast
-// reaches an empty room and the sync event is effectively dropped.
-// A future phase will persist the payload (e.g., per-user Redis key
-// with a TTL) and replay on the next CHAT_JOIN-equivalent connect
-// event. The shape of that work is handler-local plus a connect
-// hook; the consumer framework does not need to change.
+// Handle decodes one envelope of UserContactsUpdatedData and fans
+// user:sync:contacts out to every device of the user except DeviceID.
+// Each target device gets its own device_seq and the event is
+// persisted, so an offline device receives it on replay. Returns an
+// error on decode failure, missing userId, or device-lookup failure;
+// the runner logs and skips per the documented commit policy.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	env, err := messaging.DecodeEnvelope[messaging.UserContactsUpdatedData](value)
 	if err != nil {
 		return fmt.Errorf("user-contacts-updated: decode envelope: %w", err)
 	}
-	if env.Data.UserID == "" {
+	userID := env.Data.UserID
+	if userID == "" {
 		return errors.New("user-contacts-updated: missing userId in payload")
 	}
-	payload := response.Success(event.UserSyncContacts, messaging.UserSyncContactsOutbound{
-		Contacts: env.Data.NewContacts,
-	})
-	return h.dispatch.RouteToUser(ctx, env.Data.UserID, payload)
+
+	if err := h.fanOut.FanOut(ctx, userID, env.Data.DeviceID, env.Data.NewContacts); err != nil {
+		return fmt.Errorf("user-contacts-updated: %w", err)
+	}
+	return nil
 }

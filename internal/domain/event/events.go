@@ -782,9 +782,10 @@ const (
 // User-sync events (server-pushed from Kafka).
 const (
 	// UserSyncContacts pushes a freshly-resolved set of contacts to
-	// the receiving user's personal room. Triggered by a message on
-	// the user-contacts-updated Kafka topic; emitted server → client
-	// only.
+	// the user's other devices through the device-event substrate
+	// (carries deviceEventSeq; replayed to offline devices). Triggered
+	// by a message on the user-contacts-updated Kafka topic; emitted
+	// server → client only.
 	UserSyncContacts = "user:sync:contacts"
 )
 

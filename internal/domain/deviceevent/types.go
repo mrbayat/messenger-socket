@@ -217,6 +217,13 @@ const (
 	// transformer in sessionlogout/wire.go owns the wire `event`
 	// field. Persisted so an offline device receives it on replay.
 	EventTypeSessionLogout EventType = "SESSION_LOGOUT"
+
+	// EventTypeUserSyncContacts is the substrate-internal discriminator
+	// for user:sync:contacts (the user's contact list changed; pushed
+	// to the user's other devices). Same string as the wire event name;
+	// the transformer in usersynccontacts/wire.go owns the wire `event`
+	// field. Persisted so an offline device receives it on replay.
+	EventTypeUserSyncContacts EventType = "user:sync:contacts"
 )
 
 // DeviceEvent is the standardized envelope every device receives.
@@ -602,6 +609,23 @@ type ChatArchivedPayload struct {
 // empty struct still JSON-encodes as `{}` so DeviceEventStore
 // has a well-formed payload BLOB for replay.
 type SessionLogoutPayload struct{}
+
+// UserSyncContactsPayload is the INTERNAL per-device body for
+// EventTypeUserSyncContacts. Every target device gets the same
+// contacts list (no per-device ciphertext).
+type UserSyncContactsPayload struct {
+	Contacts []UserSyncContact `json:"contacts"`
+}
+
+// UserSyncContact is one contact entry inside UserSyncContactsPayload.
+// JSON tags match the user-contacts-updated Kafka contract and the
+// user:sync:contacts wire contract field-for-field.
+type UserSyncContact struct {
+	ContactUserID      string `json:"contactUserId"`
+	DirectChatID       string `json:"directChatId"`
+	ContactPhone       string `json:"contactPhone"`
+	ContactDisplayName string `json:"contactDisplayName"`
+}
 
 // DeviceRoom returns the Socket.IO room name a device joins on
 // connect AND that the dispatcher emits to. Single-source helper —

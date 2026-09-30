@@ -96,6 +96,7 @@ import (
 	"socket-gateway-service/internal/application/service/usercontact"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	userpresence3 "socket-gateway-service/internal/application/service/userpresence"
+	"socket-gateway-service/internal/application/service/usersynccontacts"
 	"socket-gateway-service/internal/application/service/userupdatedevices"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/application/usecase/chatjoin"
@@ -302,8 +303,22 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		cleanup()
 		return nil, nil, err
 	}
+	userdevicecacheClient, err := userdevicecache.New(connectionManager, grpcConfig)
+	if err != nil {
+		cleanup8()
+		cleanupRouting()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	userdevicequeryService := userdevicequery.NewService(client, userdevicecacheClient, runner)
 	// routingModule/routingDispatcher composed earlier (step 3c: before eventdispatcher).
-	usercontactsupdatedHandler := usercontactsupdated.NewHandler(routingDispatcher)
+	usersynccontactsService := usersynccontacts.NewService(eventdispatcherService, userdevicequeryService)
+	usercontactsupdatedHandler := usercontactsupdated.NewHandler(usersynccontactsService)
 	userblockingeventsHandler := userblockingevents.NewHandler(routingDispatcher)
 	useraccountsettingsHandler := useraccountsettings.NewHandler(routingDispatcher)
 	presencesubscriberService := providePresenceSubscriber(client, redisTTLConfig)
@@ -355,18 +370,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	// HAND-EDIT (cutover step 3a): ACK EmitToSocket → routingDispatcher.EmitLocal
 	socketerrorService := socketerror.NewService(routingDispatcher)
-	userdevicecacheClient, err := userdevicecache.New(connectionManager, grpcConfig)
-	if err != nil {
-		cleanup8()
-		cleanupRouting()
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
 	deviceeventstoreClient, err := deviceeventstoreclient.New(connectionManager, grpcConfig)
 	if err != nil {
 		cleanup8()
@@ -391,7 +394,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		cleanup()
 		return nil, nil, err
 	}
-	userdevicequeryService := userdevicequery.NewService(client, userdevicecacheClient, runner)
 	messageStateQueryService := messagestatequerysvc.NewService(client, messageStateClient)
 	chatjoinService := chatjoin.NewService(presencesubscriberService, routingDispatcher, runner, socketerrorService, socketSessionStore, userdevicequeryService, privacypolicyService)
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)

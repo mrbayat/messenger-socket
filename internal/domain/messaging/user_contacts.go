@@ -13,15 +13,11 @@ type ContactData struct {
 // UserContactsUpdatedData is the Data payload of a Kafka envelope on
 // the user-contacts-updated topic. The receiving user is identified
 // by UserID; their newly-visible contacts are listed in NewContacts.
+// DeviceID is the device that triggered the update — it already has
+// the contacts, so it is excluded from the fan-out. Empty DeviceID
+// fans out to every device of the user.
 type UserContactsUpdatedData struct {
 	UserID      string        `json:"userId"`
+	DeviceID    string        `json:"deviceId"`
 	NewContacts []ContactData `json:"newContacts"`
-}
-
-// UserSyncContactsOutbound is the outbound socket-side payload data
-// pushed to the user's personal room on the user:sync:contacts
-// event. Contacts is the unchanged slice from the Kafka payload —
-// no per-contact transformation, intentional pass-through.
-type UserSyncContactsOutbound struct {
-	Contacts []ContactData `json:"contacts"`
 }

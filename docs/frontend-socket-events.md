@@ -592,10 +592,15 @@ ciphertext. The originating device is excluded from fan-out.
 `EDIT_DIRECT_MESSAGE_SYNC`, `DIRECT_MESSAGE_DELETED_FOR_ME`,
 `DIRECT_MESSAGE_DELETED_FOR_EVERYONE`, `DIRECT_MESSAGE_CLEAR_SYNC`,
 `DIRECT_MESSAGE_CHAT_DELETED`, `PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`,
-`SESSION_LOGOUT`.
+`SESSION_LOGOUT`, `user:sync:contacts`.
 
 `SESSION_LOGOUT` data is only `{ deviceEventSeq }`. Treat it as a
 trigger: clear local session and go to login.
+
+`user:sync:contacts` is sent to every device of the user **except** the
+device that triggered the contacts update. A device that was offline
+receives it on replay after reconnecting. `contacts` is unchanged;
+`deviceEventSeq` is the only added field.
 
 ---
 
@@ -816,7 +821,7 @@ All on `message`, usually `status: "success"`.
 | `SESSION_LOGOUT` | `{ deviceEventSeq }` | Log this device out |
 | `user:update:devices` | `{ userId }` | Refetch device lists |
 | `DEVICE_OPK_LOW` | `{ remaining: "LOW" }` | Upload OPKs |
-| `user:sync:contacts` | `{ contacts: [{ contactUserId, directChatId, contactPhone, contactDisplayName }] }` | Replace / merge contacts |
+| `user:sync:contacts` | `{ deviceEventSeq, contacts: [{ contactUserId, directChatId, contactPhone, contactDisplayName }] }` | Replace / merge contacts |
 | `USER_BLOCKED` | `{ blockedId, blockerId }` | Update block UI |
 | `USER_UNBLOCKED` | `{ blockedId, blockerId, unblockedAt? }` | Clear block UI |
 | `user:update:profile` | `{ userId }` | Refresh **your** profile |

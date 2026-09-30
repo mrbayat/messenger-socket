@@ -43,7 +43,7 @@ per-socket **ACKs** in every call handler (`call*` `CALL_*_ACK`). **→ Local.**
 | `typingbroadcaster/service.go:133` | `EmitToRooms(UserPersonal(u) …)` for a user list | **→ Route(user)** per user (no except needed — sender not in list) |
 | `messaging/useraccountsettings` | UserPersonal rooms | **→ Route(user)** |
 | `messaging/userblockingevents` (2) | UserPersonal rooms | **→ Route(user)** |
-| `messaging/usercontactsupdated` | UserPersonal rooms | **→ Route(user)** |
+| `messaging/usercontactsupdated` | UserPersonal rooms | **→ device-event substrate `DispatchToDevices` via `usersynccontacts` (user's other devices, excluding `deviceId`; per-device `device_seq`, persisted, replayed)** |
 | `messaging/userprofilepictureevents` (2) | UserPersonal rooms | **→ Route(user)** |
 | `messaging/groupchatevents` (`:137,:169,178`) | UserPersonal rooms of member list | **→ Route(user)** per member |
 | `messaging/groupmembershipchanged` `emitToUserPersonalRooms` (3) | UserPersonal rooms | **→ Route(user)** |
