@@ -111,9 +111,8 @@ func (h *Handler) handleBlocked(ctx context.Context, data json.RawMessage) error
 	return h.dispatch.RouteToUser(ctx, payload.BlockedID, response.Success(event.UserPresenceUpdate, presenceData))
 }
 
-// handleUnblocked is the mirror of handleBlocked for the
-// UserUnblocked action: USER_UNBLOCKED to the blocker, then a
-// hardcoded-online user:presence:update to the blocked user.
+// handleUnblocked decodes a UserUnblocked variant and emits
+// USER_UNBLOCKED to the blocker.
 func (h *Handler) handleUnblocked(ctx context.Context, data json.RawMessage) error {
 	var payload messaging.UserUnblockedData
 	if err := json.Unmarshal(data, &payload); err != nil {
@@ -122,17 +121,5 @@ func (h *Handler) handleUnblocked(ctx context.Context, data json.RawMessage) err
 	if payload.BlockerID == "" || payload.BlockedID == "" {
 		return errors.New("user-blocking-events: missing blockedId in UserUnblocked payload")
 	}
-	if err := h.dispatch.RouteToUser(ctx, payload.BlockerID, response.Success(event.UserUnblocked, payload)); err != nil {
-		return err
-	}
-
-	presenceData := presence.UserPresenceUpdateData{
-		UserID: payload.BlockerID,
-		Presence: presence.ResolvedPresence{
-			Status:        presence.PtrPresenceStatus(presence.PresenceStatusOnline),
-			LastSeenAt:    0,
-			OnlineDevices: 0,
-		},
-	}
-	return h.dispatch.RouteToUser(ctx, payload.BlockedID, response.Success(event.UserPresenceUpdate, presenceData))
+	return h.dispatch.RouteToUser(ctx, payload.BlockerID, response.Success(event.UserUnblocked, payload))
 }
