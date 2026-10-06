@@ -422,6 +422,7 @@ it as a hard deadline.
         {
           "messageId": "…",
           "messageType": "text",
+          "messageStatus": "optional: SENT | DELIVERED | READ",
           "replyToMessageId": "optional",
           "isForward": false,
           "isOutgoing": true,
@@ -451,6 +452,7 @@ it as a hard deadline.
 | --- | --- |
 | `messageId` | Required, UUIDv7 |
 | `messageType` | Required enum (see below) |
+| `messageStatus` | Optional. Omit or empty is fine. If present, must be `SENT`, `DELIVERED` or `READ` (uppercase); anything else is rejected |
 | `replyToMessageId` | Optional. If present and non-empty, must be UUIDv7 |
 | `isForward` | Required boolean |
 | `isOutgoing` | Required boolean (`true` = sent by this user) |
@@ -559,8 +561,8 @@ and be **`in_progress`**. Missing batch blob → `INVALID_PAYLOAD`.
 ```
 
 `conversations` is the **same array** the mobile uploaded (including
-optional `receiverDisplayName` / `replyToMessageId` when they were
-sent). Empty batch → `[]`.
+optional `receiverDisplayName` / `messageStatus` / `replyToMessageId`
+when they were sent). Empty batch → `[]`.
 
 Decrypt / persist locally. Ciphertext stays opaque.
 
@@ -789,6 +791,7 @@ type BatchMessage = {
     | "location"
     | "camera_video"
     | "call";
+  messageStatus?: "SENT" | "DELIVERED" | "READ";
   replyToMessageId?: string;
   isForward: boolean;
   isOutgoing: boolean;

@@ -29,6 +29,7 @@ type Conversation struct {
 type Message struct {
 	MessageID        string
 	MessageType      string
+	MessageStatus    string
 	ReplyToMessageID *string
 	IsForward        *bool
 	IsOutgoing       *bool
@@ -86,6 +87,9 @@ func (Service) Validate(p Payload) error {
 				errs = append(errs, fmt.Errorf("%s.messageType: required", prefix))
 			} else if !chat.MessageType(m.MessageType).IsValid() {
 				errs = append(errs, fmt.Errorf("%s.messageType: invalid-enum", prefix))
+			}
+			if m.MessageStatus != "" && !chat.MessageStatus(m.MessageStatus).IsValid() {
+				errs = append(errs, fmt.Errorf("%s.messageStatus: invalid-enum", prefix))
 			}
 			if m.ReplyToMessageID != nil && *m.ReplyToMessageID != "" && !domainuuid.IsValidV7(*m.ReplyToMessageID) {
 				errs = append(errs, fmt.Errorf("%s.replyToMessageId: must be a valid uuidv7 (got %q)", prefix, *m.ReplyToMessageID))

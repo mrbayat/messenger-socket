@@ -60,6 +60,17 @@ func TestUnit_ValidPayload_ReturnNil(t *testing.T) {
 	assert.NoError(t, svc.Validate(p))
 }
 
+func TestUnit_MessageStatus_OptionalAndEnum_ReturnNil(t *testing.T) {
+	svc := syncdevicebootstrapbatchvalidator.NewService()
+	for _, status := range []string{"", "SENT", "DELIVERED", "READ"} {
+		t.Run("status_"+status, func(t *testing.T) {
+			p := validPayload()
+			p.Conversations[0].Messages[0].MessageStatus = status
+			assert.NoError(t, svc.Validate(p))
+		})
+	}
+}
+
 func TestUnit_EmptyConversations_ReturnNil(t *testing.T) {
 	svc := syncdevicebootstrapbatchvalidator.NewService()
 	p := validPayload()
@@ -150,6 +161,20 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 				p.Conversations[0].Messages[0].MessageType = "gif"
 			},
 			contains: []string{"conversations[0].messages[0].messageType: invalid-enum"},
+		},
+		{
+			name: "invalid_message_status",
+			mutate: func(p *syncdevicebootstrapbatchvalidator.Payload) {
+				p.Conversations[0].Messages[0].MessageStatus = "SEEN"
+			},
+			contains: []string{"conversations[0].messages[0].messageStatus: invalid-enum"},
+		},
+		{
+			name: "lowercase_message_status",
+			mutate: func(p *syncdevicebootstrapbatchvalidator.Payload) {
+				p.Conversations[0].Messages[0].MessageStatus = "read"
+			},
+			contains: []string{"conversations[0].messages[0].messageStatus: invalid-enum"},
 		},
 		{
 			name: "invalid_reply_to_message_id",

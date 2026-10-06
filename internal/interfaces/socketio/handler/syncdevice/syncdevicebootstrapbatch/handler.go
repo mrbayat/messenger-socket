@@ -84,10 +84,13 @@ type conversation struct {
 // *required* (a missing field decodes to nil and is rejected by
 // validPayload), while ReplyToMessageID is *optional* — `omitempty`
 // keeps it off the wire unless the message is a reply, so it
-// round-trips to the web client unchanged.
+// round-trips to the web client unchanged. MessageStatus is optional
+// too (SENT / DELIVERED / READ when present; omitempty keeps it off the
+// persisted blob when unset).
 type batchMessage struct {
 	MessageID        string  `json:"messageId"`
 	MessageType      string  `json:"messageType"`
+	MessageStatus    string  `json:"messageStatus,omitempty"`
 	ReplyToMessageID *string `json:"replyToMessageId,omitempty"`
 	IsForward        *bool   `json:"isForward"`
 	IsOutgoing       *bool   `json:"isOutgoing"`
@@ -285,6 +288,7 @@ func toValidatorPayload(p batchPayload) syncdevicebootstrapbatchvalidatorsvc.Pay
 			messages = append(messages, syncdevicebootstrapbatchvalidatorsvc.Message{
 				MessageID:        m.MessageID,
 				MessageType:      m.MessageType,
+				MessageStatus:    m.MessageStatus,
 				ReplyToMessageID: m.ReplyToMessageID,
 				IsForward:        m.IsForward,
 				IsOutgoing:       m.IsOutgoing,
