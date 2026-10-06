@@ -1,58 +1,41 @@
-// Package eventdispatcher is the SOLE entry point for sending
-// device events on the substrate. Business services
-// (MessageService, ChatService, etc.) MUST call the dispatcher —
-// never reach for port.Cache (Redis INCR), port.DeviceEventEmitter
-// (Socket.IO emit), or the Socket.IO server directly.
+// Package eventdispatcher is the SOLE entry point for emitting
+// device events on the substrate. Business services MUST call the
+// dispatcher — never reach for the routing Dispatcher or the
+// Socket.IO server directly.
 //
-// CENTRALIZATION is the whole point: persistence (Phase 2), ACK
-// tracking + offline replay (Phase 3+) land HERE — inside the
-// dispatcher — without touching business code.
+// SOLE EMIT PATH: EmitAssigned. Every substrate event is first
+// persisted by its caller through DeviceEventStore AppendBatch
+// (DIRECT_MESSAGE_SEND, EDIT_DIRECT_MESSAGE,
+// DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC,
+// DIRECT_MESSAGE_DELETE_FOR_ME_SYNC, DIRECT_MESSAGE_DELETE_CHAT_SYNC,
+// DIRECT_MESSAGE_CLEAR_SYNC, PIN_CHAT_SYNC, ARCHIVE_CHAT_SYNC,
+// user:sync:contacts, SESSION_LOGOUT); the caller then hands the
+// store-assigned device_seq of each device to EmitAssigned, which
+// builds the envelope, applies the wire transformer, and routes it.
+// The dispatcher therefore neither allocates seqs nor persists, and
+// depends only on the routing Dispatcher. Offline recovery is
+// DeviceEventStore-backed replay (gRPC LoadBatch on reconnect).
 //
-// PHASE 2 SEMANTICS:
+// HISTORY (removed): the Phase 1/2 DispatchToDevices path allocated
+// device_seq with a Redis INCR (device_seq:{deviceId}) and published
+// every event to the Kafka device-event-store topic. Both are gone;
+// the store no longer consumed that topic.
 //
-//   - Every dispatched event is published to Kafka (topic
-//     device-event-store, key=deviceID for partition affinity).
-//     Persistence is owned by the external device-event-store
-//     service; offline replay (Phase 3+) loads via gRPC LoadBatch.
+// SEMANTICS:
 //
-//   - The Kafka publish (publishToStore) is now FIRE-AND-FORGET: it runs
-//     on a detached background goroutine and the dispatcher does NOT wait
-//     on it before emitting. INCR (Redis) is still synchronous (the seq
-//     is needed to build the envelope), but persistence and the socket
-//     emit then proceed independently.
+//   - Fire-and-forget at the API level: emit failures are logged,
+//     never returned; the events are already durable, so a missed
+//     emit is recovered by replay.
 //
-//   - BREAKING vs the prior design: emit NO LONGER gates on persistence.
-//     Previously a publish failure SKIPPED the emit to preserve the
-//     "if a client has the event, the server has it persisted"
-//     invariant. With async publish that invariant is relaxed — the
-//     emit always happens; a failed/slow persist is logged and recovered
-//     on the background goroutine. A crash (or persist failure) after
-//     emit can now leave a receiver holding an event the server never
-//     persisted; offline replay would miss it. This is the accepted
-//     trade for not blocking delivery on Kafka latency.
-//
-//   - Cross-device parallelism preserved: each device's emit runs in its
-//     own goroutine; the publish is detached on top of that.
-//
-// PHASE 1 SEMANTICS (PRESERVED):
-//
-//   - Fire-and-forget at the API level. Dispatch returns nil for
-//     every handled outcome; the business flow never crashes
-//     because delivery failed.
-//
-//   - Per-device payloads. Same logical event, DIFFERENT
+//   - Per-device payloads. Same logical event, possibly DIFFERENT
 //     ciphertext per device (E2EE).
 //
-//   - Sequence allocation is batched (one Redis round-trip for N
-//     devices via DeviceSequenceService pipeline).
-//
-//   - Client wire contracts UNCHANGED. Persistence is invisible to
-//     clients — they see exactly what they saw before Phase 2.
+//   - Cross-device parallelism: each device's emit runs in its own
+//     goroutine.
 package eventdispatcher
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	stdsync "sync"
@@ -60,9 +43,7 @@ import (
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	"socket-gateway-service/internal/application/service/devicesequence"
 	"socket-gateway-service/internal/domain/deviceevent"
-	"socket-gateway-service/internal/domain/deviceeventstore"
 )
 
 // PayloadBuilder defers payload construction until dispatch time.
@@ -72,75 +53,44 @@ type PayloadBuilder = func() any
 // PUBLIC wire payload a client actually receives.
 type WireTransformer func(envelope deviceevent.DeviceEvent) any
 
-// Publisher is the Kafka publish interface the dispatcher depends
-// on. Declared as a one-method interface here (rather than importing
-// the concrete deviceeventstorepublisher.Service) to keep the
-// dispatcher decoupled from the publisher's package — the dispatcher
-// just needs "publish one device-event-store message"; the
-// deviceeventstorepublisher service implements that shape, and the
-// Wire DI provides the binding.
-//
-// Exported so the Wire DI can bind it to the concrete implementation
-// without touching the dispatcher's import set.
-type Publisher interface {
-	Publish(ctx context.Context, msg deviceeventstore.Message) error
-}
-
-// DispatchOptions tunes a single dispatch call. Pass nil for the
-// substrate-default behavior (no transformer, no metadata, no
-// per-device user-IDs — but note that DeviceUserIDs is REQUIRED
-// in Phase 2 for callers of DispatchToDevices that want
-// persistence; passing nil options effectively suppresses
-// persistence for that call. The DispatchToDevices loop handles
-// the empty-map case by logging a warning and skipping the Kafka
-// publish for that device — wire emit still happens. This keeps
-// the substrate's fire-and-forget contract intact while making
-// the missing-user-ID case observable).
+// DispatchOptions tunes a single EmitAssigned call. Pass nil for the
+// substrate-default behavior (no transformer, no metadata) — but
+// without DeviceUserIDs no device can be routed (see DeviceUserIDs).
 type DispatchOptions struct {
 	// Transformer rewrites the wire payload. When nil, the substrate
 	// emits the default wrapping (response.Success(eventType, envelope)).
 	Transformer WireTransformer
 
 	// Metadata is forwarded into the substrate envelope's Metadata
-	// field. Unchanged in semantics from the Phase 1 signature.
+	// field.
 	Metadata map[string]any
 
-	// DeviceUserIDs maps target deviceID → owning userID. REQUIRED
-	// for Phase 2 persistence: the device-event-store Kafka message
-	// needs user_id, and the dispatcher pulls it from this map.
-	// Same key set as the payloadBuilders map (one userID per
-	// target device).
+	// DeviceUserIDs maps target deviceID → owning userID. Routing
+	// (RouteToDevice) needs the userID. Same key set as the
+	// payloadBuilders map (one userID per target device).
 	//
-	// For the common case where every device in a dispatch belongs
-	// to the same user (most dispatchers — receiver fanout uses
-	// receiverUserID; companion fanout uses senderUserID), use the
-	// UniformDeviceUserIDs helper to build the map in one line.
-	//
-	// For dual-user dispatchers (e.g., delete-for-everyone, which
-	// fans out to BOTH receiver devices AND sender-companion
-	// devices in a single call), build the map per-device in the
-	// dispatcher's existing envelope-iteration loop.
+	// For the common case where every device in a call belongs to
+	// the same user, use the UniformDeviceUserIDs helper to build the
+	// map in one line. Dual-user callers (e.g. delete-for-everyone,
+	// which reaches receiver devices AND sender-companion devices)
+	// build the map per-device.
 	//
 	// A missing entry for a target deviceID is non-fatal: the
-	// dispatcher logs a warning, skips the Kafka publish for that
-	// device (no persistence), and STILL emits to its socket
-	// (Phase 1 fire-and-forget semantics preserved). This is
-	// observable degradation, not silent failure.
+	// dispatcher logs a warning and skips routing for that device.
 	DeviceUserIDs map[string]string
 }
 
 // UniformDeviceUserIDs builds a per-device userID map for the
 // common case where every target device belongs to the same user.
-// Use at call sites where the dispatch is single-user (most of
-// them):
+// Use at call sites where the emit is single-user (most of them):
 //
 //	options := &eventdispatcher.DispatchOptions{
 //	    Transformer:   myTransformer,
 //	    DeviceUserIDs: eventdispatcher.UniformDeviceUserIDs(deviceIDs, userID),
 //	}
 //
-// Dual-user dispatchers build the map per-device in their own
-// loop; don't use this helper there.
+// Dual-user callers build the map per-device in their own loop;
+// don't use this helper there.
 func UniformDeviceUserIDs(deviceIDs []string, userID string) map[string]string {
 	m := make(map[string]string, len(deviceIDs))
 	for _, d := range deviceIDs {
@@ -149,100 +99,101 @@ func UniformDeviceUserIDs(deviceIDs []string, userID string) map[string]string {
 	return m
 }
 
-// Service is the canonical EventDispatcher implementation. THREE
-// dependencies: the device-event emitter, the sequence allocator, and
-// the device-event-store publisher (Phase 2: Kafka publish).
+// Service is the canonical EventDispatcher implementation. Its only
+// dependency is the routing Dispatcher used for delivery.
 //
-// Realtime emits are ALWAYS delivered straight to the device's room.
-// (The former Phase-3 emit-vs-buffer path — hold events while a device
+// Realtime emits are ALWAYS delivered straight to the device. (The
+// former Phase-3 emit-vs-buffer path — hold events while a device
 // was replaying, flush at sync-complete — has been removed; offline
 // recovery is handled entirely by DeviceEventStore-backed replay,
 // which re-reads persisted events on reconnect via gRPC LoadBatch.)
 type Service struct {
-	dispatch  dispatcher.Dispatcher
-	seq       *devicesequence.Service
-	publisher Publisher
+	dispatch dispatcher.Dispatcher
 }
 
-// NewService constructs the dispatcher from its dependencies. The
-// publisher's concrete type is provided via DI; the dispatcher
-// depends on the local one-method interface above so future
-// alternative publishers (a different durability profile, an
-// in-memory test double) can substitute without touching this
-// constructor.
-//
-// Delivery uses directed-routing Dispatcher.RouteToDevice (replacing
-// DeviceEventEmitter + DeviceRoom).
-func NewService(
-	dispatch dispatcher.Dispatcher,
-	seq *devicesequence.Service,
-	publisher Publisher,
-) *Service {
-	return &Service{
-		dispatch:  dispatch,
-		seq:       seq,
-		publisher: publisher,
+// NewService constructs the dispatcher. Delivery uses directed-routing
+// Dispatcher.RouteToDevice.
+func NewService(dispatch dispatcher.Dispatcher) *Service {
+	return &Service{dispatch: dispatch}
+}
+
+// AssignedTarget is one device of a single-user emit with its
+// store-assigned seq and internal payload.
+type AssignedTarget struct {
+	DeviceID string
+	Seq      int64
+	Payload  any
+}
+
+// EmitAssignedTargets is EmitAssigned for the single-user case: every
+// target device belongs to userID. It builds the device list, seq map,
+// and payload builders from targets and routes with
+// UniformDeviceUserIDs. Empty targets is a no-op. Dual-user callers
+// (delete-for-everyone) build their own maps and call EmitAssigned.
+func (s *Service) EmitAssignedTargets(
+	ctx context.Context,
+	userID string,
+	eventType deviceevent.EventType,
+	targets []AssignedTarget,
+	transformer WireTransformer,
+) {
+	if len(targets) == 0 {
+		return
 	}
+
+	deviceIDs := make([]string, 0, len(targets))
+	seqs := make(map[string]int64, len(targets))
+	builders := make(map[string]PayloadBuilder, len(targets))
+	for _, t := range targets {
+		payload := t.Payload
+		deviceIDs = append(deviceIDs, t.DeviceID)
+		seqs[t.DeviceID] = t.Seq
+		builders[t.DeviceID] = func() any { return payload }
+	}
+
+	s.EmitAssigned(ctx, deviceIDs, eventType, seqs, builders, &DispatchOptions{
+		Transformer:   transformer,
+		DeviceUserIDs: UniformDeviceUserIDs(deviceIDs, userID),
+	})
 }
 
-// DispatchToDevices dispatches ONE logical event to MANY devices,
-// each with its OWN payload (E2EE per-device ciphertext fanout).
+// EmitAssigned emits ONE logical event to MANY devices whose
+// device_seq was already assigned (and the event already persisted)
+// by the caller through DeviceEventStore AppendBatch.
 //
-// PHASE 2 PER-DEVICE PIPELINE:
+// Per device: build the envelope with seqByDevice[deviceID], apply
+// the transformer (or default wrap), and RouteToDevice. A device
+// without a seq or builder is skipped; an empty userID in
+// DeviceUserIDs skips routing.
 //
-//  1. Read pre-allocated device_seq from seqMap (batched INCR
-//     already happened upstream of the loop).
-//  2. Build the substrate envelope (DeviceEvent with seq + type +
-//     payload + metadata + created_at).
-//  3. Persist ASYNC (detached goroutine, fire-and-forget) to the
-//     device-event store. The emit does NOT wait on it.
-//  4. Apply transformer (or default wrap) and emit to the device's
-//     room — regardless of the persist outcome (see the BREAKING note
-//     in the package doc).
+// SINGLE COUNTER: every event takes its device_seq from the store's
+// counter, and IDENTIFY's replay decision reads the same store
+// (LoadBatch after lastDeviceEventSeq). The legacy Redis
+// device_seq:{id} counter is neither written nor read. Seqs issued
+// by it before the cutover are not reconciled with store seqs.
 //
-// Cross-device parallelism via the per-device goroutine + WaitGroup
-// pattern. The WaitGroup tracks the per-device EMIT goroutines, not the
-// detached persist goroutines — DispatchToDevices returns once every
-// device has been emitted to; persists complete independently after.
-//
-// Fire-and-forget at the batch level (sequence-allocation failure)
-// AND at the per-device level (individual publish or emit failure).
-// The business flow never crashes because delivery failed.
-func (s *Service) DispatchToDevices(
+// Best-effort: emits run in parallel per device and failures are
+// logged; returns once every emit attempt has finished.
+func (s *Service) EmitAssigned(
 	ctx context.Context,
 	deviceIDs []string,
 	eventType deviceevent.EventType,
+	seqByDevice map[string]int64,
 	payloadBuilders map[string]PayloadBuilder,
 	options *DispatchOptions,
-) error {
+) {
 	if len(deviceIDs) == 0 {
-		return nil
+		return
 	}
 
-	seqMap, err := s.seq.GetNextSeqBatch(ctx, deviceIDs)
-	if err != nil {
-		// Fire-and-forget at the batch level: log + return nil.
-		// Business flow continues. Persistence and emit both
-		// implicitly skipped (we have no sequence numbers to
-		// publish with).
-		slog.Error("event-dispatcher: batch sequence allocation failed",
-			"category", "DISPATCH",
-			"deviceCount", len(deviceIDs),
-			"eventType", string(eventType),
-			"error", err.Error(),
-		)
-		return nil
-	}
-
-	now := time.Now()
-	createdAtMs := now.UnixMilli()
+	createdAtMs := time.Now().UnixMilli()
 	metadata := metadataOf(options)
 
 	var wg stdsync.WaitGroup
 	for _, deviceID := range deviceIDs {
-		seq, ok := seqMap[deviceID]
+		seq, ok := seqByDevice[deviceID]
 		if !ok {
-			slog.Warn("event-dispatcher: missing seq for device",
+			slog.Warn("event-dispatcher: missing assigned seq for device",
 				"category", "DISPATCH",
 				"deviceId", deviceID,
 				"eventType", string(eventType),
@@ -283,14 +234,6 @@ func (s *Service) DispatchToDevices(
 				CreatedAt: createdAtMs,
 			}
 
-			// PHASE 2 STEP: persist the INTERNAL substrate payload
-			// (envelope.Payload — the builder's output, NOT the
-			// post-transformer wire envelope) to the device-event store.
-			// Now ASYNC fire-and-forget: spawned on a detached goroutine,
-			// the per-device emit below NO LONGER waits on or gates on it
-			// (see the BREAKING note in the package doc).
-			s.publishToStoreAsync(ctx, deviceID, userID, envelope, now)
-
 			wire, ok := buildWirePayload(envelope, options)
 			if !ok {
 				slog.Warn("event-dispatcher: transformer returned nil; skipping per-device emit",
@@ -305,13 +248,11 @@ func (s *Service) DispatchToDevices(
 		}(deviceID, userID, seq, builder)
 	}
 	wg.Wait()
-	return nil
 }
 
 // deliver routes the wire payload to the device's live sessions via
-// directed routing (RouteToDevice). It runs AFTER Phase 2
-// publishToStoreAsync was spawned, so route failure is best-effort:
-// Kafka still receives the message asynchronously, and the next
+// directed routing (RouteToDevice). The event is already persisted
+// by the caller, so route failure is best-effort: the next
 // reconnect's replay fills any gap.
 //
 // Realtime events are ALWAYS delivered immediately — there is no
@@ -338,9 +279,9 @@ func (s *Service) deliver(
 		return
 	}
 	if err := s.dispatch.RouteToDevice(ctx, userID, deviceID, wire); err != nil {
-		// Persistence already spawned; route failure is best-effort
-		// (replay on next client connect will pick up the gap).
-		slog.Error("event-dispatcher: route failed (but persist spawned)",
+		// Already persisted; route failure is best-effort (replay on
+		// next client connect will pick up the gap).
+		slog.Error("event-dispatcher: route failed (event persisted; replay recovers)",
 			"category", "DISPATCH",
 			"userId", userID,
 			"deviceId", deviceID,
@@ -351,119 +292,9 @@ func (s *Service) deliver(
 	}
 }
 
-// publishToStoreAsync runs publishToStore on a DETACHED background
-// goroutine — fire-and-forget persistence. The dispatcher's delivery path
-// neither waits on nor gates on it (see the BREAKING note in the package
-// doc: emit no longer depends on persistence success).
-//
-// context.WithoutCancel keeps ctx's VALUES (tracing/correlation) but
-// detaches CANCELLATION, so the publish is not killed when the
-// request-scoped ctx is cancelled right after delivery returns. A
-// recover() guards the goroutine so a panic in the publish path cannot
-// take down the process; publishToStore already logs its own failures, so
-// the return value is discarded here.
-//
-// The envelope is passed by value (DeviceEvent copy); its Payload is read
-// (json.Marshal) here and READ (transformer) on the delivery path — both
-// read-only, so the concurrent access is safe.
-func (s *Service) publishToStoreAsync(
-	ctx context.Context,
-	deviceID, userID string,
-	envelope deviceevent.DeviceEvent,
-	now time.Time,
-) {
-	bgCtx := context.WithoutCancel(ctx)
-	go func() {
-		defer func() {
-			if r := recover(); r != nil {
-				slog.Error("event-dispatcher: async publishToStore panic recovered",
-					"category", "DISPATCH",
-					"subCategory", "DEVICE_EVENT_STORE",
-					"deviceId", deviceID,
-					"eventType", string(envelope.EventType),
-					"deviceSeq", envelope.DeviceSeq,
-					"panic", fmt.Sprintf("%v", r),
-				)
-			}
-		}()
-		_ = s.publishToStore(bgCtx, deviceID, userID, envelope, now)
-	}()
-}
-
-// publishToStore serializes the internal payload and publishes the
-// device-event-store Message. Returns true when the event is persisted (or
-// intentionally skipped for a missing userID), false on a marshal/publish
-// failure. The return value is now informational only — the sole caller
-// (publishToStoreAsync) runs detached and discards it; delivery no longer
-// gates on persistence.
-//
-// userID may be empty (DeviceUserIDs lacks an entry for this
-// device) — in that case the publish is SKIPPED (we can't persist
-// a row without a user_id). This preserves the Phase 1 fire-and-forget
-// contract for callers that don't (yet) supply DeviceUserIDs;
-// migration is gradual without breaking the wire.
-func (s *Service) publishToStore(
-	ctx context.Context,
-	deviceID, userID string,
-	envelope deviceevent.DeviceEvent,
-	now time.Time,
-) bool {
-	if userID == "" {
-		// Missing userID — observable degradation: log + skip the
-		// publish but allow the emit. The persistence row is lost
-		// for this device-event pair; the wire delivery proceeds.
-		// Callers that want persistence MUST pass DeviceUserIDs.
-		slog.Warn("event-dispatcher: missing userID for device; skipping persistence (emit proceeds)",
-			"category", "DISPATCH",
-			"subCategory", "DEVICE_EVENT_STORE",
-			"deviceId", deviceID,
-			"eventType", string(envelope.EventType),
-			"deviceSeq", envelope.DeviceSeq,
-		)
-		return true
-	}
-
-	payloadBytes, err := json.Marshal(envelope.Payload)
-	if err != nil {
-		// Marshal failure on the internal payload — programmer error
-		// (the payload struct should always be JSON-encodable). Log +
-		// return false (not persisted). The emit already happened (or
-		// will) on the delivery path — persistence is now best-effort.
-		slog.Error("event-dispatcher: internal payload marshal failed; not persisted",
-			"category", "DISPATCH",
-			"subCategory", "DEVICE_EVENT_STORE",
-			"deviceId", deviceID,
-			"eventType", string(envelope.EventType),
-			"deviceSeq", envelope.DeviceSeq,
-			"error", err.Error(),
-		)
-		return false
-	}
-
-	msg := deviceeventstore.Message{
-		DeviceID:  deviceID,
-		UserID:    userID,
-		DeviceSeq: envelope.DeviceSeq,
-		EventType: string(envelope.EventType),
-		Payload:   string(payloadBytes),
-		CreatedAt: now.UTC().Format(time.RFC3339Nano),
-	}
-
-	if err := s.publisher.Publish(ctx, msg); err != nil {
-		// Kafka publish failed — return false (not persisted). The
-		// publisher already logged the failure with full context. The
-		// emit is unaffected (delivery no longer gates on persistence);
-		// the gap is recovered by the client's next reconnect replay
-		// only if the event was in fact persisted elsewhere — see the
-		// BREAKING note in the package doc.
-		return false
-	}
-	return true
-}
-
 // userIDFor returns the userID for a device from options, or "" if
 // options or the map is nil. The empty-string case is handled by
-// publishToStore (log + skip persistence).
+// deliver (log + skip routing).
 func userIDFor(options *DispatchOptions, deviceID string) string {
 	if options == nil || options.DeviceUserIDs == nil {
 		return ""

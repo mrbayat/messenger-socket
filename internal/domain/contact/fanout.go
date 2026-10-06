@@ -6,15 +6,17 @@ import (
 	"socket-gateway-service/internal/domain/messaging"
 )
 
-// SyncFanOut pushes user:sync:contacts through the device-event
-// substrate to every device of userID except excludedDeviceID (the
-// device that triggered the update). Each target device gets its own
-// device_seq and the event is persisted, so an offline device
-// receives it on replay after reconnecting.
+// SyncFanOut pushes user:sync:contacts to every device of userID
+// except excludedDeviceID (the device that triggered the update). All
+// target rows are persisted in one DeviceEventStore AppendBatch call
+// before any emit, and each device receives its store-assigned
+// device_seq, so an offline device receives it on replay after
+// reconnecting.
 //
-// Synchronous on the Kafka consume path. Returns an error only when
-// the user's device list cannot be resolved; per-device dispatch
-// failures are isolated inside EventDispatcher.
+// Synchronous on the Kafka consume path. Returns an error when the
+// user's device list cannot be resolved or the persist fails (nothing
+// is emitted then); per-device emit failures are best-effort and
+// recovered by replay.
 //
 // Used by: usercontactsupdated Kafka handler. The handler decodes and
 // validates the envelope; this port does not know Kafka.

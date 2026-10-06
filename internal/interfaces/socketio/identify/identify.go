@@ -535,9 +535,11 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		// re-EXISTS → HGETALL path as a side effect of fetching
 		// the device list for the ACK.)
 
-		// Step 8 (Phase 3) — sync hook. Compares the client's
-		// lastDeviceEventSeq to the server's currentDeviceSeq; if
-		// behind, emits the first DEVICE_EVENT_BATCH (realtime
+		// Step 8 (Phase 3) — sync hook. Loads the first
+		// DeviceEventStore page after the client's
+		// lastDeviceEventSeq; if it has rows (device is behind),
+		// emits it as the first DEVICE_EVENT_BATCH, otherwise
+		// emits nothing (realtime
 		// dispatches during replay are delivered directly — no
 		// buffering). Client drives subsequent pages via
 		// DEVICE_SYNC_NEXT.

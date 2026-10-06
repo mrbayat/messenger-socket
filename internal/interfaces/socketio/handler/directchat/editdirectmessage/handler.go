@@ -1,7 +1,6 @@
 // Package editdirectmessage contains the Socket.IO event handler
-// for EDIT_DIRECT_MESSAGE. The orchestration MIRRORS
-// DIRECT_MESSAGE_SEND precisely — same flow order, same block-check
-// semantics, same dual-fanout pattern:
+// for EDIT_DIRECT_MESSAGE. The orchestration mirrors
+// DIRECT_MESSAGE_SEND (persist → ack → emit):
 //
 //  1. Decode → BAD_REQUEST on failure.
 //
@@ -12,41 +11,42 @@
 //     defensive !ok branch returns silently because the middleware
 //     already emitted ACCESS_DENIED).
 //
-//  4. Block check (UserBlockService.IsBlocked, fail-OPEN on error).
+//  4. Build the ack envelope ({chatId, messageId} from the payload —
+//     an edit references the client's existing messageId, no new id).
 //
-//     5a. BLOCKED branch (receiver has blocked sender):
-//     - Run sender-companion sync (sender's OTHER devices still
-//     need to see "you edited this").
-//     - Emit ack to the originating socket (block is invisible
-//     to sender per messenger UX convention — silent-drop would
-//     cause the sender's client to time out).
-//     - SKIP receiver fanout. No receiver device learns of the
-//     edit.
+//  5. Block check (UserBlockService.IsBlocked, fail-OPEN on error).
+//     Blocked → no receiver rows/emits; the sender's other devices
+//     still get the sync and the ack keeps the same shape, so the
+//     block stays invisible to the sender.
 //
-//     5b. NON-BLOCKED branch:
-//     - Emit ack to the originating socket.
-//     - Fire post-ack fanout (receiver delivery + sender-companion
-//     sync) — best-effort, doesn't gate the ack.
+//  6. Persist: ONE DeviceEventStore AppendBatch for every target row
+//     (receiver DIRECT_MESSAGE_EDITED + sender-companion
+//     EDIT_DIRECT_MESSAGE_SYNC), WITHOUT idempotency keys. Failure →
+//     return an error, which the WithErrorRecovery wrapper turns into
+//     INTERNAL_SERVER_ERROR. No success ack and no emit; a client
+//     retry appends fresh rows.
 //
-// Both ack and validation-error emits target the originating socket
-// via EmitToSocket — NOT the user's personal room (which would
-// deliver to every device the sender has connected).
+//  7. Ack to the originating socket (EDIT_DIRECT_MESSAGE_RESPONSE) —
+//     the edit is durable at this point.
 //
-// PERSISTENCE: there is none on this path. The gateway-side
-// edit flow is realtime-fanout-only — no server-side durable record
-// of edits exists via this code path. Consistent with the broader
-// outbox-removal architecture.
+//  8. Emit receiver and companion events in parallel, each carrying
+//     its store-assigned deviceEventSeq. Best-effort: replay recovers
+//     a failed emit.
+//
+// The ack targets the originating socket via EmitLocal — NOT the
+// user's personal room (which would deliver to every device the sender
+// has connected). The originating device gets no seq'd event.
 //
 // AUTHORIZATION beyond block-check: there is none. The handler
 // trusts the client-supplied messageId — there's no server-side
-// message-ownership store in scope (the persistence layer was
-// removed). If product later requires "you can only edit messages
-// you sent" enforcement, that's a separate scoped change.
+// message-ownership store in scope. If product later requires "you
+// can only edit messages you sent" enforcement, that's a separate
+// scoped change.
 //
-// Handler-recovery contract: handle() returns nil for ALL handled
-// outcomes (success, validation rejection, block rejection).
-// Non-nil is reserved for genuinely unexpected failures the
-// WithErrorRecovery wrapper translates into INTERNAL_SERVER_ERROR.
+// Handler-recovery contract: handle() returns nil for every HANDLED
+// outcome (success, validation rejection, block). Non-nil — a persist
+// or ack failure — is translated by WithErrorRecovery into
+// INTERNAL_SERVER_ERROR without exposing the cause to the client.
 package editdirectmessage
 
 import (
@@ -61,6 +61,7 @@ import (
 	"github.com/zishang520/socket.io/v2/socket"
 
 	"socket-gateway-service/internal/application/routing/dispatcher"
+	"socket-gateway-service/internal/application/service/editdirectmessagepersist"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
@@ -71,21 +72,23 @@ import (
 
 // Handler implements handler.Registrar for EDIT_DIRECT_MESSAGE.
 // Stateless beyond its injected dependencies — structural twin of
-// directmessagesend.Handler with:
+// directmessagesend.Handler without a response builder (no new
+// UUIDv7 — edits reference the client's existing messageId) and
+// without a push notification:
 //
-//   - No response builder (no new UUIDv7 generation — edits
-//     reference an existing messageId supplied by the client).
-//   - Different dispatcher types (EditDirectMessageDeliveryDispatcher,
-//     EditDirectMessageSenderSyncDispatcher).
-//
-// Everything else (validator, emit, userBlocks, errors, sessions)
-// is structurally identical to the send handler.
+//   - validator  — fails fast on malformed payloads
+//   - dispatch   — EmitLocal for the ack
+//   - userBlocks — block-list lookup (has the receiver blocked the
+//     sender?)
+//   - persist    — one AppendBatch for all target devices, then the
+//     parallel emit with the store-assigned seqs
+//   - errors     — SocketErrorResponder for BAD_REQUEST, and via
+//     WithErrorRecovery for INTERNAL_SERVER_ERROR
 type Handler struct {
 	validator  directmessage.EditDirectMessageValidator
 	dispatch   dispatcher.Dispatcher
 	userBlocks userblocksvc.UserBlockService
-	dispatcher directmessage.EditDirectMessageDeliveryDispatcher
-	senderSync directmessage.EditDirectMessageSenderSyncDispatcher
+	persist    *editdirectmessagepersist.Service
 	errors     domainsocketio.SocketErrorResponder
 	sessions   socketsession.SocketSessionStore
 }
@@ -95,8 +98,7 @@ func NewHandler(
 	validator directmessage.EditDirectMessageValidator,
 	dispatch dispatcher.Dispatcher,
 	userBlocks userblocksvc.UserBlockService,
-	dispatcher directmessage.EditDirectMessageDeliveryDispatcher,
-	senderSync directmessage.EditDirectMessageSenderSyncDispatcher,
+	persist *editdirectmessagepersist.Service,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
@@ -104,8 +106,7 @@ func NewHandler(
 		validator:  validator,
 		dispatch:   dispatch,
 		userBlocks: userBlocks,
-		dispatcher: dispatcher,
-		senderSync: senderSync,
+		persist:    persist,
 		errors:     errors,
 		sessions:   sessions,
 	}
@@ -135,7 +136,9 @@ func (h *Handler) Bind(s *socket.Socket) {
 }
 
 // handle is the inner handler body. Returns nil for every HANDLED
-// outcome.
+// outcome (success, validation rejection, block); non-nil only for a
+// persist or ack failure (the wrapper translates it into
+// INTERNAL_SERVER_ERROR).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, decodeOK := decode(args)
 	if !decodeOK {
@@ -197,60 +200,34 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		blocked = false
 	}
 
-	if blocked {
-		// BLOCKED branch.
-		//
-		// Receiver-side fanout is skipped — the receiver must not
-		// see the edit (privacy guarantee). The sender's other
-		// devices STILL receive the sync (they're the sender's own
-		// devices; the receiver's block does not apply to them).
-		//
-		// The ack STILL emits — same wire shape as a successful
-		// non-blocked edit. Suppressing the ack would leak the
-		// block to the sender via timing.
-		//
-		// TODO(observability): increment a "blocked_edit_silenced"
-		// counter so chronic abusive-sender patterns are visible
-		// to operations (NEVER to the sender).
-		_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(payload, senderUserID, senderDeviceID))
-		_ = h.dispatch.EmitLocal(ctx, socketID, ackEnvelope)
-		return nil
+	// BLOCKED: the receiver must not see the edit, so no receiver rows
+	// or emits. The sender's other devices still get the sync, and the
+	// ack keeps the same shape so the block is not leaked to the
+	// sender.
+	// TODO(observability): increment a "blocked_edit_silenced"
+	// counter (NEVER visible to the sender).
+	persisted, err := h.persist.Persist(ctx, editdirectmessagepersist.Input{
+		Delivery:        h.buildDeliveryInput(payload, senderUserID, senderDeviceID),
+		SenderSync:      h.buildSenderSyncInput(payload, senderUserID, senderDeviceID),
+		ReceiverBlocked: blocked,
+	})
+	if err != nil {
+		return fmt.Errorf("edit-direct-message: persist: %w", err)
 	}
 
-	// NON-BLOCKED branch.
-	//
-	// Emit the sender ack, then run the post-ack best-effort
-	// fanout. Order mirrors the send handler — the originating
-	// socket gets immediate confirmation; the fanout latency is
-	// invisible to the sender.
-	if err := h.dispatch.EmitLocal(ctx, socketID, ackEnvelope); err != nil {
-		return fmt.Errorf("edit-direct-message: emit ack: %w", err)
-	}
+	// The events are durable now, so they are emitted even if the ack
+	// emit fails; replay would deliver them anyway.
+	ackErr := h.dispatch.EmitLocal(ctx, socketID, ackEnvelope)
+	h.persist.Emit(ctx, persisted)
 
-	// Post-ack fanout — best-effort, doesn't gate the sender's
-	// perceived completion. Sequential dispatch (same rationale as
-	// the send handler's dispatchAsyncFanout: per-dispatcher
-	// failures are isolated; target rooms are disjoint so the
-	// Socket.IO adapter parallelizes per-room natively; goroutine
-	// + WaitGroup overhead would dwarf the marginal gain).
-	h.dispatchAsyncFanout(ctx, payload, senderUserID, senderDeviceID)
+	if ackErr != nil {
+		return fmt.Errorf("edit-direct-message: emit ack: %w", ackErr)
+	}
 	return nil
 }
 
-// dispatchAsyncFanout runs the post-ack best-effort work: receiver
-// delivery + sender-companion sync. Sequential — see send handler's
-// equivalent for the concurrency-rationale doc.
-func (h *Handler) dispatchAsyncFanout(
-	ctx context.Context,
-	payload directmessage.EditDirectChatMessagePayload,
-	senderUserID, senderDeviceID string,
-) {
-	_ = h.dispatcher.Dispatch(ctx, h.buildDeliveryInput(payload, senderUserID, senderDeviceID))
-	_ = h.senderSync.Dispatch(ctx, h.buildSenderSyncInput(payload, senderUserID, senderDeviceID))
-}
-
-// buildDeliveryInput assembles the receiver-side fanout input from
-// the validated payload + session-derived sender identity.
+// buildDeliveryInput assembles the receiver-side input from the
+// validated payload + session-derived sender identity.
 // senderDeviceID comes from the authenticated session — never from
 // the inbound payload.
 func (h *Handler) buildDeliveryInput(
@@ -267,15 +244,10 @@ func (h *Handler) buildDeliveryInput(
 	}
 }
 
-// buildSenderSyncInput assembles the sender-companion fanout input.
-// Used in BOTH the blocked branch (sender's other devices still
-// receive the edit-sync) and the non-blocked post-ack fanout —
-// extracted to avoid duplicating the field literal across two call
-// sites that would otherwise drift independently.
-//
-// OriginatingDeviceID is the authenticated session's DeviceID; the
-// companion dispatcher uses it to exclude the device that issued
-// the edit from the fanout (it already has the edit locally).
+// buildSenderSyncInput assembles the sender-companion input, used in
+// both the blocked and the non-blocked branch. OriginatingDeviceID
+// (the session's device) is excluded from the companion rows/emits —
+// it already has the edit and receives the ack instead.
 func (h *Handler) buildSenderSyncInput(
 	payload directmessage.EditDirectChatMessagePayload,
 	senderUserID, senderDeviceID string,

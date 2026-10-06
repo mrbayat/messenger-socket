@@ -16,9 +16,24 @@ import (
 // per-service default timeout from config so callers without their own
 // deadline still get one.
 //
-// CURRENT CONSUMERS: Phase 3 device replay
-// (devicereplay.Service.LoadBatch) via devicesync / IDENTIFY /
-// DEVICE_SYNC_NEXT.
+// CURRENT CONSUMERS:
+//
+//   - LoadBatch: Phase 3 device replay (devicereplay.Service.LoadBatch)
+//     via devicesync / IDENTIFY / DEVICE_SYNC_NEXT.
+//   - AppendBatch: DIRECT_MESSAGE_SEND (directmessagesendpersist, with
+//     idempotency keys), EDIT_DIRECT_MESSAGE (editdirectmessagepersist,
+//     without keys), DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC
+//     (directmessagedeleteforeveryonepersist, without keys),
+//     DIRECT_MESSAGE_DELETE_FOR_ME_SYNC (directmessagedeleteformepersist,
+//     without keys), DIRECT_MESSAGE_DELETE_CHAT_SYNC
+//     (directmessagedeletechatpersist, without keys),
+//     DIRECT_MESSAGE_CLEAR_SYNC (directmessageclearpersist, stored as
+//     DIRECT_MESSAGE_CLEARED, without keys), PIN_CHAT_SYNC
+//     (pinchatsyncpersist, without keys), ARCHIVE_CHAT_SYNC
+//     (archivechatsyncpersist, without keys), user:sync:contacts
+//     (usersynccontacts, Kafka-triggered, without keys) and
+//     SESSION_LOGOUT (sessionlogout, Kafka-triggered, without keys).
+//     Every production device event now persists through AppendBatch.
 type DeviceEventStoreClient interface {
 	// LoadBatch returns one page of persisted device events whose
 	// device_seq is strictly greater than deviceEventSeq. HasMore is
@@ -27,6 +42,12 @@ type DeviceEventStoreClient interface {
 	// cursor the caller should advance to); see the upstream service
 	// contract for exact cursor semantics.
 	LoadBatch(ctx context.Context, deviceID string, deviceEventSeq int64) (LoadBatchResult, error)
+
+	// AppendBatch persists entries in one call and returns the
+	// store-assigned device_seq of each, in request order. The adapter
+	// does not validate the response length; callers that correlate
+	// results by index must check it.
+	AppendBatch(ctx context.Context, entries []deviceeventstore.AppendEntry) ([]deviceeventstore.AppendedEvent, error)
 }
 
 // LoadBatchResult is the clean-Go shape of LoadBatchResponse.

@@ -1,7 +1,5 @@
 package directmessage
 
-import "context"
-
 // Per-device message-count bounds for one DIRECT_MESSAGE_DELETE_FOR_ME_SYNC
 // request.
 const (
@@ -45,18 +43,16 @@ type DirectMessageDeleteForMeSyncPayload struct {
 // MIGRATION NOTE: the legacy DirectMessageDeletedForMeEvent type
 // (previously the fanout payload built by this flow's dispatcher
 // and emitted via response.Success) has been removed. The
-// delete-for-me-sync fanout now flows through the Phase 1
-// device-event substrate (eventdispatcher.Service) on the
+// delete-for-me tombstones are now persisted through DeviceEventStore
+// AppendBatch (directmessagedeleteformepersist) and emitted on the
 // project-standard "message" channel; the public wire payload type
 // is directmessagedeleteformesync.DirectMessageDeletedForMeWirePayload
-// (per-event, co-located with the handler / dispatcher).
+// (per-event, co-located with the fanout).
 //
 // What stays here: the inbound DTO + per-message item type +
-// validator interface + dispatcher interface + dispatch input + ACK
-// payload + count constants. The handler still emits the ACK on the
-// legacy "message" channel because ACKs are ephemeral protocol
-// confirmations, not persistent client state transitions — only the
-// latter belong on the substrate's device_seq-allocated path.
+// validator interface + dispatch input + ACK payload + count
+// constants. The ACK is not persisted: it is an ephemeral protocol
+// confirmation, not a persistent client state transition.
 //
 // Wire event name + existing wire fields (chatId + ciphertext +
 // senderDeviceId) are UNCHANGED from the pre-migration contract;
@@ -81,36 +77,19 @@ type DirectMessageDeleteForMeSyncValidator interface {
 }
 
 // DeleteForMeSyncDispatchInput is what the handler hands to the
-// dispatcher. Mirrors the shape SenderDeviceSyncInput uses but
-// narrower — the delete-for-me fanout carries no message metadata
-// (no MessageID, no MessageType, no Timestamp), only the
-// chatId and per-device ciphertexts.
+// persist orchestrator (directmessagedeleteformesync.Targets builds
+// the per-device rows from it). Narrower than SenderDeviceSyncInput —
+// the delete-for-me fanout carries no message metadata (no MessageID,
+// no MessageType, no Timestamp), only the chatId and per-device
+// ciphertexts. UserID (the authenticated user) owns every row.
 //
 // OriginatingDeviceID is the device that submitted the sync request
-// (the authenticated socket session's deviceId). The dispatcher MUST
-// skip any Messages[i] whose DeviceID matches this value — the
-// originating device already has the deletion locally; echoing it
-// back would be a redundant emit.
+// (the authenticated socket session's deviceId). Any Messages[i] whose
+// DeviceID matches this value is skipped — the originating device
+// already has the deletion locally.
 type DeleteForMeSyncDispatchInput struct {
 	UserID              string
 	OriginatingDeviceID string
 	ChatID              string
 	Messages            []DirectMessageDeleteForMeMessage
-}
-
-// DirectMessageDeleteForMeSyncDispatcher fans the per-device tombstone
-// ciphertexts out to the authenticated user's companion devices. One
-// emit per device (per-device payload via struct-copy-then-mutate);
-// originating device excluded; per-device failure isolation.
-//
-// Structurally a SIBLING of SenderDeviceSyncDispatcher: same fan-out
-// shape, narrower payload. Two distinct interfaces because the two
-// dispatchers carry different inputs and serve different concerns —
-// conflating them would bloat the surface and obscure intent.
-//
-// CURRENT PHASE: realtime-only. Offline-device persistence is a
-// future phase (see the TODO markers in the dispatcher
-// implementation).
-type DirectMessageDeleteForMeSyncDispatcher interface {
-	Dispatch(ctx context.Context, in DeleteForMeSyncDispatchInput) error
 }

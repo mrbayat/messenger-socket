@@ -36,10 +36,11 @@ const WireEventArchiveChatSync = "ARCHIVE_CHAT_SYNC"
 //
 // FIELD CHOICES (matching pin-chat's wire contract):
 //
-//   - deviceEventSeq (camelCase): per-device monotonic sequence
-//     the substrate allocates via Redis INCR. RENAMED from the
-//     substrate's internal `device_seq` (snake_case) at the
-//     transformer boundary.
+//   - deviceEventSeq (camelCase): the per-device sequence the
+//     DeviceEventStore assigned to this row in AppendBatch (the
+//     same seq replay returns). RENAMED from the substrate's
+//     internal `device_seq` (snake_case) at the transformer
+//     boundary.
 //
 //   - senderDeviceId: which of the user's devices initiated the
 //     archive. Lets each receiving companion device distinguish

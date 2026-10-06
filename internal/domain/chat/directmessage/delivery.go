@@ -1,8 +1,6 @@
 package directmessage
 
 import (
-	"context"
-
 	"socket-gateway-service/internal/domain/chat"
 )
 
@@ -16,15 +14,17 @@ import (
 // the sender-companion transformer in
 // internal/application/service/directmessagesendersync/wire.go also
 // imports — one struct, two transformers). The new struct adds
-// deviceEventSeq (the per-device monotonic sequence the substrate
-// allocates via Redis INCR); all 11 pre-existing fields and their
-// JSON tags are unchanged so the wire contract is preserved.
+// deviceEventSeq (the per-device sequence; for DIRECT_MESSAGE_SEND it
+// is assigned by the DeviceEventStore AppendBatch call); all 11
+// pre-existing fields and their JSON tags are unchanged so the wire
+// contract is preserved.
 
-// DeliveryDispatchInput is the dispatcher's input — everything
+// DeliveryDispatchInput is the receiver-side input — everything
 // needed to build per-device payloads, decoupled from the inbound
-// DTO. The dispatcher does NOT care about validation-only fields
-// (e.g., the upstream MessageID from DirectChatMessagePayload —
-// that becomes the sender's clientMessageId in the ack; the
+// DTO (directmessagedelivery.Targets consumes it). It does NOT carry
+// validation-only fields (e.g., the upstream MessageID from
+// DirectChatMessagePayload — that becomes the sender's
+// clientMessageId in the ack; the
 // MessageID HERE is the server-generated UUIDv7 from the response
 // builder, reused so receiver and sender correlate by the same id).
 type DeliveryDispatchInput struct {
@@ -65,30 +65,9 @@ type DeliveryDispatchInput struct {
 	// upstream (count within Min/MaxEnvelopesPerMessage, each
 	// entry has non-empty deviceId and ciphertext).
 	//
-	// The dispatcher receives the FULL slice — receiver envelopes
-	// AND sender-companion envelopes interleaved — and filters
-	// internally: this dispatcher iterates only IsSenderCompanion
-	// == false envelopes (routes them to receiver device rooms);
-	// the sibling SenderDeviceSyncDispatcher handles the inverse.
-	// Both dispatchers seeing the full slice and filtering in their
-	// own loops is zero-allocation routing (no intermediate
-	// partitioned slices on the hot path).
+	// The FULL slice — receiver envelopes AND sender-companion
+	// envelopes interleaved. directmessagedelivery.Targets keeps only
+	// IsSenderCompanion == false entries; directmessagesendersync
+	// handles the inverse.
 	Envelopes []MessageEnvelope
-}
-
-// DirectMessageDeliveryDispatcher fans out a DIRECT_MESSAGE_DELIVERED
-// event to each of the receiver's devices, with that device's
-// specific ciphertext, targeted at that device's per-device room.
-//
-// Best-effort contract: per-device emit failures are isolated
-// inside the implementation (logged/metricked but not propagated).
-// The dispatcher returns nil in the steady state; a non-nil return
-// is reserved for genuinely unexpected failures that the upstream
-// handler-wrapper (WithErrorRecovery) should translate into
-// INTERNAL_SERVER_ERROR for the sender. A single device's
-// transient adapter blip is NOT such a failure — receivers'
-// long-tail recovery is handled by the offline-sync TODO inside
-// the implementation.
-type DirectMessageDeliveryDispatcher interface {
-	Dispatch(ctx context.Context, in DeliveryDispatchInput) error
 }

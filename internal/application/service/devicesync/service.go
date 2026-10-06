@@ -4,10 +4,15 @@
 //
 // The two public methods correspond to the sync-lifecycle hooks:
 //
-//   - OnIdentify     — at IDENTIFY: detect sync requirement, emit the
-//     first replay batch.
+//   - OnIdentify     — at IDENTIFY: load the first page after the
+//     client's lastDeviceEventSeq; emit it only when non-empty.
 //   - EmitNextBatch  — at DEVICE_SYNC_NEXT: load + emit the next
-//     batch; log completion on hasMore=false.
+//     batch (always, even when empty); log completion on
+//     hasMore=false.
+//
+// The replay decision is DeviceEventStore-only: a device is behind
+// exactly when LoadBatch returns rows after its lastDeviceEventSeq.
+// No Redis counter is consulted.
 //
 // Realtime events that arrive while a device is replaying are NOT
 // buffered — the substrate's dispatcher delivers them directly. Offline
@@ -17,13 +22,11 @@ package devicesync
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/devicereplay"
-	"socket-gateway-service/internal/application/service/devicesequence"
 	"socket-gateway-service/internal/domain/event"
 )
 
@@ -44,19 +47,16 @@ type DeviceEventBatchData struct {
 // injected dependencies; safe for concurrent use across sockets.
 type Service struct {
 	replay   *devicereplay.Service
-	seq      *devicesequence.Service
 	dispatch dispatcher.Dispatcher
 }
 
 // NewService wires the sync service.
 func NewService(
 	replay *devicereplay.Service,
-	seq *devicesequence.Service,
 	dispatch dispatcher.Dispatcher,
 ) *Service {
 	return &Service{
 		replay:   replay,
-		seq:      seq,
 		dispatch: dispatch,
 	}
 }
@@ -64,38 +64,31 @@ func NewService(
 // OnIdentify is the sync hook called from the IDENTIFY handler
 // AFTER auth, room-join, and IDENTIFY_ACK emit.
 //
-// Decision tree:
+// One LoadBatch(deviceID, lastDeviceEventSeq) decides and serves:
 //
-//   - currentDeviceSeq ≤ lastDeviceEventSeq → no replay required;
-//     realtime dispatch already flows straight to the wire.
+//   - empty page → no replay required; nothing is emitted (an
+//     up-to-date device never receives an empty DEVICE_EVENT_BATCH
+//     at IDENTIFY).
 //
-//   - currentDeviceSeq > lastDeviceEventSeq → replay required: load +
-//     emit the first batch. Realtime dispatches during replay are
-//     delivered directly (not buffered).
+//   - non-empty page → emit it as the first DEVICE_EVENT_BATCH.
+//     The client drives later pages via DEVICE_SYNC_NEXT. Realtime
+//     dispatches during replay are delivered directly (not buffered).
 //
 // Fire-and-forget at the API level: returns nil even on replay
 // load failure (the failure path emits INTERNAL_SERVER_ERROR to
 // the originating socket; the client retries via reconnect).
 func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, lastDeviceEventSeq int64) error {
-	currentSeq, err := s.seq.GetCurrentSeq(ctx, deviceID)
+	batch, err := s.replay.LoadBatch(ctx, deviceID, lastDeviceEventSeq)
 	if err != nil {
-		slog.Error("devicesync: read current seq failed",
-			"category", "DEVICE_SYNC",
-			"deviceId", deviceID,
-			"error", err.Error(),
-		)
-		// Fail-open: treat as no-replay-needed; realtime proceeds.
-		// A transient Redis blip should not block IDENTIFY.
+		s.emitLoadFailure(ctx, socketID, deviceID, lastDeviceEventSeq, err)
 		return nil
 	}
 
-	fmt.Println("OnIdentify last device", "currentSeq :", currentSeq, "lastDeviceEventSeq : ", lastDeviceEventSeq)
-	if currentSeq <= lastDeviceEventSeq {
+	if len(batch.Events) == 0 {
 		slog.Info("devicesync: no replay required",
 			"category", "DEVICE_SYNC",
 			"deviceId", deviceID,
 			"lastDeviceEventSeq", lastDeviceEventSeq,
-			"currentSeq", currentSeq,
 		)
 		return nil
 	}
@@ -104,21 +97,16 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 		"category", "DEVICE_SYNC",
 		"deviceId", deviceID,
 		"lastDeviceEventSeq", lastDeviceEventSeq,
-		"currentSeq", currentSeq,
+		"count", len(batch.Events),
 	)
-	// Load + emit the first batch. Subsequent batches are
-	// pull-driven by the client (DEVICE_SYNC_NEXT).
-	s.EmitNextBatch(ctx, socketID, deviceID, lastDeviceEventSeq)
+	s.emitBatch(ctx, socketID, deviceID, lastDeviceEventSeq, batch)
 	return nil
 }
 
 // EmitNextBatch loads the next page via DeviceEventStore gRPC,
 // emits it via the originating socket, and (on hasMore=false) logs
-// replay completion.
-//
-// Called from:
-//   - OnIdentify (for the first batch).
-//   - DEVICE_SYNC_NEXT handler (for every subsequent batch).
+// replay completion. Called from the DEVICE_SYNC_NEXT handler; the
+// page is emitted even when empty (the next contract always answers).
 //
 // Errors are isolated inside this method — the caller's
 // fire-and-forget contract is preserved. On error: emit
@@ -127,18 +115,28 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 func (s *Service) EmitNextBatch(ctx context.Context, socketID, deviceID string, afterSeq int64) {
 	batch, err := s.replay.LoadBatch(ctx, deviceID, afterSeq)
 	if err != nil {
-		slog.Error("devicesync: load batch failed",
-			"category", "DEVICE_SYNC",
-			"deviceId", deviceID,
-			"afterSeq", afterSeq,
-			"error", err.Error(),
-		)
-		// The client surfaces the INTERNAL_SERVER_ERROR and the SDK
-		// reconnects to re-drive replay.
-		_ = s.dispatch.EmitLocal(ctx, socketID, response.SuccessEmpty(event.InternalServerError))
+		s.emitLoadFailure(ctx, socketID, deviceID, afterSeq, err)
 		return
 	}
+	s.emitBatch(ctx, socketID, deviceID, afterSeq, batch)
+}
 
+// emitLoadFailure logs a LoadBatch failure and emits
+// INTERNAL_SERVER_ERROR to the originating socket. The client
+// surfaces it and the SDK reconnects to re-drive replay.
+func (s *Service) emitLoadFailure(ctx context.Context, socketID, deviceID string, afterSeq int64, err error) {
+	slog.Error("devicesync: load batch failed",
+		"category", "DEVICE_SYNC",
+		"deviceId", deviceID,
+		"afterSeq", afterSeq,
+		"error", err.Error(),
+	)
+	_ = s.dispatch.EmitLocal(ctx, socketID, response.SuccessEmpty(event.InternalServerError))
+}
+
+// emitBatch emits one loaded page as DEVICE_EVENT_BATCH and logs
+// replay completion on hasMore=false.
+func (s *Service) emitBatch(ctx context.Context, socketID, deviceID string, afterSeq int64, batch devicereplay.Batch) {
 	wirePayload := response.Success(event.DeviceEventBatch, DeviceEventBatchData{
 		Events:  batch.Events,
 		NextSeq: batch.NextSeq,

@@ -30,23 +30,6 @@ func (d *stubDeregistrar) Handle(_ context.Context, id routing.SocketID) {
 	d.mu.Unlock()
 }
 
-type stubAsync struct {
-	mu       sync.Mutex
-	runCount int
-}
-
-func (a *stubAsync) Run(func(ctx context.Context)) {
-	a.mu.Lock()
-	a.runCount++
-	a.mu.Unlock()
-}
-
-func (a *stubAsync) count() int {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.runCount
-}
-
 type publishCall struct {
 	subject string
 	data    []byte
@@ -93,22 +76,18 @@ type harness struct {
 	svc      *Service
 	sessions socketsession.SocketSessionStore
 	dereg    *stubDeregistrar
-	async    *stubAsync
-	pub   *stubPublisher
-	admin *stubAdminDevices
+	pub      *stubPublisher
+	admin    *stubAdminDevices
 }
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
 	sessions := socketsession.NewSocketSessionStore()
 	dereg := &stubDeregistrar{}
-	async := &stubAsync{}
 	pub := &stubPublisher{}
 	admin := &stubAdminDevices{}
-	// checkpoint is nil: the async stub never executes the submitted closure,
-	// so the nil *devicecheckpoint.Service is never dereferenced.
-	svc := NewService(sessions, dereg, async, pub, DeviceOfflineSubject(testSubject), nil, admin)
-	return &harness{svc, sessions, dereg, async, pub, admin}
+	svc := NewService(sessions, dereg, pub, DeviceOfflineSubject(testSubject), admin)
+	return &harness{svc, sessions, dereg, pub, admin}
 }
 
 func (h *harness) withSession(role string) {
@@ -144,7 +123,6 @@ func TestDisconnect_MissingSessionIsNoop(t *testing.T) {
 	h.svc.Handle(testSocketID)
 	assert.Empty(t, h.dereg.calls, "no deregister for an unauthenticated disconnect")
 	assert.Empty(t, h.pub.calls)
-	assert.Equal(t, 0, h.async.count())
 }
 
 func TestDisconnect_MobileSuccessFullCleanup(t *testing.T) {
@@ -158,9 +136,6 @@ func TestDisconnect_MobileSuccessFullCleanup(t *testing.T) {
 
 	// Directed-routing deregister.
 	assert.Equal(t, []routing.SocketID{testSocketID}, h.dereg.calls)
-
-	// Checkpoint scheduled on the async pool.
-	assert.Equal(t, 1, h.async.count())
 
 	// NATS device-offline published with identity payload.
 	require.Len(t, h.pub.calls, 1)
@@ -212,6 +187,5 @@ func TestDisconnect_InactiveSkipsPresenceOffline(t *testing.T) {
 	h.svc.Handle(testSocketID)
 
 	assert.Equal(t, []routing.SocketID{testSocketID}, h.dereg.calls, "routing cleanup still runs")
-	assert.Equal(t, 1, h.async.count(), "checkpoint still scheduled")
 	assert.Empty(t, h.pub.calls, "never-online background socket must not emit offline")
 }

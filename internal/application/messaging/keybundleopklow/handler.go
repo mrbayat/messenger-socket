@@ -6,9 +6,9 @@
 // EPHEMERAL semantics — load-bearing:
 //
 //   - NO device-event substrate involvement. The handler does NOT
-//     call eventdispatcher.Service, does NOT allocate a device_seq
-//     via devicesequence, does NOT publish to the device-event-store
-//     persistence pipeline. None of that.
+//     call eventdispatcher.Service, does NOT obtain a device_seq,
+//     does NOT persist through DeviceEventStore AppendBatch. None
+//     of that.
 //   - NO DeviceEventStore write. NO device_event row. NO replay-pipeline
 //     entry.
 //   - JUST port.Emitter.EmitToRoom — the project's thin

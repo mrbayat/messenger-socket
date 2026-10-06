@@ -1,20 +1,26 @@
-# معماری فعلی `DIRECT_MESSAGE_SEND` و سیستم `seq` در dispatcher
+# معماری `DIRECT_MESSAGE_SEND` و سیستم `seq`
 
 > هدف این سند: توضیح **دقیق پیاده‌سازی فعلی** (نه طراحی ایده‌آل) تا مبنای بازطراحی معماری باشد.
-> هر جا رفتار کد با کامنت‌های داخل کد فرق دارد، در بخش «ناسازگاری‌ها» آمده است.
+>
+> **وضعیت: فاز ۱۳.** مسیر `DIRECT_MESSAGE_SEND` (فاز ۱)، `EDIT_DIRECT_MESSAGE` (فاز ۲، بخش ۶.۵)، `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` (فاز ۳، بخش ۶.۶)، `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` (فاز ۴، بخش ۶.۷)، `DIRECT_MESSAGE_DELETE_CHAT_SYNC` (فاز ۵، بخش ۶.۸)، `DIRECT_MESSAGE_CLEAR_SYNC` (فاز ۶، بخش ۶.۹)، `PIN_CHAT_SYNC` (فاز ۷، بخش ۶.۱۰)، `ARCHIVE_CHAT_SYNC` (فاز ۸، بخش ۶.۱۱)، `user:sync:contacts` (فاز ۹، بخش ۶.۱۲، از کافکا) و `SESSION_LOGOUT` (فاز ۱۰، بخش ۶.۱۳، از کافکا) با یک `AppendBatch` روی `device-event-store` persist می‌شوند و seq را از store می‌گیرند. مسیر قدیمی `eventdispatcher.DispatchToDevices` (Redis INCR + Kafka publish به `device-event-store`) در فاز ۱۱ **حذف شد**: `EmitAssigned` تنها مسیر emit است و dispatcher دیگر به Redis یا Kafka وابسته نیست. checkpoint هنگام disconnect (topic `device-check-point`) در فاز ۱۲ **حذف شد** (بخش ۸.۸). از فاز ۱۳ تصمیم replay در IDENTIFY فقط از store است (`LoadBatch` بعد از `lastDeviceEventSeq`) و شمارنده‌ی Redis نه نوشته می‌شود نه خوانده (بخش ۸.۷).
 
 ---
 
 ## ۱. خلاصه در چند خط
 
 - کلاینت `DIRECT_MESSAGE_SEND` را با **یک ciphertext برای هر دستگاه** (حداکثر ۵ envelope) می‌فرستد.
-- گیت‌وی پیام را **هیچ‌جا به‌عنوان «پیام» ذخیره نمی‌کند**. تنها ذخیره‌سازی، نسخه‌ی **per-device** آن در `device-event-store` (از طریق Kafka) است.
-- به فرستنده بلافاصله `DIRECT_MESSAGE_SEND_RESPONSE` (ack) برمی‌گردد. این ack **seq ندارد**.
-- بعد از ack دو fan-out جدا انجام می‌شود:
-  1. **Receiver delivery** ← رویداد `DIRECT_MESSAGE_DELIVERED` به دستگاه‌های گیرنده.
-  2. **Sender sync** ← رویداد `DIRECT_MESSAGE_SYNC` به دستگاه‌های دیگرِ خودِ فرستنده.
-- هر fan-out از `eventdispatcher.DispatchToDevices` رد می‌شود. این تابع برای **هر دستگاه** یک `seq` اختصاصی از Redis می‌گیرد (`INCR device_seq:{deviceId}`). بعد رویداد را **ناهمزمان** روی Kafka می‌نویسد و **همزمان** به‌صورت realtime به دستگاه route می‌کند.
-- دستگاهی که آفلاین بوده، در `IDENTIFY` مقدار `lastDeviceEventSeq` خودش را می‌فرستد. اگر از seq فعلی Redis عقب‌تر باشد، رویدادهای جاافتاده با `DEVICE_EVENT_BATCH` / `DEVICE_SYNC_NEXT` از `device-event-store` (gRPC `LoadBatch`) replay می‌شوند.
+- ترتیب کار در گیت‌وی:
+
+```text
+validate → block check → یک AppendBatch → اگر موفق بود: ack → emit موازی با seq برگشتی از store
+```
+
+- **یک RPC** (`AppendBatch`) همه‌ی مقصدها را یک‌جا persist می‌کند: دستگاه‌های گیرنده (`DIRECT_MESSAGE_DELIVERED`) و دستگاه‌های companion فرستنده (`DIRECT_MESSAGE_SYNC`). store برای هر ردیف `device_seq` را خودش می‌سازد و برمی‌گرداند.
+- **ack** (`DIRECT_MESSAGE_SEND_RESPONSE`) فقط **بعد از** persist موفق فرستاده می‌شود. اگر `AppendBatch` شکست بخورد، ack موفق نمی‌رود و هیچ emit‌ای هم انجام نمی‌شود. کلاینت `INTERNAL_SERVER_ERROR` می‌گیرد و دوباره می‌فرستد.
+- **برای این مسیر نه Redis INCR زده می‌شود، نه Kafka.**
+- `deviceEventSeq` روی wire همان seqی است که store برای replay نگه داشته است.
+- شکل wire کلاینت (`DIRECT_MESSAGE_SEND_RESPONSE`، `DIRECT_MESSAGE_DELIVERED`، `DIRECT_MESSAGE_SYNC`) **تغییری نکرده است**.
+- دستگاهی که آفلاین بوده، در `IDENTIFY` مقدار `lastDeviceEventSeq` را می‌فرستد و رویدادهای جاافتاده با `DEVICE_EVENT_BATCH` / `DEVICE_SYNC_NEXT` از store (gRPC `LoadBatch`) replay می‌شوند. تصمیم «replay لازم است یا نه» هم با همان `LoadBatch` گرفته می‌شود: صفحه‌ی خالی یعنی دستگاه عقب نیست (بخش ۸.۷).
 
 ---
 
@@ -26,32 +32,58 @@
 | Validator | `internal/application/service/directmessagevalidator/validator.go` |
 | DTO ورودی | `internal/domain/chat/directmessage/` (`DirectChatMessagePayload`) |
 | سازنده‌ی ack | `internal/application/service/directmessageresponse/builder.go` |
-| Receiver fan-out | `internal/application/service/directmessagedelivery/{dispatcher.go,wire.go}` |
-| Sender-sync fan-out | `internal/application/service/directmessagesendersync/{dispatcher.go,wire.go}` |
+| **Orchestrator (persist + emit)** | `internal/application/service/directmessagesendpersist/service.go` |
+| Receiver: targets + emit | `internal/application/service/directmessagedelivery/{dispatcher.go,wire.go}` |
+| Sender-sync: targets + emit | `internal/application/service/directmessagesendersync/{dispatcher.go,wire.go}` |
+| Edit: handler | `internal/interfaces/socketio/handler/directchat/editdirectmessage/handler.go` |
+| **Edit: orchestrator (persist + emit)** | `internal/application/service/editdirectmessagepersist/service.go` |
+| Edit: receiver / sender-sync (targets + emit) | `internal/application/service/{editdirectmessagedelivery,editdirectmessagesendersync}/{dispatcher.go,wire.go}` |
+| Delete-for-everyone: handler | `internal/interfaces/socketio/handler/directchat/directmessagedeleteforeveryonesync/handler.go` |
+| **Delete-for-everyone: orchestrator (persist + emit)** | `internal/application/service/directmessagedeleteforeveryonepersist/service.go` |
+| Delete-for-everyone: targets + emit (هر دو سمت) | `internal/application/service/directmessagedeleteforeveryonesync/{dispatcher.go,wire.go}` |
+| Delete-for-me: handler | `internal/interfaces/socketio/handler/directchat/directmessagedeleteformesync/handler.go` |
+| **Delete-for-me: orchestrator (persist + emit)** | `internal/application/service/directmessagedeleteformepersist/service.go` |
+| Delete-for-me: targets + emit (فقط companionها) | `internal/application/service/directmessagedeleteformesync/{dispatcher.go,wire.go}` |
+| Delete-chat: handler | `internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync/handler.go` |
+| **Delete-chat: orchestrator (persist + emit)** | `internal/application/service/directmessagedeletechatpersist/service.go` |
+| Delete-chat: targets + emit (فقط companionها) | `internal/application/service/directmessagedeletechatsync/{dispatcher.go,wire.go}` |
+| Clear: handler | `internal/interfaces/socketio/handler/directchat/directmessageclearsync/handler.go` |
+| **Clear: orchestrator (persist + emit)** | `internal/application/service/directmessageclearpersist/service.go` |
+| Clear: targets + emit (فقط companionها) | `internal/application/service/directmessageclearsync/{dispatcher.go,wire.go}` |
+| Pin: handler | `internal/interfaces/socketio/handler/directchat/pinchatsync/handler.go` (دامین: `internal/domain/chat/pinchat`) |
+| **Pin: orchestrator (persist + emit)** | `internal/application/service/pinchatsyncpersist/service.go` |
+| Pin: targets + emit (فقط companionها) | `internal/application/service/pinchatsync/{dispatcher.go,wire.go}` |
+| Archive: handler | `internal/interfaces/socketio/handler/directchat/archivechatsync/handler.go` (دامین: `internal/domain/chat/archivechat`) |
+| **Archive: orchestrator (persist + emit)** | `internal/application/service/archivechatsyncpersist/service.go` |
+| Archive: targets + emit (فقط companionها) | `internal/application/service/archivechatsync/{dispatcher.go,wire.go}` |
+| Contacts: هندلر کافکا (`user-contacts-updated`) | `internal/application/messaging/usercontactsupdated/handler.go` |
+| **Contacts: resolve + persist + emit** | `internal/application/service/usersynccontacts/{service.go,wire.go}` (پورت: `internal/domain/contact.SyncFanOut`) |
+| Logout: هندلر کافکا (`user.sessions.logout_requested`) | `internal/application/messaging/usersessionslogoutrequested/handler.go` |
+| **Logout: persist + emit + nudge** | `internal/application/service/sessionlogout/{service.go,wire.go}` (پورت: `internal/domain/session.LogoutFanOut`) |
+| Emit با seq ازپیش‌تعیین‌شده | `internal/application/service/eventdispatcher/dispatcher.go` (`EmitAssigned`؛ برای emit تک‌کاربره `EmitAssignedTargets`) |
+| AppendBatch مشترک (یک RPC + چک طول و `deviceId` به ترتیب) | `internal/application/service/deviceeventappend/correlate.go` (`Correlate`) |
+| قرارداد proto | `proto/device_event_store/v1/device_event_store.proto` (`AppendBatch`، `LoadBatch`) |
+| پورت store | `internal/application/port/device_event_store_client.go` |
+| شکل‌های domain برای append | `internal/domain/deviceeventstore/append.go` |
+| کلاینت gRPC | `internal/infrastructure/grpc/client/device_event_store/client.go` |
+| سیاست retry برای هر RPC | `internal/infrastructure/grpc/method/idempotency.go` |
 | Push notification | `internal/application/service/directmessagenotification/` |
-| **Substrate / seq** | `internal/application/service/eventdispatcher/dispatcher.go` |
-| تخصیص seq | `internal/application/service/devicesequence/service.go` |
-| Redis INCR pipeline | `internal/infrastructure/cache/redis/client.go` (`IncrBatchValues`) |
-| Kafka persist | `internal/application/service/deviceeventstorepublisher/publisher.go` |
-| Envelope / payloadها / کلید Redis | `internal/domain/deviceevent/types.go` |
 | Replay | `internal/application/service/devicereplay/service.go` |
 | Sync orchestration | `internal/application/service/devicesync/service.go` |
 | رجیستری transformer برای replay | `cmd/gateway/providers.go` (`provideWireTransformerRegistry`) |
 | `DEVICE_SYNC_NEXT` | `internal/interfaces/socketio/handler/syncdevice/devicesyncnext/handler.go` |
 | hook در IDENTIFY | `internal/interfaces/socketio/identify/identify.go` |
-| Checkpoint هنگام disconnect | `internal/application/service/devicecheckpoint/service.go` |
 | Routing | `internal/application/routing/dispatcher/dispatcher.go` (`RouteToDevice`) |
-
 ---
 
-## ۳. قرارداد Wire
+## ۳. قرارداد Wire (بدون تغییر برای کلاینت)
 
 ### ۳.۱ ورودی: `DIRECT_MESSAGE_SEND` (کلاینت ← سرور)
 
 ```json
 {
   "messageId": "<uuidv7 کلاینت>",
-  "messageType": "TEXT | ...",
+  "messageType": "text | ...",
   "replyToMessageId": "<uuidv7>?",
   "isForward": false,
   "chatId": "<chatId>",
@@ -67,29 +99,33 @@
 - `isSenderCompanion=false` یعنی این envelope برای یکی از دستگاه‌های **گیرنده** است.
 - `isSenderCompanion=true` یعنی برای یکی از دستگاه‌های **دیگرِ خودِ فرستنده** است.
 - سرور لیست دستگاه‌ها را **خودش حساب نمی‌کند**. هر دستگاهی که کلاینت envelope برایش بفرستد، همان مقصد است.
+- `messageId` کلاینت همان `clientMessageId` است و **پیشوند کلید idempotency** هم هست. کلاینت باید در resend همان مقدار را بفرستد.
 
 ### ۳.۲ Ack: `DIRECT_MESSAGE_SEND_RESPONSE` (فقط به همان socket فرستنده)
 
 ```json
-{ "event": "DIRECT_MESSAGE_SEND_RESPONSE", "status": "...",
+{ "event": "DIRECT_MESSAGE_SEND_RESPONSE", "status": "success",
   "data": { "chatId": "...", "messageId": "<UUIDv7 سرور>", "clientMessageId": "<messageId کلاینت>", "canSeen": true } }
 ```
 
-- `messageId` را **سرور** می‌سازد (`ids.NewMessageID()`). `clientMessageId` همان id کلاینت است.
-- این ack از مسیر `EmitLocal` می‌رود، **نه** از substrate. پس `deviceEventSeq` ندارد، persist نمی‌شود و replay هم نمی‌شود.
+- **فقط بعد از `AppendBatch` موفق** فرستاده می‌شود. ack موفق یعنی پیام durable شده است.
+- `messageId` را **سرور** می‌سازد (`ids.NewMessageID()`).
+- با `EmitLocal` می‌رود و `deviceEventSeq` ندارد. دستگاه فرستنده (originating) هیچ ردیف persist‌شده‌ای نمی‌گیرد.
 
 ### ۳.۳ گیرنده: `DIRECT_MESSAGE_DELIVERED`
 
 ```json
-{ "event": "DIRECT_MESSAGE_DELIVERED", "status": "...",
+{ "event": "DIRECT_MESSAGE_DELIVERED", "status": "success",
   "data": { "deviceEventSeq": 42, "messageId": "...", "messageType": "...", "replyToMessageId": "...?",
             "isForward": false, "chatId": "...", "timestamp": <serverTimestamp>, "receiverUserId": "...",
             "senderUserId": "...", "senderDeviceId": "...", "displayName": "...?", "ciphertext": "..." } }
 ```
 
+`deviceEventSeq` = همان `device_seq` که `AppendBatch` برای این دستگاه برگردانده است.
+
 ### ۳.۴ دستگاه‌های دیگر فرستنده: `DIRECT_MESSAGE_SYNC`
 
-همان فیلدهای بالا، **بدون** `displayName` و **به‌علاوه‌ی** `canSeen`.
+همان فیلدهای بالا، **بدون** `displayName` و **به‌علاوه‌ی** `canSeen`. `deviceEventSeq` از store می‌آید.
 
 > `timestamp` خروجی همیشه **زمان سرور** است (`time.Now().UnixMilli()` در handler). `timestamp` کلاینت فقط در validation چک می‌شود (≠ 0) و بعد دور ریخته می‌شود.
 
@@ -103,62 +139,55 @@ sequenceDiagram
     participant S as دستگاه فرستنده (A1)
     participant H as Handler (directmessagesend)
     participant B as UserBlockService
-    participant D as Receiver Dispatcher
-    participant N as Notification Processor
-    participant SS as SenderSync Dispatcher
-    participant ED as eventdispatcher.DispatchToDevices
-    participant R as Redis (device_seq:*)
-    participant K as Kafka (device-event-store)
+    participant P as directmessagesendpersist
+    participant ST as device-event-store (gRPC)
+    participant ED as eventdispatcher.EmitAssigned
     participant RT as Directed Routing
     participant RX as دستگاه‌های گیرنده (B1,B2)
     participant A2 as دستگاه دیگر فرستنده (A2)
+    participant N as Notification Processor
 
     S->>H: DIRECT_MESSAGE_SEND
     H->>H: decode + validate (3 لایه)
     H->>H: session(socketID) → userId, deviceId, displayName
-    H->>H: Build ack (messageId=UUIDv7 سرور, canSeen=true)
+    H->>H: Build ack (messageId=UUIDv7 سرور, canSeen=true) + serverTimestamp
     H->>B: IsBlocked(receiver, sender)  [fail-open]
+    Note over H: blocked → canSeen=false و هیچ ردیف گیرنده‌ای ساخته نمی‌شود
 
-    alt گیرنده فرستنده را block کرده
-        H->>SS: Dispatch(canSeen=false)
-        SS->>ED: DispatchToDevices([A2], DIRECT_MESSAGE_SYNC)
-        ED->>R: INCR pipeline
-        ED-->>K: publish (async)
-        ED->>RT: RouteToDevice(A2)
-        H->>S: ack (canSeen=false)
-    else حالت عادی
-        H->>S: ack (canSeen=true)
-        H->>D: Dispatch
-        D->>ED: DispatchToDevices([B1,B2], DIRECT_MESSAGE_DELIVERED)
-        ED->>R: INCR device_seq:B1, device_seq:B2 (یک round-trip)
-        par به ازای هر دستگاه (goroutine)
-            ED-->>K: publish(B1, seq) (async, detached)
-            ED->>RT: RouteToDevice(B1)
-            RT->>RX: DIRECT_MESSAGE_DELIVERED{deviceEventSeq}
-        and
-            ED-->>K: publish(B2, seq) (async)
-            ED->>RT: RouteToDevice(B2)
+    H->>P: Persist(input)
+    alt هیچ target معتبری نیست
+        P-->>H: Persisted{} (بدون RPC)
+    else
+        P->>ST: AppendBatch([B1 DELIVERED, B2 DELIVERED, A2 SYNC])
+        alt خطا یا پاسخ ناهماهنگ
+            ST-->>P: error
+            P-->>H: error
+            H-->>S: INTERNAL_SERVER_ERROR (از طریق WithErrorRecovery)
+            Note over H,S: نه ack موفق، نه emit، نه notification
+        else موفق
+            ST-->>P: [{B1,42},{B2,17},{A2,100}] به ترتیب entries
         end
-        ED-->>D: wg.Wait() (فقط emitها، نه persistها)
-        H->>N: Process (async روی AsyncRunner)
-        H->>SS: Dispatch(canSeen=true)
-        SS->>ED: DispatchToDevices([A2], DIRECT_MESSAGE_SYNC)
-        ED->>R: INCR device_seq:A2
-        ED-->>K: publish (async)
+    end
+
+    H->>S: ack (canSeen)
+    H->>P: Emit(persisted)
+    par گیرنده‌ها (اگر blocked نباشد)
+        P->>ED: EmitAssigned([B1,B2], DELIVERED, seqs)
+        ED->>RT: RouteToDevice(B1/B2)
+        RT->>RX: DIRECT_MESSAGE_DELIVERED{deviceEventSeq از store}
+    and companionها
+        P->>ED: EmitAssigned([A2], SYNC, seqs)
         ED->>RT: RouteToDevice(A2)
         RT->>A2: DIRECT_MESSAGE_SYNC{deviceEventSeq, canSeen}
+    end
+    opt فقط اگر blocked نباشد
+        H->>N: Process (async روی AsyncRunner)
     end
 ```
 
 ---
 
 ## ۵. Handler گام‌به‌گام
-
-```164:285:internal/interfaces/socketio/handler/directchat/directmessagesend/handler.go
-func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
-	// ... decode → validate → session → Build → IsBlocked → branch ...
-}
-```
 
 1. **Decode**: آرگومان اول می‌تواند string، `[]byte` یا object باشد. اگر decode شکست بخورد ← `BAD_REQUEST`.
 2. **Validate** (سه لایه، در `directmessagevalidator`):
@@ -168,256 +197,362 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
      - `chatid.Validate`.
      - `timestamp != 0`.
    - **لایه‌ی ۲ (envelopeها):**
-     - تعداد بین ۱ و ۵ (`MinEnvelopesPerMessage` / `MaxEnvelopesPerMessage`).
+     - تعداد بین ۱ و ۵.
      - `deviceId` هر envelope uuidv7 باشد.
      - `ciphertext` غیرخالی، حداکثر 65536 و base64 باشد.
-   - **لایه‌ی ۳:** strategyهای per-type. هر ۹ مورد فعلاً stub هستند و `nil` برمی‌گردانند.
+   - **لایه‌ی ۳:** strategyهای per-type. هر ۹ مورد فعلاً stub هستند.
    - هر خطا ← `BAD_REQUEST`.
-3. **Session**: `UserID`، `DeviceID` و `DisplayName` از session ذخیره‌شده‌ی socket خوانده می‌شوند. این مقادیر هرگز از payload نمی‌آیند.
+3. **Session**: `UserID`، `DeviceID` و `DisplayName` از session ذخیره‌شده‌ی socket خوانده می‌شوند، هرگز از payload.
 4. **ساخت ack**: `messageId` سرور (UUIDv7)، `clientMessageId` و `canSeen=true`.
 5. **`serverTimestamp`** = `time.Now().UnixMilli()`.
-6. **Block check**: `IsBlocked(receiverUserId, senderUserId)` یعنی «آیا گیرنده فرستنده را block کرده؟». این چک **fail-open** است: اگر سرویس block خطا بدهد، پیام فرستاده می‌شود.
-7. **شاخه‌ی Block** (خط‌های ۲۶۳ تا ۲۶۵):
-   - `envelope.Data.CanSeen = false`.
-   - `senderSync.Dispatch(...)` اجرا می‌شود، پس دستگاه‌های دیگر فرستنده پیام را با `canSeen=false` می‌گیرند.
-   - ack با `canSeen=false` به فرستنده می‌رود.
-   - **هیچ چیزی به گیرنده نمی‌رسد** و notification هم نیست.
-   - فرستنده نمی‌فهمد block شده؛ فقط فلگ `canSeen` را می‌بیند.
-8. **شاخه‌ی عادی**:
-   - `EmitLocal(ack)`. این تنها جایی است که خطا به caller برمی‌گردد.
-   - بعد `dispatchAsyncFanout` اجرا می‌شود. با وجود اسمش، **ترتیبی و روی همان goroutine handler** اجرا می‌شود:
-     1. `dispatcher.Dispatch` (receiver delivery). همزمان است و منتظر `wg.Wait()` همه‌ی emitهای گیرنده می‌ماند.
-     2. `notification.Process`. داخل خودش async است.
-     3. `senderSync.Dispatch`.
-   - در آخر `metrickit.MessageSent`.
+6. **Block check**: `IsBlocked(receiverUserId, senderUserId)` یعنی «آیا گیرنده فرستنده را block کرده؟». **fail-open** است. اگر blocked باشد ← `canSeen=false`.
+7. **Persist** (`directmessagesendpersist.Persist`): یک `AppendBatch` برای همه‌ی targetها (بخش ۶). خطا ← handler خطا برمی‌گرداند و wrapper پیام `INTERNAL_SERVER_ERROR` می‌فرستد. جزئیات gRPC به کلاینت نمی‌رسد.
+8. **Ack**: `EmitLocal(ack)` به socket فرستنده.
+9. **Emit** (`directmessagesendpersist.Emit`): emit گیرنده‌ها و companionها **موازی** است و منتظر هر دو می‌ماند. best-effort است، چون رویدادها durable هستند و replay جبران می‌کند. حتی اگر ack شکست بخورد، emit انجام می‌شود.
+10. **فقط در حالت non-blocked:** `notification.Process` (async) و `metrickit.MessageSent`.
+11. اگر ack شکست خورده باشد، در انتها خطا برمی‌گردد ← `INTERNAL_SERVER_ERROR`.
 
-> نکته: چون sender-sync **بعد از** `wg.Wait()` گیرنده اجرا می‌شود، تأخیر رسیدن `DIRECT_MESSAGE_SYNC` به دستگاه‌های دیگر فرستنده به سرعت routing دستگاه‌های گیرنده وابسته است.
+### شاخه‌ی Block
+
+- برای گیرنده **ردیف و emit ساخته نمی‌شود**.
+- برای companionها ردیف `DIRECT_MESSAGE_SYNC` با `canSeen=false` persist می‌شود.
+- ack با `canSeen=false` می‌رود و فقط `DIRECT_MESSAGE_SYNC` emit می‌شود. notification فرستاده نمی‌شود.
+- اگر companion‌ای نباشد: **RPC زده نمی‌شود** و فقط ack با `canSeen=false` می‌رود.
 
 ---
 
-## ۶. Receiver Delivery (`directmessagedelivery`)
+## ۶. Orchestrator: `directmessagesendpersist`
 
-- روی `envelopes` حلقه می‌زند و `IsSenderCompanion=true` و envelopeهای خالی را **رد می‌کند**.
-- برای هر دستگاه گیرنده یک `PayloadBuilder` (closure) می‌سازد که `DirectMessageDeliveredPayload` برمی‌گرداند. بین دستگاه‌ها **فقط `Ciphertext` فرق دارد**.
-- این را صدا می‌زند:
+### ۶.۱ چه ردیف‌هایی persist می‌شوند
 
-```go
-DispatchToDevices(ctx, deviceIDs, deviceevent.EventTypeDirectMessageDelivered, builders, &DispatchOptions{
-    Transformer:   toDirectMessageDeliveredWirePayload,
-    DeviceUserIDs: UniformDeviceUserIDs(deviceIDs, in.ReceiverUserID),
-})
+target‌ها را دو پکیج می‌سازند: `directmessagedelivery.Targets` و `directmessagesendersync.Targets`. این دو پکیج فقط payload، transformer و emit را دارند و دیگر `DispatchToDevices` را صدا نمی‌زنند.
+
+**گیرنده** (`IsSenderCompanion=false`، `deviceId` و `ciphertext` غیرخالی، فقط اگر blocked نباشد):
+
+| فیلد | مقدار |
+|---|---|
+| `device_id` | `envelope.deviceId` |
+| `user_id` | `receiverUserId` |
+| `event_type` | `DIRECT_MESSAGE_DELIVERED` |
+| `payload` | `json.Marshal(DirectMessageDeliveredPayload)` |
+| `idempotency_key` | `{clientMessageId}:{deviceId}:DIRECT_MESSAGE_DELIVERED` |
+
+**companion** (`IsSenderCompanion=true`، غیرخالی، **به‌جز originating device**):
+
+| فیلد | مقدار |
+|---|---|
+| `device_id` | `envelope.deviceId` |
+| `user_id` | `senderUserId` |
+| `event_type` | `DIRECT_MESSAGE_SYNC` |
+| `payload` | `json.Marshal(DirectMessageSyncPayload)` (با `canSeen`) |
+| `idempotency_key` | `{clientMessageId}:{deviceId}:DIRECT_MESSAGE_SYNC` |
+
+- ترتیب entries: اول گیرنده‌ها به ترتیب envelope، بعد companionها.
+- `payload` همان JSON struct **داخلی** است که decoderهای replay در `directmessagedelivery/wire.go` و `directmessagesendersync/wire.go` می‌فهمند. envelope wire یعنی `{event,status,data}` **ذخیره نمی‌شود** و `deviceEventSeq` هم داخل payload نیست.
+- اگر یک `deviceId` در یک نقش تکرار شود، **اولین envelope** نگه داشته می‌شود تا هر دستگاه دقیقاً یک ردیف و یک کلید داشته باشد.
+- اگر یک `deviceId` هم گیرنده باشد و هم companion (که نباید پیش بیاید)، دو entry با event_type و کلید متفاوت ساخته می‌شود.
+- اگر هیچ entry‌ای نباشد ← RPC زده نمی‌شود.
+
+### ۶.۲ پاسخ `AppendBatch`
+
+- طبق قرارداد، پاسخ به **همان ترتیب entries** است. match بر اساس **ایندکس آرایه** انجام می‌شود، نه فقط `device_id`.
+- اگر طول پاسخ با طول درخواست برابر نباشد ← خطا.
+- اگر `device_id` در ایندکس i با entry i یکی نباشد ← خطا.
+- در هر دو حالت ack موفق و emit انجام نمی‌شود.
+- seq هر ردیف روی `Target.Seq` ثبت می‌شود و بعد `EmitAssigned` همان را به‌عنوان `deviceEventSeq` می‌فرستد.
+
+### ۶.۳ Idempotency و retry
+
+- کلید `{clientMessageId}:{deviceId}:{eventType}` است. `clientMessageId` همان `messageId` کلاینت است و در resend ثابت می‌ماند، پس store ردیف تکراری نمی‌سازد.
+- `idempotency_key` در قرارداد store **اختیاری** مانده است و فقط send آن را پر می‌کند.
+- interceptor retry در گیت‌وی، `AppendBatch` را **non-idempotent** حساب می‌کند (`method/idempotency.go`). یعنی فقط روی `Unavailable` retry می‌شود، چون کلید برای callerهای دیگر اختیاری است. resend سمت کلاینت با همان کلیدها امن است.
+
+### ۶.۴ Emit (`eventdispatcher.EmitAssigned`)
+
+- تنها متد emit روی `eventdispatcher.Service` است (`DispatchToDevices` در فاز ۱۱ حذف شد). `NewService` فقط routing Dispatcher را می‌گیرد.
+- **INCR نمی‌زند و به Kafka publish نمی‌کند**؛ اصلاً به Redis یا Kafka وابستگی ندارد.
+- برای هر دستگاه یک envelope با `DeviceSeq` ورودی می‌سازد و همان `Transformer` و `RouteToDevice` قبلی را اجرا می‌کند. اگر `userID` خالی باشد، route نمی‌شود.
+- هر دستگاه goroutine خودش را دارد. فراخوانی گیرنده‌ها و companionها هم در `directmessagesendpersist.Emit` موازی است. sender-sync دیگر پشت `Wait` گیرنده‌ها نمی‌ماند.
+
+### ۶.۵ `EDIT_DIRECT_MESSAGE` (فاز ۲)
+
+edit دقیقاً همین الگو را دارد و از orchestrator جدای `editdirectmessagepersist` استفاده می‌کند:
+
+```text
+validate → block check → یک AppendBatch → اگر موفق بود: ack → emit موازی با seq برگشتی از store
 ```
 
-- `DeviceUserIDs` الزامی است. بدون آن، persist **skip** می‌شود (بخش ۹.۵).
+- **edit هم persist-اول است.** ack (`EDIT_DIRECT_MESSAGE_RESPONSE`، همان `{chatId, messageId}` کلاینت، بدون id جدید) فقط بعد از `AppendBatch` موفق می‌رود. شکست store ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit.
+- **بدون idempotency key.** `idempotency_key` برای همه‌ی ردیف‌های edit خالی است. تکرار درخواست، یا retry کلاینت بعد از خطا، **عمداً ردیف و seq تازه** می‌سازد. کلید send به edit ربطی ندارد.
+- برای این مسیر هم نه Redis INCR زده می‌شود، نه Kafka.
 
-## ۷. Sender Sync (`directmessagesendersync`)
+| نقش | شرط | `user_id` | `event_type` (store) | wire |
+|---|---|---|---|---|
+| گیرنده | `IsSenderCompanion=false`، فقط وقتی block نیست | گیرنده | `DIRECT_MESSAGE_EDITED` | `EDIT_DIRECT_MESSAGE` (با `senderUserId`) |
+| companion | `IsSenderCompanion=true`، به‌جز originating | فرستنده | `EDIT_DIRECT_MESSAGE_SYNC` | `EDIT_DIRECT_MESSAGE_SYNC` (بدون `senderUserId`) |
 
-- فقط envelopeهایی را می‌گیرد که `IsSenderCompanion=true` دارند. `OriginatingDeviceID` (همان دستگاهی که پیام را فرستاده) **حذف** می‌شود، چون آن دستگاه ack گرفته است.
-- payload آن `DirectMessageSyncPayload{DirectMessageDeliveredPayload, CanSeen}` است، با `SenderDeviceID = OriginatingDeviceID` و **بدون** `DisplayName`.
-- event type آن `EventTypeDirectMessageSync` و `DeviceUserIDs = SenderUserID` است.
-- decoder این نوع در replay، `CanSeen` را **از قبل `true`** می‌گذارد، تا رویدادهایی که قبل از اضافه شدن این فیلد persist شده‌اند `canSeen=true` replay شوند.
+- `event_type` در store enum داخلی substrate است، **نه** اسم wire گیرنده. رجیستری replay روی `DIRECT_MESSAGE_EDITED` ثبت شده است.
+- payload هر دو نقش JSON همان `deviceevent.DirectMessageEditedPayload` است، نه envelope `{event,status,data}`.
+- block ⇒ فقط ردیف‌های companion. اگر companionی نماند، RPC زده نمی‌شود و فقط ack می‌رود. ack در هر دو حالت یکسان است تا block لو نرود.
+- deviceId تکراری در یک نقش ⇒ فقط اولی persist می‌شود. پاسخ با ایندکس تطبیق داده می‌شود و طول یا `device_id` ناجور خطاست.
+- retry interceptor برای `AppendBatch` فقط روی `Unavailable` است. چون edit کلید ندارد، در حالت نادری که درخواست واقعاً به store رسیده باشد، این retry هم یک ردیف اضافه می‌سازد که برای edit پذیرفته است.
 
-## ۸. Notification (`directmessagenotification`)
+### ۶.۶ `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` (فاز ۳)
 
-- روی `AsyncRunner` (worker pool مشترک) اجرا می‌شود و هیچ هزینه‌ای روی hot path ندارد.
-- شرط ارسال: دستگاه **اصلی (موبایل)** گیرنده آفلاین باشد، یعنی کلید `admin:online-device:{userID}` وجود نداشته باشد.
-- اگر lookup حضور خطا بدهد ← **fail-as-online**، یعنی push فرستاده نمی‌شود.
-- خروجی آن یک push `chat:direct:new` از طریق Kafka است.
+همان الگوی edit، با orchestrator جدای `directmessagedeleteforeveryonepersist`:
+
+```text
+validate → session → یک AppendBatch → اگر موفق بود: ack {chatId} → emit با seq برگشتی از store
+```
+
+- **persist قبل از ack.** ack (`DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC_ACK` با `{chatId}`) فقط بعد از `AppendBatch` موفق می‌رود. شکست store ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit tombstone. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (قبلاً فقط warn بود).
+- **بدون idempotency key.** retry یعنی tombstone دوباره با seq تازه. کلاینت می‌تواند برای همان chat/ciphertext آخرین `deviceEventSeq` را نگه دارد.
+- **block check ندارد** (مثل قبل).
+- نه Redis INCR، نه Kafka.
+
+| نقش | شرط | `user_id` | `event_type` (store) |
+|---|---|---|---|
+| گیرنده | `isSenderCompanion=false`، `receiverId` غیرخالی | `receiverId` payload | `DIRECT_MESSAGE_DELETED_FOR_EVERYONE` |
+| companion | `isSenderCompanion=true`، به‌جز originating | کاربر session | `DIRECT_MESSAGE_DELETED_FOR_EVERYONE` |
+
+- **یک** `event_type` و **یک** wire (`DIRECT_MESSAGE_DELETED_FOR_EVERYONE` با `{deviceEventSeq, chatId, ciphertext, senderId, senderDeviceId}`) برای هر دو سمت. `isSenderCompanion` فقط سمت سرور است.
+- payload ذخیره‌شده JSON همان `DirectMessageDeletedForEveryonePayload` است (`ChatID`، `SenderID` = کاربر session، `SenderDeviceID` = دستگاه originating، `Ciphertext`).
+- حذف originating **فقط** برای companion است. گیرنده‌ای که همان رشته‌ی deviceId را دارد حذف نمی‌شود، چون deviceId per-user است.
+- entry با deviceId یا ciphertext خالی، یا بدون user (companion بدون session user، گیرنده بدون `receiverId`) رد می‌شود. اگر مقصدی نماند، RPC زده نمی‌شود و فقط ack می‌رود.
+- تکرار یک جفت (user، deviceId) ⇒ فقط اولی persist می‌شود. یک گیرنده و یک companion با deviceId یکسان دو دستگاه متفاوت‌اند و هر دو persist می‌شوند.
+- پاسخ با ایندکس تطبیق داده می‌شود و طول یا `device_id` ناجور خطاست.
+- emit با `DeviceUserIDs` per-device انجام می‌شود (هر دستگاه با user خودش route می‌شود). فقط اگر گیرنده و companion deviceId یکسان داشته باشند، emit در دو فراخوانی موازی `EmitAssigned` شکسته می‌شود، چون mapهای `EmitAssigned` روی deviceId کلید دارند.
+
+### ۶.۷ `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` (فاز ۴)
+
+همان الگوی delete-for-everyone، با orchestrator جدای `directmessagedeleteformepersist`. گیرنده‌ی چت در این event نیست و فقط دستگاه‌های دیگر خود کاربر (companionها) مقصدند:
+
+```text
+validate → session → یک AppendBatch → اگر موفق بود: ack {chatId} → emit با seq برگشتی از store
+```
+
+- **persist قبل از ack.** ack (`DIRECT_MESSAGE_DELETE_FOR_ME_SYNC_ACK` با `{chatId}`) فقط بعد از `AppendBatch` موفق می‌رود. شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (قبلاً فقط warn بود).
+- **بدون idempotency key.** retry یعنی ردیف تازه با seq تازه (dedupe نداریم).
+- **block check ندارد** (مثل قبل).
+- نه Redis INCR، نه Kafka.
+
+| نقش | شرط | `user_id` | `event_type` (store) |
+|---|---|---|---|
+| companion | هر entry در `messages`، به‌جز originating | کاربر session | `DIRECT_MESSAGE_DELETED_FOR_ME` |
+
+- `user_id` همیشه کاربر session است. اگر session user خالی باشد هیچ مقصدی ساخته نمی‌شود (مسیر قدیم هم برای user خالی چیزی route/publish نمی‌کرد).
+- payload ذخیره‌شده JSON همان `DirectMessageDeletedForMePayload` است (`ChatID`، `SenderDeviceID` = دستگاه originating، `Ciphertext`). wire تغییری نکرده: `DIRECT_MESSAGE_DELETED_FOR_ME` با `{deviceEventSeq, chatId, ciphertext, senderDeviceId}`.
+- entry با `deviceId == session.DeviceID` (originating)، یا deviceId یا ciphertext خالی، رد می‌شود. اگر مقصدی نماند، RPC زده نمی‌شود و فقط ack می‌رود.
+- تکرار deviceId ⇒ فقط اولی persist می‌شود.
+- پاسخ با ایندکس تطبیق داده می‌شود و طول یا `device_id` ناجور خطاست.
+- emit با `UniformDeviceUserIDs(..., session.UserID)` انجام می‌شود، چون همه‌ی مقصدها مال یک کاربرند.
+
+### ۶.۸ `DIRECT_MESSAGE_DELETE_CHAT_SYNC` (فاز ۵)
+
+همان الگوی delete-for-me، با orchestrator جدای `directmessagedeletechatpersist`. سه تفاوت دارد: inbound یک **آرایه‌ی سطح‌بالا** است (`[{deviceId, ciphertext}, ...]`، بدون object و بدون `chatId`)، ack خالی است (`{}`)، و payload هم `chatId` ندارد چون chat داخل ciphertext است:
+
+```text
+validate → session → یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
+```
+
+- **persist قبل از ack.** ack (`DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` با `{}`) فقط بعد از `AppendBatch` موفق می‌رود. شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (قبلاً فقط warn بود).
+- **بدون idempotency key.** retry یعنی ردیف تازه با seq تازه (dedupe نداریم).
+- **بدون `chatId`** روی inbound، ack، wire و store. قرارداد کلاینت عوض نشده.
+- **block check ندارد** (مثل قبل).
+- نه Redis INCR، نه Kafka.
+
+| نقش | شرط | `user_id` | `event_type` (store) |
+|---|---|---|---|
+| companion | هر آیتم آرایه، به‌جز originating | کاربر session | `DIRECT_MESSAGE_CHAT_DELETED` |
+
+- `user_id` همیشه کاربر session است. اگر session user خالی باشد هیچ مقصدی ساخته نمی‌شود.
+- payload ذخیره‌شده JSON همان `DirectMessageChatDeletedPayload` است (`SenderDeviceID` = دستگاه originating، `Ciphertext`). wire تغییری نکرده: `DIRECT_MESSAGE_CHAT_DELETED` با `{deviceEventSeq, ciphertext, senderDeviceId}`.
+- آیتم با `deviceId == session.DeviceID` (originating)، یا deviceId یا ciphertext خالی، رد می‌شود. اگر مقصدی نماند، RPC زده نمی‌شود و فقط ack `{}` می‌رود.
+- تکرار deviceId ⇒ فقط اولی persist می‌شود.
+- پاسخ با ایندکس تطبیق داده می‌شود و طول یا `device_id` ناجور خطاست.
+- emit با `UniformDeviceUserIDs(..., session.UserID)` انجام می‌شود.
+
+### ۶.۹ `DIRECT_MESSAGE_CLEAR_SYNC` (فاز ۶)
+
+همان الگوی delete-chat (inbound آرایه‌ی سطح‌بالا بدون `chatId`، ack خالی `{}`) با orchestrator جدای `directmessageclearpersist`:
+
+```text
+validate → session → یک clearedAt برای کل batch → یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
+```
+
+**دو اسم متفاوت، عمداً:**
+
+| لایه | رشته |
+|---|---|
+| inbound، ack (`…_ACK`) و `event` روی wire | `DIRECT_MESSAGE_CLEAR_SYNC` |
+| `event_type` در store / substrate و کلید registry برای replay | `DIRECT_MESSAGE_CLEARED` (`EventTypeDirectMessageCleared`) |
+
+- **persist قبل از ack.** ack (`DIRECT_MESSAGE_CLEAR_SYNC_ACK` با `{}`) فقط بعد از `AppendBatch` موفق می‌رود. شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (قبلاً فقط warn بود).
+- **بدون idempotency key.** retry یعنی ردیف تازه با seq تازه (و `clearedAt` تازه).
+- **بدون `chatId`** روی inbound، ack، wire و store. **block check ندارد.** نه Redis INCR، نه Kafka.
+- payload ذخیره‌شده JSON همان `DirectMessageClearedPayload` است: `{senderDeviceId, ciphertext, clearedAt}`. `clearedAt` یک `UnixMilli` واحد برای همه‌ی ردیف‌های یک درخواست است و **فقط در store** می‌ماند. transformer آن را روی wire نمی‌فرستد، پس wire همان سه فیلد قبلی است: `{deviceEventSeq, senderDeviceId, ciphertext}` (در realtime و replay یکسان).
+- `user_id` همیشه کاربر session است. اگر session user خالی باشد هیچ مقصدی ساخته نمی‌شود.
+- آیتم originating و آیتم با deviceId یا ciphertext خالی رد می‌شود. اگر مقصدی نماند، RPC زده نمی‌شود و فقط ack `{}` می‌رود.
+- تکرار deviceId ⇒ فقط اولی persist می‌شود. پاسخ با ایندکس تطبیق داده می‌شود و ناجوری خطاست.
+- emit با `UniformDeviceUserIDs(..., session.UserID)` انجام می‌شود.
+
+### ۶.۱۰ `PIN_CHAT_SYNC` (فاز ۷)
+
+کپی clear با orchestrator جدای `pinchatsyncpersist` (دامین در `pinchat`، نه `directmessage`). inbound آرایه‌ی سطح‌بالا بدون `chatId` است و ack خالی `{}`:
+
+```text
+validate → session → یک pinnedAt برای کل batch → یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
+```
+
+- **برخلاف clear، یک اسم:** inbound، `event_type` در store (`deviceevent.EventTypeChatPinned`) و `event` روی wire همه `PIN_CHAT_SYNC` هستند. ack هم `PIN_CHAT_SYNC_ACK` است.
+- **persist قبل از ack.** شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (قبلاً فقط warn بود).
+- **بدون idempotency key.** retry یعنی ردیف تازه با seq تازه (و `pinnedAt` تازه).
+- **بدون `chatId`.** **block check ندارد.** نه Redis INCR، نه Kafka.
+- payload ذخیره‌شده JSON همان `ChatPinnedPayload` است: `{senderDeviceId, ciphertext, pinnedAt}`. `pinnedAt` یک `UnixMilli` واحد برای همه‌ی ردیف‌های یک درخواست است و **فقط در store** می‌ماند. wire همان سه فیلد است: `{deviceEventSeq, senderDeviceId, ciphertext}` (در realtime و replay یکسان).
+- `user_id` همیشه کاربر session است. اگر session user خالی باشد هیچ مقصدی ساخته نمی‌شود.
+- آیتم originating و آیتم با deviceId یا ciphertext خالی رد می‌شود. اگر مقصدی نماند، RPC زده نمی‌شود و فقط ack `{}` می‌رود.
+- تکرار deviceId ⇒ فقط اولی persist می‌شود. پاسخ با ایندکس تطبیق داده می‌شود و ناجوری خطاست.
+- emit با `UniformDeviceUserIDs(..., session.UserID)` انجام می‌شود.
+
+### ۶.۱۱ `ARCHIVE_CHAT_SYNC` (فاز ۸)
+
+کپی pin با orchestrator جدای `archivechatsyncpersist` (دامین در `archivechat`). inbound آرایه‌ی سطح‌بالا بدون `chatId` است و ack خالی `{}`:
+
+```text
+validate → session → یک archivedAt برای کل batch → یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
+```
+
+- **یک اسم:** inbound، `event_type` در store (`deviceevent.EventTypeChatArchived`) و `event` روی wire همه `ARCHIVE_CHAT_SYNC` هستند. ack هم `ARCHIVE_CHAT_SYNC_ACK` است.
+- **persist قبل از ack.** شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (emit قبلش انجام می‌شود).
+- **بدون idempotency key.** retry یعنی ردیف تازه با seq تازه (و `archivedAt` تازه).
+- **بدون `chatId`.** **block check ندارد.** نه Redis INCR، نه Kafka.
+- payload ذخیره‌شده JSON همان `ChatArchivedPayload` است: `{senderDeviceId, ciphertext, archivedAt}`. `archivedAt` یک `UnixMilli` واحد برای همه‌ی ردیف‌های یک درخواست است و **فقط در store** می‌ماند. wire همان سه فیلد است: `{deviceEventSeq, senderDeviceId, ciphertext}` (در realtime و replay یکسان).
+- `user_id` همیشه کاربر session است. اگر session user خالی باشد هیچ مقصدی ساخته نمی‌شود.
+- آیتم originating و آیتم با deviceId یا ciphertext خالی رد می‌شود. اگر مقصدی نماند، RPC زده نمی‌شود و فقط ack `{}` می‌رود.
+- تکرار deviceId ⇒ فقط اولی persist می‌شود. پاسخ با ایندکس تطبیق داده می‌شود و ناجوری خطاست.
+- emit با `UniformDeviceUserIDs(..., session.UserID)` انجام می‌شود.
+
+### ۶.۱۲ `user:sync:contacts` (فاز ۹)
+
+این event از سوکت نمی‌آید. trigger آن topic کافکای `user-contacts-updated` است: `usercontactsupdated.Handler` envelope را decode و validate می‌کند و `contact.SyncFanOut.FanOut(userID, excludedDeviceID, contacts)` را صدا می‌زند. persist داخل خود `usersynccontacts` است (پکیج persist جدا ندارد) و ack سوکتی وجود ندارد:
+
+```text
+GetOtherUserDeviceIDs → فیلتر خالی/تکراری → یک AppendBatch → اگر موفق بود: EmitAssigned با seq برگشتی از store
+```
+
+- **یک اسم:** `event_type` در store (`deviceevent.EventTypeUserSyncContacts`) و `event` روی wire هر دو `user:sync:contacts` هستند.
+- لیست دستگاه‌ها از `GetOtherUserDeviceIDs(userID, excludedDeviceID)` می‌آید؛ دستگاه originating (`env.Data.DeviceID`) همان‌جا حذف می‌شود. deviceId خالی رد می‌شود و تکرار ⇒ فقط اولی.
+- **یک payload برای همه:** ciphertext per-device ندارد. payload ذخیره‌شده JSON همان `UserSyncContactsPayload` (`{contacts: [...]}`) است، یک بار marshal و برای همه‌ی ردیف‌ها کپی می‌شود. wire بدون تغییر: `{deviceEventSeq, contacts}` و اگر لیست nil باشد `contacts: []` (در realtime و replay یکسان).
+- `user_id` همان `userID` آرگومان `FanOut` است. **بدون idempotency key**؛ پیام تکراری کافکا ردیف تازه با seq تازه می‌سازد. نه Redis INCR، نه Kafka.
+- اگر مقصدی نماند، RPC زده نمی‌شود و `nil` برمی‌گردد.
+- خطای lookup دستگاه ⇒ بدون persist و emit، خطا برمی‌گردد. خطای `AppendBatch` یا پاسخ ناجور (طول یا device_id ایندکس‌به‌ایندکس) ⇒ بدون emit، خطا برمی‌گردد (قبلاً خطای `DispatchToDevices` بلعیده می‌شد).
+- **⚠️ retry کافکا هنوز وجود ندارد:** commit policy فعلی runner (`internal/infrastructure/messaging/kafka/runner.go`) offset را **همیشه** mark می‌کند، پس خطای برگشتی فقط لاگ می‌شود و پیام skip می‌شود. تا وقتی آن policy retry/DLQ نگیرد، شکست store یعنی از دست رفتن این event.
+- emit با `UniformDeviceUserIDs(..., userID)` و best-effort است؛ ردیف‌ها durable هستند و شکست emit با replay جبران می‌شود.
+
+### ۶.۱۳ `SESSION_LOGOUT` (فاز ۱۰)
+
+این event هم از سوکت نمی‌آید. trigger آن topic کافکای `user.sessions.logout_requested` است: `usersessionslogoutrequested.Handler` envelope را decode و validate می‌کند (userId خالی، devices خالی و item خالی رد می‌شوند؛ بدون تغییر) و `session.LogoutFanOut.FanOut(userID, devices)` را صدا می‌زند. persist داخل خود `sessionlogout` است و ack سوکتی وجود ندارد:
+
+```text
+فیلتر devices → یک AppendBatch → اگر موفق بود: EmitAssigned با seq برگشتی از store → DevicesChangedFanOut (user:update:devices)
+```
+
+- **یک اسم:** `event_type` در store (`deviceevent.EventTypeSessionLogout`) و `event` روی wire هر دو `SESSION_LOGOUT` هستند.
+- لیست دستگاه‌ها **از payload کافکا** است، نه از query. originating حذف نمی‌شود؛ همان deviceهایی که باید logout شوند. deviceId خالی (بعد از TrimSpace) رد می‌شود و تکرار ⇒ فقط اولی.
+- payload ذخیره‌شده JSON همان `SessionLogoutPayload{}` یعنی `{}` است، یک بار marshal و برای همه کپی می‌شود. wire بدون تغییر: `{deviceEventSeq}` (در realtime و replay یکسان).
+- `user_id` همان `userID` آرگومان `FanOut` است. **بدون idempotency key**؛ پیام تکراری کافکا ردیف تازه با seq تازه می‌سازد. نه Redis INCR، نه Kafka.
+- **`user:update:devices` substrate نیست** (بدون seq، بدون persist، بدون replay). فقط ترتیبش عوض شد: بعد از persist و emit موفق زده می‌شود، یا وقتی بعد از فیلتر هیچ مقصدی نمانده (در این حالت RPC زده نمی‌شود).
+- **امضای `FanOut` حالا `error` برمی‌گرداند.** خطای `AppendBatch` یا پاسخ ناجور ⇒ بدون emit، **بدون** `user:update:devices`، و خطا تا هندلر کافکا بالا می‌رود (هندلر wrap می‌کند). قبلاً خطای `DispatchToDevices` بلعیده می‌شد و هندلر بعد از validate همیشه `nil` برمی‌گرداند.
+- **⚠️ همان محدودیت contacts:** runner کافکا offset را همیشه mark می‌کند، پس خطای برگشتی فعلاً فقط لاگ می‌شود و retry واقعی (که persist و nudge را با هم تکرار کند) تا تغییر آن policy اتفاق نمی‌افتد.
+- emit با `UniformDeviceUserIDs(..., userID)` و best-effort است.
+
+---
+
+## ۷. Notification (`directmessagenotification`)
+
+- فقط در حالت non-blocked و **بعد از persist موفق** صدا زده می‌شود.
+- روی `AsyncRunner` اجرا می‌شود و هیچ هزینه‌ای روی hot path ندارد.
+- شرط ارسال: دستگاه **اصلی (موبایل)** گیرنده آفلاین باشد (`admin:online-device:{userID}` وجود نداشته باشد).
+- اگر lookup حضور خطا بدهد ← fail-as-online، یعنی push فرستاده نمی‌شود.
 - **هیچ ارتباطی با seq ندارد.**
 
 ---
 
-## ۹. ⭐ سیستم `seq` در dispatcher (بخش اصلی)
+## ۸. ⭐ سیستم `seq`
 
-### ۹.۱ مفهوم seq
+### ۸.۱ مفهوم seq
 
 - **`seq` برای هر دستگاه است**: نه برای هر چت، نه برای هر کاربر، نه برای هر پیام.
-- هر دستگاه یک شمارنده‌ی یکنوا (monotonic) دارد که **همه‌ی نوع رویدادها** (`DIRECT_MESSAGE_DELIVERED`، `DIRECT_MESSAGE_SYNC`، edit، delete، clear، `usercontactsupdated`، logout و ...) در آن مشترک‌اند.
-- پس **یک پیام روی دستگاه‌های مختلف seq متفاوت دارد**. مثلاً روی B1 مقدار ۴۲ و روی B2 مقدار ۱۷.
+- **یک پیام روی دستگاه‌های مختلف seq متفاوت دارد**. مثلاً روی B1 مقدار ۴۲ و روی B2 مقدار ۱۷.
 - seq فقط برای این است که هر دستگاه بداند «تا کجای log خودم را دیده‌ام». ترتیب سراسری یا ترتیب پیام‌های یک چت را نشان **نمی‌دهد**.
 - در wire با نام `deviceEventSeq`، در envelope داخلی با نام `DeviceSeq` و در store با نام `device_seq` می‌آید.
 
-### ۹.۲ تخصیص seq در Redis
+### ۸.۲ دو منبع seq در فاز ۱
 
-- **کلید:** `deviceevent.DeviceSeqKey(id)` ← `"device_seq:{deviceID}"`.
+| مسیر | منبع seq | persist | emit |
+|---|---|---|---|
+| `DIRECT_MESSAGE_SEND` (DELIVERED / SYNC) | **store** (`AppendBatch`) | همان RPC، **قبل از** ack | `EmitAssigned` بعد از ack |
+| `EDIT_DIRECT_MESSAGE` (EDITED / EDIT_SYNC) | **store** (`AppendBatch`، بدون کلید) | همان RPC، **قبل از** ack | `EmitAssigned` بعد از ack |
+| `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` (DELETED_FOR_EVERYONE) | **store** (`AppendBatch`، بدون کلید) | همان RPC، **قبل از** ack | `EmitAssigned` بعد از ack |
+| `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` (DELETED_FOR_ME) | **store** (`AppendBatch`، بدون کلید) | همان RPC، **قبل از** ack | `EmitAssigned` بعد از ack |
+| `DIRECT_MESSAGE_DELETE_CHAT_SYNC` (CHAT_DELETED) | **store** (`AppendBatch`، بدون کلید) | همان RPC، **قبل از** ack | `EmitAssigned` بعد از ack |
+| `DIRECT_MESSAGE_CLEAR_SYNC` (store: CLEARED) | **store** (`AppendBatch`، بدون کلید) | همان RPC، **قبل از** ack | `EmitAssigned` بعد از ack |
+| `PIN_CHAT_SYNC` | **store** (`AppendBatch`، بدون کلید) | همان RPC، **قبل از** ack | `EmitAssigned` بعد از ack |
+| `ARCHIVE_CHAT_SYNC` | **store** (`AppendBatch`، بدون کلید) | همان RPC، **قبل از** ack | `EmitAssigned` بعد از ack |
+| `user:sync:contacts` (از کافکا) | **store** (`AppendBatch`، بدون کلید) | همان RPC، **قبل از** emit (ack ندارد) | `EmitAssigned` بعد از persist |
+| `SESSION_LOGOUT` (از کافکا) | **store** (`AppendBatch`، بدون کلید) | همان RPC، **قبل از** emit (ack ندارد) | `EmitAssigned` بعد از persist، سپس `user:update:devices` |
+### ۸.۳ seq در مسیر send (store)
 
-```412:414:internal/domain/deviceevent/types.go
-func DeviceSeqKey(deviceID string) string {
-	return fmt.Sprintf("device_seq:%s", deviceID)
-}
-```
+- seq را **store** هنگام `AppendBatch` تخصیص می‌دهد. گیت‌وی هیچ شمارنده‌ای برای این مسیر ندارد.
+- persist **قبل از** ack و emit است. پس هر `deviceEventSeq` که کلاینت می‌بیند، در store وجود دارد.
+- شکست RPC ← هیچ emit‌ای انجام نمی‌شود. از دید گیت‌وی gap ایجاد نمی‌شود. اینکه store در صورت شکست seq مصرف می‌کند یا نه، به پیاده‌سازی store بستگی دارد.
 
-- `devicesequence.GetNextSeqBatch(ctx, deviceIDs)`:
-  - برای هر دستگاه یک کلید می‌سازد. `deviceID` خالی ← خطا.
-  - `cache.IncrBatchValues(keys)` را صدا می‌زند: یک **Redis pipeline** شامل یک `INCR` برای هر کلید، در **یک round-trip**.
-  - طول نتیجه را چک می‌کند و `map[deviceID]seq` برمی‌گرداند.
-- **ویژگی‌های مهم:**
-  - **pipeline است، نه `MULTI/EXEC`.** هر `INCR` به‌تنهایی atomic است، ولی کل batch تراکنش نیست. این مشکلی ایجاد نمی‌کند، چون هر کلید مستقل است.
-  - **اولین `INCR` مقدار ۱ برمی‌گرداند.** seq از ۱ شروع می‌شود و ۰ یعنی «هیچ رویدادی نبوده».
-  - **TTL ندارد.** برای هر دستگاهی که تا حالا وجود داشته، یک کلید برای همیشه می‌ماند.
-  - **منبع حقیقت شمارنده فقط Redis است.** اگر Redis داده‌اش را از دست بدهد (flush یا failover بدون persistence)، شمارنده دوباره از ۱ شروع می‌شود (بخش ۱۱).
-- `GetCurrentSeq(deviceID)` یک `GET` ساده است و اگر کلید نباشد ۰ برمی‌گرداند. فقط در IDENTIFY (تشخیص نیاز به replay) و checkpoint استفاده می‌شود.
+### ۸.۴ شمارنده‌ی قدیمی Redis — حذف شد
 
-### ۹.۳ `DispatchToDevices` قدم‌به‌قدم
+- **فاز ۱۱:** مسیر نوشتن حذف شد: `DispatchToDevices`، `devicesequence.GetNextSeqBatch` (pipeline از `INCR`)، Kafka publish به topic `device-event-store` (`publishToStore`، پکیج `deviceeventstorepublisher`، `messaging.TopicDeviceEventStore` و DTO `deviceeventstore.Message`). store از قبل این topic را نمی‌خواند.
+- **فاز ۱۲:** checkpoint هنگام disconnect که این شمارنده را می‌خواند حذف شد (بخش ۸.۸).
+- **فاز ۱۳:** IDENTIFY دیگر این شمارنده را نمی‌خواند (بخش ۸.۷). پکیج `devicesequence` و helper کلید `deviceevent.DeviceSeqKey` حذف شدند.
+- کلیدهای `device_seq:{deviceID}` موجود در Redis پاک نشده‌اند، ولی هیچ کدی دیگر آن‌ها را نمی‌خواند یا نمی‌نویسد.
 
-```211:309:internal/application/service/eventdispatcher/dispatcher.go
-func (s *Service) DispatchToDevices(
-	ctx context.Context,
-	deviceIDs []string,
-	eventType deviceevent.EventType,
-	payloadBuilders map[string]PayloadBuilder,
-	options *DispatchOptions,
-) error {
-	if len(deviceIDs) == 0 {
-		return nil
-	}
+### ۸.۵ Delivery (Directed Routing)
 
-	seqMap, err := s.seq.GetNextSeqBatch(ctx, deviceIDs)
-	if err != nil {
-		// ... log ...
-		return nil
-	}
-	// ... now / createdAtMs / metadata ...
-	var wg stdsync.WaitGroup
-	for _, deviceID := range deviceIDs {
-		// ... missing seq / missing builder → warn + continue ...
-		userID := userIDFor(options, deviceID)
-		wg.Add(1)
-		go func(deviceID, userID string, seq int64, builder PayloadBuilder) {
-			// ... recover ...
-			envelope := deviceevent.DeviceEvent{ DeviceSeq: seq, EventType: eventType, Payload: builder(), Metadata: metadata, CreatedAt: createdAtMs }
-			s.publishToStoreAsync(ctx, deviceID, userID, envelope, now)
-			wire, ok := buildWirePayload(envelope, options)
-			if !ok { return }
-			s.deliver(ctx, userID, deviceID, envelope, wire)
-		}(deviceID, userID, seq, builder)
-	}
-	wg.Wait()
-	return nil
-}
-```
+- `RouteToDevice` با `(userID, deviceID)` از **Connection Registry** socketهای زنده را پیدا می‌کند و روی inbox نودِ صاحب socket publish می‌کند.
+- اگر دستگاه **آفلاین** باشد: یک `slog.Warn` ثبت می‌شود، `MissReporter` گزارش می‌دهد و خطا برنمی‌گردد. بازیابی **فقط** با replay در اتصال بعدی است.
 
-ترتیب دقیق:
+### ۸.۶ مثال عددی (مسیر send)
 
-1. **لیست خالی** ← `return nil`.
-2. **تخصیص seq دسته‌ای**: `GetNextSeqBatch`. اگر خطا بدهد ← فقط log و `return nil`. **کل رویداد برای همه‌ی دستگاه‌ها دور ریخته می‌شود**: نه persist، نه emit. فرستنده قبلاً ack گرفته است.
-3. `now`، `createdAtMs` و `metadata` **یک‌بار** برای کل batch ساخته می‌شوند.
-4. برای هر دستگاه:
-   - اگر seq یا builder نداشت ← warn و رد شدن. **seq آن دستگاه مصرف شده ولی رویدادی برایش نیست**، پس یک gap دائمی ایجاد می‌شود.
-   - `userID` از `options.DeviceUserIDs[deviceID]` خوانده می‌شود.
-   - یک **goroutine جدا** با `recover` اجرا می‌شود:
-     1. ساخت envelope داخلی `DeviceEvent{DeviceSeq, EventType, Payload: builder(), Metadata, CreatedAt}`.
-     2. **`publishToStoreAsync`**: یک goroutine **دیگر** و detached (`context.WithoutCancel`) برای Kafka.
-     3. **`buildWirePayload`**: اگر `Transformer` تعریف شده باشد خروجی آن، وگرنه `response.Success(eventType, envelope)`. اگر transformer مقدار `nil` برگرداند ← emit نمی‌شود، ولی persist قبلاً spawn شده است.
-     4. **`deliver`** ← `RouteToDevice(userID, deviceID, wire)`. اگر `userID` خالی باشد، route نمی‌شود.
-5. **`wg.Wait()`** فقط منتظر goroutineهای emit می‌ماند. goroutineهای persist ممکن است بعد از return هنوز در حال اجرا باشند.
-6. **همیشه `nil` برمی‌گرداند.** caller هیچ‌وقت از شکست خبردار نمی‌شود.
+- کاربر A دستگاه A1 (فرستنده) و A2 را دارد. کاربر B دستگاه B1 و B2 را دارد.
+- A1 پیامی با `clientMessageId = c-1` و envelopeهای `{B1, B2, A2(companion), A1(companion)}` می‌فرستد.
 
-### ۹.۴ Envelope داخلی در برابر wire
+| قدم | خروجی |
+|---|---|
+| `AppendBatch` | entries به ترتیب: `B1/DELIVERED (c-1:B1:DIRECT_MESSAGE_DELIVERED)`، `B2/DELIVERED`، `A2/SYNC (c-1:A2:DIRECT_MESSAGE_SYNC)`. A1 حذف شده است. |
+| پاسخ store | `[{B1,42},{B2,17},{A2,100}]` |
+| ack به A1 | `DIRECT_MESSAGE_SEND_RESPONSE` (بدون seq) |
+| emit موازی | B1: `DELIVERED{deviceEventSeq:42}`، B2: `DELIVERED{deviceEventSeq:17}`، A2: `SYNC{deviceEventSeq:100, canSeen:true}` |
 
-| | `DeviceEvent` (داخلی) | wire (خروجی transformer) |
-|---|---|---|
-| seq | `DeviceSeq` | `data.deviceEventSeq` |
-| payload | struct داخلی (`DirectMessageDeliveredPayload`) | `{event, status, data:{...}}` |
-| persist می‌شود؟ | **فقط `Payload`** (json) به‌علاوه‌ی فیلدهای row | خیر، در replay دوباره با همان transformer ساخته می‌شود |
-| `Metadata` | دارد | persist **نمی‌شود** |
+اگر RPC شکست بخورد: A1 خطای `INTERNAL_SERVER_ERROR` می‌گیرد، B1، B2 و A2 چیزی نمی‌گیرند و A1 با همان `c-1` دوباره می‌فرستد.
 
-### ۹.۵ Persist (Kafka ← device-event-store)
-
-```405:462:internal/application/service/eventdispatcher/dispatcher.go
-func (s *Service) publishToStore(
-	ctx context.Context,
-	deviceID, userID string,
-	envelope deviceevent.DeviceEvent,
-	now time.Time,
-) bool {
-	if userID == "" {
-		// ... warn: skipping persistence (emit proceeds)
-		return true
-	}
-	payloadBytes, err := json.Marshal(envelope.Payload)
-	// ...
-	msg := deviceeventstore.Message{
-		DeviceID:  deviceID,
-		UserID:    userID,
-		DeviceSeq: envelope.DeviceSeq,
-		EventType: string(envelope.EventType),
-		Payload:   string(payloadBytes),
-		CreatedAt: now.UTC().Format(time.RFC3339Nano),
-	}
-	if err := s.publisher.Publish(ctx, msg); err != nil {
-		return false
-	}
-	return true
-}
-```
-
-- **Topic:** `device-event-store` (`messaging.TopicDeviceEventStore`).
-- **Kafka key:** `deviceID`. همه‌ی رویدادهای یک دستگاه به یک partition می‌روند.
-- **Producer:** Sarama `SyncProducer` با `Idempotent=true` و `RequiredAcks=WaitForAll`. هر publish یک goroutine را تا ack کامل broker بلاک می‌کند، و چون detached است، این زمان روی emit اثری ندارد.
-- **Payload:** `json.Marshal` همان struct داخلی، به‌شکل string.
-- اگر `userID` خالی باشد ← **persist نمی‌شود ولی emit انجام می‌شود** (و در نتیجه replay هم ندارد).
-- مصرف‌کننده‌ی این topic سرویس جدای `device-event-store` است که row را ذخیره می‌کند. TTL آن طبق کامنت IDENTIFY یک سال است. این سرویس داخل این ریپو نیست.
-
-### ۹.۶ Delivery (Directed Routing)
-
-- `RouteToDevice` با `(userID, deviceID)` از **Connection Registry** socketهای زنده را پیدا می‌کند و روی inbox نودِ صاحب socket publish می‌کند. از Socket.IO room یا Redis adapter استفاده نمی‌شود.
-- اگر دستگاه **آفلاین** باشد (`Targets == 0`):
-  - فقط یک `slog.Warn` ثبت می‌شود.
-  - `MissReporter` (Kafka یا log) مقدار `DeliveryMiss` را گزارش می‌کند.
-  - **خطا برنمی‌گردد.**
-  - بازیابی **فقط** با replay در اتصال بعدی است.
-- اگر route خطا بدهد ← log با پیام «replay will fill gap».
-
-### ۹.۷ مثال عددی
-
-فرض کنید:
-
-- کاربر A دستگاه A1 (فرستنده) و A2 را دارد. کاربر B دستگاه B1 (موبایل) و B2 (وب) را دارد.
-- مقادیر فعلی Redis:
-  - `device_seq:B1=41`
-  - `device_seq:B2=16`
-  - `device_seq:A2=99`
-
-A1 پیامی می‌فرستد با envelopeهای `{B1, B2, A2(companion)}`:
-
-| قدم | Redis | خروجی |
-|---|---|---|
-| ack به A1 | — | `DIRECT_MESSAGE_SEND_RESPONSE` (بدون seq) |
-| Receiver dispatch | `INCR B1→42`، `INCR B2→17` (یک pipeline) | B1: `DELIVERED{deviceEventSeq:42}`، B2: `DELIVERED{deviceEventSeq:17}` |
-| Kafka (async) | — | `{B1,42,DIRECT_MESSAGE_DELIVERED}` و `{B2,17,...}` |
-| Sender sync | `INCR A2→100` (pipeline دوم) | A2: `SYNC{deviceEventSeq:100, canSeen:true}` |
-| Kafka (async) | — | `{A2,100,DIRECT_MESSAGE_SYNC}` |
-
-اگر B2 آفلاین بوده و آخرین seq که دیده ۱۵ است:
-
-1. B2 هنگام reconnect، `IDENTIFY{lastDeviceEventSeq:15}` می‌فرستد.
-2. سرور `GET device_seq:B2 = 17` را می‌خواند. چون 17 > 15، replay لازم است.
-3. سرور `LoadBatch(B2, afterSeq=15)` را صدا می‌زند و store رویدادهای seq 16 و 17 را برمی‌گرداند.
-4. سرور `DEVICE_EVENT_BATCH{events:[...16, ...17], nextSeq:17, hasMore:false}` را می‌فرستد.
-
-### ۹.۸ Replay (بازیابی آفلاین)
+### ۸.۷ Replay (بازیابی آفلاین)
 
 ```mermaid
 sequenceDiagram
     participant C as دستگاه
     participant I as IDENTIFY handler
     participant DS as devicesync
-    participant R as Redis
     participant DR as devicereplay
     participant ST as device-event-store (gRPC)
 
     C->>I: IDENTIFY {lastDeviceEventSeq, appState}
     I->>C: IDENTIFY_ACK
     I->>DS: OnIdentify(deviceId, last)
-    DS->>R: GET device_seq:{deviceId}
-    alt current ≤ last
-        DS-->>I: replay لازم نیست
-    else current > last
-        DS->>DR: LoadBatch(deviceId, last)
-        DR->>ST: LoadBatch(deviceId, deviceEventSeq=last)
-        ST-->>DR: rows + nextSeq + hasMore
-        DR->>DR: برای هر row: registry.Get(eventType) → DecodePayload → Transformer
+    DS->>DR: LoadBatch(deviceId, last)
+    DR->>ST: LoadBatch(deviceId, deviceEventSeq=last)
+    ST-->>DR: rows + nextSeq + hasMore
+    DR->>DR: برای هر row: registry.Get(eventType) → DecodePayload → Transformer
+    alt صفحه خالی
+        DS-->>I: replay لازم نیست (هیچ emit‌ای نیست)
+    else صفحه ردیف دارد
         DS->>C: DEVICE_EVENT_BATCH {events, nextSeq, hasMore}
         loop تا وقتی hasMore=true
             C->>DS: DEVICE_SYNC_NEXT {lastDeviceEventSeq: nextSeq}
@@ -427,91 +562,76 @@ sequenceDiagram
     end
 ```
 
-- **سرور cursor را نگه نمی‌دارد (stateless).** کلاینت با `lastDeviceEventSeq` صفحه‌بندی را جلو می‌برد. اندازه‌ی صفحه و `hasMore` را سرویس store تعیین می‌کند.
-- **هر عضو `events`** دقیقاً همان شکلی را دارد که realtime می‌رسید، چون همان transformer با همان envelope اجرا می‌شود. کلاینت هر دو مسیر را یکسان پردازش می‌کند.
-- اگر **event_type در رجیستری نباشد** ← کل batch خطا می‌دهد (fail-fast) و `INTERNAL_SERVER_ERROR` برمی‌گردد. دستگاه تا رفع مشکل در همان نقطه گیر می‌کند.
-- اگر **`GetCurrentSeq` در IDENTIFY خطا بدهد** ← fail-open، یعنی replay انجام **نمی‌شود**.
-- **در طول replay، رویدادهای realtime بافر نمی‌شوند** و مستقیم و در هم‌آمیخته با batchها می‌رسند. **کلاینت باید با `deviceEventSeq` dedupe و مرتب کند.**
-- کلاینت قدیمی که payload خالی بفرستد، `lastDeviceEventSeq=0` می‌گیرد و همه‌چیز را از اول replay می‌کند.
+- ردیف‌های send با همان decoder و transformer realtime بازسازی می‌شوند، پس شکل replay با realtime یکی است. این round-trip در تست `directmessagesendpersist` چک می‌شود.
+- **سرور cursor را نگه نمی‌دارد (stateless).** اندازه‌ی صفحه و `hasMore` را store تعیین می‌کند.
+- اگر **event_type در رجیستری نباشد** ← کل batch خطا می‌دهد (fail-fast).
+- **در طول replay، رویدادهای realtime بافر نمی‌شوند.** کلاینت باید با `deviceEventSeq` dedupe و مرتب کند.
+- **تصمیم replay فقط از store است (فاز ۱۳).** `OnIdentify` یک‌بار `LoadBatch(deviceId, lastDeviceEventSeq)` صدا می‌زند. دستگاه وقتی عقب است که store بعد از `lastDeviceEventSeq` ردیف داشته باشد. صفحه‌ی خالی یعنی no-op: به دستگاه به‌روز هیچ `DEVICE_EVENT_BATCH` خالی‌ای فرستاده نمی‌شود. خطای store ← `INTERNAL_SERVER_ERROR` به همان سوکت.
+- **`DEVICE_SYNC_NEXT` تغییری نکرده است:** `EmitNextBatch` همیشه جواب می‌دهد، حتی با صفحه‌ی خالی.
 
-### ۹.۹ Checkpoint هنگام disconnect
+### ۸.۸ Checkpoint هنگام disconnect — حذف شد (فاز ۱۲)
 
-`devicecheckpoint.Checkpoint`:
+قبلاً `devicecheckpoint.Checkpoint` هنگام disconnect مقدار `GET device_seq:{deviceId}` (Redis) را روی topic `device-check-point` publish می‌کرد. این مسیر کامل حذف شد، چون:
 
-- مقدار `GET device_seq:{deviceId}` را می‌خواند و `{deviceId, lastDeviceSeq, checkpointedAt}` را روی topic `device-check-point` (key = deviceId) publish می‌کند.
-- **این checkpoint نشان می‌دهد سرور تا کجا seq تخصیص داده است، نه اینکه کلاینت تا کجا دیده است.** منبع حقیقت replay همان `lastDeviceEventSeq` کلاینت است.
-- best-effort است و روی AsyncRunner اجرا می‌شود.
+- از فاز ۱۱ کسی آن کلید Redis را جلو نمی‌برد، پس checkpoint تقریباً همیشه `0` بود و seqهای store را نمی‌دید.
+- `device-event-store` جدول و consumer چک‌پوینت را حذف کرده است، پس این publish به جایی نمی‌رسید.
+
+پکیج‌های `devicecheckpoint` (application و domain)، `devicecheckpointpublisher` و ثابت `messaging.TopicDeviceCheckPoint` حذف شدند. disconnect حالا فقط admin Untrack، deregister در directed routing و NATS device-offline را انجام می‌دهد و دیگر از `AsyncRunner` استفاده نمی‌کند. replay همچنان client-driven است (`lastDeviceEventSeq` + `LoadBatch`).
 
 ---
 
-## ۱۰. تضمین‌ها: چه چیزی تضمین می‌شود و چه چیزی نه
+## ۹. تضمین‌ها برای مسیر send
 
 **تضمین می‌شود:**
 
-- seqهای یک دستگاه **یکتا و صعودی‌اند**، به شرط سالم بودن Redis.
-- رویدادها در Kafka به ترتیب رسیدن به partition ذخیره می‌شوند و key، یعنی deviceId، ثابت است.
+- ack موفق ⇒ همه‌ی ردیف‌های گیرنده و companion در store persist شده‌اند.
+- هر `deviceEventSeq` که روی `DIRECT_MESSAGE_DELIVERED` / `DIRECT_MESSAGE_SYNC` emit می‌شود، همان seq ذخیره‌شده در store است.
+- شکست store ⇒ نه ack موفق، نه emit، نه notification.
+- receiver و sender-sync با هم در یک RPC persist می‌شوند. اینکه یک RPC در store اتمیک است یا نه، به پیاده‌سازی store بستگی دارد.
+- resend کلاینت با همان `messageId` ردیف تکراری نمی‌سازد (کلید idempotency).
 - شکل رویداد replayشده با شکل realtime یکسان است.
 
 **تضمین نمی‌شود:**
 
-| موضوع | علت در کد فعلی |
+| موضوع | علت |
 |---|---|
-| ترتیب رسیدن realtime به کلاینت | هر dispatch و هر دستگاه goroutine جدا دارد. دو پیام پشت‌سرهم به B1 (seq 42 و 43) ممکن است برعکس برسند. |
-| ترتیب publish در Kafka برای یک دستگاه | هر persist یک goroutine detached جداست. seq 43 ممکن است زودتر از 42 به partition برسد. |
-| پیوستگی seq (بدون gap) | seq **قبل از** persist و emit مصرف می‌شود. نبودِ builder، خطای marshal، خطای Kafka و `userID` خالی همگی gap می‌سازند. |
-| رسیدن پیام وقتی Redis خطا می‌دهد | شکست `GetNextSeqBatch` کل رویداد را دور می‌ریزد، در حالی که فرستنده ack موفق گرفته است. |
-| persist قبل از دیده شدن | emit منتظر persist نمی‌ماند. کلاینت ممکن است رویدادی ببیند که هرگز ذخیره نشده است. |
-| در دسترس بودن رویداد هنگام replay | lag مصرف‌کننده‌ی Kafka: Redis seq را جلو برده، ولی row هنوز در store نیست (جزئیات در بخش ۱۱). |
-| اتمیک بودن receiver و sender-sync | دو `DispatchToDevices` جدا با دو INCR جداست. ممکن است یکی موفق شود و دیگری نه. |
-| at-least-once برای پیام | پیام فقط در قالب رویدادهای per-device وجود دارد و ذخیره‌سازی مستقلی ندارد. |
+| رسیدن realtime | emit بعد از persist، best-effort است. دستگاه آفلاین یا routing ناموفق با replay جبران می‌شود. |
+| ترتیب رسیدن realtime بین دو پیام پشت‌سرهم به یک دستگاه | emitها per-device goroutine هستند. کلاینت باید با `deviceEventSeq` مرتب کند. |
+| یکتایی seq بین send و eventهای دیگر | دو شمارنده‌ی مستقل (بخش ۱۰). |
 
 ---
 
-## ۱۱. ریسک‌ها و نقاط ضعف معماری فعلی
+## ۱۰. ⚠️ مشکلات شناخته‌شده‌ی فاز ۱ (عمداً به فاز بعد موکول شده)
 
-1. **seq قبل از durability تخصیص داده می‌شود.** ترتیب فعلی «اول INCR، بعد emit همزمان با persist غیرهمزمان» است. هر شکستی بعد از INCR یک **gap دائمی** می‌سازد. کلاینتی که realtime رویداد N+1 را گرفته باشد، `lastDeviceEventSeq` را بالاتر از N می‌برد و دیگر هیچ‌وقت N را نمی‌خواهد.
-2. **بازنشانی شمارنده با از دست رفتن داده‌ی Redis.** اگر `device_seq:*` پاک شود، شمارنده دوباره از ۱ شروع می‌شود، در حالی که کلاینت `lastDeviceEventSeq=500` دارد:
-   - `current(1) ≤ last(500)` است، پس replay انجام نمی‌شود.
-   - رویدادهای جدید با seq کوچک‌تر برچسب می‌خورند و کلاینت ممکن است آن‌ها را به‌عنوان تکراری **دور بریزد**.
-   - store هم برای یک `(deviceId, seq)` دو row متفاوت خواهد داشت.
-   - هیچ مکانیزمی برای هم‌ترازی شمارنده با `max(device_seq)` در store وجود ندارد.
-3. **Race در Kafka و store.** کلاینت آفلاین که سریع reconnect کند، ممکن است `current=17` ببیند در حالی که row مربوط به 17 هنوز consume نشده است:
-   - اگر 16 موجود باشد ← `nextSeq=16` و `hasMore=false`. رویداد 17 تا reconnect بعدی نمی‌رسد.
-   - اگر 18 زودتر از 17 ذخیره شده باشد (به خاطر race goroutineها) ← `nextSeq=18` و رویداد 17 **برای همیشه** از دست می‌رود.
-4. **تعداد goroutineها محدود نیست.** هر رویداد × هر دستگاه = یک goroutine emit به‌علاوه‌ی یک goroutine persist که روی `SyncProducer` بلاک می‌شود. backpressure وجود ندارد.
-5. **fail-open در دو نقطه:**
-   - block check ← پیام به گیرنده‌ای که block کرده می‌رسد.
-   - `GetCurrentSeq` در IDENTIFY ← replay انجام نمی‌شود.
-6. **ack ارتباطی با seq ندارد.** دستگاه فرستنده (A1) هیچ رویداد seqداری برای پیام خودش نمی‌گیرد. اگر A1 داده‌اش را پاک کند، این پیام در log خودش نیست؛ فقط کپی‌اش در log دستگاه‌های companion هست.
-7. **منطق تعیین دستگاه‌ها سمت کلاینت است.** سرور با لیست دستگاه‌های واقعی گیرنده مقایسه نمی‌کند. اگر کلاینت یک دستگاه را جا بیندازد، آن دستگاه پیام را نمی‌گیرد و سرور هم نمی‌فهمد.
-8. **رجیستری replay fail-fast است.** event_type ناشناخته در store، replay آن دستگاه را کامل متوقف می‌کند.
-9. **کلیدهای Redis TTL ندارند** و با رشد تعداد دستگاه‌ها مدام زیاد می‌شوند.
-10. **sender-sync پشت receiver delivery منتظر می‌ماند**، چون اجرا ترتیبی است و `wg.Wait()` دارد.
+1. **دو شمارنده برای یک دستگاه (میراث).** از فاز ۱۰ همه‌ی eventها از شمارنده‌ی store استفاده می‌کنند و از فاز ۱۱ مسیر نوشتن شمارنده‌ی Redis کلاً حذف شده است. ولی seqهایی که قبلاً از Redis صادر شده‌اند با seqهای store هماهنگ نیستند:
+   - ممکن است یک دستگاه از هر دو منبع یک عدد یکسان گرفته باشد. کلاینتی که با `deviceEventSeq` dedupe می‌کند، یکی را دور می‌ریزد.
+   - ترتیب seqها بین دو منبع معنایی ندارد.
+2. **(حل شد در فاز ۱۳) تصمیم replay در IDENTIFY.** تصمیم حالا با `LoadBatch` بعد از `lastDeviceEventSeq` گرفته می‌شود و Redis خوانده نمی‌شود (بخش ۸.۷). `GetHead` ساخته نشد؛ همان صفحه‌ی اول هم تصمیم است هم batch اول.
+3. **کلیدهای `device_seq:*` در Redis باقی‌اند.** کد دیگر آن‌ها را نه می‌نویسد نه می‌خواند و برای IDENTIFY هم لازم نیستند. پاک‌سازی‌شان در محیط واقعی یک کار ops جداست.
+4. **`messageId` سرور در هر resend از نو ساخته می‌شود.** اگر RPC اول در store ثبت شده باشد ولی پاسخش نرسیده باشد (مثلاً timeout):
+   - resend یک `messageId` سرور جدید می‌سازد.
+   - store با همان کلید ردیف تکراری نمی‌سازد، پس ردیف ذخیره‌شده `messageId` درخواست **اول** را دارد.
+   - ولی ack و emit این بار `messageId` جدید را دارند، و replay بعدی `messageId` اول را تحویل می‌دهد.
+   - برای حل این، باید `messageId` سرور از `clientMessageId` به‌شکل قطعی ساخته شود، یا store payload ذخیره‌شده را برگرداند.
+5. **دستگاه فرستنده (originating) ردیف seqدار نمی‌گیرد.** مثل قبل، فقط ack می‌گیرد.
+6. **لیست دستگاه‌ها سمت کلاینت تعیین می‌شود.** سرور envelopeها را با لیست واقعی دستگاه‌ها تطبیق نمی‌دهد.
+7. **fail-open در block check** ← در صورت خطای سرویس block، پیام به گیرنده می‌رسد.
 
 ---
 
-## ۱۲. ناسازگاری بین کد و کامنت‌ها (برای پاک‌سازی)
+## ۱۱. ناسازگاری بین کد و کامنت‌ها (خارج از این فاز)
 
 | محل | کامنت می‌گوید | رفتار واقعی |
 |---|---|---|
-| `deviceeventstorepublisher/publisher.go` (doc پکیج) | publish همزمان است و emit را gate می‌کند؛ اگر publish شکست بخورد، emit انجام نمی‌شود. | dispatcher آن را async و detached صدا می‌زند و emit مستقل است. |
-| `directmessagesend/handler.go` (`dispatchAsyncFanout`) | `senderSync.Dispatch` یک placeholder است و `nil` برمی‌گرداند. | پیاده‌سازی واقعی دارد (`DIRECT_MESSAGE_SYNC` با seq). |
-| `domain/event/events.go` (بلوک DeviceSync) | dispatcher رویدادهای realtime را در پنجره‌ی SYNCING بافر و بعد flush می‌کند. | بافری وجود ندارد و realtime مستقیم ارسال می‌شود. |
-| `devicesync/service.go` (`OnIdentify`) | — | یک `fmt.Println` دیباگ در مسیر production باقی مانده است. |
-| اسم `dispatchAsyncFanout` | async | روی goroutine handler و ترتیبی اجرا می‌شود؛ فقط notification داخلش async است. |
+| `domain/event/events.go` (بلوک DeviceSync) | dispatcher رویدادهای realtime را در پنجره‌ی SYNCING بافر می‌کند. | بافری وجود ندارد. |
+کامنت‌های گمراه‌کننده‌ی handler در این فاز اصلاح شده‌اند: «sender-sync placeholder است»، «persist وجود ندارد» و «ack قبل از fan-out».
 
 ---
 
-## ۱۳. سؤال‌هایی که بازطراحی باید جواب بدهد
+## ۱۲. سؤال‌هایی که فاز بعد باید جواب بدهد
 
-- **ترتیب durability:**
-  - آیا seq باید **بعد از** persist (یا هم‌زمان و اتمیک با آن) تخصیص داده شود؟ مثلاً تخصیص seq داخل خود store یا یک outbox.
-  - آیا emit باید منتظر persist بماند؟ (رفتار قبلی همین بود و حذف شد.)
-- **منبع حقیقت شمارنده:** Redis تنها، یا store با Redis به‌عنوان cache؟ بعد از از دست رفتن داده‌ی Redis، شمارنده چطور بازیابی شود؟
-- **ترتیب:** آیا persist و emit یک دستگاه باید serialize شوند (مثلاً صف per-device) تا ترتیب Kafka و ترتیب رسیدن به کلاینت تضمین شود؟
-- **gap:** آیا کلاینت باید gap را تشخیص دهد و درخواست fill بدهد؟ یا سرور قول «بدون gap» می‌دهد؟
-- **پیام به‌عنوان entity:** آیا پیام باید یک‌بار و مستقل از رویدادهای per-device ذخیره شود؟
+- **`messageId` سرور:** آیا باید از `clientMessageId` به‌شکل قطعی ساخته شود تا resend سازگار بماند؟
+- **gap:** آیا کلاینت باید gap را تشخیص دهد و درخواست fill بدهد؟
 - **دستگاه فرستنده:** آیا A1 هم باید رویداد seqدار (یا seq داخل ack) بگیرد؟
-- **لیست دستگاه‌ها:** آیا سرور باید envelopeها را با لیست واقعی دستگاه‌های گیرنده و فرستنده تطبیق دهد؟
-- **Backpressure:** آیا goroutineهای persist باید به یک worker pool محدود منتقل شوند؟
+- **لیست دستگاه‌ها:** آیا سرور باید envelopeها را با لیست واقعی دستگاه‌ها تطبیق دهد؟
 - **سازگاری با اپ‌ها:** فیلدهای `deviceEventSeq`، `DEVICE_EVENT_BATCH`، `DEVICE_SYNC_NEXT` و `lastDeviceEventSeq` قرارداد فعلی کلاینت‌ها هستند. هر تغییری باید additive باشد یا نسخه‌بندی شود.

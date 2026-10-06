@@ -6,13 +6,12 @@
 // top-level array DTO (no wrapping object, no chatId at the wire
 // level — the chat is encoded inside each device's ciphertext),
 // per-device ciphertext bounds 1-2, companion-only fanout with
-// originating-device exclusion, substrate-driven dispatch + wire
-// transformer.
+// originating-device exclusion. The rows are persisted through
+// DeviceEventStore AppendBatch (pinchatsyncpersist) and emitted with
+// the store-assigned seqs via the wire transformer.
 //
 // Pure Go — no infrastructure imports.
 package pinchat
-
-import "context"
 
 // Per-device ciphertext count bounds for one PIN_CHAT_SYNC
 // request. Mirrors archivechat.MinArchiveChatSyncCiphertextsPerEvent /
@@ -64,27 +63,15 @@ type PinChatSyncValidator interface {
 }
 
 // PinChatSyncDispatchInput is what the handler hands to the
-// dispatcher.
+// pinchatsyncpersist orchestrator.
 //
-// OriginatingDeviceID is the device that submitted the request
-// (the authenticated socket session's deviceId). The dispatcher
-// MUST skip any entry whose DeviceID matches this value — the
-// originating device already applied the pin locally.
+// UserID owns every persisted row (companion-only fanout).
+// OriginatingDeviceID is the device that submitted the request (the
+// authenticated socket session's deviceId); any entry whose DeviceID
+// matches it is skipped — the originating device already applied the
+// pin locally — and it populates the payload's SenderDeviceID.
 type PinChatSyncDispatchInput struct {
 	UserID              string
 	OriginatingDeviceID string
 	Ciphertexts         []PinChatSyncDeviceCiphertext
-}
-
-// PinChatSyncDispatcher fans the per-device ciphertexts out to the
-// authenticated user's companion devices. One emit per device via
-// the substrate; originating device excluded; per-device failure
-// isolation owned by the substrate.
-//
-// Sibling of DirectMessageClearSyncDispatcher — same fanout
-// mechanics, different intent (pin vs clear), identical payload
-// shape on the wire (substrate's device_seq + per-device
-// ciphertext, plus senderDeviceId for downstream attribution).
-type PinChatSyncDispatcher interface {
-	Dispatch(ctx context.Context, in PinChatSyncDispatchInput) error
 }

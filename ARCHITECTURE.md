@@ -11,7 +11,7 @@
 
 **Core responsibility:** This service is the **real-time WebSocket / Socket.IO API gateway** of the messenger platform. It terminates persistent client socket connections (web and mobile devices), authenticates each connection against the platform's session store, and brokers all real-time messaging traffic: direct messages (E2E-encrypted, per-device ciphertexts), delivery/seen receipts, typing indicators, chat presence, multi-device sync (delete/clear/pin/archive), device bootstrap sync for new web clients, offline event replay, and WebRTC voice/video call signaling. It does **not** own business data; instead it orchestrates downstream microservices over gRPC, reacts to platform events over Kafka, and persists a per-device event stream for offline recovery.
 
-**Role within the overall system:** It is the single real-time edge for client devices. It provides: (a) a Socket.IO event surface for clients; (b) fan-out of server-side events (received over Kafka from other backend services) to the correct user/device sockets; (c) a durable per-device event substrate (Kafka → external DeviceEventStore) enabling deterministic offline replay via gRPC; and (d) a signaling plane for WebRTC calls fronting a media (SFU) service.
+**Role within the overall system:** It is the single real-time edge for client devices. It provides: (a) a Socket.IO event surface for clients; (b) fan-out of server-side events (received over Kafka from other backend services) to the correct user/device sockets; (c) a durable per-device event substrate (gRPC `AppendBatch` → external DeviceEventStore, then emit with the store-assigned seq) enabling deterministic offline replay via gRPC `LoadBatch`; and (d) a signaling plane for WebRTC calls fronting a media (SFU) service.
 
 ---
 
@@ -47,7 +47,7 @@
 │   │   ├── messaging/            #   Kafka topic & action constants, message DTOs
 │   │   ├── chat/ (directmessage, archivechat, pinchat, chatevent, room), call, presence,
 │   │   │   block, contact, group, account, userdevice, deviceevent, deviceeventstore,
-│   │   │   devicecheckpoint, notification, socketio, response
+│   │   │   notification, socketio, response
 │   │   ├── application/
 │   │   │   ├── port/             # Interface "ports" (Cache, Emitter, gRPC clients, publishers, etc.)
 │   │   │   ├── service/          # ~70 application services (use-case logic, validators, dispatchers)
@@ -103,7 +103,7 @@ This service does **not** expose a REST/HTTP business API or GraphQL. Its inboun
 | Connect | `HELLO` (server → client, connect hook) | — | Extracts session id from handshake; if missing, **disconnects** silently. |
 | Handshake | `IDENTIFY` (client → server) | **Bypasses** auth middleware (it *populates* the session) | Extracts `x-session-id` (handshake auth) or `sessionId` cookie; reads `auth:session:{sessionId}` from Redis; on success stores the session, joins personal/device rooms, replies `IDENTIFY_ACK`, and triggers offline replay if behind. Invalid/expired → **disconnect**. |
 | Every other event | — | **Auth-gated** | The `socket.Use` middleware re-reads the session from Redis on every event (instant revocation); on failure emits `ACCESS_DENIED` / `INTERNAL_SERVER_ERROR` and blocks the handler. |
-| Disconnect | `disconnect` | — | Cleans up rooms, online-device sets, presence (NATS `DeviceOffline`), checkpoint write, and deletes the session entry. |
+| Disconnect | `disconnect` | — | Cleans up rooms, online-device sets, presence (NATS `DeviceOffline`), and deletes the session entry. |
 
 ### 4.3 Inbound Socket.IO events (client → server)
 
@@ -209,15 +209,13 @@ Connection management: `internal/infrastructure/grpc/manager/` with an `x-api-ke
 | **user_account** (`USER_ACCOUNT_GRPC_*`) | gRPC | `GetUserPrivacySettings`, `GetUserNotificationSettings` — privacy/notification gating |
 | **media** (SFU) (`MEDIA_GRPC_*`) | gRPC | `CreateRoom`, `LeaveRoom`, `EndRoom`, `CreateWebRtcTransport`, `ConnectWebRtcTransport`, `RestartIce`, `Produce`, `Consume`, `SetConsumerPreferredLayers`, `GetProducers`, `MuteProducer`, `UnmuteProducer`, `CoturnConfig` — WebRTC call signaling & TURN config |
 | **user_device_cache** (signal-keys-service) (`USER_DEVICE_CACHE_GRPC_*`) | gRPC | `CacheUserDevices` — request a refresh of the server-side device cache |
-| **device_event_store** (`DEVICE_EVENT_STORE_GRPC_*`) | gRPC | `LoadBatch` — offline / reconnect per-device event replay |
+| **device_event_store** (`DEVICE_EVENT_STORE_GRPC_*`) | gRPC | `AppendBatch` — persist every device event (store assigns `device_seq`) before it is emitted; `LoadBatch` — offline / reconnect per-device event replay |
 | **group** (`GROUP_GRPC_*`) | gRPC | `GetGroupConfig`, `GetGroupMembers` — s2s group info / roster (no membership gate) |
 
 ### 5.2 Asynchronous — Kafka producers (event/queue)
 
 | Destination topic | Producer | Type | Purpose / schema |
 |---|---|---|---|
-| `device-event-store` | `deviceeventstorepublisher` (sync producer; **key = deviceId** for per-device ordering) | Async (detached, fire-and-forget at emit time) | Durable per-device event: `{ deviceId, userId, deviceSeq, eventType, payload(JSON string), createdAt(RFC3339) }`. Consumed by external DeviceEventStore service. |
-| `device-check-point` | `devicecheckpointpublisher` (sync producer; **key = deviceId**) | Async (on disconnect) | Per-device sequence checkpoint: `{ deviceId, lastDeviceSeq, checkpointedAt }`. Consumed by external DeviceEventStore service. |
 | `send-notification` | `notificationpublisher` (sync producer; key = first recipient userId) | Sync (idempotent, `WaitForAll`) | Push request: `{ userIds[], notificationType, payload{} }` (e.g. `chat:direct:new`). |
 
 ### 5.3 Data stores & infrastructure (resources)
@@ -225,8 +223,8 @@ Connection management: `internal/infrastructure/grpc/manager/` with an `x-api-ke
 | Resource | Type | Usage |
 |---|---|---|
 | **Redis** | Cache / ephemeral state (sync) | Auth session reads (`auth:session:*`), presence, online-device sets, active-chat sessions, delivery/seen ack hashes, call state, bootstrap sync sessions/batches, and the Socket.IO Redis adapter (Pub/Sub fan-out across instances). |
-| **Kafka** | Broker (async, both producer & consumer) | Inbound platform events (§4.4) and outbound device-event-store / device-check-point / send-notification (§5.2). |
-| **DeviceEventStore** (external) | gRPC client (sync read) + Kafka write | Durable per-device event stream & checkpoints live outside this gateway; replay via `LoadBatch`. |
+| **Kafka** | Broker (async, both producer & consumer) | Inbound platform events (§4.4) and outbound send-notification (§5.2). |
+| **DeviceEventStore** (external) | gRPC client (sync `AppendBatch` write + `LoadBatch` read) | Durable per-device event stream lives outside this gateway; replay via `LoadBatch`. |
 | **Push provider (FCM/APNS)** | External (async) | Placeholder only — `internal/infrastructure/notification/push/` logs intent and returns success; real FCM/APNS integration is a documented TODO. |
 
 ---
@@ -237,12 +235,12 @@ Connection management: `internal/infrastructure/grpc/manager/` with an `x-api-ke
 
 This gateway does **not** own a local wide-column store. It:
 
-- **publishes** durable per-device events to Kafka topic `device-event-store` (`key = deviceId`);
-- **publishes** disconnect checkpoints to Kafka topic `device-check-point` (`key = deviceId`);
+- **persists** every per-device event via gRPC `DeviceEventStore.AppendBatch` (one call per logical event; the store assigns each row's `device_seq`) and only then emits it with that seq (`eventdispatcher.EmitAssigned`);
 - **reads** replay pages via gRPC `DeviceEventStore.LoadBatch` during IDENTIFY / `DEVICE_SYNC_NEXT`.
 
-Logical event shape (Kafka / gRPC): `{ deviceId, userId, deviceSeq, eventType, payload, createdAt }`.
-Checkpoint shape: `{ deviceId, lastDeviceSeq, checkpointedAt }`.
+The former Kafka write path (topic `device-event-store` + Redis `INCR device_seq:{deviceId}`) has been removed, and so has the disconnect checkpoint (topic `device-check-point`); replay is client-driven (`lastDeviceEventSeq` + `LoadBatch`). The IDENTIFY replay decision is store-only: `devicesync.OnIdentify` calls `LoadBatch` after the client's `lastDeviceEventSeq` and emits the first `DEVICE_EVENT_BATCH` only when the page has rows (an up-to-date device gets no batch). The legacy Redis `device_seq:*` counter is neither written nor read anymore.
+
+Logical event shape (gRPC): `{ deviceId, userId, deviceSeq, eventType, payload, createdAt }`.
 
 Persistence schema and retention live in the external DeviceEventStore service.
 
@@ -336,12 +334,11 @@ flowchart TD
     GRPC --> UDC[(user_device_cache)]
 
     UC -->|ephemeral state| REDIS
-    UC -->|publish device events| DISP[EventDispatcher]
-    DISP -->|key=deviceId, async| KAFKA[(Kafka)]
-    UC -->|push request| KAFKA
-    UC -->|LoadBatch replay| DESGRPC[device_event_store gRPC]
-
-    KAFKA -->|device-event-store / device-check-point| DES[(external DeviceEventStore)]
+    UC -->|AppendBatch persist + LoadBatch replay| DESGRPC[device_event_store gRPC]
+    UC -->|EmitAssigned with store seq| DISP[EventDispatcher]
+    DISP -->|RouteToDevice| SIO
+    UC -->|push request| KAFKA[(Kafka)]
+    DESGRPC --> DES[(external DeviceEventStore)]
 
     KAFKA -->|platform events| CONS[Kafka consumers<br/>internal/application/messaging]
     CONS -->|emit to rooms| EMIT[Emitter]
@@ -349,8 +346,7 @@ flowchart TD
 
     SIO <-->|Pub/Sub fan-out across instances| REDIS
 
-    DISCO[Disconnect handler] -->|NATS device-offline + async checkpoint| PRES[Presence]
-    DISCO -->|checkpoint publish| KAFKA
+    DISCO[Disconnect handler] -->|NATS device-offline| PRES[Presence]
 ```
 
 ---

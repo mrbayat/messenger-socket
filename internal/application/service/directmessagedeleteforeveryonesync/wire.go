@@ -50,10 +50,9 @@ const WireEventDirectMessageDeletedForEveryone = "DIRECT_MESSAGE_DELETED_FOR_EVE
 // two).
 //
 // ADDED by the substrate migration: deviceEventSeq — the per-device
-// monotonic sequence the substrate allocates via Redis INCR.
-// Clients can use it (in future phases) for gap detection / replay
-// requests; today it's additive and inert for clients that haven't
-// upgraded.
+// sequence the DeviceEventStore assigned to this row in AppendBatch
+// (the same seq replay returns). Additive and inert for clients that
+// haven't upgraded.
 //
 // On the wire, this struct lives inside the project-standard
 // {event, status, data} outer:

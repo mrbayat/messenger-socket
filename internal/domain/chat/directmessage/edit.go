@@ -1,7 +1,5 @@
 package directmessage
 
-import "context"
-
 // EditDirectChatMessagePayload is the inbound wire shape for
 // EDIT_DIRECT_MESSAGE. JSON tags use lowerCamelCase to match the
 // cross-platform producer contract.
@@ -17,8 +15,8 @@ import "context"
 // Envelopes shape is REUSED from DIRECT_MESSAGE_SEND — same
 // MessageEnvelope type, same IsSenderCompanion routing semantics.
 // One edit can carry envelopes for both the receiver's devices and
-// the sender's companion devices, interleaved; the two dispatchers
-// each filter the full slice on IsSenderCompanion.
+// the sender's companion devices, interleaved; the receiver and
+// companion sides each filter the full slice on IsSenderCompanion.
 type EditDirectChatMessagePayload struct {
 	MessageID      string            `json:"messageId"`
 	ChatID         string            `json:"chatId"`
@@ -61,9 +59,10 @@ type EditDirectMessageResponseEnvelope struct {
 }
 
 // EditDeliveryDispatchInput carries everything the receiver-side
-// edit fanout needs. SenderDeviceID is the authenticated session's
-// deviceId, forwarded from the handler so every per-device wire
-// payload identifies WHICH of the sender's devices issued the edit.
+// edit rows need (editdirectmessagedelivery.Targets). SenderDeviceID
+// is the authenticated session's deviceId, forwarded from the handler
+// so every per-device payload identifies WHICH of the sender's devices
+// issued the edit.
 type EditDeliveryDispatchInput struct {
 	MessageID      string
 	ChatID         string
@@ -72,28 +71,17 @@ type EditDeliveryDispatchInput struct {
 	SenderDeviceID string
 
 	// Envelopes is the FULL inbound slice — both receiver and
-	// sender-companion entries interleaved. The receiver dispatcher
-	// iterates only IsSenderCompanion == false envelopes; the
-	// sibling sender-companion dispatcher does the inverse. Both
-	// seeing the full slice and filtering in their own loops is
-	// zero-allocation routing on the hot path (same pattern as
-	// DIRECT_MESSAGE_SEND).
+	// sender-companion entries interleaved. The receiver side keeps
+	// only IsSenderCompanion == false envelopes; the sender-companion
+	// side does the inverse (same pattern as DIRECT_MESSAGE_SEND).
 	Envelopes []MessageEnvelope
 }
 
-// EditDirectMessageDeliveryDispatcher fans out EDIT_DIRECT_MESSAGE
-// to each of the receiver's devices, with that device's specific
-// ciphertext. Best-effort contract: per-device emit failures are
-// isolated inside the implementation (logged + continued); the
-// dispatcher returns nil in the steady state.
-type EditDirectMessageDeliveryDispatcher interface {
-	Dispatch(ctx context.Context, in EditDeliveryDispatchInput) error
-}
-
 // EditSenderDeviceSyncInput carries everything the sender-companion
-// fanout needs. OriginatingDeviceID identifies the device that
-// submitted the EDIT_DIRECT_MESSAGE request; the dispatcher MUST
-// exclude that device from the fanout (it already has the edit).
+// edit rows need (editdirectmessagesendersync.Targets).
+// OriginatingDeviceID identifies the device that submitted the
+// EDIT_DIRECT_MESSAGE request; it is excluded from the companion rows
+// (it already has the edit and receives the ack instead).
 type EditSenderDeviceSyncInput struct {
 	MessageID      string
 	ChatID         string
@@ -101,25 +89,12 @@ type EditSenderDeviceSyncInput struct {
 	SenderUserID   string
 
 	// OriginatingDeviceID identifies the device that submitted the
-	// EDIT_DIRECT_MESSAGE request. The companion dispatcher's loop
-	// skips any envelope whose DeviceID matches this value to avoid
-	// a "your own edit" duplicate to the device that issued it.
+	// EDIT_DIRECT_MESSAGE request. Any envelope whose DeviceID matches
+	// this value is skipped to avoid a "your own edit" duplicate to the
+	// device that issued it.
 	OriginatingDeviceID string
 
 	// Envelopes is the FULL inbound slice — see
 	// EditDeliveryDispatchInput.Envelopes for the routing rationale.
 	Envelopes []MessageEnvelope
-}
-
-// EditDirectMessageSenderSyncDispatcher fans EDIT_DIRECT_MESSAGE_SYNC
-// out to the sender's OTHER devices when the sender edits a message.
-// Sender-companion-only — receivers are handled by
-// EditDirectMessageDeliveryDispatcher.
-//
-// Symmetric in naming and signature with the receiver dispatcher;
-// the two are kept as separate types because they serve different
-// audiences (sender vs receiver devices) and conflating them onto
-// one interface would obscure intent.
-type EditDirectMessageSenderSyncDispatcher interface {
-	Dispatch(ctx context.Context, in EditSenderDeviceSyncInput) error
 }

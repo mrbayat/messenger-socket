@@ -10,8 +10,6 @@
 //     register a single handler and switch on EventType.
 //   - One typed payload struct per event type — the per-event
 //     contract.
-//   - DeviceSeqKey: single-source helper for the Redis key used
-//     across the dispatcher and sequence service.
 //
 // What this package does NOT define:
 //
@@ -22,8 +20,6 @@
 //
 // Pure Go — no infrastructure imports.
 package deviceevent
-
-import "fmt"
 
 // EventType enumerates the substrate event types. Each value is the
 // discriminator persisted with the event and used to pick the wire
@@ -146,10 +142,9 @@ const (
 //
 // FIELD ROLES:
 //
-//   - DeviceSeq: per-device monotonic counter allocated by the
-//     DeviceSequenceService via Redis INCR. In Phase 2+, clients
-//     will use it to detect gaps in delivery and request replay.
-//     Phase 1 just records it on the wire.
+//   - DeviceSeq: per-device monotonic counter assigned by the
+//     DeviceEventStore on AppendBatch. Clients send the highest
+//     applied value as lastDeviceEventSeq to drive replay.
 //
 //   - EventType: discriminator. Clients switch on this.
 //
@@ -402,13 +397,4 @@ type UserSyncContact struct {
 	DirectChatID       string `json:"directChatId"`
 	ContactPhone       string `json:"contactPhone"`
 	ContactDisplayName string `json:"contactDisplayName"`
-}
-
-// DeviceSeqKey returns the Redis key for a device's monotonic
-// sequence counter. Single-source helper — any string-literal
-// construction of "device_seq:..." elsewhere is a bug.
-//
-// Format: device_seq:{deviceID}
-func DeviceSeqKey(deviceID string) string {
-	return fmt.Sprintf("device_seq:%s", deviceID)
 }

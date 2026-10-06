@@ -37,8 +37,9 @@ func (*Handler) Topic() string { return messaging.TopicUserContactsUpdated }
 // user:sync:contacts out to every device of the user except DeviceID.
 // Each target device gets its own device_seq and the event is
 // persisted, so an offline device receives it on replay. Returns an
-// error on decode failure, missing userId, or device-lookup failure;
-// the runner logs and skips per the documented commit policy.
+// error on decode failure, missing userId, device-lookup failure, or
+// persist failure; the runner logs and skips per the documented
+// commit policy.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	env, err := messaging.DecodeEnvelope[messaging.UserContactsUpdatedData](value)
 	if err != nil {

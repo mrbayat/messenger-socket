@@ -479,6 +479,10 @@ Replace the optimistic id with `messageId`. Correlate via `clientMessageId`.
 `canSeen` is `true` by default and `false` only when the receiver has blocked
 you — the message is not delivered, so never expect a seen receipt for it.
 
+The response is sent only after the server has stored the message. If you get
+`INTERNAL_SERVER_ERROR` instead, the message was not accepted — resend it with
+the **same** `messageId`; the server deduplicates on it.
+
 **Receiver devices** get `DIRECT_MESSAGE_DELIVERED` (includes
 `deviceEventSeq`):
 
@@ -513,6 +517,12 @@ receiver blocked you — block is invisible to the sender).
 - Receivers: `EDIT_DIRECT_MESSAGE` + `senderUserId` + `deviceEventSeq`
 - Your companions: `EDIT_DIRECT_MESSAGE_SYNC` (**no** `senderUserId`) +
   `deviceEventSeq`
+
+The response is sent only after the server has stored the edit. If you get
+`INTERNAL_SERVER_ERROR` instead, the edit was not accepted. Unlike send,
+edits are **not** deduplicated: every retry stores and delivers the edit
+again with a new `deviceEventSeq`, so apply edits by `messageId` (highest
+`deviceEventSeq` wins).
 
 ### Delivery / seen receipts
 
@@ -558,6 +568,50 @@ devices.
 The chat being cleared / deleted / pinned / archived is **inside** each
 ciphertext. The originating device is excluded from fan-out.
 
+`DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`: the `{ chatId }` ACK is sent
+only after the server has stored the tombstones. If you get
+`INTERNAL_SERVER_ERROR` instead, nothing was accepted. Tombstones are
+**not** deduplicated: every retry stores and delivers them again with a
+new `deviceEventSeq`, so for the same chat/ciphertext keep the one with
+the highest `deviceEventSeq`.
+
+`DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`: same rules. The `{ chatId }` ACK is
+sent only after the server has stored the companion events; on
+`INTERNAL_SERVER_ERROR` nothing was accepted. There is no dedupe: every
+retry stores and delivers `DIRECT_MESSAGE_DELETED_FOR_ME` again with a
+new `deviceEventSeq`. Only your own other devices receive it — the chat
+peer never does.
+
+`DIRECT_MESSAGE_DELETE_CHAT_SYNC`: same rules. The `{}` ACK is sent only
+after the server has stored the companion events; on
+`INTERNAL_SERVER_ERROR` nothing was accepted. There is no dedupe: every
+retry stores and delivers `DIRECT_MESSAGE_CHAT_DELETED` again with a new
+`deviceEventSeq`. The inbound stays a top-level array and there is still
+no `chatId` on the inbound, the ACK, or the outbound event — the chat is
+inside the ciphertext.
+
+`DIRECT_MESSAGE_CLEAR_SYNC`: same rules as delete-chat. The `{}` ACK is
+sent only after the server has stored the companion events; on
+`INTERNAL_SERVER_ERROR` nothing was accepted. No dedupe: every retry is
+delivered again with a new `deviceEventSeq`. Your other devices still
+receive it as `event: "DIRECT_MESSAGE_CLEAR_SYNC"` with the same three
+fields `{ deviceEventSeq, senderDeviceId, ciphertext }` — no `chatId`,
+no timestamp.
+
+`PIN_CHAT_SYNC`: same rules as clear. The `{}` ACK is sent only after
+the server has stored the companion events; on `INTERNAL_SERVER_ERROR`
+nothing was accepted. No dedupe: every retry is delivered again with a
+new `deviceEventSeq`. The outbound is still `event: "PIN_CHAT_SYNC"` with
+the same three fields `{ deviceEventSeq, senderDeviceId, ciphertext }` —
+no `chatId`, no timestamp.
+
+`ARCHIVE_CHAT_SYNC`: same rules as pin. The `{}` ACK is sent only after
+the server has stored the companion events; on `INTERNAL_SERVER_ERROR`
+nothing was accepted. No dedupe: every retry is delivered again with a
+new `deviceEventSeq`. The outbound is still `event: "ARCHIVE_CHAT_SYNC"`
+with the same three fields `{ deviceEventSeq, senderDeviceId, ciphertext }`
+— no `chatId`, no timestamp.
+
 ---
 
 ## 8. Offline replay (`DEVICE_EVENT_BATCH`)
@@ -595,12 +649,17 @@ ciphertext. The originating device is excluded from fan-out.
 `SESSION_LOGOUT`, `user:sync:contacts`.
 
 `SESSION_LOGOUT` data is only `{ deviceEventSeq }`. Treat it as a
-trigger: clear local session and go to login.
+trigger: clear local session and go to login. The server stores the
+event before pushing it, so a device that was offline receives it on
+replay. No dedupe: a redelivered request arrives again with a new
+`deviceEventSeq`.
 
 `user:sync:contacts` is sent to every device of the user **except** the
 device that triggered the contacts update. A device that was offline
 receives it on replay after reconnecting. `contacts` is unchanged;
-`deviceEventSeq` is the only added field.
+`deviceEventSeq` is the only added field. The server stores the event
+before pushing it, so every `deviceEventSeq` you see is replayable. No
+dedupe: a redelivered update arrives again with a new `deviceEventSeq`.
 
 ---
 

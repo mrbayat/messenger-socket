@@ -14,13 +14,18 @@
 // metadata.AppendToOutgoingContext at the transport layer only.
 //
 // Structural sibling of internal/infrastructure/grpc/client/
-// user_account — same shape, different proto. One method today;
-// adding more is one wrapper per RPC.
+// user_account — same shape, different proto. One wrapper per RPC.
 //
-// Used by Phase 3 device replay (devicereplay.LoadBatch). Retry and
-// circuit-breaker interceptors are installed by ConnectionManager.dial;
-// LoadBatch is classified idempotent so retriable codes are retried
-// freely.
+// Retry and circuit-breaker interceptors are installed by
+// ConnectionManager.dial; the per-RPC retry policy lives in
+// internal/infrastructure/grpc/method:
+//
+//   - LoadBatch (Phase 3 replay) is a pure read, classified idempotent.
+//   - AppendBatch (DIRECT_MESSAGE_SEND persist) is classified
+//     non-idempotent: idempotency_key is optional in the store
+//     contract, so it is retried only on Unavailable. Send always sets
+//     the key, so a client-driven resend of the same message is safe
+//     on the store side.
 package deviceeventstore
 
 import (
@@ -84,6 +89,39 @@ func (c *Client) LoadBatch(ctx context.Context, deviceID string, deviceEventSeq 
 		NextSeq: resp.GetNextSeq(),
 		HasMore: resp.GetHasMore(),
 	}, nil
+}
+
+// AppendBatch implements port.DeviceEventStoreClient. Results are
+// returned in the store's response order (= request order per the
+// contract); length validation is the caller's job.
+func (c *Client) AppendBatch(ctx context.Context, entries []domain.AppendEntry) ([]domain.AppendedEvent, error) {
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	req := &pb.AppendBatchRequest{Entries: make([]*pb.AppendEntry, 0, len(entries))}
+	for _, e := range entries {
+		req.Entries = append(req.Entries, &pb.AppendEntry{
+			DeviceId:       e.DeviceID,
+			UserId:         e.UserID,
+			EventType:      e.EventType,
+			Payload:        e.Payload,
+			IdempotencyKey: e.IdempotencyKey,
+		})
+	}
+
+	resp, err := c.stub.AppendBatch(ctx, req)
+	if err != nil {
+		return nil, grpcinfra.MapError(err)
+	}
+
+	out := make([]domain.AppendedEvent, 0, len(resp.GetEvents()))
+	for _, e := range resp.GetEvents() {
+		out = append(out, domain.AppendedEvent{
+			DeviceID:  e.GetDeviceId(),
+			DeviceSeq: e.GetDeviceSeq(),
+		})
+	}
+	return out, nil
 }
 
 func mapEvents(events []*pb.DeviceEvent) []domain.Entity {

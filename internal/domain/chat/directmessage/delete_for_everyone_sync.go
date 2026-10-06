@@ -1,7 +1,5 @@
 package directmessage
 
-import "context"
-
 // Per-message-item count bounds for one
 // DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC request.
 const (
@@ -59,19 +57,19 @@ type DirectMessageDeleteForEveryoneSyncPayload struct {
 // MIGRATION NOTE: the legacy DirectMessageDeletedForEveryoneEvent
 // type (previously the fanout payload built by this flow's
 // dispatcher and emitted via response.Success) has been removed.
-// The delete-for-everyone fanout now flows through the Phase 1
-// device-event substrate (eventdispatcher.Service) on the
-// project-standard "message" channel; the public wire payload type
-// is directmessagedeleteforeveryonesync.DirectMessageDeletedForEveryoneWirePayload
-// (per-event, co-located with the dispatcher).
+// The delete-for-everyone tombstones are now persisted through
+// DeviceEventStore AppendBatch (directmessagedeleteforeveryonepersist)
+// and emitted on the project-standard "message" channel; the public
+// wire payload type is
+// directmessagedeleteforeveryonesync.DirectMessageDeletedForEveryoneWirePayload
+// (per-event, co-located with the fanout).
 //
 // What stays here: the inbound DTO + per-message item type
 // (including IsSenderCompanion for server-side routing-direction
-// discrimination) + validator interface + dispatcher interface +
-// dispatch input + ACK payload + count constants. The handler
-// still emits the ACK on the legacy "message" channel because ACKs
-// are ephemeral protocol confirmations, not persistent client state
-// transitions.
+// discrimination) + validator interface + dispatch input + ACK
+// payload + count constants. The ACK is not persisted: it is an
+// ephemeral protocol confirmation, not a persistent client state
+// transition.
 //
 // Wire event name + existing wire fields (chatId + ciphertext +
 // senderId + senderDeviceId) are UNCHANGED from the pre-migration
@@ -99,42 +97,25 @@ type DirectMessageDeleteForEveryoneSyncValidator interface {
 }
 
 // DeleteForEveryoneSyncDispatchInput is what the handler hands to
-// the dispatcher. Mirrors the delete-for-me sibling's input shape
-// with two additions:
+// the persist orchestrator (directmessagedeleteforeveryonesync.Targets
+// builds the per-device rows from it):
 //
-//   - ReceiverID: target userId for non-companion (receiver) entries.
+//   - ReceiverID: owning userId for non-companion (receiver) entries.
 //     Comes from the validated inbound payload, NOT from the
 //     authenticated session (the session owner is the sender).
-//   - SenderUserID: target userId for sender-companion entries. The
+//   - SenderUserID: owning userId for sender-companion entries. The
 //     authenticated user is by definition the sender.
 //
 // OriginatingDeviceID is the device that submitted the request (the
-// authenticated socket session's deviceId). The dispatcher MUST
-// skip companion entries whose DeviceID matches this value AND ONLY
-// FOR companion entries — a bare deviceID check could wrongly drop
-// a receiver device with a coincidentally-matching id (deviceIDs are
-// per-user, not globally unique).
+// authenticated socket session's deviceId). Companion entries whose
+// DeviceID matches this value are skipped, AND ONLY companion entries
+// — a bare deviceID check could wrongly drop a receiver device with a
+// coincidentally-matching id (deviceIDs are per-user, not globally
+// unique).
 type DeleteForEveryoneSyncDispatchInput struct {
 	SenderUserID        string
 	OriginatingDeviceID string
 	ReceiverID          string
 	ChatID              string
 	Messages            []DirectMessageDeleteForEveryoneMessage
-}
-
-// DirectMessageDeleteForEveryoneSyncDispatcher fans the per-device
-// tombstone ciphertexts out to BOTH the receiver's devices and the
-// sender's own companion devices. One emit per device; per-device
-// payload via struct-copy-then-mutate; originating device
-// (companion-gated) excluded; per-device failure isolation.
-//
-// Structurally a SIBLING of DirectMessageDeleteForMeSyncDispatcher:
-// same fan-out shape, plus the IsSenderCompanion-driven target-user
-// routing established by the DIRECT_MESSAGE_SEND envelope refactor.
-//
-// CURRENT PHASE: realtime-only. Offline-device persistence is a
-// future phase (see the TODO markers in the dispatcher
-// implementation).
-type DirectMessageDeleteForEveryoneSyncDispatcher interface {
-	Dispatch(ctx context.Context, in DeleteForEveryoneSyncDispatchInput) error
 }

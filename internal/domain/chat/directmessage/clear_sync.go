@@ -1,7 +1,5 @@
 package directmessage
 
-import "context"
-
 // Per-device ciphertext count bounds for one
 // DIRECT_MESSAGE_CLEAR_SYNC request.
 const (
@@ -35,14 +33,14 @@ type DirectMessageClearSyncPayload []DirectMessageClearSyncDeviceCiphertext
 
 // MIGRATION NOTE: the legacy DirectMessageClearedEvent type
 // (previously the fanout payload on the legacy "message" Socket.IO
-// channel) has been removed. The clear-sync fanout now flows
-// through the Phase 1 device-event substrate
-// (eventdispatcher.Service) on the "device:event" channel; the
-// per-device payload type is deviceevent.DirectMessageClearedPayload. See
-// docs/device-events.md for the substrate architecture.
+// channel) has been removed. The clear-sync fanout is persisted
+// through DeviceEventStore AppendBatch (directmessageclearpersist,
+// store event_type DIRECT_MESSAGE_CLEARED) and emitted with the
+// store-assigned seqs under the wire event DIRECT_MESSAGE_CLEAR_SYNC;
+// the per-device payload type is deviceevent.DirectMessageClearedPayload.
 //
-// What stays here: the inbound DTO + validator + dispatcher
-// interface + dispatch input + ACK payload. The handler still
+// What stays here: the inbound DTO + validator + persist input + ACK
+// payload. The handler still
 // emits the ACK on the legacy "message" channel because ACKs are
 // ephemeral protocol confirmations, not persistent client state
 // transitions — only the latter belong on the substrate.
@@ -63,30 +61,18 @@ type DirectMessageClearSyncValidator interface {
 	Validate(p DirectMessageClearSyncPayload) error
 }
 
-// ClearSyncDispatchInput is what the handler hands to the dispatcher.
-// Mirrors the delete-for-me sibling's input shape but narrower (no
-// ChatID — the clear-chat event has no chatId anywhere).
+// ClearSyncDispatchInput is what the handler hands to the
+// directmessageclearpersist orchestrator. Mirrors the delete-for-me
+// sibling's input shape but narrower (no ChatID — the clear-chat event
+// has no chatId anywhere).
 //
+// UserID owns every persisted row (companion-only fanout).
 // OriginatingDeviceID is the device that submitted the request (the
-// authenticated socket session's deviceId). The dispatcher MUST skip
-// any entry whose DeviceID matches this value — the originating
-// device already applied the clear locally.
+// authenticated socket session's deviceId); any entry whose DeviceID
+// matches it is skipped — the originating device already applied the
+// clear locally — and it populates the payload's SenderDeviceID.
 type ClearSyncDispatchInput struct {
 	UserID              string
 	OriginatingDeviceID string
 	Ciphertexts         []DirectMessageClearSyncDeviceCiphertext
-}
-
-// DirectMessageClearSyncDispatcher fans the per-device ciphertexts
-// out to the authenticated user's companion devices. One emit per
-// device; per-device payload via struct-copy-then-mutate;
-// originating device excluded; per-device failure isolation.
-//
-// Sibling of DirectMessageDeleteForMeSyncDispatcher — same fan-out
-// mechanics, narrower payload (just ciphertext).
-//
-// CURRENT PHASE: realtime-only. Offline-device persistence is a
-// future phase (see TODO markers in the dispatcher implementation).
-type DirectMessageClearSyncDispatcher interface {
-	Dispatch(ctx context.Context, in ClearSyncDispatchInput) error
 }

@@ -35,7 +35,6 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/adminonlinedevice"
-	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/presence"
 	"socket-gateway-service/internal/domain/routing"
@@ -60,16 +59,14 @@ type DeviceOfflineSubject string
 
 // Service is the concrete Handler backed by the existing project
 // primitives (SocketSessionStore, directed-routing Deregister,
-// AsyncRunner port, NATS Publisher). Stateless beyond its injected
-// dependencies; safe for concurrent use across disconnect events.
+// NATS Publisher). Stateless beyond its injected dependencies; safe
+// for concurrent use across disconnect events.
 type Service struct {
 	sessions       socketsession.SocketSessionStore
 	deregister     SessionDeregistrar
-	async          port.AsyncRunner
 	publisher      port.Publisher
 	offlineSubject DeviceOfflineSubject
-	checkpoint   *devicecheckpointsvc.Service
-	adminDevices adminonlinedevice.AdminOnlineDeviceService
+	adminDevices   adminonlinedevice.AdminOnlineDeviceService
 }
 
 // SessionDeregistrar is the narrow directed-routing port used on
@@ -79,14 +76,7 @@ type SessionDeregistrar interface {
 	Handle(ctx context.Context, socketID routing.SocketID)
 }
 
-// NewService wires the handler from its ports. No timeout
-// parameter: the AsyncRunner provides the per-task budget centrally
-// via the taskCtx it hands to the submitted closure (checkpoint only).
-//
-// checkpoint publishes the device's currently-allocated device_seq
-// to Kafka topic device-check-point (key = deviceId) on every
-// disconnect. Submitted to the AsyncRunner so publish latency
-// doesn't slow down the in-process disconnect path.
+// NewService wires the handler from its ports.
 //
 // adminDevices owns the admin-online-device key (mirror of the
 // IDENTIFY-side Track). Cleared synchronously inside Handle ONLY for
@@ -94,28 +84,25 @@ type SessionDeregistrar interface {
 func NewService(
 	sessions socketsession.SocketSessionStore,
 	deregister SessionDeregistrar,
-	async port.AsyncRunner,
 	publisher port.Publisher,
 	offlineSubject DeviceOfflineSubject,
-	checkpoint *devicecheckpointsvc.Service,
 	adminDevices adminonlinedevice.AdminOnlineDeviceService,
 ) *Service {
 	return &Service{
 		sessions:       sessions,
 		deregister:     deregister,
-		async:          async,
 		publisher:      publisher,
 		offlineSubject: offlineSubject,
-		checkpoint:     checkpoint,
 		adminDevices:   adminDevices,
 	}
 }
 
 // Handle implements Handler.Handle.
 //
-// Synchronous work: session lookup, local captures, admin untrack,
-// DeregisterConnection, NATS device-offline publish.
-// Checkpoint publish stays on the AsyncRunner (Kafka latency).
+// All work is synchronous: session lookup, local captures, admin
+// untrack, DeregisterConnection, NATS device-offline publish. No
+// device_seq checkpoint is written on disconnect; replay is
+// client-driven (lastDeviceEventSeq + LoadBatch).
 //
 // Empty socketID is a defensive no-op; the installer always passes
 // the real socket id, but if a future caller forgets, the result
@@ -162,16 +149,6 @@ func (s *Service) Handle(socketID string) {
 	// effort: errors are logged inside the use case; TTL/reaper are
 	// the safety net. Replaces the old RoomJoiner.Leave calls.
 	s.deregister.Handle(ctx, routing.SocketID(socketID))
-
-	// Submit the device_seq checkpoint publish to the bounded async
-	// runner so Kafka SyncProducer latency cannot stall the
-	// disconnect path. Best-effort: failures are logged inside the
-	// service + swallowed. Independent from the NATS offline publish
-	// below.
-	checkpoint := s.checkpoint
-	s.async.Run(func(taskCtx context.Context) {
-		checkpoint.Checkpoint(taskCtx, deviceID)
-	})
 
 	// Publish device-offline on NATS only when the device was
 	// presence-visible (Active). A background keep-alive socket was

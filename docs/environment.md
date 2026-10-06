@@ -205,7 +205,7 @@ MEDIA_GRPC_RESILIENCE_BREAKER_OPEN_TIMEOUT=5s
 
 ## ۱۰. Async runner
 
-استخر worker برای کارهای fire-and-forget (مثلاً checkpoint بعد از disconnect). صف پر → drop.
+استخر worker برای کارهای fire-and-forget (مثلاً cache-warmup در IDENTIFY). صف پر → drop.
 
 | متغیر | اجباری | پیش‌فرض | توضیح |
 |---|---|---|---|

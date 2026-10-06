@@ -56,22 +56,6 @@ func TestEventTypesAreUnique(t *testing.T) {
 	}
 }
 
-func TestDeviceSeqKey(t *testing.T) {
-	tests := []struct {
-		name     string
-		deviceID string
-		want     string
-	}{
-		{name: "typical", deviceID: "dev123", want: "device_seq:dev123"},
-		{name: "empty", deviceID: "", want: "device_seq:"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, DeviceSeqKey(tt.deviceID))
-		})
-	}
-}
-
 func TestDeviceEventJSONShape(t *testing.T) {
 	ev := DeviceEvent{
 		DeviceSeq: 42,

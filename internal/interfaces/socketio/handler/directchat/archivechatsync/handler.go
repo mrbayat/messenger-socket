@@ -16,22 +16,26 @@
 //     present; the defensive !ok branch covers the disconnect-
 //     cleanup race.
 //
-//  4. Hand off to the fanout dispatcher (sibling of
-//     PinChatSyncDispatcher). The dispatcher excludes the
-//     originating device, emits each ciphertext to its companion
-//     device's room via the substrate, and isolates per-device
-//     failures.
+//  4. Persist: ONE DeviceEventStore AppendBatch with one
+//     ARCHIVE_CHAT_SYNC row per companion device of the user
+//     (user_id = session user), the originating device excluded, all
+//     sharing one archivedAt. No idempotency keys. Failure → return
+//     an error, which the WithErrorRecovery wrapper turns into
+//     INTERNAL_SERVER_ERROR: no success ack and no emit; a client
+//     retry appends fresh rows. No target left → no RPC.
 //
-//  5. ACK the originating socket with an EMPTY payload ({}).
+//  5. ACK the originating socket with an EMPTY payload ({}) — the
+//     events are durable at this point.
 //
-// Strictly socket-side: no DB writes, no Kafka calls from this
-// handler. Phase 2 persistence happens inside the substrate's
-// EventDispatcher automatically; this handler doesn't see it.
+//  6. Emit every event with its store-assigned deviceEventSeq.
+//     Best-effort: replay recovers a failed emit.
 //
-// Handler-recovery contract: handle() returns nil for ALL handled
-// outcomes (success, validation rejection). Non-nil is reserved
-// for genuinely unexpected failures the WithErrorRecovery wrapper
-// should translate into INTERNAL_SERVER_ERROR.
+// Only the user's OWN devices are targets; the chat partner is not.
+//
+// Handler-recovery contract: handle() returns nil for every HANDLED
+// outcome (success, validation rejection). Non-nil — a persist or ack
+// failure — is translated by WithErrorRecovery into
+// INTERNAL_SERVER_ERROR without exposing the cause to the client.
 package archivechatsync
 
 import (
@@ -46,6 +50,7 @@ import (
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
+	"socket-gateway-service/internal/application/service/archivechatsyncpersist"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/event"
@@ -54,30 +59,40 @@ import (
 )
 
 // Handler implements handler.Registrar for ARCHIVE_CHAT_SYNC.
-// Stateless beyond its injected dependencies. Same dependency
-// shape as the pin-chat sibling.
+// Stateless beyond its injected dependencies:
+//
+//   - validator — structural validation of the inbound DTO.
+//   - persist   — one AppendBatch for all companion devices, then the
+//     emit with the store-assigned seqs.
+//   - dispatch  — EmitLocal for the ACK back to the originating
+//     socket.
+//   - errors    — centralised SocketErrorResponder for the
+//     BAD_REQUEST path (and indirectly, via the
+//     WithErrorRecovery wrapper, for INTERNAL_SERVER_ERROR).
+//   - sessions  — per-socket session store; provides the
+//     authenticated UserID + DeviceID.
 type Handler struct {
-	validator  archivechat.ArchiveChatSyncValidator
-	dispatcher archivechat.ArchiveChatSyncDispatcher
-	dispatch   dispatcher.Dispatcher
-	errors     domainsocketio.SocketErrorResponder
-	sessions   socketsession.SocketSessionStore
+	validator archivechat.ArchiveChatSyncValidator
+	persist   *archivechatsyncpersist.Service
+	dispatch  dispatcher.Dispatcher
+	errors    domainsocketio.SocketErrorResponder
+	sessions  socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
 	validator archivechat.ArchiveChatSyncValidator,
-	dispatcher archivechat.ArchiveChatSyncDispatcher,
+	persist *archivechatsyncpersist.Service,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator:  validator,
-		dispatcher: dispatcher,
-		dispatch:   dispatch,
-		errors:     errors,
-		sessions:   sessions,
+		validator: validator,
+		persist:   persist,
+		dispatch:  dispatch,
+		errors:    errors,
+		sessions:  sessions,
 	}
 }
 
@@ -103,9 +118,10 @@ func (h *Handler) Bind(s *socket.Socket) {
 	})
 }
 
-// handle is the inner handler body. Returns nil for every handled
-// outcome; reserves non-nil for unexpected failures the wrapper
-// should translate into INTERNAL_SERVER_ERROR.
+// handle is the inner handler body. Returns nil for every HANDLED
+// outcome (success, validation rejection); non-nil only for a persist
+// or ack failure (the wrapper translates it into
+// INTERNAL_SERVER_ERROR).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, decodeOK := decode(args)
 	if !decodeOK {
@@ -132,32 +148,28 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Fan out to companion devices. Sequential within the
-	// dispatcher; the originating device is excluded internally
-	// by comparing each item's DeviceID against session.DeviceID.
-	// Per-device failures are isolated by the substrate. Returns
-	// nil in the steady state — best-effort contract.
-	if err := h.dispatcher.Dispatch(ctx, archivechat.ArchiveChatSyncDispatchInput{
+	persisted, err := h.persist.Persist(ctx, archivechat.ArchiveChatSyncDispatchInput{
 		UserID:              session.UserID,
 		OriginatingDeviceID: session.DeviceID,
 		Ciphertexts:         payload,
-	}); err != nil {
-		return fmt.Errorf("archive-chat-sync: dispatch: %w", err)
+	})
+	if err != nil {
+		return fmt.Errorf("archive-chat-sync: persist: %w", err)
 	}
 
-	// ACK the originating socket with EMPTY payload by spec. The
-	// named ArchiveChatSyncAckPayload type is the zero-field
-	// struct; marshals to {}.
-	if err := h.dispatch.EmitLocal(
+	// The events are durable now, so they are emitted even if the ack
+	// emit fails; replay would deliver them anyway. The ack payload is
+	// the zero-field struct; marshals to {}.
+	ackErr := h.dispatch.EmitLocal(
 		ctx,
 		socketID,
 		response.Success(event.ArchiveChatSyncAck, archivechat.ArchiveChatSyncAckPayload{}),
-	); err != nil {
-		// TODO(observability): log + metric ACK emit failure.
-		// NEVER log the ciphertext.
-		slog.WarnContext(ctx, "archive-chat-sync: ack emit failed", slog.String("user_id", session.UserID), slog.Any("err", err), logkit.Component("archivechatsync"))
-	}
+	)
+	h.persist.Emit(ctx, persisted)
 
+	if ackErr != nil {
+		return fmt.Errorf("archive-chat-sync: emit ack: %w", ackErr)
+	}
 	return nil
 }
 

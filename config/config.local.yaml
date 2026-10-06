@@ -1,5 +1,5 @@
 server:
-  internal_port: 80
+  internal_port: 8080
   run_mode: debug
 
 identity:
@@ -86,7 +86,7 @@ grpc:
         - DATA_LOSS
         - RESOURCE_EXHAUSTED
   user_presence:
-    host: user-presence-service
+    host: localhost
     port: 80
     timeout: 5s
     keepalive_time: 60s
@@ -94,7 +94,7 @@ grpc:
     keepalive_permit_without_stream: false
     insecure: true
   user_account:
-    host: user-account-service
+    host: localhost
     port: 80
     timeout: 5s
     keepalive_time: 60s
@@ -102,7 +102,7 @@ grpc:
     keepalive_permit_without_stream: false
     insecure: true
   media:
-    host: media-service
+    host: localhost
     port: 5400
     timeout: 5s
     keepalive_time: 60s
@@ -110,7 +110,7 @@ grpc:
     keepalive_permit_without_stream: false
     insecure: true
   user_device_cache:
-    host: signal-keys-service
+    host: localhost
     port: 8090
     timeout: 5s
     keepalive_time: 60s
@@ -118,15 +118,15 @@ grpc:
     keepalive_permit_without_stream: false
     insecure: true
   device_event_store:
-    host: device-event-store-service
-    port: 80
+    host: localhost
+    port: 9099
     timeout: 5s
     keepalive_time: 30s
     keepalive_timeout: 10s
     keepalive_permit_without_stream: false
     insecure: true
   message_state:
-    host: message-state-service
+    host: localhost
     port: 80
     timeout: 5s
     keepalive_time: 30s
@@ -134,7 +134,7 @@ grpc:
     keepalive_permit_without_stream: false
     insecure: true
   group:
-    host: group-service
+    host: localhost
     port: 80
     timeout: 5s
     keepalive_time: 30s

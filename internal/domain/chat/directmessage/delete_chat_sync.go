@@ -1,7 +1,5 @@
 package directmessage
 
-import "context"
-
 // Per-device ciphertext count bounds for one
 // DIRECT_MESSAGE_DELETE_CHAT_SYNC request.
 const (
@@ -30,14 +28,15 @@ type DirectMessageDeleteChatSyncPayload []DirectMessageDeleteChatSyncDeviceCiphe
 // MIGRATION NOTE: the legacy DirectMessageChatDeletedEvent type
 // (previously the fanout payload built by this flow's dispatcher
 // and emitted via response.Success) has been removed. The chat-
-// delete-sync fanout now flows through the Phase 1 device-event
-// substrate (eventdispatcher.Service) on the project-standard
-// "message" channel; the public wire payload type is
+// delete-sync fanout is persisted through DeviceEventStore AppendBatch
+// (directmessagedeletechatpersist) and emitted with the store-assigned
+// seqs on the project-standard "message" channel; the public wire
+// payload type is
 // directmessagedeletechatsync.DirectMessageChatDeletedWirePayload
-// (per-event, co-located with the handler / dispatcher).
+// (per-event, co-located with the emitter).
 //
-// What stays here: the inbound DTO + validator + dispatcher
-// interface + dispatch input + ACK payload. The handler still
+// What stays here: the inbound DTO + validator + persist input + ACK
+// payload. The handler still
 // emits the ACK on the legacy "message" channel because ACKs are
 // ephemeral protocol confirmations, not persistent client state
 // transitions — only the latter belong on the substrate's
@@ -62,37 +61,20 @@ type DirectMessageDeleteChatSyncValidator interface {
 }
 
 // DeleteChatSyncDispatchInput is what the handler hands to the
-// dispatcher. Mirrors the clear-sync sibling's input shape exactly
-// (UserID + OriginatingDeviceID + Ciphertexts) — chat-level
-// companion-fanout events have no chatId at any layer.
+// directmessagedeletechatpersist orchestrator. Same shape as the
+// clear-sync sibling's input (UserID + OriginatingDeviceID +
+// Ciphertexts) — chat-level companion-fanout events have no chatId at
+// any layer.
 //
-// OriginatingDeviceID has two roles inside the dispatcher:
+// UserID owns every persisted row (companion-only fanout).
+// OriginatingDeviceID has two roles:
 //
-//   - Drives the originating-device exclusion in the per-device
-//     loop (the submitting device already applied the delete
-//     locally; echoing it back would be a duplicate).
-//   - Populates the wire payload's SenderDeviceID field on base
-//     (named for its meaning on the wire vs. its role here).
-//
-// Same dual-purpose pattern as the just-completed senderDeviceId
-// refactor across the sibling sync events.
+//   - Drives the originating-device exclusion (the submitting device
+//     already applied the delete locally; echoing it back would be a
+//     duplicate).
+//   - Populates the payload's SenderDeviceID field.
 type DeleteChatSyncDispatchInput struct {
 	UserID              string
 	OriginatingDeviceID string
 	Ciphertexts         []DirectMessageDeleteChatSyncDeviceCiphertext
-}
-
-// DirectMessageDeleteChatSyncDispatcher fans the per-device
-// ciphertexts out to the authenticated user's companion devices.
-// One emit per device; per-device payload via struct-copy-then-
-// mutate; originating device excluded; per-device failure isolation.
-//
-// Sibling of DirectMessageClearSyncDispatcher — same fan-out
-// mechanics, different event name and payload struct.
-//
-// CURRENT PHASE: realtime-only. Offline-device persistence is a
-// future phase shared with the sibling sync events (see TODO
-// markers in the dispatcher implementation).
-type DirectMessageDeleteChatSyncDispatcher interface {
-	Dispatch(ctx context.Context, in DeleteChatSyncDispatchInput) error
 }

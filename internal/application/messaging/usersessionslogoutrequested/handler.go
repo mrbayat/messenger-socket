@@ -38,9 +38,9 @@ func NewHandler(fanOut session.LogoutFanOut) *Handler {
 func (*Handler) Topic() string { return messaging.TopicUserSessionsLogoutRequested }
 
 // Handle decodes one Kafka payload and, on a valid envelope,
-// delegates to LogoutFanOut. Decode / validation failures return
-// an error so the runner records them; fan-out is best-effort and
-// Handle still returns nil after a successful validate.
+// delegates to LogoutFanOut. Decode / validation failures and
+// fan-out (persist) failures return an error so the runner records
+// them.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	envelope, err := messaging.DecodeEnvelope[messaging.UserSessionsLogoutRequestedEventData](value)
 	if err != nil {
@@ -62,7 +62,9 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		"device_count", len(envelope.Data.Devices),
 	)
 
-	h.fanOut.FanOut(ctx, envelope.Data.UserID, envelope.Data.Devices)
+	if err := h.fanOut.FanOut(ctx, envelope.Data.UserID, envelope.Data.Devices); err != nil {
+		return fmt.Errorf("user.sessions.logout_requested: %w", err)
+	}
 
 	slog.Info("user.sessions.logout_requested: delegated to fan-out",
 		"category", "KAFKA_CONSUMER", "sub_category", "SESSION_LOGOUT",

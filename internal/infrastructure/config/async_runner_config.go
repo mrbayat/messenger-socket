@@ -3,7 +3,7 @@ package config
 import "time"
 
 // AsyncRunnerConfig describes the bounded worker pool that runs
-// fire-and-forget tasks (e.g. post-disconnect device_seq checkpoint).
+// fire-and-forget tasks (e.g. IDENTIFY cache-warmup bootstrap).
 //
 // Sizing guidance: Workers ≈ peak concurrent slow tasks the gateway can
 // tolerate; QueueSize ≈ Workers × (peer latency / typical task interval).

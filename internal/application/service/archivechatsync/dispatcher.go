@@ -1,126 +1,100 @@
-// Package archivechatsync is the application-layer implementation
-// of archivechat.ArchiveChatSyncDispatcher. It fans an "archive
-// chat" operation out to the originating user's COMPANION devices
+// Package archivechatsync owns the companion fanout of
+// ARCHIVE_CHAT_SYNC: the ChatArchivedPayload, its wire transformer
+// (wire.go), and the emit to the originating user's COMPANION devices
 // — every device the same user has connected EXCEPT the one that
-// submitted the request.
+// submitted the request. The chat partner is never a target, and no
+// chatId exists at any layer (the chat is encoded inside each
+// ciphertext).
 //
-// Structural twin of pinchatsync: same substrate flow
-// (DeviceSequenceService allocates per-device monotonic device_seq;
-// EventDispatcher fans out on the "message" channel; the
-// transformer in wire.go produces the public wire shape). The
-// differences vs pin-chat are exactly:
+// Structural twin of pinchatsync. The store / substrate event_type and
+// the wire `event` are the same string: ARCHIVE_CHAT_SYNC
+// (deviceevent.EventTypeChatArchived / WireEventArchiveChatSync).
 //
-//   - Different substrate event type (EventTypeChatArchived vs
-//     EventTypeChatPinned).
-//   - Different internal payload type (ChatArchivedPayload vs
-//     ChatPinnedPayload).
-//   - Different wire event name (ARCHIVE_CHAT_SYNC vs
-//     PIN_CHAT_SYNC).
+// PERSISTENCE + SEQ are NOT done here. The archivechatsyncpersist
+// orchestrator collects Targets from this package, persists all of
+// them in ONE DeviceEventStore AppendBatch call, stamps each Target
+// with the store-assigned seq, and only then calls EmitAssigned;
+// replay re-reads the same rows via LoadBatch.
 //
-// Everything else — originating-device exclusion, defensive blank
-// skip, per-device builder Map, single timestamp shared across the
-// fanout, fire-and-forget semantics, Phase 2 persistence, Phase 3
-// replay — is identical.
+// Filtering rules (Targets):
+//
+//   - Originating-device exclusion: the submitting device already
+//     applied the archive locally.
+//
+//   - Defensive blank-field skip: empty deviceId/ciphertext entries
+//     are dropped (validation upstream should catch these).
 package archivechatsync
 
 import (
 	"context"
-	"time"
 
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/deviceevent"
 )
 
-// Service implements archivechat.ArchiveChatSyncDispatcher on top
-// of the substrate's EventDispatcher. Single dependency: the
-// dispatcher.
+// Target is one companion device of an archive with its internal
+// payload. Seq is the store-assigned device_seq; zero until the
+// orchestrator stamps it after AppendBatch.
+type Target struct {
+	DeviceID string
+	Seq      int64
+	Payload  deviceevent.ChatArchivedPayload
+}
+
+// Targets returns one Target per accepted entry of in.Ciphertexts, in
+// input order (see the package doc for the filtering rules). A
+// repeated deviceId keeps its first entry so each device maps to
+// exactly one persisted row. Every payload carries the same archivedAt
+// (UnixMilli) so all devices share one view of when the archive
+// happened; only Ciphertext varies. An empty in.UserID yields no
+// Targets: every row needs an owning user.
+func Targets(in archivechat.ArchiveChatSyncDispatchInput, archivedAt int64) []Target {
+	if in.UserID == "" {
+		return nil
+	}
+	targets := make([]Target, 0, len(in.Ciphertexts))
+	seen := make(map[string]struct{}, len(in.Ciphertexts))
+	for _, item := range in.Ciphertexts {
+		if in.OriginatingDeviceID != "" && item.DeviceID == in.OriginatingDeviceID {
+			continue
+		}
+		if item.DeviceID == "" || item.Ciphertext == "" {
+			continue
+		}
+		if _, dup := seen[item.DeviceID]; dup {
+			continue
+		}
+		seen[item.DeviceID] = struct{}{}
+		targets = append(targets, Target{
+			DeviceID: item.DeviceID,
+			Payload: deviceevent.ChatArchivedPayload{
+				SenderDeviceID: in.OriginatingDeviceID,
+				Ciphertext:     item.Ciphertext,
+				ArchivedAt:     archivedAt,
+			},
+		})
+	}
+	return targets
+}
+
+// Service emits already-persisted ARCHIVE_CHAT_SYNC events.
 type Service struct {
 	dispatcher *eventdispatcher.Service
 }
 
-// NewService wires the dispatcher.
+// NewService wires the emitter.
 func NewService(dispatcher *eventdispatcher.Service) *Service {
 	return &Service{dispatcher: dispatcher}
 }
 
-// Dispatch fans the archive-chat sync out to the user's companion
-// devices via the substrate. Filters the originating device + blank
-// entries here (application-layer semantics), then hands the
-// per-device payload-builder map to DispatchToDevices for batched
-// sequence allocation + concurrent per-device emit + Phase 2
-// persistence.
-//
-// Fire-and-forget: per-device failures are isolated inside the
-// substrate (logged + continued). This method returns nil even on
-// per-device errors — best-effort by contract, matching the
-// pin-chat sibling.
-func (s *Service) Dispatch(ctx context.Context, in archivechat.ArchiveChatSyncDispatchInput) error {
-	if len(in.Ciphertexts) == 0 {
-		return nil
+// EmitAssigned routes each Target's payload to its device with the
+// Target's store-assigned seq as deviceEventSeq. Best-effort: per-device
+// failures are logged inside the substrate.
+func (s *Service) EmitAssigned(ctx context.Context, userID string, targets []Target) {
+	assigned := make([]eventdispatcher.AssignedTarget, 0, len(targets))
+	for _, t := range targets {
+		assigned = append(assigned, eventdispatcher.AssignedTarget{DeviceID: t.DeviceID, Seq: t.Seq, Payload: t.Payload})
 	}
-
-	// Single timestamp for every per-device payload — consistent
-	// view of "when the archive happened" across all recipients.
-	// The substrate also stamps the envelope's CreatedAt at
-	// dispatch time; ArchivedAt is the application-level "when
-	// the archive occurred". Today they coincide; future phases
-	// that buffer + replay may diverge them.
-	archivedAt := time.Now().UnixMilli()
-
-	deviceIDs := make([]string, 0, len(in.Ciphertexts))
-	builders := make(map[string]eventdispatcher.PayloadBuilder, len(in.Ciphertexts))
-
-	for _, item := range in.Ciphertexts {
-		// Originating-device exclusion. The submitting device
-		// already applied the archive locally; echoing it back
-		// would be a duplicate. Application-layer concern — the
-		// generic EventDispatcher doesn't know about originating
-		// semantics.
-		if in.OriginatingDeviceID != "" && item.DeviceID == in.OriginatingDeviceID {
-			continue
-		}
-		// Defensive — validation upstream should catch these.
-		if item.DeviceID == "" || item.Ciphertext == "" {
-			continue
-		}
-
-		// Capture loop vars in the builder closure.
-		dID := item.DeviceID
-		ct := item.Ciphertext
-		deviceIDs = append(deviceIDs, dID)
-		builders[dID] = func() any {
-			return deviceevent.ChatArchivedPayload{
-				SenderDeviceID: in.OriginatingDeviceID,
-				Ciphertext:     ct,
-				ArchivedAt:     archivedAt,
-			}
-		}
-	}
-
-	// If every entry was excluded (e.g., a single-device user
-	// submitted an archive with only their own device in the
-	// array), there's nothing to dispatch.
-	if len(deviceIDs) == 0 {
-		return nil
-	}
-
-	// Transform the internal envelope into the legacy wire shape
-	// the client expects. Substrate emits whatever the transformer
-	// returns — the {event:"ARCHIVE_CHAT_SYNC", status:"success",
-	// data: {deviceEventSeq, senderDeviceId, ciphertext}} contract.
-	// See wire.go for the field-mapping details.
-	return s.dispatcher.DispatchToDevices(
-		ctx,
-		deviceIDs,
-		deviceevent.EventTypeChatArchived,
-		builders,
-		&eventdispatcher.DispatchOptions{
-			Transformer:   toArchiveChatSyncWirePayload,
-			DeviceUserIDs: eventdispatcher.UniformDeviceUserIDs(deviceIDs, in.UserID),
-		},
-	)
+	s.dispatcher.EmitAssignedTargets(ctx, userID, deviceevent.EventTypeChatArchived, assigned, toArchiveChatSyncWirePayload)
 }
-
-// Compile-time assertion: Service satisfies the domain interface.
-var _ archivechat.ArchiveChatSyncDispatcher = (*Service)(nil)

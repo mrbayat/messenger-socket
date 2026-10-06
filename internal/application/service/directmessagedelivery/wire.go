@@ -63,7 +63,7 @@ const WireEventDirectMessageDelivered = "DIRECT_MESSAGE_DELIVERED"
 // ciphertext) — same camelCase names, same semantics.
 //
 // ADDED by the substrate migration: deviceEventSeq — the per-device
-// monotonic sequence the substrate allocates via Redis INCR.
+// monotonic sequence the DeviceEventStore assigns on AppendBatch.
 // Clients can use it (in future phases) for gap detection / replay
 // requests; today it's additive and inert for clients that haven't
 // upgraded.

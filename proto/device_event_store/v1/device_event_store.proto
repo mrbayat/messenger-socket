@@ -20,22 +20,33 @@
 // (`deviceeventstore.v1`) so the Fully-Qualified Method Name matches
 // the server. Only go_package is rewritten for this repo.
 //
-// CONTRACT: one RPC today (LoadBatch) that returns one page of
-// persisted device events with device_seq strictly greater than
-// device_event_seq. Pagination uses the limit+1 trick: HasMore is
-// true when more rows exist beyond this page.
+// CONTRACT: two RPCs.
+//
+//   - LoadBatch returns one page of persisted device events with
+//     device_seq strictly greater than device_event_seq. Pagination
+//     uses the limit+1 trick: HasMore is true when more rows exist
+//     beyond this page.
+//   - AppendBatch persists N device events in one call. The store
+//     allocates each entry's device_seq and returns them in request
+//     order. idempotency_key is optional; when set, the store does not
+//     append a duplicate row for a repeated key.
 syntax = "proto3";
 
 package deviceeventstore.v1;
 
 option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/device_event_store/v1;deviceeventstorev1";
 
-// DeviceEventStoreService exposes read APIs over persisted device events.
+// DeviceEventStoreService exposes read and append APIs over persisted
+// device events.
 service DeviceEventStoreService {
   // LoadBatch returns one page of events for a device with device_seq
   // strictly greater than device_event_seq. Pagination uses the
   // limit+1 trick: HasMore is true when more rows exist beyond this page.
   rpc LoadBatch(LoadBatchRequest) returns (LoadBatchResponse);
+
+  // AppendBatch persists the entries and returns the store-assigned
+  // device_seq of each one, in request order.
+  rpc AppendBatch(AppendBatchRequest) returns (AppendBatchResponse);
 }
 
 message LoadBatchRequest {
@@ -57,4 +68,25 @@ message DeviceEvent {
   string event_type = 4;
   bytes payload = 5;
   int64 created_at_unix_ms = 6;
+}
+
+message AppendBatchRequest {
+  repeated AppendEntry entries = 1;
+}
+
+message AppendEntry {
+  string device_id = 1;
+  string user_id = 2;
+  string event_type = 3;
+  bytes payload = 4;
+  string idempotency_key = 5; // optional
+}
+
+message AppendBatchResponse {
+  repeated AppendedEvent events = 1;
+}
+
+message AppendedEvent {
+  string device_id = 1;
+  int64 device_seq = 2;
 }

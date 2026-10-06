@@ -76,6 +76,13 @@ var nonIdempotent = map[string]struct{}{
 	mediav1.MediaService_ConnectWebRtcTransport_FullMethodName: {},
 	mediav1.MediaService_Produce_FullMethodName:                {},
 	mediav1.MediaService_Consume_FullMethodName:                {},
+
+	// device_event_store — AppendBatch allocates device_seq. Its
+	// idempotency_key is optional in the store contract (DIRECT_MESSAGE_SEND
+	// sets it, edit and the delete syncs do not), so a retry is only provably
+	// safe for callers that set it; keep the conservative Unavailable-only
+	// policy.
+	deviceeventstorev1.DeviceEventStoreService_AppendBatch_FullMethodName: {},
 }
 
 // IsIdempotent reports whether fullMethod (e.g.

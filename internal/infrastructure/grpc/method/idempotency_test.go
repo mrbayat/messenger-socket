@@ -45,6 +45,7 @@ func TestIsIdempotent_KnownNonIdempotent(t *testing.T) {
 		mediav1.MediaService_ConnectWebRtcTransport_FullMethodName,
 		mediav1.MediaService_Produce_FullMethodName,
 		mediav1.MediaService_Consume_FullMethodName,
+		deviceeventstorev1.DeviceEventStoreService_AppendBatch_FullMethodName,
 	}
 	for _, m := range nonIdempotentMethods {
 		assert.Falsef(t, IsIdempotent(m), "%s must not be idempotent", m)

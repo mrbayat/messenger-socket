@@ -2,41 +2,83 @@ package usersynccontacts_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/service/usersynccontacts"
 	"socket-gateway-service/internal/domain/deviceevent"
+	"socket-gateway-service/internal/domain/deviceeventstore"
 	"socket-gateway-service/internal/domain/messaging"
+	"socket-gateway-service/internal/domain/routing"
 	"socket-gateway-service/internal/domain/userdevice"
 )
 
-type stubDispatch struct {
-	calls     int
-	deviceIDs []string
-	eventType deviceevent.EventType
-	builders  map[string]eventdispatcher.PayloadBuilder
-	options   *eventdispatcher.DispatchOptions
-	err       error
+type route struct {
+	userID, deviceID string
+	wire             map[string]any
 }
 
-func (d *stubDispatch) DispatchToDevices(
-	_ context.Context,
-	deviceIDs []string,
-	eventType deviceevent.EventType,
-	payloadBuilders map[string]eventdispatcher.PayloadBuilder,
-	options *eventdispatcher.DispatchOptions,
-) error {
-	d.calls++
-	d.deviceIDs = append([]string(nil), deviceIDs...)
-	d.eventType = eventType
-	d.builders = payloadBuilders
-	d.options = options
-	return d.err
+type fakeRouter struct {
+	mu     sync.Mutex
+	routes []route
+}
+
+func (f *fakeRouter) EmitLocal(context.Context, string, any) error      { return nil }
+func (f *fakeRouter) RouteToUser(context.Context, string, any) error    { return nil }
+func (f *fakeRouter) RouteToUsers(context.Context, []string, any) error { return nil }
+func (f *fakeRouter) Route(context.Context, routing.OutboundMessage) (routing.DeliveryOutcome, error) {
+	return routing.DeliveryOutcome{}, nil
+}
+func (f *fakeRouter) RouteToDevice(_ context.Context, userID, deviceID string, payload any) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.routes = append(f.routes, route{userID: userID, deviceID: deviceID, wire: toMap(payload)})
+	return nil
+}
+
+// byDevice indexes routes by deviceID.
+func (f *fakeRouter) byDevice() map[string]route {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make(map[string]route, len(f.routes))
+	for _, r := range f.routes {
+		out[r.deviceID] = r
+	}
+	return out
+}
+
+type fakeStore struct {
+	calls   int
+	entries []deviceeventstore.AppendEntry
+	err     error
+	respond func([]deviceeventstore.AppendEntry) []deviceeventstore.AppendedEvent
+}
+
+func (s *fakeStore) LoadBatch(context.Context, string, int64) (port.LoadBatchResult, error) {
+	return port.LoadBatchResult{}, errors.New("not used")
+}
+
+func (s *fakeStore) AppendBatch(_ context.Context, entries []deviceeventstore.AppendEntry) ([]deviceeventstore.AppendedEvent, error) {
+	s.calls++
+	s.entries = append([]deviceeventstore.AppendEntry(nil), entries...)
+	if s.err != nil {
+		return nil, s.err
+	}
+	if s.respond != nil {
+		return s.respond(entries), nil
+	}
+	out := make([]deviceeventstore.AppendedEvent, len(entries))
+	for i, e := range entries {
+		out[i] = deviceeventstore.AppendedEvent{DeviceID: e.DeviceID, DeviceSeq: int64(100 + i)}
+	}
+	return out, nil
 }
 
 type stubDevices struct {
@@ -61,63 +103,196 @@ func (s *stubDevices) GetOtherUserDevices(context.Context, string, string) ([]us
 }
 func (s *stubDevices) EnsureUserDevicesCached(context.Context, string) {}
 
+func toMap(v any) map[string]any {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		panic(err)
+	}
+	return m
+}
+
+func keys(m map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}
+
+func newService(store *fakeStore, devs *stubDevices) (*usersynccontacts.Service, *fakeRouter) {
+	router := &fakeRouter{}
+	ed := eventdispatcher.NewService(router)
+	return usersynccontacts.NewService(store, ed, devs), router
+}
+
 func contacts() []messaging.ContactData {
 	return []messaging.ContactData{
 		{ContactUserID: "c1", DirectChatID: "chat1", ContactPhone: "+1", ContactDisplayName: "Ada"},
+		{ContactUserID: "c2", DirectChatID: "chat2", ContactPhone: "+2", ContactDisplayName: "Bob"},
 	}
 }
 
-func TestFanOut_DispatchesToOtherDevicesViaSubstrate(t *testing.T) {
-	dispatch := &stubDispatch{}
+func wantContacts() []deviceevent.UserSyncContact {
+	return []deviceevent.UserSyncContact{
+		{ContactUserID: "c1", DirectChatID: "chat1", ContactPhone: "+1", ContactDisplayName: "Ada"},
+		{ContactUserID: "c2", DirectChatID: "chat2", ContactPhone: "+2", ContactDisplayName: "Bob"},
+	}
+}
+
+func TestFanOut_OneAppendBatch_EventTypeEmptyKeysAndUser(t *testing.T) {
+	store := &fakeStore{}
 	devs := &stubDevices{ids: []string{"dev-a", "dev-b"}}
-	svc := usersynccontacts.NewService(dispatch, devs)
+	svc, _ := newService(store, devs)
 
 	require.NoError(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
 
 	assert.Equal(t, "u1", devs.gotUser)
-	assert.Equal(t, "dev-origin", devs.gotExcluded)
-	assert.Equal(t, []string{"dev-a", "dev-b"}, dispatch.deviceIDs)
-	assert.Equal(t, deviceevent.EventTypeUserSyncContacts, dispatch.eventType)
-	require.NotNil(t, dispatch.options)
-	assert.NotNil(t, dispatch.options.Transformer)
-	assert.Equal(t, map[string]string{"dev-a": "u1", "dev-b": "u1"}, dispatch.options.DeviceUserIDs)
-	require.Len(t, dispatch.builders, 2)
+	assert.Equal(t, "dev-origin", devs.gotExcluded, "originating device is excluded by the query")
+	require.Equal(t, 1, store.calls)
+	require.Len(t, store.entries, 2)
+	for i, device := range []string{"dev-a", "dev-b"} {
+		e := store.entries[i]
+		assert.Equal(t, device, e.DeviceID)
+		assert.Equal(t, "u1", e.UserID)
+		assert.Equal(t, "user:sync:contacts", e.EventType)
+		assert.Empty(t, e.IdempotencyKey, "contacts sync never sends an idempotency key")
+	}
+}
 
-	payload, ok := dispatch.builders["dev-a"]().(deviceevent.UserSyncContactsPayload)
-	require.True(t, ok)
-	assert.Equal(t, []deviceevent.UserSyncContact{
-		{ContactUserID: "c1", DirectChatID: "chat1", ContactPhone: "+1", ContactDisplayName: "Ada"},
-	}, payload.Contacts)
+func TestFanOut_EveryEntryCarriesTheSameContacts(t *testing.T) {
+	store := &fakeStore{}
+	svc, _ := newService(store, &stubDevices{ids: []string{"dev-a", "dev-b", "dev-c"}})
+
+	require.NoError(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
+
+	require.Len(t, store.entries, 3)
+	for _, e := range store.entries {
+		assert.JSONEq(t, string(store.entries[0].Payload), string(e.Payload))
+		var raw map[string]any
+		require.NoError(t, json.Unmarshal(e.Payload, &raw))
+		assert.Equal(t, []string{"contacts"}, keys(raw))
+		var p deviceevent.UserSyncContactsPayload
+		require.NoError(t, json.Unmarshal(e.Payload, &p))
+		assert.Equal(t, wantContacts(), p.Contacts)
+	}
+}
+
+func TestFanOut_PersistThenEmit_UsesStoreSeqAndReplayDecodesSamePayload(t *testing.T) {
+	store := &fakeStore{}
+	svc, router := newService(store, &stubDevices{ids: []string{"dev-a", "dev-b"}})
+
+	require.NoError(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
+
+	routes := router.byDevice()
+	require.Len(t, routes, 2)
+
+	mappings := usersynccontacts.WireMappings()
+	require.Len(t, mappings, 1)
+	m := mappings[0]
+	require.Equal(t, deviceevent.EventTypeUserSyncContacts, m.EventType)
+
+	for i, e := range store.entries {
+		r, ok := routes[e.DeviceID]
+		require.Truef(t, ok, "no emit for %s", e.DeviceID)
+		assert.Equal(t, "u1", r.userID)
+		assert.Equal(t, "user:sync:contacts", r.wire["event"])
+		data := r.wire["data"].(map[string]any)
+		assert.ElementsMatch(t, []string{"deviceEventSeq", "contacts"}, keys(data))
+		assert.Equal(t, float64(100+i), data["deviceEventSeq"], "deviceEventSeq is the store-assigned seq")
+
+		decoded, err := m.DecodePayload(e.Payload)
+		require.NoError(t, err)
+		replayed := m.Transformer(deviceevent.DeviceEvent{DeviceSeq: int64(100 + i), Payload: decoded})
+		assert.Equal(t, r.wire, toMap(replayed), "replay reproduces the realtime wire")
+
+		var raw map[string]any
+		require.NoError(t, json.Unmarshal(e.Payload, &raw))
+		assert.NotContains(t, raw, "event", "store payload is not the wire envelope")
+		assert.NotContains(t, raw, "deviceEventSeq")
+	}
+}
+
+func TestFanOut_NilContacts_WireIsEmptyArray(t *testing.T) {
+	store := &fakeStore{}
+	svc, router := newService(store, &stubDevices{ids: []string{"dev-a"}})
+
+	require.NoError(t, svc.FanOut(context.Background(), "u1", "dev-origin", nil))
+
+	data := router.byDevice()["dev-a"].wire["data"].(map[string]any)
+	assert.Equal(t, []any{}, data["contacts"])
 }
 
 func TestFanOut_SkipsBlankAndDuplicateDeviceIDs(t *testing.T) {
-	dispatch := &stubDispatch{}
-	svc := usersynccontacts.NewService(dispatch, &stubDevices{ids: []string{"", " d1 ", "d1", "d2"}})
+	store := &fakeStore{}
+	svc, router := newService(store, &stubDevices{ids: []string{"", " d1 ", "d1", "d2"}})
 
 	require.NoError(t, svc.FanOut(context.Background(), "u1", "", contacts()))
-	assert.Equal(t, []string{"d1", "d2"}, dispatch.deviceIDs)
+
+	require.Len(t, store.entries, 2)
+	assert.Equal(t, "d1", store.entries[0].DeviceID)
+	assert.Equal(t, "d2", store.entries[1].DeviceID)
+	assert.Len(t, router.byDevice(), 2)
 }
 
-func TestFanOut_NoOtherDevices_SkipsDispatch(t *testing.T) {
-	dispatch := &stubDispatch{}
-	svc := usersynccontacts.NewService(dispatch, &stubDevices{ids: []string{}})
+func TestFanOut_NoOtherDevices_SkipsRPC(t *testing.T) {
+	for name, ids := range map[string][]string{
+		"empty":       {},
+		"only blanks": {"", "  "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &fakeStore{}
+			svc, router := newService(store, &stubDevices{ids: ids})
 
-	require.NoError(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
-	assert.Zero(t, dispatch.calls)
+			require.NoError(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
+			assert.Zero(t, store.calls)
+			assert.Empty(t, router.byDevice())
+		})
+	}
 }
 
-func TestFanOut_DeviceLookupError_Propagates(t *testing.T) {
-	dispatch := &stubDispatch{}
-	svc := usersynccontacts.NewService(dispatch, &stubDevices{err: errors.New("redis down")})
+func TestFanOut_DeviceLookupError_PropagatesWithoutAppend(t *testing.T) {
+	store := &fakeStore{}
+	svc, router := newService(store, &stubDevices{err: errors.New("redis down")})
 
 	require.Error(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
-	assert.Zero(t, dispatch.calls)
+	assert.Zero(t, store.calls)
+	assert.Empty(t, router.byDevice())
 }
 
-func TestFanOut_DispatchError_IsSwallowed(t *testing.T) {
-	dispatch := &stubDispatch{err: assert.AnError}
-	svc := usersynccontacts.NewService(dispatch, &stubDevices{ids: []string{"d1"}})
+func TestFanOut_StoreError_ReturnsErrorAndEmitsNothing(t *testing.T) {
+	store := &fakeStore{err: port.ErrGRPCUnavailable}
+	svc, router := newService(store, &stubDevices{ids: []string{"d1", "d2"}})
 
-	require.NoError(t, svc.FanOut(context.Background(), "u1", "", contacts()))
-	assert.Equal(t, 1, dispatch.calls)
+	err := svc.FanOut(context.Background(), "u1", "dev-origin", contacts())
+	require.Error(t, err)
+	assert.ErrorIs(t, err, port.ErrGRPCUnavailable)
+	assert.Equal(t, 1, store.calls)
+	assert.Empty(t, router.byDevice())
+}
+
+func TestFanOut_ResponseMismatch_ReturnsErrorAndEmitsNothing(t *testing.T) {
+	for name, respond := range map[string]func([]deviceeventstore.AppendEntry) []deviceeventstore.AppendedEvent{
+		"short response": func(e []deviceeventstore.AppendEntry) []deviceeventstore.AppendedEvent {
+			return []deviceeventstore.AppendedEvent{{DeviceID: e[0].DeviceID, DeviceSeq: 1}}
+		},
+		"device out of order": func(e []deviceeventstore.AppendEntry) []deviceeventstore.AppendedEvent {
+			out := make([]deviceeventstore.AppendedEvent, len(e))
+			for i := range e {
+				out[i] = deviceeventstore.AppendedEvent{DeviceID: e[len(e)-1-i].DeviceID, DeviceSeq: int64(i + 1)}
+			}
+			return out
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &fakeStore{respond: respond}
+			svc, router := newService(store, &stubDevices{ids: []string{"d1", "d2"}})
+
+			require.Error(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
+			assert.Empty(t, router.byDevice())
+		})
+	}
 }

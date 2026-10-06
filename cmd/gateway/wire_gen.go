@@ -29,6 +29,7 @@ import (
 	ratelimitapp "socket-gateway-service/internal/application/ratelimit"
 	"socket-gateway-service/internal/application/service/account"
 	"socket-gateway-service/internal/application/service/archivechatsync"
+	"socket-gateway-service/internal/application/service/archivechatsyncpersist"
 	"socket-gateway-service/internal/application/service/archivechatsyncvalidator"
 	"socket-gateway-service/internal/application/service/callacceptvalidator"
 	"socket-gateway-service/internal/application/service/callconnectwebrtcvalidator"
@@ -49,19 +50,19 @@ import (
 	"socket-gateway-service/internal/application/service/callsetpreferredlayersvalidator"
 	"socket-gateway-service/internal/application/service/callstartvalidator"
 	"socket-gateway-service/internal/application/service/callstatusvalidator"
-	devicecheckpoint2 "socket-gateway-service/internal/application/service/devicecheckpoint"
-	devicecheckpointpublisher "socket-gateway-service/internal/application/service/devicecheckpointpublisher"
-	"socket-gateway-service/internal/application/service/deviceeventstorepublisher"
 	"socket-gateway-service/internal/application/service/devicereplay"
 	"socket-gateway-service/internal/application/service/devicelastactivity"
-	"socket-gateway-service/internal/application/service/devicesequence"
 	"socket-gateway-service/internal/application/service/devicesync"
+	"socket-gateway-service/internal/application/service/directmessageclearpersist"
 	"socket-gateway-service/internal/application/service/directmessageclearsync"
 	"socket-gateway-service/internal/application/service/directmessageclearsyncvalidator"
+	"socket-gateway-service/internal/application/service/directmessagedeletechatpersist"
 	"socket-gateway-service/internal/application/service/directmessagedeletechatsync"
 	"socket-gateway-service/internal/application/service/directmessagedeletechatsyncvalidator"
+	"socket-gateway-service/internal/application/service/directmessagedeleteforeveryonepersist"
 	"socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	"socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
+	"socket-gateway-service/internal/application/service/directmessagedeleteformepersist"
 	"socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	"socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
 	"socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
@@ -70,8 +71,10 @@ import (
 	"socket-gateway-service/internal/application/service/directmessageresponse"
 	"socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	"socket-gateway-service/internal/application/service/directmessagesendersync"
+	"socket-gateway-service/internal/application/service/directmessagesendpersist"
 	"socket-gateway-service/internal/application/service/directmessagevalidator"
 	"socket-gateway-service/internal/application/service/editdirectmessagedelivery"
+	"socket-gateway-service/internal/application/service/editdirectmessagepersist"
 	"socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	"socket-gateway-service/internal/application/service/editdirectmessagevalidator"
 	"socket-gateway-service/internal/application/service/eventdispatcher"
@@ -84,6 +87,7 @@ import (
 	"socket-gateway-service/internal/application/service/notificationhandler"
 	"socket-gateway-service/internal/application/service/notificationpublisher"
 	"socket-gateway-service/internal/application/service/pinchatsync"
+	"socket-gateway-service/internal/application/service/pinchatsyncpersist"
 	"socket-gateway-service/internal/application/service/pinchatsyncvalidator"
 	"socket-gateway-service/internal/application/service/presenceresolver"
 	"socket-gateway-service/internal/application/service/privacypolicy"
@@ -269,8 +273,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		cleanup()
 		return nil, nil, err
 	}
-	service := devicesequence.NewService(client)
-	deviceeventstorepublisherService := deviceeventstorepublisher.NewService(syncProducer)
 	// HAND-EDIT (cutover step 3c): routing before eventdispatcher (RouteToDevice substrate)
 	// and Kafka/bootstrap device fan-out. Also covers prior 3b kafka user-fan-out.
 	uuiDv7Generator := uuid.NewV7Generator()
@@ -286,7 +288,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	}
 	routingModule := provideRoutingModule(routingLifecycle)
 	routingDispatcher := provideRoutingDispatcher(routingLifecycle)
-	eventdispatcherService := eventdispatcher.NewService(routingDispatcher, service, deviceeventstorepublisherService)
+	eventdispatcherService := eventdispatcher.NewService(routingDispatcher)
 	asyncRunnerConfig := config.AsyncRunnerCfg(configConfig)
 	runner, cleanup8, err := async.New(asyncRunnerConfig)
 	if err != nil {
@@ -313,7 +315,19 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	}
 	userdevicequeryService := userdevicequery.NewService(client, userdevicecacheClient, runner)
 	// routingModule/routingDispatcher composed earlier (step 3c: before eventdispatcher).
-	usersynccontactsService := usersynccontacts.NewService(eventdispatcherService, userdevicequeryService)
+	deviceeventstoreClient, err := deviceeventstoreclient.New(connectionManager, grpcConfig)
+	if err != nil {
+		cleanup8()
+		cleanupRouting()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	usersynccontactsService := usersynccontacts.NewService(deviceeventstoreClient, eventdispatcherService, userdevicequeryService)
 	usercontactsupdatedHandler := usercontactsupdated.NewHandler(usersynccontactsService)
 	userblockingeventsHandler := userblockingevents.NewHandler(routingDispatcher)
 	useraccountsettingsHandler := useraccountsettings.NewHandler(routingDispatcher)
@@ -327,7 +341,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	keybundleopklowHandler := keybundleopklow.NewHandler(routingDispatcher)
 	userupdatedevicesService := userupdatedevices.NewService(routingDispatcher, presencesubscriberService)
 	userdeviceschangedHandler := userdeviceschanged.NewHandler(userupdatedevicesService)
-	sessionlogoutService := sessionlogout.NewService(eventdispatcherService, userupdatedevicesService)
+	sessionlogoutService := sessionlogout.NewService(deviceeventstoreClient, eventdispatcherService, userupdatedevicesService)
 	usersessionslogoutrequestedHandler := usersessionslogoutrequested.NewHandler(sessionlogoutService)
 	provider := push.NewProvider()
 	notificationdispatcherService := notificationdispatcher.NewService(provider)
@@ -366,18 +380,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	// HAND-EDIT (cutover step 3a): ACK EmitToSocket → routingDispatcher.EmitLocal
 	socketerrorService := socketerror.NewService(routingDispatcher)
-	deviceeventstoreClient, err := deviceeventstoreclient.New(connectionManager, grpcConfig)
-	if err != nil {
-		cleanup8()
-		cleanupRouting()
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
 	messageStateClient, err := messagestateclient.New(connectionManager, grpcConfig)
 	if err != nil {
 		cleanup8()
@@ -437,9 +439,10 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	directmessagevalidatorService := directmessagevalidator.NewService()
 	directmessageresponseService := directmessageresponse.NewService(uuiDv7Generator)
 	directmessagedeliveryService := directmessagedelivery.NewService(eventdispatcherService)
-	directmessagenotificationService := directmessagenotification.NewService(adminonlinedeviceService, notificationpublisherService, runner)
 	directmessagesendersyncService := directmessagesendersync.NewService(eventdispatcherService)
-	directmessagesendHandler := directmessagesend.NewHandler(directmessagevalidatorService, directmessageresponseService, routingDispatcher, userblockService, directmessagedeliveryService, directmessagenotificationService, directmessagesendersyncService, socketerrorService, socketSessionStore)
+	directmessagesendpersistService := directmessagesendpersist.NewService(deviceeventstoreClient, directmessagedeliveryService, directmessagesendersyncService)
+	directmessagenotificationService := directmessagenotification.NewService(adminonlinedeviceService, notificationpublisherService, runner)
+	directmessagesendHandler := directmessagesend.NewHandler(directmessagevalidatorService, directmessageresponseService, routingDispatcher, userblockService, directmessagesendpersistService, directmessagenotificationService, socketerrorService, socketSessionStore)
 	directmessagedeliveredackvalidatorService := directmessagedeliveredackvalidator.NewService()
 	messageStateCursorService := messagestatecursor.NewService(client)
 	messageStatePublisherService := messagestatepublisher.NewService(syncProducer)
@@ -448,26 +451,33 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	directmessageseenackHandler := directmessageseenack.NewHandler(directmessageseenackvalidatorService, routingDispatcher, messageStateCursorService, messageStatePublisherService, socketerrorService, socketSessionStore)
 	directmessagedeleteformesyncvalidatorService := directmessagedeleteformesyncvalidator.NewService()
 	directmessagedeleteformesyncService := directmessagedeleteformesync.NewService(eventdispatcherService)
-	directmessagedeleteformesyncHandler := directmessagedeleteformesync2.NewHandler(directmessagedeleteformesyncvalidatorService, directmessagedeleteformesyncService, routingDispatcher, socketerrorService, socketSessionStore)
+	directmessagedeleteformepersistService := directmessagedeleteformepersist.NewService(deviceeventstoreClient, directmessagedeleteformesyncService)
+	directmessagedeleteformesyncHandler := directmessagedeleteformesync2.NewHandler(directmessagedeleteformesyncvalidatorService, directmessagedeleteformepersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	directmessagedeleteforeveryonesyncvalidatorService := directmessagedeleteforeveryonesyncvalidator.NewService()
 	directmessagedeleteforeveryonesyncService := directmessagedeleteforeveryonesync.NewService(eventdispatcherService)
-	directmessagedeleteforeveryonesyncHandler := directmessagedeleteforeveryonesync2.NewHandler(directmessagedeleteforeveryonesyncvalidatorService, directmessagedeleteforeveryonesyncService, routingDispatcher, socketerrorService, socketSessionStore)
+	directmessagedeleteforeveryonepersistService := directmessagedeleteforeveryonepersist.NewService(deviceeventstoreClient, directmessagedeleteforeveryonesyncService)
+	directmessagedeleteforeveryonesyncHandler := directmessagedeleteforeveryonesync2.NewHandler(directmessagedeleteforeveryonesyncvalidatorService, directmessagedeleteforeveryonepersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	directmessageclearsyncvalidatorService := directmessageclearsyncvalidator.NewService()
 	directmessageclearsyncService := directmessageclearsync.NewService(eventdispatcherService)
-	directmessageclearsyncHandler := directmessageclearsync2.NewHandler(directmessageclearsyncvalidatorService, directmessageclearsyncService, routingDispatcher, socketerrorService, socketSessionStore)
+	directmessageclearpersistService := directmessageclearpersist.NewService(deviceeventstoreClient, directmessageclearsyncService)
+	directmessageclearsyncHandler := directmessageclearsync2.NewHandler(directmessageclearsyncvalidatorService, directmessageclearpersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	directmessagedeletechatsyncvalidatorService := directmessagedeletechatsyncvalidator.NewService()
 	directmessagedeletechatsyncService := directmessagedeletechatsync.NewService(eventdispatcherService)
-	directmessagedeletechatsyncHandler := directmessagedeletechatsync2.NewHandler(directmessagedeletechatsyncvalidatorService, directmessagedeletechatsyncService, routingDispatcher, socketerrorService, socketSessionStore)
+	directmessagedeletechatpersistService := directmessagedeletechatpersist.NewService(deviceeventstoreClient, directmessagedeletechatsyncService)
+	directmessagedeletechatsyncHandler := directmessagedeletechatsync2.NewHandler(directmessagedeletechatsyncvalidatorService, directmessagedeletechatpersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	editdirectmessagevalidatorService := editdirectmessagevalidator.NewService()
 	editdirectmessagedeliveryService := editdirectmessagedelivery.NewService(eventdispatcherService)
 	editdirectmessagesendersyncService := editdirectmessagesendersync.NewService(eventdispatcherService)
-	editdirectmessageHandler := editdirectmessage.NewHandler(editdirectmessagevalidatorService, routingDispatcher, userblockService, editdirectmessagedeliveryService, editdirectmessagesendersyncService, socketerrorService, socketSessionStore)
+	editdirectmessagepersistService := editdirectmessagepersist.NewService(deviceeventstoreClient, editdirectmessagedeliveryService, editdirectmessagesendersyncService)
+	editdirectmessageHandler := editdirectmessage.NewHandler(editdirectmessagevalidatorService, routingDispatcher, userblockService, editdirectmessagepersistService, socketerrorService, socketSessionStore)
 	pinchatsyncvalidatorService := pinchatsyncvalidator.NewService()
 	pinchatsyncService := pinchatsync.NewService(eventdispatcherService)
-	pinchatsyncHandler := pinchatsync2.NewHandler(pinchatsyncvalidatorService, pinchatsyncService, routingDispatcher, socketerrorService, socketSessionStore)
+	pinchatsyncpersistService := pinchatsyncpersist.NewService(deviceeventstoreClient, pinchatsyncService)
+	pinchatsyncHandler := pinchatsync2.NewHandler(pinchatsyncvalidatorService, pinchatsyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	archivechatsyncvalidatorService := archivechatsyncvalidator.NewService()
 	archivechatsyncService := archivechatsync.NewService(eventdispatcherService)
-	archivechatsyncHandler := archivechatsync2.NewHandler(archivechatsyncvalidatorService, archivechatsyncService, routingDispatcher, socketerrorService, socketSessionStore)
+	archivechatsyncpersistService := archivechatsyncpersist.NewService(deviceeventstoreClient, archivechatsyncService)
+	archivechatsyncHandler := archivechatsync2.NewHandler(archivechatsyncvalidatorService, archivechatsyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	presenceresolverService := presenceresolver.NewService(privacypolicyService, userpresenceService)
 	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, routingDispatcher, socketerrorService, socketSessionStore)
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
@@ -490,7 +500,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		return nil, nil, err
 	}
 	devicereplayService := devicereplay.NewService(deviceeventstoreClient, registry)
-	devicesyncService := devicesync.NewService(devicereplayService, service, routingDispatcher)
+	devicesyncService := devicesync.NewService(devicereplayService, routingDispatcher)
 	devicesyncnextHandler := devicesyncnext.NewHandler(devicesyncService, socketerrorService, socketSessionStore)
 	getmydevicesHandler := getmydevices.NewHandler(userdevicequeryService, routingDispatcher, socketerrorService, socketSessionStore)
 	getuserdevicesHandler := getuserdevices.NewHandler(userdevicequeryService, routingDispatcher, socketerrorService, socketSessionStore)
@@ -523,11 +533,9 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinwithwebrtcHandler, callconnectwebrtcHandler, callrestarticeHandler, callproduceHandler, callconsumeHandler, callsetpreferredlayersHandler, callgetproducersHandler, callmutetoggleHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatsyncHandler, archivechatsyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, appstateHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapsessioninfoHandler, syncdevicebootstrapgetconversionsHandler, syncdevicebootstrapcompletedHandler, identifyHandler, resumeAccessTokenHandler)
 	authConfig := config.AuthCfg(configConfig)
 	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, authConfig.AccessTokenExpiryGracePeriod)
-	devicecheckpointpublisherService := devicecheckpointpublisher.NewService(syncProducer)
-	devicecheckpointService := devicecheckpoint2.NewService(service, devicecheckpointpublisherService)
 	// HAND-EDIT (cutover step 2): Deregister replaces RoomJoiner on disconnect.
 	deviceOfflineSubject := provideDeviceOfflineSubject(natsConfig)
-	disconnectService := disconnect.NewService(socketSessionStore, routingModule.Deregister, runner, natsClient, deviceOfflineSubject, devicecheckpointService, adminonlinedeviceService)
+	disconnectService := disconnect.NewService(socketSessionStore, routingModule.Deregister, natsClient, deviceOfflineSubject, adminonlinedeviceService)
 	rateLimitConfig := config.RateLimitCfg(configConfig)
 	rateLimitStore, cleanup9, err := ratelimitinfra.NewRedisTokenBucketStore(ctx, redisConfig, rateLimitConfig.KeyTTL, rateLimitConfig.L2Timeout)
 	if err != nil {
@@ -560,7 +568,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		UserAccount:           useraccountClient,
 		Media:                 mediaClient,
 		Group:                 groupClient,
-		DeviceSequence:        service,
 		EventDispatcher:       eventdispatcherService,
 		AsyncRunner:           runner,
 		KafkaConsumerRunner:   consumerRunner,

@@ -250,10 +250,10 @@ const (
 	// out to its target device room (excluding the originating
 	// device) so every device's UI reflects the deletion.
 	//
-	// Pure socket-side fanout: no DB writes, no Kafka.
-	// The actual DB delete is handled by the REST DeleteMessages
-	// endpoint; this event only synchronises the UI across the
-	// user's OWN devices.
+	// The per-device tombstones are persisted in ONE DeviceEventStore
+	// AppendBatch (no idempotency keys) before the ack, then emitted
+	// with the store-assigned deviceEventSeq; no Kafka. Only the
+	// user's OWN devices are targets.
 	DirectMessageDeleteForMeSync = "DIRECT_MESSAGE_DELETE_FOR_ME_SYNC"
 
 	// DirectMessageDeleteForMeSyncAck acknowledges receipt of a
@@ -283,13 +283,10 @@ const (
 	// room; receiver → receiverId's room); the originating device is
 	// excluded.
 	//
-	// Pure socket-side fanout: no DB writes, no Kafka.
-	// The durable delete is owned by the REST DeleteMessages
-	// endpoint; this event only synchronises the realtime UI across
-	// every affected device.
-	//
-	// Dual-user variant of DirectMessageDeleteForMeSync: same
-	// fanout mechanics, two-user routing via IsSenderCompanion.
+	// The per-device tombstones are persisted in ONE DeviceEventStore
+	// AppendBatch (no idempotency keys) before the ack, then emitted
+	// with the store-assigned deviceEventSeq; no Kafka. Two-user
+	// routing via IsSenderCompanion.
 	DirectMessageDeleteForEveryoneSync = "DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC"
 
 	// DirectMessageDeleteForEveryoneSyncAck acknowledges receipt of a
@@ -317,13 +314,14 @@ const (
 	// to clear). The gateway routes the ciphertexts; it does not
 	// need to know which chat is affected.
 	//
-	// Pure socket-side fanout: no DB writes, no Kafka.
-	// The durable clear-chat operation is owned by a separate REST
-	// endpoint; this event only synchronises the realtime UI across
-	// the originating user's other devices.
+	// The per-device events are persisted in ONE DeviceEventStore
+	// AppendBatch (store event_type DIRECT_MESSAGE_CLEARED, no
+	// idempotency keys) before the ack, then emitted with the
+	// store-assigned deviceEventSeq under this same wire name; no
+	// Kafka. Only the user's OWN devices are targets.
 	//
-	// Companion-only variant — mirrors DirectMessageDeleteForMeSync
-	// in fanout mechanics; ciphertext-only payload.
+	// Companion-only variant — same targets as
+	// DirectMessageDeleteForMeSync; ciphertext-only payload.
 	DirectMessageClearSync = "DIRECT_MESSAGE_CLEAR_SYNC"
 
 	// DirectMessageClearSyncAck acknowledges receipt of a
@@ -347,13 +345,13 @@ const (
 	// chatId at the wire level. The chat being deleted is encoded
 	// INSIDE each device's ciphertext.
 	//
-	// Pure socket-side fanout: no DB writes, no Kafka.
-	// The durable chat-delete operation is owned by a separate REST
-	// endpoint; this event only synchronises the realtime UI across
-	// the originating user's other devices.
+	// The per-device events are persisted in ONE DeviceEventStore
+	// AppendBatch (no idempotency keys) before the ack, then emitted
+	// with the store-assigned deviceEventSeq; no Kafka. Only the
+	// user's OWN devices are targets.
 	//
-	// Companion-only variant — mirrors DirectMessageClearSync's
-	// fanout mechanics, just for a different chat-level action.
+	// Companion-only variant — same targets as DirectMessageClearSync,
+	// just for a different chat-level action.
 	// Distinct from DirectMessageDeleteForMeSync / ForEveryoneSync,
 	// which delete specific MESSAGES (have chatId + per-message
 	// wrapping objects); this one deletes the entire chat.
@@ -383,8 +381,9 @@ const (
 //   - hasMore)
 //
 // The initial DeviceEventBatch is emitted unsolicited as part of the
-// IDENTIFY response when the substrate detects the client is behind
-// (server's currentDeviceSeq > client-supplied lastDeviceEventSeq).
+// IDENTIFY response when the client is behind (DeviceEventStore
+// LoadBatch returns rows after the client-supplied
+// lastDeviceEventSeq); an up-to-date client gets no batch.
 // Subsequent batches are pull-driven by the client via DeviceSyncNext.
 // Sync completes when the server returns hasMore=false; at that
 // point the dispatcher flushes any realtime events that were
@@ -560,12 +559,13 @@ const (
 	// gateway routes the ciphertexts; it does not need to know
 	// which chat is affected.
 	//
-	// Pure socket-side fanout (substrate-persisted in Phase 2 for
-	// offline replay). The "is this chat pinned right now?" state
-	// is owned by a separate read model; this event only syncs
-	// the realtime UI across the originating user's other
-	// devices. Companion-only — mirrors DirectMessageClearSync's
-	// fanout mechanics with a different intent.
+	// The per-device events are persisted in ONE DeviceEventStore
+	// AppendBatch (store event_type PIN_CHAT_SYNC, no idempotency
+	// keys) before the ack, then emitted with the store-assigned
+	// deviceEventSeq; no Kafka. The "is this chat pinned right
+	// now?" state is owned by a separate read model. Companion-only
+	// — same targets as DirectMessageClearSync with a different
+	// intent.
 	PinChatSync = "PIN_CHAT_SYNC"
 
 	// PinChatSyncAck acknowledges receipt of a PIN_CHAT_SYNC
@@ -582,6 +582,11 @@ const (
 	// the chat's pinned state; archives toggle its archived state.
 	// The chat being archived is encoded INSIDE each device's
 	// ciphertext; the gateway never decrypts.
+	//
+	// The per-device events are persisted in ONE DeviceEventStore
+	// AppendBatch (store event_type ARCHIVE_CHAT_SYNC, no
+	// idempotency keys) before the ack, then emitted with the
+	// store-assigned deviceEventSeq; no Kafka.
 	ArchiveChatSync = "ARCHIVE_CHAT_SYNC"
 
 	// ArchiveChatSyncAck acknowledges receipt of an
@@ -715,10 +720,11 @@ const (
 	// SessionLogout instructs one or more SPECIFIC devices of a
 	// user to log out. Originates from the auth / session-
 	// management service via the user.sessions.logout_requested
-	// Kafka topic; the gateway fans one substrate event per
-	// targeted device (device_seq + DeviceEventStore persist +
-	// RouteToDevice). Offline devices receive it on IDENTIFY
-	// replay.
+	// Kafka topic; the gateway persists one row per targeted
+	// device in a single DeviceEventStore AppendBatch (event_type
+	// SESSION_LOGOUT, payload {}, no idempotency key) and only then
+	// emits with the store-assigned seqs. Offline devices receive it
+	// on IDENTIFY replay.
 	//
 	// Wire-shape data is {deviceEventSeq}; the event is a TRIGGER —
 	// the client decides what to do (clear local state, navigate to
@@ -778,6 +784,11 @@ const (
 	// (carries deviceEventSeq; replayed to offline devices). Triggered
 	// by a message on the user-contacts-updated Kafka topic; emitted
 	// server → client only.
+	//
+	// Persistence: usersynccontacts appends one row per target device
+	// in a single DeviceEventStore AppendBatch (event_type
+	// user:sync:contacts, no idempotency key, same contacts payload for
+	// every row) and only then emits with the store-assigned seqs.
 	UserSyncContacts = "user:sync:contacts"
 )
 

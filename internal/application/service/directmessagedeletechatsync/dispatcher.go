@@ -1,52 +1,25 @@
-// Package directmessagedeletechatsync is the application-layer
-// implementation of
-// directmessage.DirectMessageDeleteChatSyncDispatcher. It fans a
-// "delete this direct chat" operation out to the originating user's
-// COMPANION devices — every device the same user has connected
-// EXCEPT the one that submitted the request.
+// Package directmessagedeletechatsync owns the companion fanout of
+// DIRECT_MESSAGE_DELETE_CHAT_SYNC: the DIRECT_MESSAGE_CHAT_DELETED
+// payload, its wire transformer (wire.go), and the emit to the
+// originating user's COMPANION devices — every device the same user
+// has connected EXCEPT the one that submitted the request. The chat
+// partner is never a target, and no chatId exists at any layer (the
+// chat is encoded inside each ciphertext).
 //
-// MIGRATED to the Phase 1 device-event substrate, with a per-event
-// wire-shape transformer to preserve the legacy client contract.
-// This dispatcher no longer touches port.Emitter or room.UserDevice
-// directly. The fanout flows entirely through eventdispatcher.Service:
+// PERSISTENCE + SEQ are NOT done here. The
+// directmessagedeletechatpersist orchestrator collects Targets from
+// this package, persists all of them in ONE DeviceEventStore
+// AppendBatch call, stamps each Target with the store-assigned seq,
+// and only then calls EmitAssigned; replay re-reads the same rows via
+// LoadBatch.
 //
-//   - One monotonic device_seq per target device (allocated by the
-//     DeviceSequenceService via Redis INCR pipeline — ONE
-//     round-trip for all devices).
-//   - "message" Socket.IO channel (project standard).
-//   - deviceevent.DeviceRoom(deviceID) target rooms (the IDENTIFY
-//     handler joins each device into this room on connect).
-//   - deviceevent.DirectMessageChatDeletedPayload as the INTERNAL T;
-//     deviceevent.DeviceEvent as the INTERNAL envelope.
-//   - toDirectMessageChatDeletedWirePayload (see wire.go) maps the
-//     internal envelope to the public wire shape:
-//     {event:"DIRECT_MESSAGE_CHAT_DELETED", status:"success",
-//      data:{deviceEventSeq, ciphertext, senderDeviceId}}.
-//     The wire event name, the existing data fields (ciphertext +
-//     senderDeviceId), and their semantics are UNCHANGED from the
-//     pre-migration contract; only deviceEventSeq is added.
-//
-// Responsibilities preserved by this dispatcher (kept here rather
-// than pushed into the generic EventDispatcher):
+// Filtering rules (Targets):
 //
 //   - Originating-device exclusion: the submitting device already
-//     applied the chat-delete locally — filter it out of the device
-//     list BEFORE handing to DispatchToDevices. The generic
-//     dispatcher emits to whatever devices it's given; originating-
-//     device semantics is an application concern, not a transport
-//     concern.
+//     applied the chat-delete locally.
 //
 //   - Defensive blank-field skip: empty deviceId/ciphertext entries
-//     in the inbound list are dropped (validation upstream should
-//     catch these; this is the second line of defense).
-//
-// Persistence: there is none on this path (Phase 1 substrate is
-// fire-and-forget; offline devices are dropped). Phase 2 will add
-// persistence inside the EventDispatcher; this dispatcher will not
-// change.
-//
-// Sibling of directmessageclearsync.Service — same migration shape:
-// substrate dispatch + per-event transformer.
+//     are dropped (validation upstream should catch these).
 package directmessagedeletechatsync
 
 import (
@@ -57,90 +30,65 @@ import (
 	"socket-gateway-service/internal/domain/deviceevent"
 )
 
-// Service implements directmessage.DirectMessageDeleteChatSyncDispatcher
-// on top of the substrate's EventDispatcher. Single dependency: the
-// dispatcher. No direct Redis, no direct Socket.IO — matches the
-// substrate's "business services depend on EventDispatcher only"
-// rule.
+// Target is one companion device of a chat-delete with its internal
+// payload. Seq is the store-assigned device_seq; zero until the
+// orchestrator stamps it after AppendBatch.
+type Target struct {
+	DeviceID string
+	Seq      int64
+	Payload  deviceevent.DirectMessageChatDeletedPayload
+}
+
+// Targets returns one Target per accepted entry of in.Ciphertexts, in
+// input order (see the package doc for the filtering rules). A
+// repeated deviceId keeps its first entry so each device maps to
+// exactly one persisted row. Only Ciphertext varies between payloads.
+// An empty in.UserID yields no Targets: every row needs an owning user.
+func Targets(in directmessage.DeleteChatSyncDispatchInput) []Target {
+	if in.UserID == "" {
+		return nil
+	}
+	targets := make([]Target, 0, len(in.Ciphertexts))
+	seen := make(map[string]struct{}, len(in.Ciphertexts))
+	for _, item := range in.Ciphertexts {
+		if in.OriginatingDeviceID != "" && item.DeviceID == in.OriginatingDeviceID {
+			continue
+		}
+		if item.DeviceID == "" || item.Ciphertext == "" {
+			continue
+		}
+		if _, dup := seen[item.DeviceID]; dup {
+			continue
+		}
+		seen[item.DeviceID] = struct{}{}
+		targets = append(targets, Target{
+			DeviceID: item.DeviceID,
+			Payload: deviceevent.DirectMessageChatDeletedPayload{
+				SenderDeviceID: in.OriginatingDeviceID,
+				Ciphertext:     item.Ciphertext,
+			},
+		})
+	}
+	return targets
+}
+
+// Service emits already-persisted DIRECT_MESSAGE_CHAT_DELETED events.
 type Service struct {
 	dispatcher *eventdispatcher.Service
 }
 
-// NewService wires the dispatcher.
+// NewService wires the emitter.
 func NewService(dispatcher *eventdispatcher.Service) *Service {
 	return &Service{dispatcher: dispatcher}
 }
 
-// Dispatch fans the chat-delete sync out to the user's companion
-// devices via the substrate. Filters the originating device + blank
-// entries here (application-layer semantics), then hands the
-// per-device payload-builder map to DispatchToDevices for batched
-// sequence allocation + concurrent per-device emit. The transformer
-// in wire.go maps the substrate envelope to the legacy wire shape
-// before emit.
-//
-// Fire-and-forget: per-device failures are isolated inside the
-// substrate (logged + continued). This method returns nil even on
-// per-device errors — best-effort by contract, same as the prior
-// implementation.
-func (s *Service) Dispatch(ctx context.Context, in directmessage.DeleteChatSyncDispatchInput) error {
-	if len(in.Ciphertexts) == 0 {
-		return nil
+// EmitAssigned routes each Target's payload to its device with the
+// Target's store-assigned seq as deviceEventSeq. Best-effort: per-device
+// failures are logged inside the substrate.
+func (s *Service) EmitAssigned(ctx context.Context, userID string, targets []Target) {
+	assigned := make([]eventdispatcher.AssignedTarget, 0, len(targets))
+	for _, t := range targets {
+		assigned = append(assigned, eventdispatcher.AssignedTarget{DeviceID: t.DeviceID, Seq: t.Seq, Payload: t.Payload})
 	}
-
-	deviceIDs := make([]string, 0, len(in.Ciphertexts))
-	builders := make(map[string]eventdispatcher.PayloadBuilder, len(in.Ciphertexts))
-
-	for _, item := range in.Ciphertexts {
-		// Originating-device exclusion. The submitting device
-		// already applied the chat-delete locally; echoing it back
-		// would be a duplicate. Application-layer concern — the
-		// generic EventDispatcher doesn't know about originating
-		// semantics.
-		if in.OriginatingDeviceID != "" && item.DeviceID == in.OriginatingDeviceID {
-			continue
-		}
-		// Defensive — validation upstream should catch these.
-		if item.DeviceID == "" || item.Ciphertext == "" {
-			continue
-		}
-
-		// Capture loop vars in the builder closure.
-		dID := item.DeviceID
-		ct := item.Ciphertext
-		deviceIDs = append(deviceIDs, dID)
-		builders[dID] = func() any {
-			return deviceevent.DirectMessageChatDeletedPayload{
-				SenderDeviceID: in.OriginatingDeviceID,
-				Ciphertext:     ct,
-			}
-		}
-	}
-
-	// If every entry was excluded (e.g., a single-device user
-	// submitted a delete with only their own device in the array),
-	// there's nothing to dispatch.
-	if len(deviceIDs) == 0 {
-		return nil
-	}
-
-	// Transform the internal envelope into the legacy wire shape
-	// the client expects. Substrate emits whatever the transformer
-	// returns — the {event:"DIRECT_MESSAGE_CHAT_DELETED",
-	// status:"success", data:{deviceEventSeq, ciphertext,
-	// senderDeviceId}} contract preserved from before the substrate
-	// migration. See wire.go for field-mapping details.
-	return s.dispatcher.DispatchToDevices(
-		ctx,
-		deviceIDs,
-		deviceevent.EventTypeDirectMessageChatDeleted,
-		builders,
-		&eventdispatcher.DispatchOptions{
-			Transformer:   toDirectMessageChatDeletedWirePayload,
-			DeviceUserIDs: eventdispatcher.UniformDeviceUserIDs(deviceIDs, in.UserID),
-		},
-	)
+	s.dispatcher.EmitAssignedTargets(ctx, userID, deviceevent.EventTypeDirectMessageChatDeleted, assigned, toDirectMessageChatDeletedWirePayload)
 }
-
-// Compile-time assertion: Service satisfies the domain interface.
-var _ directmessage.DirectMessageDeleteChatSyncDispatcher = (*Service)(nil)

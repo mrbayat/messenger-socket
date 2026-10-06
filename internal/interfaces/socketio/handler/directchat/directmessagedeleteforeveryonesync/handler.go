@@ -11,23 +11,28 @@
 //     the installer) guarantees the session is present; the
 //     defensive !ok branch covers the disconnect-cleanup race.
 //
-//  3. Hands off to the fanout dispatcher (sibling of
-//     DirectMessageDeleteForMeSyncDispatcher). The dispatcher
-//     routes each Messages[i] to either the sender's own device
-//     room (IsSenderCompanion == true) or the receiver's device
-//     room (IsSenderCompanion == false), excludes the originating
-//     device (companion-gated), and isolates per-device failures.
+//  3. Persist: ONE DeviceEventStore AppendBatch with one
+//     DIRECT_MESSAGE_DELETED_FOR_EVERYONE row per target device —
+//     receiver devices (IsSenderCompanion == false, user_id =
+//     receiver) and the sender's companion devices (IsSenderCompanion
+//     == true, user_id = sender), the originating device excluded
+//     (companion-gated). No idempotency keys. Failure → return an
+//     error, which the WithErrorRecovery wrapper turns into
+//     INTERNAL_SERVER_ERROR: no success ack and no emit; a client
+//     retry appends fresh rows. No target left → no RPC.
 //
-//  4. ACKs the originating socket with {chatId}.
+//  4. ACKs the originating socket with {chatId} — the tombstones are
+//     durable at this point.
 //
-// Strictly socket-side: no DB writes, no Kafka. The REST
-// DeleteMessages endpoint owns the durable delete; this handler
-// only synchronises the realtime UI across every affected device.
+//  5. Emits every tombstone with its store-assigned deviceEventSeq.
+//     Best-effort: replay recovers a failed emit.
 //
-// Handler-recovery contract: handle() returns nil for ALL handled
-// outcomes (success, validation rejection). Non-nil is reserved for
-// genuinely unexpected failures the WithErrorRecovery wrapper
-// should translate into INTERNAL_SERVER_ERROR.
+// No block check on this path.
+//
+// Handler-recovery contract: handle() returns nil for every HANDLED
+// outcome (success, validation rejection). Non-nil — a persist or ack
+// failure — is translated by WithErrorRecovery into
+// INTERNAL_SERVER_ERROR without exposing the cause to the client.
 package directmessagedeleteforeveryonesync
 
 import (
@@ -42,6 +47,7 @@ import (
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
+	"socket-gateway-service/internal/application/service/directmessagedeleteforeveryonepersist"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/event"
@@ -51,30 +57,36 @@ import (
 
 // Handler implements handler.Registrar for
 // DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC. Stateless beyond its
-// injected dependencies; mirrors the delete-for-me sync handler's
-// shape exactly (dispatcher type is the only differing dependency).
+// injected dependencies:
+//
+//   - validator — fails fast on malformed payloads
+//   - persist   — one AppendBatch for all target devices, then the
+//     emit with the store-assigned seqs
+//   - dispatch  — EmitLocal for the ack
+//   - errors    — SocketErrorResponder for BAD_REQUEST, and via
+//     WithErrorRecovery for INTERNAL_SERVER_ERROR
 type Handler struct {
-	validator  directmessage.DirectMessageDeleteForEveryoneSyncValidator
-	dispatcher directmessage.DirectMessageDeleteForEveryoneSyncDispatcher
-	dispatch   dispatcher.Dispatcher
-	errors     domainsocketio.SocketErrorResponder
-	sessions   socketsession.SocketSessionStore
+	validator directmessage.DirectMessageDeleteForEveryoneSyncValidator
+	persist   *directmessagedeleteforeveryonepersist.Service
+	dispatch  dispatcher.Dispatcher
+	errors    domainsocketio.SocketErrorResponder
+	sessions  socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
 	validator directmessage.DirectMessageDeleteForEveryoneSyncValidator,
-	dispatcher directmessage.DirectMessageDeleteForEveryoneSyncDispatcher,
+	persist *directmessagedeleteforeveryonepersist.Service,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator:  validator,
-		dispatcher: dispatcher,
-		dispatch:   dispatch,
-		errors:     errors,
-		sessions:   sessions,
+		validator: validator,
+		persist:   persist,
+		dispatch:  dispatch,
+		errors:    errors,
+		sessions:  sessions,
 	}
 }
 
@@ -100,9 +112,10 @@ func (h *Handler) Bind(s *socket.Socket) {
 	})
 }
 
-// handle is the inner handler body. Returns nil for every handled
-// outcome; reserves non-nil for unexpected failures the wrapper
-// should translate into INTERNAL_SERVER_ERROR.
+// handle is the inner handler body. Returns nil for every HANDLED
+// outcome (success, validation rejection); non-nil only for a persist
+// or ack failure (the wrapper translates it into
+// INTERNAL_SERVER_ERROR).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, decodeOK := decode(args)
 	if !decodeOK {
@@ -133,36 +146,31 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Fan out. Sequential within the dispatcher; per-device emit
-	// failures are isolated; originating device is excluded
-	// internally (companion-gated). Returns nil in the steady state.
-	if err := h.dispatcher.Dispatch(ctx, directmessage.DeleteForEveryoneSyncDispatchInput{
+	persisted, err := h.persist.Persist(ctx, directmessage.DeleteForEveryoneSyncDispatchInput{
 		SenderUserID:        session.UserID,
 		OriginatingDeviceID: session.DeviceID,
 		ReceiverID:          payload.ReceiverID,
 		ChatID:              payload.ChatID,
 		Messages:            payload.Messages,
-	}); err != nil {
-		// Per-device errors are already swallowed inside Dispatch;
-		// any non-nil return here would be genuinely unexpected.
-		return fmt.Errorf("direct-message-delete-for-everyone-sync: dispatch: %w", err)
+	})
+	if err != nil {
+		return fmt.Errorf("direct-message-delete-for-everyone-sync: persist: %w", err)
 	}
 
-	// ACK the originating socket. Single-field payload by spec.
-	// Emit failures here are best-effort; log + continue.
-	if err := h.dispatch.EmitLocal(
+	// The tombstones are durable now, so they are emitted even if the
+	// ack emit fails; replay would deliver them anyway.
+	ackErr := h.dispatch.EmitLocal(
 		ctx,
 		socketID,
 		response.Success(event.DirectMessageDeleteForEveryoneSyncAck, directmessage.DirectMessageDeleteForEveryoneSyncAckPayload{
 			ChatID: payload.ChatID,
 		}),
-	); err != nil {
-		// TODO(observability): log + metric ACK emit failure.
-		// NEVER log the ciphertext; senderUserId + receiverId +
-		// chatId only.
-		slog.WarnContext(ctx, "direct-message-delete-for-everyone-sync: ack emit failed", slog.String("sender_user_id", session.UserID), slog.String("receiver_id", payload.ReceiverID), slog.String("chat_id", payload.ChatID), slog.Any("err", err), logkit.Component("directmessagedeleteforeveryonesync"))
-	}
+	)
+	h.persist.Emit(ctx, persisted)
 
+	if ackErr != nil {
+		return fmt.Errorf("direct-message-delete-for-everyone-sync: emit ack: %w", ackErr)
+	}
 	return nil
 }
 

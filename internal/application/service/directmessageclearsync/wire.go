@@ -60,10 +60,11 @@ const WireEventDirectMessageClearSync = "DIRECT_MESSAGE_CLEAR_SYNC"
 //
 // FIELD CHOICES:
 //
-//   - deviceEventSeq (camelCase): the per-device monotonic sequence
-//     the substrate allocates via Redis INCR. RENAMED from the
-//     substrate's internal `device_seq` (snake_case) to the legacy
-//     wire field name the client expects.
+//   - deviceEventSeq (camelCase): the per-device sequence the
+//     DeviceEventStore assigned to this row in AppendBatch (the same
+//     seq replay returns). RENAMED from the substrate's internal
+//     `device_seq` (snake_case) to the legacy wire field name the
+//     client expects.
 //
 //   - senderDeviceId: which of the user's devices initiated the
 //     clear. Lets each receiving companion device distinguish

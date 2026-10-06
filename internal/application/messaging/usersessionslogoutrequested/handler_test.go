@@ -15,11 +15,13 @@ import (
 type stubFanOut struct {
 	userIDs []string
 	devices [][]string
+	err     error
 }
 
-func (s *stubFanOut) FanOut(_ context.Context, userID string, devices []string) {
+func (s *stubFanOut) FanOut(_ context.Context, userID string, devices []string) error {
 	s.userIDs = append(s.userIDs, userID)
 	s.devices = append(s.devices, devices)
+	return s.err
 }
 
 func logoutEnvelope(userID string, devices []string) []byte {
@@ -45,6 +47,16 @@ func TestHandler_Handle_Valid_DelegatesToFanOut(t *testing.T) {
 	require.NoError(t, h.Handle(context.Background(), logoutEnvelope("owner", []string{"d1", "d2"})))
 	assert.Equal(t, []string{"owner"}, fanOut.userIDs)
 	assert.Equal(t, [][]string{{"d1", "d2"}}, fanOut.devices)
+}
+
+func TestHandler_Handle_FanOutError_Propagates(t *testing.T) {
+	fanOut := &stubFanOut{err: assert.AnError}
+	h := usersessionslogoutrequested.NewHandler(fanOut)
+	err := h.Handle(context.Background(), logoutEnvelope("owner", []string{"d1"}))
+	require.Error(t, err)
+	assert.ErrorIs(t, err, assert.AnError)
+	assert.Contains(t, err.Error(), "user.sessions.logout_requested")
+	assert.Equal(t, []string{"owner"}, fanOut.userIDs)
 }
 
 func TestHandler_Handle_MissingUserID_DoesNotFanOut(t *testing.T) {

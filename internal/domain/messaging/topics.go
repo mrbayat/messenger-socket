@@ -31,20 +31,6 @@ const (
 	// see ActionPopulateContactsCache.
 	TopicUserContactsPopulate = "user-contacts-populate"
 
-	// TopicDeviceEventStore is the Phase 2 device-event substrate
-	// persistence pipeline. The EventDispatcher publishes one
-	// message per device per dispatched event with key=deviceId
-	// (partition affinity = ordered per-device consumption).
-	// Persistence is owned by the external device-event-store
-	// service; this gateway no longer consumes the topic in-process.
-	TopicDeviceEventStore = "device-event-store"
-
-	// TopicDeviceCheckPoint carries per-device sequence checkpoints
-	// written on disconnect. Key = deviceId for partition affinity
-	// (one ordered stream per device). Consumed by an external
-	// service — this gateway publishes only.
-	TopicDeviceCheckPoint = "device-check-point"
-
 	// TopicSendNotification carries cross-service push-notification
 	// requests. The consumer
 	// (internal/application/messaging/sendnotification) fans the

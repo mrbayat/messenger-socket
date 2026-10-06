@@ -13,7 +13,6 @@ import (
 	ratelimitapp "socket-gateway-service/internal/application/ratelimit"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	accountsvc "socket-gateway-service/internal/application/service/account"
-	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	groupinfosvc "socket-gateway-service/internal/application/service/groupinfo"
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
@@ -66,7 +65,6 @@ type app struct {
 
 	// Phase 1 device-event substrate. The dispatcher is the SOLE
 	// entry point for the new device:event channel.
-	DeviceSequence  *devicesequencesvc.Service
 	EventDispatcher *eventdispatchersvc.Service
 
 	AsyncRunner *async.Runner

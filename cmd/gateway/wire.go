@@ -22,6 +22,7 @@ import (
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
+	archivechatsyncpersistsvc "socket-gateway-service/internal/application/service/archivechatsyncpersist"
 	archivechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/archivechatsyncvalidator"
 	callacceptvalidatorsvc "socket-gateway-service/internal/application/service/callacceptvalidator"
 	callconnectwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callconnectwebrtcvalidator"
@@ -44,18 +45,18 @@ import (
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	callstatusvalidatorsvc "socket-gateway-service/internal/application/service/callstatusvalidator"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
-	devicecheckpointsvc "socket-gateway-service/internal/application/service/devicecheckpoint"
-	devicecheckpointpublishersvc "socket-gateway-service/internal/application/service/devicecheckpointpublisher"
-	deviceeventstorepublishersvc "socket-gateway-service/internal/application/service/deviceeventstorepublisher"
 	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
-	devicesequencesvc "socket-gateway-service/internal/application/service/devicesequence"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
+	directmessageclearpersistsvc "socket-gateway-service/internal/application/service/directmessageclearpersist"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
 	directmessageclearsyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessageclearsyncvalidator"
+	directmessagedeletechatpersistsvc "socket-gateway-service/internal/application/service/directmessagedeletechatpersist"
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
 	directmessagedeletechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsyncvalidator"
+	directmessagedeleteforeveryonepersistsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonepersist"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	directmessagedeleteforeveryonesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
+	directmessagedeleteformepersistsvc "socket-gateway-service/internal/application/service/directmessagedeleteformepersist"
 	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	directmessagedeleteformesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
 	directmessagedeliveredackvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
@@ -64,8 +65,10 @@ import (
 	directmessageresponsesvc "socket-gateway-service/internal/application/service/directmessageresponse"
 	directmessageseenackvalidatorsvc "socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
+	directmessagesendpersistsvc "socket-gateway-service/internal/application/service/directmessagesendpersist"
 	directmessagevalidatorsvc "socket-gateway-service/internal/application/service/directmessagevalidator"
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
+	editdirectmessagepersistsvc "socket-gateway-service/internal/application/service/editdirectmessagepersist"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	editdirectmessagevalidatorsvc "socket-gateway-service/internal/application/service/editdirectmessagevalidator"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
@@ -78,6 +81,7 @@ import (
 	notificationhandlersvc "socket-gateway-service/internal/application/service/notificationhandler"
 	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
+	pinchatsyncpersistsvc "socket-gateway-service/internal/application/service/pinchatsyncpersist"
 	pinchatsyncvalidatorsvc "socket-gateway-service/internal/application/service/pinchatsyncvalidator"
 	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
@@ -295,8 +299,12 @@ var handlersSet = wire.NewSet(
 	socketerrorsvc.NewService,
 	wire.Bind(new(domainsocketio.SocketErrorResponder), new(*socketerrorsvc.Service)),
 
+	// DIRECT_MESSAGE_SEND persists through DeviceEventStore AppendBatch
+	// (directmessagesendpersist) and emits with the store-assigned seqs
+	// via the two emitters below — no Redis INCR / Kafka on this path.
 	directmessagedeliverysvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageDeliveryDispatcher), new(*directmessagedeliverysvc.Service)),
+	directmessagesendersyncsvc.NewService,
+	directmessagesendpersistsvc.NewService,
 
 	// MessageNotificationProcessor — triggers a chat:direct:new push
 	// notification in DIRECT_MESSAGE_SEND's post-ack fanout when
@@ -305,9 +313,6 @@ var handlersSet = wire.NewSet(
 	// in the prior phase.
 	directmessagenotificationsvc.NewService,
 	wire.Bind(new(directmessage.MessageNotificationProcessor), new(*directmessagenotificationsvc.Service)),
-
-	directmessagesendersyncsvc.NewService,
-	wire.Bind(new(directmessage.SenderDeviceSyncDispatcher), new(*directmessagesendersyncsvc.Service)),
 
 	directmessagesendhandler.NewHandler,
 
@@ -330,24 +335,36 @@ var handlersSet = wire.NewSet(
 	directmessagedeleteformesyncvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageDeleteForMeSyncValidator), new(*directmessagedeleteformesyncvalidatorsvc.Service)),
 
+	// DIRECT_MESSAGE_DELETE_FOR_ME_SYNC persists through
+	// DeviceEventStore AppendBatch (directmessagedeleteformepersist, no
+	// idempotency keys) and emits with the store-assigned seqs — no
+	// Redis INCR / Kafka on this path.
 	directmessagedeleteformesyncsvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageDeleteForMeSyncDispatcher), new(*directmessagedeleteformesyncsvc.Service)),
+	directmessagedeleteformepersistsvc.NewService,
 
 	directmessagedeleteformesynchandler.NewHandler,
 
 	directmessagedeleteforeveryonesyncvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageDeleteForEveryoneSyncValidator), new(*directmessagedeleteforeveryonesyncvalidatorsvc.Service)),
 
+	// DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC persists through
+	// DeviceEventStore AppendBatch (directmessagedeleteforeveryonepersist,
+	// no idempotency keys) and emits with the store-assigned seqs — no
+	// Redis INCR / Kafka on this path.
 	directmessagedeleteforeveryonesyncsvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageDeleteForEveryoneSyncDispatcher), new(*directmessagedeleteforeveryonesyncsvc.Service)),
+	directmessagedeleteforeveryonepersistsvc.NewService,
 
 	directmessagedeleteforeveryonesynchandler.NewHandler,
 
 	directmessageclearsyncvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageClearSyncValidator), new(*directmessageclearsyncvalidatorsvc.Service)),
 
+	// DIRECT_MESSAGE_CLEAR_SYNC persists through DeviceEventStore
+	// AppendBatch (directmessageclearpersist, store event_type
+	// DIRECT_MESSAGE_CLEARED, no idempotency keys) and emits with the
+	// store-assigned seqs — no Redis INCR / Kafka on this path.
 	directmessageclearsyncsvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageClearSyncDispatcher), new(*directmessageclearsyncsvc.Service)),
+	directmessageclearpersistsvc.NewService,
 
 	directmessageclearsynchandler.NewHandler,
 
@@ -358,8 +375,11 @@ var handlersSet = wire.NewSet(
 	pinchatsyncvalidatorsvc.NewService,
 	wire.Bind(new(pinchat.PinChatSyncValidator), new(*pinchatsyncvalidatorsvc.Service)),
 
+	// PIN_CHAT_SYNC persists through DeviceEventStore AppendBatch
+	// (pinchatsyncpersist, no idempotency keys) and emits with the
+	// store-assigned seqs — no Redis INCR / Kafka on this path.
 	pinchatsyncsvc.NewService,
-	wire.Bind(new(pinchat.PinChatSyncDispatcher), new(*pinchatsyncsvc.Service)),
+	pinchatsyncpersistsvc.NewService,
 
 	pinchatsynchandler.NewHandler,
 
@@ -370,32 +390,38 @@ var handlersSet = wire.NewSet(
 	archivechatsyncvalidatorsvc.NewService,
 	wire.Bind(new(archivechat.ArchiveChatSyncValidator), new(*archivechatsyncvalidatorsvc.Service)),
 
+	// ARCHIVE_CHAT_SYNC persists through DeviceEventStore AppendBatch
+	// (archivechatsyncpersist, no idempotency keys) and emits with the
+	// store-assigned seqs — no Redis INCR / Kafka on this path.
 	archivechatsyncsvc.NewService,
-	wire.Bind(new(archivechat.ArchiveChatSyncDispatcher), new(*archivechatsyncsvc.Service)),
+	archivechatsyncpersistsvc.NewService,
 
 	archivechatsynchandler.NewHandler,
 
 	directmessagedeletechatsyncvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageDeleteChatSyncValidator), new(*directmessagedeletechatsyncvalidatorsvc.Service)),
 
+	// DIRECT_MESSAGE_DELETE_CHAT_SYNC persists through
+	// DeviceEventStore AppendBatch (directmessagedeletechatpersist, no
+	// idempotency keys) and emits with the store-assigned seqs — no
+	// Redis INCR / Kafka on this path.
 	directmessagedeletechatsyncsvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageDeleteChatSyncDispatcher), new(*directmessagedeletechatsyncsvc.Service)),
+	directmessagedeletechatpersistsvc.NewService,
 
 	directmessagedeletechatsynchandler.NewHandler,
 
 	// EDIT_DIRECT_MESSAGE — structural twin of DIRECT_MESSAGE_SEND.
-	// Validator + two dispatchers (receiver delivery + sender-
-	// companion sync); the handler runs the receiver fanout only
-	// when the receiver hasn't blocked the sender, and the sender-
-	// companion fanout always.
+	// Persists through DeviceEventStore AppendBatch
+	// (editdirectmessagepersist, no idempotency keys) and emits with
+	// the store-assigned seqs via the two emitters below — no Redis
+	// INCR / Kafka on this path. Receiver rows are skipped when the
+	// receiver has blocked the sender; companion rows always exist.
 	editdirectmessagevalidatorsvc.NewService,
 	wire.Bind(new(directmessage.EditDirectMessageValidator), new(*editdirectmessagevalidatorsvc.Service)),
 
 	editdirectmessagedeliverysvc.NewService,
-	wire.Bind(new(directmessage.EditDirectMessageDeliveryDispatcher), new(*editdirectmessagedeliverysvc.Service)),
-
 	editdirectmessagesendersyncsvc.NewService,
-	wire.Bind(new(directmessage.EditDirectMessageSenderSyncDispatcher), new(*editdirectmessagesendersyncsvc.Service)),
+	editdirectmessagepersistsvc.NewService,
 
 	editdirectmessagehandler.NewHandler,
 
@@ -735,12 +761,14 @@ var applicationServicesSet = wire.NewSet(
 	userupdatedevicessvc.NewService,
 	wire.Bind(new(userdevice.DevicesChangedFanOut), new(*userupdatedevicessvc.Service)),
 
+	// SESSION_LOGOUT persists through DeviceEventStore AppendBatch and
+	// emits via eventdispatcher.EmitAssigned (concrete *Service).
 	sessionlogoutsvc.NewService,
-	wire.Bind(new(sessionlogoutsvc.DeviceEventDispatcher), new(*eventdispatchersvc.Service)),
 	wire.Bind(new(domainsession.LogoutFanOut), new(*sessionlogoutsvc.Service)),
 
+	// user:sync:contacts persists through DeviceEventStore AppendBatch
+	// and emits via eventdispatcher.EmitAssigned (concrete *Service).
 	usersynccontactssvc.NewService,
-	wire.Bind(new(usersynccontactssvc.DeviceEventDispatcher), new(*eventdispatchersvc.Service)),
 	wire.Bind(new(domaincontact.SyncFanOut), new(*usersynccontactssvc.Service)),
 
 	// StateChangedFanOut — Kafka group.events → group:state:changed
@@ -767,18 +795,9 @@ var applicationServicesSet = wire.NewSet(
 	presenceresolversvc.NewService,
 	wire.Bind(new(presenceresolversvc.PresenceResolver), new(*presenceresolversvc.Service)),
 
-	// Phase 1 device-event substrate. See docs/device-events.md for
-	// the architecture. Business services depend on the dispatcher;
-	// the dispatcher depends on the sequence service + device-event
-	// emitter port. No business consumers yet.
-	//
-	// Phase 2: the dispatcher also depends on the device-event-store
-	// publisher (Kafka publish; external service owns persistence).
-	// The concrete service is bound to the dispatcher's Publisher
-	// interface so the dispatcher's constructor receives the right type.
-	devicesequencesvc.NewService,
-	deviceeventstorepublishersvc.NewService,
-	wire.Bind(new(eventdispatchersvc.Publisher), new(*deviceeventstorepublishersvc.Service)),
+	// Device-event substrate. Callers persist through DeviceEventStore
+	// AppendBatch, then emit via eventdispatcher.EmitAssigned; the
+	// dispatcher depends only on the routing Dispatcher.
 	eventdispatchersvc.NewService,
 
 	// Phase 3 sync stack. Per-device runtime state +
@@ -818,14 +837,6 @@ var applicationServicesSet = wire.NewSet(
 	syncdevicebootstrapsessioninfohandler.NewHandler,
 	syncdevicebootstrapgetconversionshandler.NewHandler,
 	syncdevicebootstrapcompletedhandler.NewHandler,
-
-	// Disconnect-time checkpoint publish. Reads the substrate's
-	// current device_seq from Redis and publishes one message to
-	// Kafka topic device-check-point (key = deviceId). Called by
-	// the disconnect handler asynchronously so publish latency
-	// doesn't slow the in-process socket teardown.
-	devicecheckpointpublishersvc.NewService,
-	devicecheckpointsvc.NewService,
 
 	// IDENTIFY cache-warmup bootstrap. Depends on the Cache port,
 	// KafkaPublisher, and AsyncRunner — all already provided
