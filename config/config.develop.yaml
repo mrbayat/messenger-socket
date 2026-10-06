@@ -21,8 +21,8 @@ redis:
   ttl:
     admin_online_device: 60m
     presence_subscribers: 1h
-    call_room: 1h
-    call_members: 1h
+    call_room: 24h
+    call_members: 24h
     bootstrap_session: 2h
     bootstrap_batch: 2h
 

@@ -24,12 +24,12 @@ import (
 // safety net for abandoned calls (caller crashed, callee never
 // answered, neither side ever sent call:end). The TTL is the ultimate
 // cleanup so abandoned rooms cannot accumulate and leak Redis memory.
-const DefaultCallTTL = 1 * time.Hour
+const DefaultCallTTL = 24 * time.Hour
 
 // CallMembersTTL is the lifetime of the call:members:{id} Hash. Applied
 // on every AddCallMember as a sliding window (last writer wins on TTL),
 // matching the call-room TTL so both keys age out together.
-const CallMembersTTL = 1 * time.Hour
+const CallMembersTTL = 24 * time.Hour
 
 // Service is the canonical call.CallStateStore implementation.
 // Stateless beyond the injected cache port.

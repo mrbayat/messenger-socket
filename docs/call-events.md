@@ -374,8 +374,8 @@ Owned only by `callstate.Service`. Handlers never talk to Redis directly.
 
 | Key | Type | TTL | Value |
 | --- | --- | --- | --- |
-| `call:room:{callRoomId}` | String | 1h (`DefaultCallTTL`) | JSON `CallSignalingData` |
-| `call:members:{callRoomId}` | Hash | 1h sliding (`CallMembersTTL`) | field `deviceId` → value `userId` |
+| `call:room:{callRoomId}` | String | 24h (`redis.ttl.call_room`, fallback `DefaultCallTTL`) | JSON `CallSignalingData` |
+| `call:members:{callRoomId}` | Hash | 24h sliding (`redis.ttl.call_members`, fallback `CallMembersTTL`) | field `deviceId` → value `userId` |
 
 `callRoomId` is a server-generated UUIDv7.
 
