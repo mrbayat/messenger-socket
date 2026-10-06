@@ -56,9 +56,10 @@ func NewService(
 	return &Service{store: store, dispatcher: dispatcher, userDevices: userDevices}
 }
 
-// FanOut persists and emits user:sync:contacts to every device of
-// userID except excludedDeviceID. Blank and duplicate device IDs are
-// skipped; no other device → no RPC and nil.
+// FanOut persists and emits user:sync:contacts (newContacts,
+// removeContacts, changeType) to every device of data.UserID except
+// data.DeviceID. Blank and duplicate device IDs are skipped; no other
+// device → no RPC and nil.
 //
 // Returns an error when the device list cannot be resolved or the
 // AppendBatch fails (or its response does not match the request
@@ -67,8 +68,9 @@ func NewService(
 // so the event is lost until that policy gains a retry. The emit
 // itself is best-effort: the rows are already durable, so a failed
 // emit is recovered by replay.
-func (s *Service) FanOut(ctx context.Context, userID, excludedDeviceID string, contacts []messaging.ContactData) error {
-	others, err := s.userDevices.GetOtherUserDeviceIDs(ctx, userID, excludedDeviceID)
+func (s *Service) FanOut(ctx context.Context, data messaging.UserContactsUpdatedData) error {
+	userID := data.UserID
+	others, err := s.userDevices.GetOtherUserDeviceIDs(ctx, userID, data.DeviceID)
 	if err != nil {
 		return fmt.Errorf("resolve user devices: %w", err)
 	}
@@ -90,7 +92,7 @@ func (s *Service) FanOut(ctx context.Context, userID, excludedDeviceID string, c
 		return nil
 	}
 
-	payload := toPayload(contacts)
+	payload := toPayload(data)
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("marshal payload: %w", err)
@@ -122,9 +124,9 @@ func (s *Service) FanOut(ctx context.Context, userID, excludedDeviceID string, c
 	return nil
 }
 
-func toPayload(contacts []messaging.ContactData) deviceevent.UserSyncContactsPayload {
-	out := make([]deviceevent.UserSyncContact, 0, len(contacts))
-	for _, c := range contacts {
+func toPayload(data messaging.UserContactsUpdatedData) deviceevent.UserSyncContactsPayload {
+	out := make([]deviceevent.UserSyncContact, 0, len(data.NewContacts))
+	for _, c := range data.NewContacts {
 		out = append(out, deviceevent.UserSyncContact{
 			ContactUserID:      c.ContactUserID,
 			DirectChatID:       c.DirectChatID,
@@ -132,7 +134,11 @@ func toPayload(contacts []messaging.ContactData) deviceevent.UserSyncContactsPay
 			ContactDisplayName: c.ContactDisplayName,
 		})
 	}
-	return deviceevent.UserSyncContactsPayload{Contacts: out}
+	return deviceevent.UserSyncContactsPayload{
+		Contacts:       out,
+		RemoveContacts: data.RemoveContacts,
+		ChangeType:     data.ChangeType,
+	}
 }
 
 var _ contact.SyncFanOut = (*Service)(nil)

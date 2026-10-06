@@ -656,8 +656,12 @@ replay. No dedupe: a redelivered request arrives again with a new
 
 `user:sync:contacts` is sent to every device of the user **except** the
 device that triggered the contacts update. A device that was offline
-receives it on replay after reconnecting. `contacts` is unchanged;
-`deviceEventSeq` is the only added field. The server stores the event
+receives it on replay after reconnecting. `contacts` lists added
+contacts; `removeContacts` (string array) and `changeType` (string)
+are forwarded as-is from the contacts service. Both
+arrays are always present (`[]` when empty). Events stored before
+these fields existed replay with `removeContacts: []` and
+`changeType: ""`. The server stores the event
 before pushing it, so every `deviceEventSeq` you see is replayable. No
 dedupe: a redelivered update arrives again with a new `deviceEventSeq`.
 
@@ -880,7 +884,7 @@ All on `message`, usually `status: "success"`.
 | `SESSION_LOGOUT` | `{ deviceEventSeq }` | Log this device out |
 | `user:update:devices` | `{ userId }` | Refetch device lists |
 | `DEVICE_OPK_LOW` | `{ remaining: "LOW" }` | Upload OPKs |
-| `user:sync:contacts` | `{ deviceEventSeq, contacts: [{ contactUserId, directChatId, contactPhone, contactDisplayName }] }` | Replace / merge contacts |
+| `user:sync:contacts` | `{ deviceEventSeq, contacts: [{ contactUserId, directChatId, contactPhone, contactDisplayName }], removeContacts: string[], changeType: string }` | Apply added `contacts` and `removeContacts` |
 | `USER_BLOCKED` | `{ blockedId, blockerId }` | Update block UI |
 | `USER_UNBLOCKED` | `{ blockedId, blockerId, unblockedAt? }` | Clear block UI |
 | `user:update:profile` | `{ userId }` | Refresh **your** profile |

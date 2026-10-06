@@ -136,6 +136,16 @@ func contacts() []messaging.ContactData {
 	}
 }
 
+func update(deviceID string) messaging.UserContactsUpdatedData {
+	return messaging.UserContactsUpdatedData{
+		UserID:         "u1",
+		DeviceID:       deviceID,
+		NewContacts:    contacts(),
+		RemoveContacts: []string{"c9", "c8"},
+		ChangeType:     "sync",
+	}
+}
+
 func wantContacts() []deviceevent.UserSyncContact {
 	return []deviceevent.UserSyncContact{
 		{ContactUserID: "c1", DirectChatID: "chat1", ContactPhone: "+1", ContactDisplayName: "Ada"},
@@ -148,7 +158,7 @@ func TestFanOut_OneAppendBatch_EventTypeEmptyKeysAndUser(t *testing.T) {
 	devs := &stubDevices{ids: []string{"dev-a", "dev-b"}}
 	svc, _ := newService(store, devs)
 
-	require.NoError(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
+	require.NoError(t, svc.FanOut(context.Background(), update("dev-origin")))
 
 	assert.Equal(t, "u1", devs.gotUser)
 	assert.Equal(t, "dev-origin", devs.gotExcluded, "originating device is excluded by the query")
@@ -167,17 +177,19 @@ func TestFanOut_EveryEntryCarriesTheSameContacts(t *testing.T) {
 	store := &fakeStore{}
 	svc, _ := newService(store, &stubDevices{ids: []string{"dev-a", "dev-b", "dev-c"}})
 
-	require.NoError(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
+	require.NoError(t, svc.FanOut(context.Background(), update("dev-origin")))
 
 	require.Len(t, store.entries, 3)
 	for _, e := range store.entries {
 		assert.JSONEq(t, string(store.entries[0].Payload), string(e.Payload))
 		var raw map[string]any
 		require.NoError(t, json.Unmarshal(e.Payload, &raw))
-		assert.Equal(t, []string{"contacts"}, keys(raw))
+		assert.ElementsMatch(t, []string{"changeType", "contacts", "removeContacts"}, keys(raw))
 		var p deviceevent.UserSyncContactsPayload
 		require.NoError(t, json.Unmarshal(e.Payload, &p))
 		assert.Equal(t, wantContacts(), p.Contacts)
+		assert.Equal(t, []string{"c9", "c8"}, p.RemoveContacts)
+		assert.Equal(t, "sync", p.ChangeType)
 	}
 }
 
@@ -185,7 +197,7 @@ func TestFanOut_PersistThenEmit_UsesStoreSeqAndReplayDecodesSamePayload(t *testi
 	store := &fakeStore{}
 	svc, router := newService(store, &stubDevices{ids: []string{"dev-a", "dev-b"}})
 
-	require.NoError(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
+	require.NoError(t, svc.FanOut(context.Background(), update("dev-origin")))
 
 	routes := router.byDevice()
 	require.Len(t, routes, 2)
@@ -201,8 +213,10 @@ func TestFanOut_PersistThenEmit_UsesStoreSeqAndReplayDecodesSamePayload(t *testi
 		assert.Equal(t, "u1", r.userID)
 		assert.Equal(t, "user:sync:contacts", r.wire["event"])
 		data := r.wire["data"].(map[string]any)
-		assert.ElementsMatch(t, []string{"deviceEventSeq", "contacts"}, keys(data))
+		assert.ElementsMatch(t, []string{"deviceEventSeq", "contacts", "removeContacts", "changeType"}, keys(data))
 		assert.Equal(t, float64(100+i), data["deviceEventSeq"], "deviceEventSeq is the store-assigned seq")
+		assert.Equal(t, []any{"c9", "c8"}, data["removeContacts"])
+		assert.Equal(t, "sync", data["changeType"])
 
 		decoded, err := m.DecodePayload(e.Payload)
 		require.NoError(t, err)
@@ -216,21 +230,41 @@ func TestFanOut_PersistThenEmit_UsesStoreSeqAndReplayDecodesSamePayload(t *testi
 	}
 }
 
-func TestFanOut_NilContacts_WireIsEmptyArray(t *testing.T) {
+func TestFanOut_NilLists_WireIsEmptyArrays(t *testing.T) {
 	store := &fakeStore{}
 	svc, router := newService(store, &stubDevices{ids: []string{"dev-a"}})
 
-	require.NoError(t, svc.FanOut(context.Background(), "u1", "dev-origin", nil))
+	require.NoError(t, svc.FanOut(context.Background(), messaging.UserContactsUpdatedData{UserID: "u1", DeviceID: "dev-origin"}))
 
 	data := router.byDevice()["dev-a"].wire["data"].(map[string]any)
 	assert.Equal(t, []any{}, data["contacts"])
+	assert.Equal(t, []any{}, data["removeContacts"])
+	assert.Equal(t, "", data["changeType"])
+}
+
+func TestFanOut_RemoveOnly_PersistsAndEmitsRemovals(t *testing.T) {
+	store := &fakeStore{}
+	svc, router := newService(store, &stubDevices{ids: []string{"dev-a"}})
+
+	require.NoError(t, svc.FanOut(context.Background(), messaging.UserContactsUpdatedData{
+		UserID:         "u1",
+		DeviceID:       "dev-origin",
+		RemoveContacts: []string{"c1"},
+		ChangeType:     "remove",
+	}))
+
+	require.Len(t, store.entries, 1)
+	data := router.byDevice()["dev-a"].wire["data"].(map[string]any)
+	assert.Equal(t, []any{}, data["contacts"])
+	assert.Equal(t, []any{"c1"}, data["removeContacts"])
+	assert.Equal(t, "remove", data["changeType"])
 }
 
 func TestFanOut_SkipsBlankAndDuplicateDeviceIDs(t *testing.T) {
 	store := &fakeStore{}
 	svc, router := newService(store, &stubDevices{ids: []string{"", " d1 ", "d1", "d2"}})
 
-	require.NoError(t, svc.FanOut(context.Background(), "u1", "", contacts()))
+	require.NoError(t, svc.FanOut(context.Background(), update("")))
 
 	require.Len(t, store.entries, 2)
 	assert.Equal(t, "d1", store.entries[0].DeviceID)
@@ -247,7 +281,7 @@ func TestFanOut_NoOtherDevices_SkipsRPC(t *testing.T) {
 			store := &fakeStore{}
 			svc, router := newService(store, &stubDevices{ids: ids})
 
-			require.NoError(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
+			require.NoError(t, svc.FanOut(context.Background(), update("dev-origin")))
 			assert.Zero(t, store.calls)
 			assert.Empty(t, router.byDevice())
 		})
@@ -258,7 +292,7 @@ func TestFanOut_DeviceLookupError_PropagatesWithoutAppend(t *testing.T) {
 	store := &fakeStore{}
 	svc, router := newService(store, &stubDevices{err: errors.New("redis down")})
 
-	require.Error(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
+	require.Error(t, svc.FanOut(context.Background(), update("dev-origin")))
 	assert.Zero(t, store.calls)
 	assert.Empty(t, router.byDevice())
 }
@@ -267,7 +301,7 @@ func TestFanOut_StoreError_ReturnsErrorAndEmitsNothing(t *testing.T) {
 	store := &fakeStore{err: port.ErrGRPCUnavailable}
 	svc, router := newService(store, &stubDevices{ids: []string{"d1", "d2"}})
 
-	err := svc.FanOut(context.Background(), "u1", "dev-origin", contacts())
+	err := svc.FanOut(context.Background(), update("dev-origin"))
 	require.Error(t, err)
 	assert.ErrorIs(t, err, port.ErrGRPCUnavailable)
 	assert.Equal(t, 1, store.calls)
@@ -291,7 +325,7 @@ func TestFanOut_ResponseMismatch_ReturnsErrorAndEmitsNothing(t *testing.T) {
 			store := &fakeStore{respond: respond}
 			svc, router := newService(store, &stubDevices{ids: []string{"d1", "d2"}})
 
-			require.Error(t, svc.FanOut(context.Background(), "u1", "dev-origin", contacts()))
+			require.Error(t, svc.FanOut(context.Background(), update("dev-origin")))
 			assert.Empty(t, router.byDevice())
 		})
 	}

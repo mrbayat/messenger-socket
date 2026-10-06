@@ -1,6 +1,7 @@
 // Package usercontactsupdated is the application-layer handler for
 // the user-contacts-updated Kafka topic. It consumes one message,
-// decodes and validates the envelope, and hands the contacts list to
+// decodes and validates the envelope, and hands the contacts update
+// (newContacts, removeContacts, changeType) to
 // the contact.SyncFanOut port, which delivers user:sync:contacts to
 // the user's OTHER devices (excluding the device that triggered the
 // update) through the device-event substrate.
@@ -50,8 +51,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return errors.New("user-contacts-updated: missing userId in payload")
 	}
 
-	fmt.Println(">>>>>>>>>>>>", env.Data)
-	if err := h.fanOut.FanOut(ctx, userID, env.Data.DeviceID, env.Data.NewContacts); err != nil {
+	if err := h.fanOut.FanOut(ctx, env.Data); err != nil {
 		return fmt.Errorf("user-contacts-updated: %w", err)
 	}
 	return nil

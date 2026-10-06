@@ -190,7 +190,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return nil
 	}
-	fmt.Println("syncdevicebootstrapbatch")
 	// Normalise nil → [] so the persisted blob carries an empty array
 	// (never "null") for an empty batch.
 	if payload.Conversations == nil {

@@ -31,7 +31,6 @@ package syncdevicebootstrapaccepted
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 
 	"github.com/matfagroup/otelkit/wskit"
@@ -197,7 +196,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	fmt.Println("syncdevicebootstrapaccepted")
 	session, ok := h.sessions.Get(socketID)
 	if !ok {
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
@@ -250,7 +248,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 // requesting web device (sess.DeviceID) so it knows the primary
 // accepted. Best-effort: a notify failure is logged and swallowed.
 func (h *Handler) notifyWebDevice(ctx context.Context, sess devicebootstrapsvc.Session) {
-	fmt.Println("syncdevicebootstrapaccepted", "web_device_id", sess.DeviceID)
 	slog.Info("sync bootstrap:accepted: routing accepted to web device",
 		"session_id", sess.SessionID,
 		"user_id", sess.UserID,

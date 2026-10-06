@@ -15,9 +15,11 @@ import (
 const WireEventUserSyncContacts = event.UserSyncContacts
 
 // UserSyncContactsWirePayload is the public `data` shape for
-// user:sync:contacts. `contacts` is unchanged from the pre-substrate
-// contract; deviceEventSeq is added at the transformer boundary so
-// the client can gap-detect and so replay matches realtime.
+// user:sync:contacts. `contacts` is the Kafka newContacts list;
+// `removeContacts` and `changeType` are forwarded verbatim. deviceEventSeq is added
+// at the transformer boundary so the client can gap-detect and so
+// replay matches realtime. Both arrays are always present ([] when
+// empty); changeType is "" for rows persisted before it existed.
 //
 //	{
 //	  "event":  "user:sync:contacts",
@@ -26,12 +28,16 @@ const WireEventUserSyncContacts = event.UserSyncContacts
 //	    "deviceEventSeq": 42,
 //	    "contacts": [
 //	      {"contactUserId": "...", "directChatId": "...", "contactPhone": "...", "contactDisplayName": "..."}
-//	    ]
+//	    ],
+//	    "removeContacts": ["..."],
+//	    "changeType": "..."
 //	  }
 //	}
 type UserSyncContactsWirePayload struct {
 	DeviceEventSeq int64                         `json:"deviceEventSeq"`
 	Contacts       []deviceevent.UserSyncContact `json:"contacts"`
+	RemoveContacts []string                      `json:"removeContacts"`
+	ChangeType     string                        `json:"changeType"`
 }
 
 func toUserSyncContactsWirePayload(envelope deviceevent.DeviceEvent) any {
@@ -43,9 +49,18 @@ func toUserSyncContactsWirePayload(envelope deviceevent.DeviceEvent) any {
 	if contacts == nil {
 		contacts = []deviceevent.UserSyncContact{}
 	}
+	removeContacts := p.RemoveContacts
+	if removeContacts == nil {
+		removeContacts = []string{}
+	}
 	return response.Success(
 		WireEventUserSyncContacts,
-		UserSyncContactsWirePayload{DeviceEventSeq: envelope.DeviceSeq, Contacts: contacts},
+		UserSyncContactsWirePayload{
+			DeviceEventSeq: envelope.DeviceSeq,
+			Contacts:       contacts,
+			RemoveContacts: removeContacts,
+			ChangeType:     p.ChangeType,
+		},
 	)
 }
 

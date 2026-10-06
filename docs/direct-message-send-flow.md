@@ -434,16 +434,16 @@ validate → session → یک archivedAt برای کل batch → یک AppendBatc
 
 ### ۶.۱۲ `user:sync:contacts` (فاز ۹)
 
-این event از سوکت نمی‌آید. trigger آن topic کافکای `user-contacts-updated` است: `usercontactsupdated.Handler` envelope را decode و validate می‌کند و `contact.SyncFanOut.FanOut(userID, excludedDeviceID, contacts)` را صدا می‌زند. persist داخل خود `usersynccontacts` است (پکیج persist جدا ندارد) و ack سوکتی وجود ندارد:
+این event از سوکت نمی‌آید. trigger آن topic کافکای `user-contacts-updated` است: `usercontactsupdated.Handler` envelope را decode و validate می‌کند و `contact.SyncFanOut.FanOut(env.Data)` را با کل `UserContactsUpdatedData` (`userId`، `deviceId`، `newContacts`، `removeContacts`، `changeType`) صدا می‌زند. persist داخل خود `usersynccontacts` است (پکیج persist جدا ندارد) و ack سوکتی وجود ندارد:
 
 ```text
 GetOtherUserDeviceIDs → فیلتر خالی/تکراری → یک AppendBatch → اگر موفق بود: EmitAssigned با seq برگشتی از store
 ```
 
 - **یک اسم:** `event_type` در store (`deviceevent.EventTypeUserSyncContacts`) و `event` روی wire هر دو `user:sync:contacts` هستند.
-- لیست دستگاه‌ها از `GetOtherUserDeviceIDs(userID, excludedDeviceID)` می‌آید؛ دستگاه originating (`env.Data.DeviceID`) همان‌جا حذف می‌شود. deviceId خالی رد می‌شود و تکرار ⇒ فقط اولی.
-- **یک payload برای همه:** ciphertext per-device ندارد. payload ذخیره‌شده JSON همان `UserSyncContactsPayload` (`{contacts: [...]}`) است، یک بار marshal و برای همه‌ی ردیف‌ها کپی می‌شود. wire بدون تغییر: `{deviceEventSeq, contacts}` و اگر لیست nil باشد `contacts: []` (در realtime و replay یکسان).
-- `user_id` همان `userID` آرگومان `FanOut` است. **بدون idempotency key**؛ پیام تکراری کافکا ردیف تازه با seq تازه می‌سازد. نه Redis INCR، نه Kafka.
+- لیست دستگاه‌ها از `GetOtherUserDeviceIDs(data.UserID, data.DeviceID)` می‌آید؛ دستگاه originating (`env.Data.DeviceID`) همان‌جا حذف می‌شود. deviceId خالی رد می‌شود و تکرار ⇒ فقط اولی.
+- **یک payload برای همه:** ciphertext per-device ندارد. payload ذخیره‌شده JSON همان `UserSyncContactsPayload` (`{contacts: [...], removeContacts: [...], changeType}`) است، یک بار marshal و برای همه‌ی ردیف‌ها کپی می‌شود. `contacts` از `newContacts` کافکا ساخته می‌شود؛ `removeContacts` و `changeType` بدون تغییر عبور می‌کنند. wire: `{deviceEventSeq, contacts, removeContacts, changeType}`؛ اگر هر لیست nil باشد `[]` می‌رود (در realtime و replay یکسان). ردیف‌های قدیمی که این دو فیلد را ندارند در replay با `removeContacts: []` و `changeType: ""` می‌روند.
+- `user_id` همان `data.UserID` است. **بدون idempotency key**؛ پیام تکراری کافکا ردیف تازه با seq تازه می‌سازد. نه Redis INCR، نه Kafka.
 - اگر مقصدی نماند، RPC زده نمی‌شود و `nil` برمی‌گردد.
 - خطای lookup دستگاه ⇒ بدون persist و emit، خطا برمی‌گردد. خطای `AppendBatch` یا پاسخ ناجور (طول یا device_id ایندکس‌به‌ایندکس) ⇒ بدون emit، خطا برمی‌گردد (قبلاً خطای `DispatchToDevices` بلعیده می‌شد).
 - **⚠️ retry کافکا هنوز وجود ندارد:** commit policy فعلی runner (`internal/infrastructure/messaging/kafka/runner.go`) offset را **همیشه** mark می‌کند، پس خطای برگشتی فقط لاگ می‌شود و پیام skip می‌شود. تا وقتی آن policy retry/DLQ نگیرد، شکست store یعنی از دست رفتن این event.

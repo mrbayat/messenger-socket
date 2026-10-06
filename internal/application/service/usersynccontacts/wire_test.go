@@ -19,11 +19,19 @@ func sampleContacts() []deviceevent.UserSyncContact {
 	}
 }
 
+func samplePayload() deviceevent.UserSyncContactsPayload {
+	return deviceevent.UserSyncContactsPayload{
+		Contacts:       sampleContacts(),
+		RemoveContacts: []string{"c9"},
+		ChangeType:     "sync",
+	}
+}
+
 func TestToUserSyncContactsWirePayload(t *testing.T) {
 	got := toUserSyncContactsWirePayload(deviceevent.DeviceEvent{
 		DeviceSeq: 7,
 		EventType: deviceevent.EventTypeUserSyncContacts,
-		Payload:   deviceevent.UserSyncContactsPayload{Contacts: sampleContacts()},
+		Payload:   samplePayload(),
 	})
 	ack, ok := got.(domainresponse.ResponsePayload[UserSyncContactsWirePayload])
 	require.True(t, ok)
@@ -31,12 +39,14 @@ func TestToUserSyncContactsWirePayload(t *testing.T) {
 	assert.Equal(t, domainresponse.StatusSuccess, ack.Status)
 	assert.Equal(t, int64(7), ack.Data.DeviceEventSeq)
 	assert.Equal(t, sampleContacts(), ack.Data.Contacts)
+	assert.Equal(t, []string{"c9"}, ack.Data.RemoveContacts)
+	assert.Equal(t, "sync", ack.Data.ChangeType)
 }
 
-func TestToUserSyncContactsWirePayload_WireIsLegacyFieldsPlusDeviceEventSeq(t *testing.T) {
+func TestToUserSyncContactsWirePayload_WireFields(t *testing.T) {
 	got := toUserSyncContactsWirePayload(deviceevent.DeviceEvent{
 		DeviceSeq: 1,
-		Payload:   deviceevent.UserSyncContactsPayload{Contacts: sampleContacts()},
+		Payload:   samplePayload(),
 	})
 	raw, err := json.Marshal(got)
 	require.NoError(t, err)
@@ -50,7 +60,9 @@ func TestToUserSyncContactsWirePayload_WireIsLegacyFieldsPlusDeviceEventSeq(t *t
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	assert.Equal(t, []string{"contacts", "deviceEventSeq"}, keys)
+	assert.Equal(t, []string{"changeType", "contacts", "deviceEventSeq", "removeContacts"}, keys)
+	assert.JSONEq(t, `["c9"]`, string(body.Data["removeContacts"]))
+	assert.JSONEq(t, `"sync"`, string(body.Data["changeType"]))
 
 	var contacts []map[string]any
 	require.NoError(t, json.Unmarshal(body.Data["contacts"], &contacts))
@@ -63,13 +75,26 @@ func TestToUserSyncContactsWirePayload_WireIsLegacyFieldsPlusDeviceEventSeq(t *t
 	}, contacts[0])
 }
 
-func TestToUserSyncContactsWirePayload_NilContacts_EmitsEmptyArray(t *testing.T) {
+func TestToUserSyncContactsWirePayload_NilLists_EmitEmptyArrays(t *testing.T) {
 	got := toUserSyncContactsWirePayload(deviceevent.DeviceEvent{
 		Payload: deviceevent.UserSyncContactsPayload{},
 	})
 	raw, err := json.Marshal(got)
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"contacts":[]`)
+	assert.Contains(t, string(raw), `"removeContacts":[]`)
+	assert.Contains(t, string(raw), `"changeType":""`)
+}
+
+func TestDecodeUserSyncContactsPayload_LegacyRowWithoutNewFields(t *testing.T) {
+	decoded, err := decodeUserSyncContactsPayload([]byte(`{"contacts":[{"contactUserId":"c1"}]}`))
+	require.NoError(t, err)
+	wire := toUserSyncContactsWirePayload(deviceevent.DeviceEvent{DeviceSeq: 2, Payload: decoded})
+	ack, ok := wire.(domainresponse.ResponsePayload[UserSyncContactsWirePayload])
+	require.True(t, ok)
+	assert.Equal(t, []deviceevent.UserSyncContact{{ContactUserID: "c1"}}, ack.Data.Contacts)
+	assert.Equal(t, []string{}, ack.Data.RemoveContacts)
+	assert.Equal(t, "", ack.Data.ChangeType)
 }
 
 func TestToUserSyncContactsWirePayload_WrongPayload_ReturnsNil(t *testing.T) {
@@ -88,7 +113,7 @@ func TestWireMappings_RoundTrip(t *testing.T) {
 	require.Len(t, mappings, 1)
 	assert.Equal(t, deviceevent.EventTypeUserSyncContacts, mappings[0].EventType)
 
-	raw, err := json.Marshal(deviceevent.UserSyncContactsPayload{Contacts: sampleContacts()})
+	raw, err := json.Marshal(samplePayload())
 	require.NoError(t, err)
 	decoded, err := mappings[0].DecodePayload(raw)
 	require.NoError(t, err)
@@ -101,4 +126,6 @@ func TestWireMappings_RoundTrip(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, int64(3), ack.Data.DeviceEventSeq)
 	assert.Equal(t, sampleContacts(), ack.Data.Contacts)
+	assert.Equal(t, []string{"c9"}, ack.Data.RemoveContacts)
+	assert.Equal(t, "sync", ack.Data.ChangeType)
 }

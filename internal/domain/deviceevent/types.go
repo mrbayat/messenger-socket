@@ -384,9 +384,13 @@ type SessionLogoutPayload struct{}
 
 // UserSyncContactsPayload is the INTERNAL per-device body for
 // EventTypeUserSyncContacts. Every target device gets the same
-// contacts list (no per-device ciphertext).
+// payload (no per-device ciphertext). RemoveContacts and ChangeType
+// are absent from rows persisted before they existed and decode as
+// nil / "".
 type UserSyncContactsPayload struct {
-	Contacts []UserSyncContact `json:"contacts"`
+	Contacts       []UserSyncContact `json:"contacts"`
+	RemoveContacts []string          `json:"removeContacts"`
+	ChangeType     string            `json:"changeType"`
 }
 
 // UserSyncContact is one contact entry inside UserSyncContactsPayload.

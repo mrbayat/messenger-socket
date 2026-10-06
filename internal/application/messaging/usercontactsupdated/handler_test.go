@@ -13,18 +13,13 @@ import (
 	"socket-gateway-service/internal/domain/messaging"
 )
 
-type fanOutCall struct {
-	userID, excludedDeviceID string
-	contacts                 []messaging.ContactData
-}
-
 type stubFanOut struct {
-	calls []fanOutCall
+	calls []messaging.UserContactsUpdatedData
 	err   error
 }
 
-func (s *stubFanOut) FanOut(_ context.Context, userID, excludedDeviceID string, contacts []messaging.ContactData) error {
-	s.calls = append(s.calls, fanOutCall{userID, excludedDeviceID, contacts})
+func (s *stubFanOut) FanOut(_ context.Context, data messaging.UserContactsUpdatedData) error {
+	s.calls = append(s.calls, data)
 	return s.err
 }
 
@@ -48,6 +43,8 @@ func validData() map[string]any {
 		"newContacts": []map[string]any{
 			{"contactUserId": "c1", "directChatId": "chat1", "contactPhone": "+1", "contactDisplayName": "Ada"},
 		},
+		"removeContacts": []string{"c9", "c8"},
+		"changeType":     "sync",
 	}
 }
 
@@ -58,11 +55,28 @@ func TestHandle_DelegatesToFanOutWithOriginExcluded(t *testing.T) {
 	require.NoError(t, h.Handle(context.Background(), envelope(t, validData())))
 
 	require.Len(t, f.calls, 1)
-	assert.Equal(t, "u1", f.calls[0].userID)
-	assert.Equal(t, "dev-origin", f.calls[0].excludedDeviceID, "deviceId is the excluded device")
-	assert.Equal(t, []messaging.ContactData{
-		{ContactUserID: "c1", DirectChatID: "chat1", ContactPhone: "+1", ContactDisplayName: "Ada"},
-	}, f.calls[0].contacts)
+	assert.Equal(t, messaging.UserContactsUpdatedData{
+		UserID:   "u1",
+		DeviceID: "dev-origin",
+		NewContacts: []messaging.ContactData{
+			{ContactUserID: "c1", DirectChatID: "chat1", ContactPhone: "+1", ContactDisplayName: "Ada"},
+		},
+		RemoveContacts: []string{"c9", "c8"},
+		ChangeType:     "sync",
+	}, f.calls[0])
+}
+
+func TestHandle_MissingRemoveContactsAndChangeType_PassZeroValues(t *testing.T) {
+	data := validData()
+	delete(data, "removeContacts")
+	delete(data, "changeType")
+	f := &stubFanOut{}
+	h := usercontactsupdated.NewHandler(f)
+
+	require.NoError(t, h.Handle(context.Background(), envelope(t, data)))
+	require.Len(t, f.calls, 1)
+	assert.Nil(t, f.calls[0].RemoveContacts)
+	assert.Empty(t, f.calls[0].ChangeType)
 }
 
 func TestHandle_MissingDeviceID_PassesEmptyExclusion(t *testing.T) {
@@ -73,7 +87,7 @@ func TestHandle_MissingDeviceID_PassesEmptyExclusion(t *testing.T) {
 
 	require.NoError(t, h.Handle(context.Background(), envelope(t, data)))
 	require.Len(t, f.calls, 1)
-	assert.Equal(t, "", f.calls[0].excludedDeviceID)
+	assert.Equal(t, "", f.calls[0].DeviceID)
 }
 
 func TestHandle_FanOutError_Propagates(t *testing.T) {

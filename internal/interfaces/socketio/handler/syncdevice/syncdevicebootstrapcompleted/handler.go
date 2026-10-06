@@ -93,7 +93,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return nil
 	}
-	fmt.Println("syncdevicebootstrapcompleted")
 	if socketsession.IsMobile(session.Role) {
 		h.emitError(ctx, socketID, codeAdminNotAllowed)
 		return nil
