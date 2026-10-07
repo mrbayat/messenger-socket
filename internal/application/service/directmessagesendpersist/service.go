@@ -28,7 +28,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"sync"
+	"time"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/deviceeventappend"
@@ -86,6 +88,7 @@ func IdempotencyKey(clientMessageID, deviceID string, eventType deviceevent.Even
 // request one-to-one) means nothing may be acked or emitted; the
 // client's resend reuses the same idempotency keys.
 func (s *Service) Persist(ctx context.Context, in Input) (Persisted, error) {
+	buildStart := time.Now()
 	var receivers []directmessagedelivery.Target
 	if !in.ReceiverBlocked {
 		receivers = directmessagedelivery.Targets(in.Delivery)
@@ -118,7 +121,20 @@ func (s *Service) Persist(ctx context.Context, in Input) (Persisted, error) {
 		entries = append(entries, entry)
 	}
 
+	buildDur := time.Since(buildStart)
+
+	appendStart := time.Now()
 	events, err := deviceeventappend.Correlate(ctx, s.store, entries)
+	appendDur := time.Since(appendStart)
+	slog.InfoContext(ctx, "direct-message-send-persist: timing",
+		slog.String("client_message_id", in.ClientMessageID),
+		slog.Int("rows", len(entries)),
+		slog.Int("receiver_rows", len(receivers)),
+		slog.Int("companion_rows", len(companions)),
+		slog.Float64("build_ms", float64(buildDur.Microseconds())/1000),
+		slog.Float64("append_batch_ms", float64(appendDur.Microseconds())/1000),
+		slog.Bool("ok", err == nil),
+	)
 	if err != nil {
 		return Persisted{}, fmt.Errorf("direct-message-send-persist: %w", err)
 	}

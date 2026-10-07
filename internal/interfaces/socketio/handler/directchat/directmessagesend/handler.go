@@ -137,6 +137,7 @@ func (h *Handler) Bind(s *socket.Socket) {
 // persist or ack failure (the wrapper translates it into
 // INTERNAL_SERVER_ERROR).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
+	handleStart := time.Now()
 	payload, decodeOK := decode(args)
 
 	if !decodeOK {
@@ -199,7 +200,9 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// broken to the user.
 	// TODO(observability): log + metric the block-service failure
 	// so a chronic outage is detectable.
+	blockStart := time.Now()
 	blocked, blockErr := h.userBlocks.IsBlocked(ctx, payload.ReceiverUserID, senderUserID)
+	blockDur := time.Since(blockStart)
 	if blockErr != nil {
 		blocked = false
 	}
@@ -214,20 +217,50 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		envelope.Data.CanSeen = false
 	}
 
+	persistStart := time.Now()
 	persisted, err := h.persist.Persist(ctx, directmessagesendpersist.Input{
 		ClientMessageID: payload.MessageID,
 		Delivery:        h.buildDeliveryInput(envelope, payload, senderUserID, senderDeviceID, senderDisplayName, serverTimestamp),
 		SenderSync:      h.buildSenderSyncInput(envelope, payload, senderUserID, senderDeviceID, serverTimestamp),
 		ReceiverBlocked: blocked,
 	})
+	persistDur := time.Since(persistStart)
 	if err != nil {
+		slog.WarnContext(ctx, "direct-message-send: timing (persist failed)",
+			slog.String("message_id", envelope.Data.MessageID),
+			slog.String("client_message_id", payload.MessageID),
+			slog.Float64("block_check_ms", durationMs(blockDur)),
+			slog.Float64("persist_ms", durationMs(persistDur)),
+			slog.Float64("total_ms", durationMs(time.Since(handleStart))),
+			slog.Any("error", err),
+			logkit.Component("socketio"),
+		)
 		return fmt.Errorf("direct-message-send: persist: %w", err)
 	}
 
 	// The events are durable now, so they are emitted even if the ack
 	// emit fails; replay would deliver them anyway.
+	ackStart := time.Now()
 	ackErr := h.dispatch.EmitLocal(ctx, socketID, envelope)
+	ackDur := time.Since(ackStart)
+
+	emitStart := time.Now()
 	h.persist.Emit(ctx, persisted)
+	emitDur := time.Since(emitStart)
+
+	slog.InfoContext(ctx, "direct-message-send: timing",
+		slog.String("message_id", envelope.Data.MessageID),
+		slog.String("client_message_id", payload.MessageID),
+		slog.Bool("blocked", blocked),
+		slog.Int("envelopes", len(payload.Envelopes)),
+		slog.Float64("prepare_ms", durationMs(blockStart.Sub(handleStart))),
+		slog.Float64("block_check_ms", durationMs(blockDur)),
+		slog.Float64("persist_ms", durationMs(persistDur)),
+		slog.Float64("ack_ms", durationMs(ackDur)),
+		slog.Float64("emit_ms", durationMs(emitDur)),
+		slog.Float64("total_ms", durationMs(time.Since(handleStart))),
+		logkit.Component("socketio"),
+	)
 
 	if !blocked {
 		// Async chat:direct:new push, gated on the receiver being
@@ -296,6 +329,12 @@ func (h *Handler) buildSenderSyncInput(
 		CanSeen:             envelope.Data.CanSeen,
 		Envelopes:           payload.Envelopes,
 	}
+}
+
+// durationMs renders d as fractional milliseconds so sub-ms steps stay
+// visible in the timing logs.
+func durationMs(d time.Duration) float64 {
+	return float64(d.Microseconds()) / 1000
 }
 
 // decode pulls the first event argument out of Socket.IO's
