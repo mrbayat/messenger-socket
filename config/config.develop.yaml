@@ -120,7 +120,7 @@ grpc:
   device_event_store:
     host: device-event-store-service
     port: 80
-    timeout: 5s
+    timeout: 10s
     keepalive_time: 30s
     keepalive_timeout: 10s
     keepalive_permit_without_stream: false

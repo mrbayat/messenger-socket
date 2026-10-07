@@ -120,7 +120,7 @@ grpc:
   device_event_store:
     host: localhost
     port: 9099
-    timeout: 5s
+    timeout: 10s
     keepalive_time: 30s
     keepalive_timeout: 10s
     keepalive_permit_without_stream: false
