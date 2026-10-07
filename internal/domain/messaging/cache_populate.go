@@ -8,9 +8,9 @@ package messaging
 //
 // Generic by design — same envelope shape works for any
 // cache-populate topic (TopicUserContactsPopulate,
-// TopicUserBlockingEvents). Only the Action discriminator and the
-// embedded data vary. For caches whose populate input is just a
-// userId (today: both targeted caches), the Data field carries
+// TopicUserBlockingEvents, TopicUserAccountPopulate). Only the Action
+// discriminator and the embedded data vary. For caches whose populate
+// input is just a userId (today: every targeted cache), the Data field carries
 // CachePopulateUserData. A future cache whose populate input needs
 // richer parameters (e.g., a profile version, a group id) introduces
 // its own data struct then.

@@ -31,6 +31,15 @@ const (
 	// see ActionPopulateContactsCache.
 	TopicUserContactsPopulate = "user-contacts-populate"
 
+	// TopicUserAccountPopulate carries cache-warmup requests for the
+	// per-user account caches (privacy + notification settings).
+	// Emitted by the gateway's IDENTIFY cache-warmup bootstrap when
+	// one of those caches is missing; the consumer (user-account
+	// service) rebuilds it from the source of truth. Two action
+	// variants — see ActionPopulateAccountPrivacyCache /
+	// ActionPopulateAccountNotificationCache.
+	TopicUserAccountPopulate = "user-account-populate"
+
 	// TopicSendNotification carries cross-service push-notification
 	// requests. The consumer
 	// (internal/application/messaging/sendnotification) fans the
@@ -190,6 +199,14 @@ const (
 	// per-user contacts Redis cache when the gateway reports it
 	// missing at IDENTIFY.
 	ActionPopulateContactsCache = "populate-contacts-cache"
+
+	// ActionPopulateAccountPrivacyCache /
+	// ActionPopulateAccountNotificationCache are the cache-warmup-request
+	// actions on TopicUserAccountPopulate. The owner service rebuilds
+	// the per-user account:privacy / account:notification Redis cache
+	// when the gateway reports it missing at IDENTIFY.
+	ActionPopulateAccountPrivacyCache      = "populate-account-privacy-cache"
+	ActionPopulateAccountNotificationCache = "populate-account-notification-cache"
 
 	// ActionProfilePictureUploaded / ActionProfilePictureDeleted
 	// discriminate the two variants of TopicUserProfilePictureEvents.

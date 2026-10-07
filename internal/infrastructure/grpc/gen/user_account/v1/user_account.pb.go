@@ -314,13 +314,10 @@ type GetUserNotificationSettingsResponse struct {
 	state                    protoimpl.MessageState `protogen:"open.v1"`
 	UserId                   string                 `protobuf:"bytes,1,opt,name=userId,proto3" json:"userId,omitempty"`
 	PushNotificationsEnabled bool                   `protobuf:"varint,2,opt,name=pushNotificationsEnabled,proto3" json:"pushNotificationsEnabled,omitempty"`
-	SoundEnabled             bool                   `protobuf:"varint,3,opt,name=soundEnabled,proto3" json:"soundEnabled,omitempty"`
-	VibrationEnabled         bool                   `protobuf:"varint,4,opt,name=vibrationEnabled,proto3" json:"vibrationEnabled,omitempty"`
 	ShowPreview              bool                   `protobuf:"varint,5,opt,name=showPreview,proto3" json:"showPreview,omitempty"`
 	MuteAllChats             bool                   `protobuf:"varint,6,opt,name=muteAllChats,proto3" json:"muteAllChats,omitempty"`
 	MuteGroupChats           bool                   `protobuf:"varint,7,opt,name=muteGroupChats,proto3" json:"muteGroupChats,omitempty"`
 	MutePrivateChats         bool                   `protobuf:"varint,8,opt,name=mutePrivateChats,proto3" json:"mutePrivateChats,omitempty"`
-	DoNotDisturbMode         bool                   `protobuf:"varint,9,opt,name=doNotDisturbMode,proto3" json:"doNotDisturbMode,omitempty"`
 	unknownFields            protoimpl.UnknownFields
 	sizeCache                protoimpl.SizeCache
 }
@@ -369,20 +366,6 @@ func (x *GetUserNotificationSettingsResponse) GetPushNotificationsEnabled() bool
 	return false
 }
 
-func (x *GetUserNotificationSettingsResponse) GetSoundEnabled() bool {
-	if x != nil {
-		return x.SoundEnabled
-	}
-	return false
-}
-
-func (x *GetUserNotificationSettingsResponse) GetVibrationEnabled() bool {
-	if x != nil {
-		return x.VibrationEnabled
-	}
-	return false
-}
-
 func (x *GetUserNotificationSettingsResponse) GetShowPreview() bool {
 	if x != nil {
 		return x.ShowPreview
@@ -411,13 +394,6 @@ func (x *GetUserNotificationSettingsResponse) GetMutePrivateChats() bool {
 	return false
 }
 
-func (x *GetUserNotificationSettingsResponse) GetDoNotDisturbMode() bool {
-	if x != nil {
-		return x.DoNotDisturbMode
-	}
-	return false
-}
-
 var File_user_account_v1_user_account_proto protoreflect.FileDescriptor
 
 const file_user_account_v1_user_account_proto_rawDesc = "" +
@@ -439,17 +415,15 @@ const file_user_account_v1_user_account_proto_rawDesc = "" +
 	"\x1fGetUsersPrivacySettingsResponse\x12H\n" +
 	"\bsettings\x18\x01 \x03(\v2,.user_account.GetUserPrivacySettingsResponseR\bsettings\"<\n" +
 	"\"GetUserNotificationSettingsRequest\x12\x16\n" +
-	"\x06userId\x18\x01 \x01(\tR\x06userId\"\x8f\x03\n" +
+	"\x06userId\x18\x01 \x01(\tR\x06userId\"\xd7\x02\n" +
 	"#GetUserNotificationSettingsResponse\x12\x16\n" +
 	"\x06userId\x18\x01 \x01(\tR\x06userId\x12:\n" +
-	"\x18pushNotificationsEnabled\x18\x02 \x01(\bR\x18pushNotificationsEnabled\x12\"\n" +
-	"\fsoundEnabled\x18\x03 \x01(\bR\fsoundEnabled\x12*\n" +
-	"\x10vibrationEnabled\x18\x04 \x01(\bR\x10vibrationEnabled\x12 \n" +
+	"\x18pushNotificationsEnabled\x18\x02 \x01(\bR\x18pushNotificationsEnabled\x12 \n" +
 	"\vshowPreview\x18\x05 \x01(\bR\vshowPreview\x12\"\n" +
 	"\fmuteAllChats\x18\x06 \x01(\bR\fmuteAllChats\x12&\n" +
 	"\x0emuteGroupChats\x18\a \x01(\bR\x0emuteGroupChats\x12*\n" +
-	"\x10mutePrivateChats\x18\b \x01(\bR\x10mutePrivateChats\x12*\n" +
-	"\x10doNotDisturbMode\x18\t \x01(\bR\x10doNotDisturbMode2\x86\x03\n" +
+	"\x10mutePrivateChats\x18\b \x01(\bR\x10mutePrivateChatsJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\t\x10\n" +
+	"R\fsoundEnabledR\x10vibrationEnabledR\x10doNotDisturbMode2\x86\x03\n" +
 	"\x12UserAccountService\x12s\n" +
 	"\x16GetUserPrivacySettings\x12+.user_account.GetUserPrivacySettingsRequest\x1a,.user_account.GetUserPrivacySettingsResponse\x12v\n" +
 	"\x17GetUsersPrivacySettings\x12,.user_account.GetUsersPrivacySettingsRequest\x1a-.user_account.GetUsersPrivacySettingsResponse\x12\x82\x01\n" +

@@ -60,13 +60,13 @@ message GetUserNotificationSettingsRequest {
 
 // Response containing user notification settings.
 message GetUserNotificationSettingsResponse {
+  reserved 3, 4, 9;
+  reserved "soundEnabled", "vibrationEnabled", "doNotDisturbMode";
+
   string userId = 1;
   bool pushNotificationsEnabled = 2;
-  bool soundEnabled = 3;
-  bool vibrationEnabled = 4;
   bool showPreview = 5;
   bool muteAllChats = 6;
   bool muteGroupChats = 7;
   bool mutePrivateChats = 8;
-  bool doNotDisturbMode = 9;
 }

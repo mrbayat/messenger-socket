@@ -88,7 +88,7 @@ type cacheBootstrapCheck struct {
 	action string
 }
 
-// checks returns the warmup-cache registry. Two entries today; four
+// checks returns the warmup-cache registry. Four entries today; two
 // TODO markers below stake out the future caches without designing
 // anything new. Adding a cache:
 //
@@ -113,6 +113,18 @@ func (s *Service) checks() []cacheBootstrapCheck {
 			topic:  messaging.TopicUserContactsPopulate,
 			action: messaging.ActionPopulateContactsCache,
 		},
+		{
+			name:   "AccountPrivacy",
+			keyFor: keys.AccountPrivacy,
+			topic:  messaging.TopicUserAccountPopulate,
+			action: messaging.ActionPopulateAccountPrivacyCache,
+		},
+		{
+			name:   "AccountNotification",
+			keyFor: keys.AccountNotification,
+			topic:  messaging.TopicUserAccountPopulate,
+			action: messaging.ActionPopulateAccountNotificationCache,
+		},
 		// TODO(profile-cache): warmup for the per-user profile cache.
 		//   Needs: keys.UserProfile builder, TopicUserProfilePopulate
 		//   constant, ActionPopulateUserProfile constant, and a
@@ -120,16 +132,12 @@ func (s *Service) checks() []cacheBootstrapCheck {
 		// TODO(group-memberships-cache): warmup for the per-user
 		//   group-memberships cache. Needs: keys builder, topic
 		//   constant, action constant, owner-service consumer.
-		// TODO(privacy-settings-cache): warmup for the per-user
-		//   privacy-settings cache. Same pattern.
-		// TODO(notification-settings-cache): warmup for the per-user
-		//   notification-settings cache. Same pattern.
 	}
 }
 
 // Bootstrap submits one task to the AsyncRunner that iterates every
 // registered check sequentially. Sequential is the right shape for
-// two checks: the per-task budget is plenty for 2× EXISTS + 2×
+// four checks: the per-task budget is plenty for 4× EXISTS + 4×
 // Kafka publish, and serialising avoids fan-out goroutines that
 // would dilute the runner pool's bounded-concurrency guarantee. If
 // the check list grows past ~5 the iteration can become per-check

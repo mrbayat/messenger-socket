@@ -23,11 +23,8 @@ type UserPrivacySettings struct {
 type UserNotificationSettings struct {
 	UserID                   string
 	PushNotificationsEnabled bool
-	SoundEnabled             bool
-	VibrationEnabled         bool
 	ShowPreview              bool
 	MuteAllChats             bool
 	MuteGroupChats           bool
 	MutePrivateChats         bool
-	DoNotDisturbMode         bool
 }

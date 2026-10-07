@@ -110,13 +110,10 @@ func (c *Client) GetUserNotificationSettings(ctx context.Context, userID string)
 	return account.UserNotificationSettings{
 		UserID:                   resp.GetUserId(),
 		PushNotificationsEnabled: resp.GetPushNotificationsEnabled(),
-		SoundEnabled:             resp.GetSoundEnabled(),
-		VibrationEnabled:         resp.GetVibrationEnabled(),
 		ShowPreview:              resp.GetShowPreview(),
 		MuteAllChats:             resp.GetMuteAllChats(),
 		MuteGroupChats:           resp.GetMuteGroupChats(),
 		MutePrivateChats:         resp.GetMutePrivateChats(),
-		DoNotDisturbMode:         resp.GetDoNotDisturbMode(),
 	}, nil
 }
 
