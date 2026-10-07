@@ -25,6 +25,7 @@ func TestEventTypeWireConstants(t *testing.T) {
 		{EventTypeChatArchived, "ARCHIVE_CHAT_SYNC"},
 		{EventTypeSessionLogout, "SESSION_LOGOUT"},
 		{EventTypeUserSyncContacts, "user:sync:contacts"},
+		{EventTypeCallIncoming, "call:incoming"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.want, func(t *testing.T) {
@@ -47,6 +48,7 @@ func TestEventTypesAreUnique(t *testing.T) {
 		EventTypeChatArchived,
 		EventTypeSessionLogout,
 		EventTypeUserSyncContacts,
+		EventTypeCallIncoming,
 	}
 	seen := make(map[EventType]struct{}, len(all))
 	for _, e := range all {

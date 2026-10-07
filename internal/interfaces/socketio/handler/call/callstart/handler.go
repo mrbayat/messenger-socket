@@ -24,19 +24,22 @@
 //
 //  6. Generate the server-side callRoomId (UUIDv7).
 //
-//  7. Persist the call state in Redis (with TTL) BEFORE notifying
-//     anyone — so any follow-up event the caller fires on receiving
-//     CALL_RINGING can find the room.
+//  7. BEFORE notifying anyone, concurrently: persist the call state in
+//     Redis (with TTL) — so any follow-up event the caller fires on
+//     receiving CALL_RINGING can find the room — and persist one
+//     CALL_INCOMING row per envelope receiverDeviceID in the
+//     DeviceEventStore (one AppendBatch, store-assigned seqs).
 //
 //  8. Emit CALL_RINGING to the CALLER socket.
 //
-//  9. Emit CALL_INCOMING to each callee device listed in envelopes
-//     via RouteToDevice (per-device ciphertext).
+//  9. Emit the persisted CALL_INCOMING rows to the callee devices
+//     (per-device ciphertext + deviceEventSeq).
 //
 // Handler-recovery contract: handle() returns nil for ALL handled
 // outcomes (success, decode/validation/self-call rejection, permission
 // rejection). Non-nil is reserved for genuinely unexpected failures
-// (permission-lookup transport error, cache write failure) which the
+// (permission-lookup transport error, cache write failure,
+// CALL_INCOMING persist failure) which the
 // WithErrorRecovery wrapper translates into INTERNAL_SERVER_ERROR
 // with generic data — internals are logged server-side, never leaked.
 package callstart
@@ -44,6 +47,7 @@ package callstart
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strings"
 
@@ -55,6 +59,7 @@ import (
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
+	"socket-gateway-service/internal/application/service/callincomingpersist"
 	callpermissionsvc "socket-gateway-service/internal/application/service/callpermission"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
@@ -72,6 +77,7 @@ import (
 //   - idgen      — UUIDv7 callRoomId generator
 //   - callState  — Redis-backed call-room persistence (owns the TTL)
 //   - emit       — single-socket + room emit
+//   - incoming   — CALL_INCOMING persist (DeviceEventStore) + emit
 //   - notification — async, online-gated call:incoming push when the
 //     callee's primary (mobile) device is offline
 //   - errors     — centralised SocketErrorResponder (BAD_REQUEST etc.)
@@ -82,6 +88,7 @@ type Handler struct {
 	idgen        call.CallRoomIDGenerator
 	callState    call.CallStateStore
 	dispatch     dispatcher.Dispatcher
+	incoming     *callincomingpersist.Service
 	notification call.CallIncomingNotificationProcessor
 	errors       domainsocketio.SocketErrorResponder
 }
@@ -99,6 +106,7 @@ func NewHandler(
 	idgen call.CallRoomIDGenerator,
 	callState call.CallStateStore,
 	dispatch dispatcher.Dispatcher,
+	incoming *callincomingpersist.Service,
 	notification call.CallIncomingNotificationProcessor,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
@@ -109,6 +117,7 @@ func NewHandler(
 		idgen:        idgen,
 		callState:    callState,
 		dispatch:     dispatch,
+		incoming:     incoming,
 		notification: notification,
 		errors:       errors,
 	}
@@ -215,12 +224,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// Server-assigned room id (UUIDv7).
 	callRoomID := h.idgen.NewCallRoomID()
 
-	// Persist call state AND record the caller's device as the first
-	// member BEFORE notifying anyone — so a follow-up event the caller
-	// fires on receiving CALL_RINGING can resolve the room. The two
-	// writes are INDEPENDENT and run concurrently (errgroup); either
-	// transport error aborts the flow (no emits) via the recovery
-	// wrapper.
+	// Persist call state, record the caller's device as the first
+	// member, and persist CALL_INCOMING for every callee device BEFORE
+	// notifying anyone — so a follow-up event the caller fires on
+	// receiving CALL_RINGING can resolve the room, and a ringing caller
+	// means every callee device can get CALL_INCOMING (live or replay).
+	// The three writes are INDEPENDENT and run concurrently (errgroup);
+	// any error aborts the flow (no emits) via the recovery wrapper.
 	callData := call.CallSignalingData{
 		CallerID:       callerUserID,
 		CallerDeviceID: session.DeviceID,
@@ -230,12 +240,29 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		Status:         call.CallStatusPending,
 		Envelopes:      payload.Envelopes,
 	}
+	var incoming callincomingpersist.Persisted
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		return h.callState.CreateCall(gctx, callRoomID, callData)
 	})
 	g.Go(func() error {
 		return h.callState.AddCallMember(gctx, callRoomID, session.DeviceID, callerUserID)
+	})
+	g.Go(func() error {
+		persisted, err := h.incoming.Persist(gctx, callincomingpersist.Input{
+			CallRoomID:        callRoomID,
+			CalleeID:          calleeID,
+			CallerID:          callerUserID,
+			CallerDeviceID:    session.DeviceID,
+			CallerDisplayName: session.DisplayName,
+			CallType:          payload.CallType,
+			Envelopes:         payload.Envelopes,
+		})
+		if err != nil {
+			return fmt.Errorf("call-start: persist call:incoming: %w", err)
+		}
+		incoming = persisted
+		return nil
 	})
 	if err := g.Wait(); err != nil {
 		return err
@@ -249,20 +276,9 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
-	// CALL_INCOMING → one emit per callee device from envelopes. If a
-	// device is offline the route is a harmless no-op.
-	for _, env := range payload.Envelopes {
-		if err := h.dispatch.RouteToDevice(ctx, calleeID, strings.TrimSpace(env.ReceiverDeviceID), response.Success(event.CallIncoming, call.StartCallIncomingData{
-			CallRoomID:        callRoomID,
-			CallerID:          callerUserID,
-			CallerDeviceID:    session.DeviceID,
-			CallerDisplayName: session.DisplayName,
-			CallType:          payload.CallType,
-			Ciphertext:        env.Ciphertext,
-		})); err != nil {
-			return err
-		}
-	}
+	// CALL_INCOMING → the persisted row of each callee device, with its
+	// deviceEventSeq. Best-effort: an offline device gets it on replay.
+	h.incoming.Emit(ctx, incoming)
 
 	// Async + online-gated: triggers a call:incoming push notification
 	// for the callee IF their PRIMARY (mobile) device is offline. Zero

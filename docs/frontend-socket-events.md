@@ -739,6 +739,7 @@ Note the envelope key: **`receiverDeviceID`** (capital `ID`).
 
 ```json
 {
+  "deviceEventSeq": 42,
   "callRoomId": "…",
   "callerId": "…",
   "callerDeviceId": "…",
@@ -747,6 +748,11 @@ Note the envelope key: **`receiverDeviceID`** (capital `ID`).
   "ciphertext": "…"
 }
 ```
+
+`call:incoming` is a persisted device event: track `deviceEventSeq` like
+any other device event. A device that was offline receives it on replay
+after reconnect, possibly after the call ended — call `call:status` with
+`callRoomId` and ring only if the call is still active.
 
 If the callee has blocked the caller: **`call:busy`** `{ calleeId }`
 to the caller. No room is created. Do **not** tell the user they

@@ -134,6 +134,14 @@ const (
 	// the transformer in usersynccontacts/wire.go owns the wire `event`
 	// field. Persisted so an offline device receives it on replay.
 	EventTypeUserSyncContacts EventType = "user:sync:contacts"
+
+	// EventTypeCallIncoming is the substrate-internal discriminator
+	// for call:incoming (CALL_START rang one callee device). Same
+	// string as the wire event name; the transformer in
+	// callincomingpersist/wire.go owns the wire `event` field.
+	// Persisted so an offline device receives it on replay; the
+	// client checks call:status before ringing a replayed call.
+	EventTypeCallIncoming EventType = "call:incoming"
 )
 
 // DeviceEvent is the standardized envelope every device receives.
@@ -391,6 +399,18 @@ type UserSyncContactsPayload struct {
 	Contacts       []UserSyncContact `json:"contacts"`
 	RemoveContacts []string          `json:"removeContacts"`
 	ChangeType     string            `json:"changeType"`
+}
+
+// CallIncomingPayload is the INTERNAL per-device body for
+// EventTypeCallIncoming. Holds every call:incoming wire field except
+// deviceEventSeq; only Ciphertext varies per device.
+type CallIncomingPayload struct {
+	CallRoomID        string `json:"callRoomId"`
+	CallerID          string `json:"callerId"`
+	CallerDeviceID    string `json:"callerDeviceId"`
+	CallerDisplayName string `json:"callerDisplayName"`
+	CallType          string `json:"callType"`
+	Ciphertext        string `json:"ciphertext"`
 }
 
 // UserSyncContact is one contact entry inside UserSyncContactsPayload.

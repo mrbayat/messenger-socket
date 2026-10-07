@@ -21,6 +21,7 @@ import (
 	routingport "socket-gateway-service/internal/application/routing/port"
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
+	callincomingpersistsvc "socket-gateway-service/internal/application/service/callincomingpersist"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
@@ -434,6 +435,7 @@ func provideWireTransformerRegistry() (*wireregistrysvc.Registry, error) {
 		archivechatsyncsvc.WireMappings(),
 		sessionlogoutsvc.WireMappings(),
 		usersynccontactssvc.WireMappings(),
+		callincomingpersistsvc.WireMappings(),
 	}
 	for _, mappings := range all {
 		if err := r.RegisterAll(mappings); err != nil {

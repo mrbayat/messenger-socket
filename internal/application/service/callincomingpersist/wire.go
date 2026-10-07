@@ -1,0 +1,65 @@
+package callincomingpersist
+
+import (
+	"encoding/json"
+
+	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/service/wiretransformerregistry"
+	"socket-gateway-service/internal/domain/call"
+	"socket-gateway-service/internal/domain/deviceevent"
+	"socket-gateway-service/internal/domain/event"
+)
+
+// WireEventCallIncoming is the public `event` field. Same string as
+// deviceevent.EventTypeCallIncoming and event.CallIncoming.
+const WireEventCallIncoming = event.CallIncoming
+
+// CallIncomingWirePayload is the public `data` shape for call:incoming:
+// server-assigned room id, caller identity from the authenticated
+// session, call medium, the device's own ciphertext, and
+// deviceEventSeq so the client can gap-detect and replay matches
+// realtime. No chatType, no timestamp.
+type CallIncomingWirePayload struct {
+	DeviceEventSeq    int64         `json:"deviceEventSeq"`
+	CallRoomID        string        `json:"callRoomId"`
+	CallerID          string        `json:"callerId"`
+	CallerDeviceID    string        `json:"callerDeviceId"`
+	CallerDisplayName string        `json:"callerDisplayName"`
+	CallType          call.CallType `json:"callType"`
+	Ciphertext        string        `json:"ciphertext"`
+}
+
+func toCallIncomingWirePayload(envelope deviceevent.DeviceEvent) any {
+	p, ok := envelope.Payload.(deviceevent.CallIncomingPayload)
+	if !ok {
+		return nil
+	}
+	return response.Success(WireEventCallIncoming, CallIncomingWirePayload{
+		DeviceEventSeq:    envelope.DeviceSeq,
+		CallRoomID:        p.CallRoomID,
+		CallerID:          p.CallerID,
+		CallerDeviceID:    p.CallerDeviceID,
+		CallerDisplayName: p.CallerDisplayName,
+		CallType:          call.CallType(p.CallType),
+		Ciphertext:        p.Ciphertext,
+	})
+}
+
+// WireMappings registers the call:incoming replay decoder + transformer.
+func WireMappings() []wiretransformerregistry.Mapping {
+	return []wiretransformerregistry.Mapping{
+		{
+			EventType:     deviceevent.EventTypeCallIncoming,
+			DecodePayload: decodeCallIncomingPayload,
+			Transformer:   toCallIncomingWirePayload,
+		},
+	}
+}
+
+func decodeCallIncomingPayload(b []byte) (any, error) {
+	var p deviceevent.CallIncomingPayload
+	if err := json.Unmarshal(b, &p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}

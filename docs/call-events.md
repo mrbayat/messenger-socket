@@ -211,7 +211,7 @@ same media steps**.
 ```
 1.  Caller  → call:start
               ← call:ringing          { callRoomId }
-    Callee  ← call:incoming           { callRoomId, callerId, callerDeviceId,
+    Callee  ← call:incoming           { deviceEventSeq, callRoomId, callerId, callerDeviceId,
                                         callerDisplayName, callType, ciphertext }
 
 2.  Callee  → call:ringing:accepted   { callRoomId }     (optional, UI picked up the ring)
@@ -565,10 +565,13 @@ validation → `BAD_REQUEST`.
 
    Transport error → `INTERNAL_SERVER_ERROR` (fail closed).
 4. Generate `callRoomId` (UUIDv7).
-5. Concurrent: `CreateCall` + `AddCallMember(caller device)`. Either I/O error
-   aborts with no emits.
+5. Concurrent: `CreateCall` + `AddCallMember(caller device)` + persist one
+   `call:incoming` row per distinct envelope `receiverDeviceID` in the
+   DeviceEventStore (one `AppendBatch`, `user_id` = callee, idempotency key
+   `{callRoomId}:{deviceId}:call:incoming`). Any error aborts with no emits.
 6. `call:ringing` to caller.
-7. `call:incoming` per envelope via `RouteToDevice`.
+7. `call:incoming` per persisted row, with its store-assigned `deviceEventSeq`
+   (best-effort; an offline device gets it on replay after reconnect).
 8. Async push if callee's primary (mobile) device is offline (§10).
 
 **Outbound to caller** — `call:ringing`
@@ -581,6 +584,7 @@ validation → `BAD_REQUEST`.
 
 ```json
 {
+  "deviceEventSeq": 42,
   "callRoomId": "...",
   "callerId": "...",
   "callerDeviceId": "...",
@@ -591,7 +595,8 @@ validation → `BAD_REQUEST`.
 ```
 
 `callerDisplayName` is `session.DisplayName`. Absent on purpose: `chatType`,
-timestamp.
+timestamp. Replay delivers the same shape, possibly long after the call
+ended — the client checks `call:status` for `callRoomId` before ringing.
 
 **Failures**
 
@@ -602,6 +607,7 @@ timestamp.
 | Callee's calls-privacy setting refuses the caller | `call:not:allowed` `{ calleeId }` |
 | Permission-lookup transport error | `INTERNAL_SERVER_ERROR` |
 | Redis write failure | `INTERNAL_SERVER_ERROR` |
+| DeviceEventStore `AppendBatch` failure (`call:incoming` persist) | `INTERNAL_SERVER_ERROR` — no `call:ringing`, no `call:incoming` |
 
 ---
 
@@ -1361,7 +1367,7 @@ and swallowed.
 | Event | JSON |
 | --- | --- |
 | `call:ringing` | `{ callRoomId }` |
-| `call:incoming` | `{ callRoomId, callerId, callerDeviceId, callerDisplayName, callType, ciphertext }` |
+| `call:incoming` | `{ deviceEventSeq, callRoomId, callerId, callerDeviceId, callerDisplayName, callType, ciphertext }` (persisted; replayed) |
 | `call:ringing:accepted` | `{ callRoomId }` |
 | `call:rejected` (decline) | `{ callRoomId }` |
 | `call:busy` (blocked / occupied) | `{ calleeId }` |

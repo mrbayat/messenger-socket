@@ -37,6 +37,7 @@ import (
 	"socket-gateway-service/internal/application/service/callendednotification"
 	"socket-gateway-service/internal/application/service/callgetproducersvalidator"
 	"socket-gateway-service/internal/application/service/callincomingnotification"
+	"socket-gateway-service/internal/application/service/callincomingpersist"
 	"socket-gateway-service/internal/application/service/calljoinwithwebrtcvalidator"
 	"socket-gateway-service/internal/application/service/callleavedvalidator"
 	"socket-gateway-service/internal/application/service/callmutetogglevalidator"
@@ -406,7 +407,8 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	adminonlinedeviceService := provideAdminOnlineDevice(client, redisTTLConfig)
 	callincomingnotificationService := callincomingnotification.NewService(adminonlinedeviceService, accountService, notificationpublisherService, runner)
 	callpermissionService := callpermission.NewService(accountService, userblockService, usercontactService)
-	callstartHandler := callstart.NewHandler(callstartvalidatorService, socketSessionStore, callpermissionService, uuiDv7Generator, callstateService, routingDispatcher, callincomingnotificationService, socketerrorService)
+	callincomingpersistService := callincomingpersist.NewService(deviceeventstoreClient, eventdispatcherService)
+	callstartHandler := callstart.NewHandler(callstartvalidatorService, socketSessionStore, callpermissionService, uuiDv7Generator, callstateService, routingDispatcher, callincomingpersistService, callincomingnotificationService, socketerrorService)
 	callrejectvalidatorService := callrejectvalidator.NewService()
 	callrejectHandler := callreject.NewHandler(callrejectvalidatorService, socketSessionStore, callstateService, routingDispatcher, socketerrorService)
 	callringingacceptedvalidatorService := callringingacceptedvalidator.NewService()

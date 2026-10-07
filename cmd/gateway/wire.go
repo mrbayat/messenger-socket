@@ -30,6 +30,7 @@ import (
 	callendednotificationsvc "socket-gateway-service/internal/application/service/callendednotification"
 	callgetproducersvalidatorsvc "socket-gateway-service/internal/application/service/callgetproducersvalidator"
 	callincomingnotificationsvc "socket-gateway-service/internal/application/service/callincomingnotification"
+	callincomingpersistsvc "socket-gateway-service/internal/application/service/callincomingpersist"
 	calljoinwithwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/calljoinwithwebrtcvalidator"
 	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
 	callmutetogglevalidatorsvc "socket-gateway-service/internal/application/service/callmutetogglevalidator"
@@ -488,6 +489,10 @@ var handlersSet = wire.NewSet(
 	// async / online-gated shape as MessageNotificationProcessor.
 	callincomingnotificationsvc.NewService,
 	wire.Bind(new(call.CallIncomingNotificationProcessor), new(*callincomingnotificationsvc.Service)),
+
+	// CALL_INCOMING persist + emit — one DeviceEventStore AppendBatch
+	// for every callee device, then emit with the store-assigned seqs.
+	callincomingpersistsvc.NewService,
 
 	callstarthandler.NewHandler,
 
