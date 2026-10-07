@@ -33,6 +33,9 @@ func (s *stubAccount) GetUserNotificationSettings(context.Context, string) (acco
 	return account.UserNotificationSettings{}, nil
 }
 func (s *stubAccount) LastSeenVisibility(context.Context, string) (bool, error) { return false, nil }
+func (s *stubAccount) PushNotificationsDisabled(context.Context, string) (bool, error) {
+	return false, nil
+}
 func (s *stubAccount) GetUsersPrivacySettingsMany(context.Context, []string) (map[string]account.UserPrivacySettings, error) {
 	return nil, errors.New("callpermission must use GetUserPrivacySettings")
 }

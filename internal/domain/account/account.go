@@ -23,8 +23,4 @@ type UserPrivacySettings struct {
 type UserNotificationSettings struct {
 	UserID                   string
 	PushNotificationsEnabled bool
-	ShowPreview              bool
-	MuteAllChats             bool
-	MuteGroupChats           bool
-	MutePrivateChats         bool
 }

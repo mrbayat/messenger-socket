@@ -25,9 +25,17 @@
 // is annoying user-facing noise, so suppressing on uncertainty is
 // the safe default.
 //
-// Onion: depends on three application-layer abstractions
-// (AdminOnlineDeviceService, notificationpublisher.Service,
-// AsyncRunner). No infrastructure / Kafka / Redis driver imports.
+// OPT-OUT RULE: an offline callee who has turned push notifications
+// off (UserAccountService.PushNotificationsDisabled) gets no push —
+// the same rule callincomingnotification applies, so a callee who
+// got no call:incoming push gets no call:ended push either. Checked
+// only after the online gate, so online callees cost no settings
+// lookup. On a settings lookup failure the push is skipped too.
+//
+// Onion: depends on four application-layer abstractions
+// (AdminOnlineDeviceService, UserAccountService,
+// notificationpublisher.Service, AsyncRunner). No infrastructure /
+// Kafka / Redis driver imports.
 package callendednotification
 
 import (
@@ -35,6 +43,7 @@ import (
 	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
+	accountsvc "socket-gateway-service/internal/application/service/account"
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
 	"socket-gateway-service/internal/domain/call"
@@ -44,22 +53,25 @@ import (
 // Service implements call.CallEndedNotificationProcessor.
 type Service struct {
 	adminOnlineDevice adminonlinedevicesvc.AdminOnlineDeviceService
+	account           accountsvc.UserAccountService
 	publisher         *notificationpublishersvc.Service
 	async             port.AsyncRunner
 }
 
-// NewService wires the processor from its three dependencies.
+// NewService wires the processor from its four dependencies.
 // The AsyncRunner is the project-wide bounded worker pool — the same
 // instance shared by every async-publisher. Per-task timeout, queue
 // size, and shutdown drain are configured at runner construction
 // (ASYNC_RUNNER_* env). This processor does NOT manage its own pool.
 func NewService(
 	adminOnlineDevice adminonlinedevicesvc.AdminOnlineDeviceService,
+	account accountsvc.UserAccountService,
 	publisher *notificationpublishersvc.Service,
 	async port.AsyncRunner,
 ) *Service {
 	return &Service{
 		adminOnlineDevice: adminOnlineDevice,
+		account:           account,
 		publisher:         publisher,
 		async:             async,
 	}
@@ -84,8 +96,9 @@ func NewService(
 // extra Redis call inside the goroutine + returns; no Kafka
 // publish — minimal off-hot-path cost.
 //
-// OFFLINE-CALLEE PATH: one Redis GET + one Kafka publish, both on
-// the worker goroutine.
+// OFFLINE-CALLEE PATH: one Redis GET for presence, one
+// notification-settings read (Redis, gRPC on miss), and one Kafka
+// publish unless the callee opted out — all on the worker goroutine.
 func (s *Service) Process(
 	_ context.Context,
 	receiverUserID, callerUserID, callRoomID string,
@@ -136,6 +149,21 @@ func (s *Service) Process(
 			// needed.
 			// TODO(observability): increment a
 			// "call_ended_notification_skip_online" counter.
+			return
+		}
+
+		disabled, err := s.account.PushNotificationsDisabled(taskCtx, receiverUserID)
+		if err != nil {
+			slog.Warn("call-ended-notification: notification settings lookup failed; skipping notification",
+				"category", "NOTIFICATION",
+				"sub_category", "CALL_ENDED",
+				"call_room_id", callRoomID,
+				"receiver_id", receiverUserID,
+				"err", err,
+			)
+			return
+		}
+		if disabled {
 			return
 		}
 

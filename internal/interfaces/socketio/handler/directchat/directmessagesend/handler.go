@@ -230,8 +230,10 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	h.persist.Emit(ctx, persisted)
 
 	if !blocked {
-		// Async + online-gated chat:direct:new push; failures are
-		// logged inside the processor and never affect the send.
+		// Async chat:direct:new push, gated on the receiver being
+		// offline and not having push notifications turned off;
+		// failures are logged inside the processor and never affect
+		// the send.
 		h.notification.Process(ctx, payload.ChatID, payload.ReceiverUserID, senderUserID, envelope.Data.MessageID, string(payload.MessageType))
 		metrickit.MessageSent(ctx, string(payload.MessageType), "direct")
 	}

@@ -24,6 +24,9 @@ func (s *stubAccount) GetUserNotificationSettings(context.Context, string) (acco
 	return account.UserNotificationSettings{}, nil
 }
 func (s *stubAccount) LastSeenVisibility(context.Context, string) (bool, error) { return false, nil }
+func (s *stubAccount) PushNotificationsDisabled(context.Context, string) (bool, error) {
+	return false, nil
+}
 func (s *stubAccount) GetUsersPrivacySettingsMany(ctx context.Context, userIDs []string) (map[string]account.UserPrivacySettings, error) {
 	if s.manyFn != nil {
 		return s.manyFn(ctx, userIDs)

@@ -27,6 +27,10 @@ type UserAccountService interface {
 	GetUserNotificationSettings(ctx context.Context, userID string) (account.UserNotificationSettings, error)
 	LastSeenVisibility(ctx context.Context, userID string) (bool, error)
 
+	// PushNotificationsDisabled reports whether userID has turned push
+	// notifications off (PushNotificationsEnabled == false).
+	PushNotificationsDisabled(ctx context.Context, userID string) (bool, error)
+
 	// GetUsersPrivacySettingsMany is the batch form of
 	// GetUserPrivacySettings: cache-first via GetMany, then a single
 	// batched gRPC call for misses. Empty userIDs returns an empty
@@ -159,4 +163,19 @@ func (s *Service) LastSeenVisibility(ctx context.Context, userID string) (bool, 
 		return true, nil
 	}
 	return settings.LastSeenVisibility.IsVisible(), nil
+}
+
+// PushNotificationsDisabled composes the notification-settings read into
+// a boolean answer: true when the user has push notifications turned off.
+// No defaulting here — the user-account service already returns
+// pushNotificationsEnabled=true for users with no stored settings, so a
+// false value is always an explicit opt-out. Errors (including
+// ErrEmptyUserID) propagate verbatim; callers decide their own
+// degradation policy.
+func (s *Service) PushNotificationsDisabled(ctx context.Context, userID string) (bool, error) {
+	settings, err := s.GetUserNotificationSettings(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return !settings.PushNotificationsEnabled, nil
 }

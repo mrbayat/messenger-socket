@@ -343,3 +343,65 @@ func TestLastSeenVisibility_UpstreamError_Propagates(t *testing.T) {
 	assert.ErrorIs(t, err, boom)
 	assert.False(t, visible)
 }
+
+func TestPushNotificationsDisabled_FromGRPC(t *testing.T) {
+	for name, tc := range map[string]struct {
+		enabled      bool
+		wantDisabled bool
+	}{
+		"push enabled":  {enabled: true, wantDisabled: false},
+		"push disabled": {enabled: false, wantDisabled: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &stubAccountClient{
+				notificationFn: func(context.Context, string) (domainaccount.UserNotificationSettings, error) {
+					return domainaccount.UserNotificationSettings{PushNotificationsEnabled: tc.enabled}, nil
+				},
+			}
+			svc := account.NewService(&stubCache{}, client)
+
+			disabled, err := svc.PushNotificationsDisabled(context.Background(), "u1")
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantDisabled, disabled)
+			assert.Equal(t, 1, client.notifCalls)
+		})
+	}
+}
+
+func TestPushNotificationsDisabled_CacheHit_SkipsGRPC(t *testing.T) {
+	raw, err := json.Marshal(map[string]any{"userId": "u1", "pushNotificationsEnabled": false})
+	require.NoError(t, err)
+	client := &stubAccountClient{}
+	cache := &stubCache{getFn: func(context.Context, string) ([]byte, bool, error) {
+		return raw, true, nil
+	}}
+	svc := account.NewService(cache, client)
+
+	disabled, err := svc.PushNotificationsDisabled(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.True(t, disabled, "camelCase JSON written by user-account-service decodes into the domain struct")
+	assert.Equal(t, 0, client.notifCalls)
+}
+
+func TestPushNotificationsDisabled_UpstreamError_Propagates(t *testing.T) {
+	boom := errors.New("upstream")
+	client := &stubAccountClient{
+		notificationFn: func(context.Context, string) (domainaccount.UserNotificationSettings, error) {
+			return domainaccount.UserNotificationSettings{}, boom
+		},
+	}
+	svc := account.NewService(&stubCache{}, client)
+
+	disabled, err := svc.PushNotificationsDisabled(context.Background(), "u1")
+	assert.ErrorIs(t, err, boom)
+	assert.False(t, disabled)
+}
+
+func TestPushNotificationsDisabled_EmptyUserID_ReturnsErr(t *testing.T) {
+	client := &stubAccountClient{}
+	svc := account.NewService(&stubCache{}, client)
+
+	_, err := svc.PushNotificationsDisabled(context.Background(), "")
+	assert.ErrorIs(t, err, account.ErrEmptyUserID)
+	assert.Equal(t, 0, client.notifCalls)
+}

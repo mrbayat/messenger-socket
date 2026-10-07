@@ -308,7 +308,8 @@ var handlersSet = wire.NewSet(
 
 	// MessageNotificationProcessor — triggers a chat:direct:new push
 	// notification in DIRECT_MESSAGE_SEND's post-ack fanout when
-	// the receiver is NOT active in the chat. First business
+	// the receiver is NOT active in the chat and has not turned push
+	// notifications off (UserAccountService). First business
 	// consumer of the notification-publisher infrastructure built
 	// in the prior phase.
 	directmessagenotificationsvc.NewService,
@@ -482,7 +483,8 @@ var handlersSet = wire.NewSet(
 
 	// CallIncomingNotificationProcessor — triggers a call:incoming
 	// push in CALL_START after the CALL_INCOMING realtime fan-out
-	// when the callee's PRIMARY (mobile) device is offline. Same
+	// when the callee's PRIMARY (mobile) device is offline and push
+	// notifications are not turned off (UserAccountService). Same
 	// async / online-gated shape as MessageNotificationProcessor.
 	callincomingnotificationsvc.NewService,
 	wire.Bind(new(call.CallIncomingNotificationProcessor), new(*callincomingnotificationsvc.Service)),
@@ -601,7 +603,8 @@ var handlersSet = wire.NewSet(
 	// CallEndedNotificationProcessor — triggers a call:ended push
 	// in CALL_LEAVED after the CALL_ENDED realtime fan-out when the
 	// caller cancels a still-pending (ringing) call and the callee's
-	// PRIMARY (mobile) device is offline. Same async / online-gated
+	// PRIMARY (mobile) device is offline and push notifications are
+	// not turned off (UserAccountService). Same async / online-gated
 	// shape as CallIncomingNotificationProcessor.
 	callendednotificationsvc.NewService,
 	wire.Bind(new(call.CallEndedNotificationProcessor), new(*callendednotificationsvc.Service)),
