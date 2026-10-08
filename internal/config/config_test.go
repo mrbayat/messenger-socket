@@ -86,8 +86,8 @@ func TestDevelopYAMLParses(t *testing.T) {
 	if cfg.Identify.DirectMessageEditWindowMinutes != 30 {
 		t.Fatalf("direct_message_edit_window_minutes=%d", cfg.Identify.DirectMessageEditWindowMinutes)
 	}
-	if cfg.Identify.CallIncomingMissedAfterMinutes != 60 {
-		t.Fatalf("call_incoming_missed_after_minutes=%d", cfg.Identify.CallIncomingMissedAfterMinutes)
+	if cfg.Identify.CallIncomingMissedAfterSeconds != 120 {
+		t.Fatalf("call_incoming_missed_after_seconds=%d", cfg.Identify.CallIncomingMissedAfterSeconds)
 	}
 	if cfg.Redis.PoolSize != 100 {
 		t.Fatalf("pool=%d", cfg.Redis.PoolSize)

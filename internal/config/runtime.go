@@ -149,7 +149,7 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 
 			DirectMessageEditWindowMinutes: c.Identify.DirectMessageEditWindowMinutes,
 
-			CallIncomingMissedAfterMinutes: c.Identify.CallIncomingMissedAfterMinutes,
+			CallIncomingMissedAfterSeconds: c.Identify.CallIncomingMissedAfterSeconds,
 		},
 		Auth: infracfg.AuthConfig{
 			AccessTokenExpiryGracePeriod: c.Auth.AccessTokenExpiryGracePeriod.Duration(),

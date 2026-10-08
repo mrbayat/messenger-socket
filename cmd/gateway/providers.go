@@ -303,10 +303,10 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 	if editWindow <= 0 {
 		editWindow = defaultDirectMessageEditWindowMinutes
 	}
-	const defaultCallIncomingMissedAfterMinutes = 60
-	callMissedAfter := cfg.CallIncomingMissedAfterMinutes
+	const defaultCallIncomingMissedAfterSeconds = 120
+	callMissedAfter := cfg.CallIncomingMissedAfterSeconds
 	if callMissedAfter <= 0 {
-		callMissedAfter = defaultCallIncomingMissedAfterMinutes
+		callMissedAfter = defaultCallIncomingMissedAfterSeconds
 	}
 	return identifyhandler.AckConfig{
 		HeartbeatIntervalMs:     heartbeat,
@@ -319,7 +319,7 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 
 		DirectMessageEditWindowMinutes: editWindow,
 
-		CallIncomingMissedAfterMinutes: callMissedAfter,
+		CallIncomingMissedAfterSeconds: callMissedAfter,
 	}
 }
 

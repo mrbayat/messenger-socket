@@ -172,7 +172,7 @@ identify:
   max_attempts: 0
   contacts_max_phone_numbers: 300
   direct_message_edit_window_minutes: 30
-  call_incoming_missed_after_minutes: 60
+  call_incoming_missed_after_seconds: 120
 
 auth:
   access_token_expiry_grace_period: 3m

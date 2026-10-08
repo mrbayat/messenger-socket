@@ -270,8 +270,8 @@ func (c *Config) Validate(service, env string) error {
 	if c.Identify.DirectMessageEditWindowMinutes < 0 {
 		errs = append(errs, "identify.direct_message_edit_window_minutes must be >= 0 (0 = default)")
 	}
-	if c.Identify.CallIncomingMissedAfterMinutes < 0 {
-		errs = append(errs, "identify.call_incoming_missed_after_minutes must be >= 0 (0 = default)")
+	if c.Identify.CallIncomingMissedAfterSeconds < 0 {
+		errs = append(errs, "identify.call_incoming_missed_after_seconds must be >= 0 (0 = default)")
 	}
 	if c.Auth.AccessTokenExpiryGracePeriod.Duration() <= 0 {
 		errs = append(errs, "auth.access_token_expiry_grace_period must be > 0")

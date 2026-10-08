@@ -149,7 +149,7 @@ Roles on the wire:
         "directMessageEditWindowMinutes": 30
       },
       "call": {
-        "incomingMissedAfterMinutes": 60
+        "incomingMissedAfterSeconds": 120
       }
     },
     "devices": ["<otherDeviceId>"],
@@ -172,8 +172,8 @@ Roles on the wire:
 - `config.chat.directMessageEditWindowMinutes`: a DIRECT message can be
   edited by its sender only within this many minutes after it was sent.
   Hide the "Edit" action once the window has passed.
-- `config.call.incomingMissedAfterMinutes`: a `call:incoming` received in
-  `DEVICE_EVENT_BATCH` whose `timestamp` is older than this many minutes
+- `config.call.incomingMissedAfterSeconds`: a `call:incoming` received in
+  `DEVICE_EVENT_BATCH` whose `timestamp` is older than this many seconds
   is shown as a missed call directly, without asking `call:status`.
 
 If the server is ahead of your cursor it then emits an unsolicited

@@ -181,7 +181,7 @@ type IdentifyAckConfig struct {
 
 	DirectMessageEditWindowMinutes int `yaml:"direct_message_edit_window_minutes"`
 
-	CallIncomingMissedAfterMinutes int `yaml:"call_incoming_missed_after_minutes"`
+	CallIncomingMissedAfterSeconds int `yaml:"call_incoming_missed_after_seconds"`
 }
 
 type AuthConfig struct {
