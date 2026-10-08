@@ -148,6 +148,9 @@ func (s *stubCallState) RequireCallMember(context.Context, string, string) (call
 }
 func (s *stubCallState) AddCallMember(context.Context, string, string, string) error { return nil }
 func (s *stubCallState) RemoveCallMember(context.Context, string, string) error      { return nil }
+func (s *stubCallState) ClaimDirectAccept(context.Context, string, string, string, string) (call.DirectAcceptClaim, error) {
+	return call.DirectAcceptClaimed, nil
+}
 func (s *stubCallState) ListCallMembers(_ context.Context, callRoomID, excludeDeviceID string) ([]call.CallMember, error) {
 	if s.panicOnList {
 		panic("ListCallMembers must not be called")

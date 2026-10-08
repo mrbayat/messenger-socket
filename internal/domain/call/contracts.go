@@ -167,6 +167,15 @@ type CallStateStore interface {
 	// the call (CALL_ACCEPT).
 	AddCallMember(ctx context.Context, callRoomID, deviceID, userID string) error
 
+	// ClaimDirectAccept settles the Direct-call "first callee device
+	// wins" race in ONE atomic step on call:members:{callRoomID}: unless
+	// a receiver device is already recorded, deviceID is recorded (field
+	// deviceID → value userID) and the members TTL refreshed. Entries for
+	// callerDeviceID, or with an empty field/value, are ignored. A device
+	// that is already recorded gets DirectAcceptAlreadyThisDevice even if
+	// another receiver is recorded too. Undo a claim with RemoveCallMember.
+	ClaimDirectAccept(ctx context.Context, callRoomID, callerDeviceID, deviceID, userID string) (DirectAcceptClaim, error)
+
 	// RemoveCallMember removes the deviceID field from the
 	// call:members:{callRoomID} Hash (HDEL). Idempotent: removing an
 	// absent field is a no-op. Does NOT touch the key's TTL — the
@@ -183,6 +192,19 @@ type CallStateStore interface {
 	// own device so a broadcast does not echo back to the sender).
 	ListCallMembers(ctx context.Context, callRoomID, excludeDeviceID string) ([]CallMember, error)
 }
+
+// DirectAcceptClaim is the outcome of CallStateStore.ClaimDirectAccept.
+type DirectAcceptClaim int
+
+const (
+	// DirectAcceptClaimed: no receiver device had accepted; this device
+	// is now recorded and owns the accept.
+	DirectAcceptClaimed DirectAcceptClaim = iota + 1
+	// DirectAcceptAlreadyThisDevice: this device had already accepted.
+	DirectAcceptAlreadyThisDevice
+	// DirectAcceptAlreadyOtherDevice: a different receiver device won.
+	DirectAcceptAlreadyOtherDevice
+)
 
 // PeerConnectionQualityFanOut pushes CALL_PEER_CONNECTION_QUALITY
 // to every other member of a call when a peer's video uplink

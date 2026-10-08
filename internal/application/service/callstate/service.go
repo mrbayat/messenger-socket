@@ -169,6 +169,47 @@ func (s *Service) AddCallMember(ctx context.Context, callRoomID, deviceID, userI
 	return nil
 }
 
+// claimDirectAcceptScript: KEYS[1] = call:members:{id}; ARGV = caller
+// device, accepting device, accepting user, members TTL (ms).
+// Returns 1 claimed, 2 already this device, 3 already another device.
+const claimDirectAcceptScript = `
+local all = redis.call('HGETALL', KEYS[1])
+local other = false
+for i = 1, #all, 2 do
+  local dev, uid = all[i], all[i + 1]
+  if dev ~= '' and uid ~= '' and dev ~= ARGV[1] then
+    if dev == ARGV[2] then
+      return 2
+    end
+    other = true
+  end
+end
+if other then
+  return 3
+end
+redis.call('HSET', KEYS[1], ARGV[2], ARGV[3])
+redis.call('PEXPIRE', KEYS[1], ARGV[4])
+return 1
+`
+
+// ClaimDirectAccept runs the check-and-record as one Lua script so two
+// callee devices accepting concurrently cannot both win.
+func (s *Service) ClaimDirectAccept(ctx context.Context, callRoomID, callerDeviceID, deviceID, userID string) (call.DirectAcceptClaim, error) {
+	res, err := s.cache.Eval(ctx, claimDirectAcceptScript,
+		[]string{keys.CallMembers(callRoomID)},
+		[]any{callerDeviceID, deviceID, userID, s.membersTTL.Milliseconds()},
+	)
+	if err != nil {
+		return 0, fmt.Errorf("callstate: claim direct accept on call %s: %w", callRoomID, err)
+	}
+	switch claim := call.DirectAcceptClaim(res); claim {
+	case call.DirectAcceptClaimed, call.DirectAcceptAlreadyThisDevice, call.DirectAcceptAlreadyOtherDevice:
+		return claim, nil
+	default:
+		return 0, fmt.Errorf("callstate: claim direct accept on call %s: unexpected script reply %d", callRoomID, res)
+	}
+}
+
 // RemoveCallMember removes the deviceID field from the
 // call:members:{callRoomID} Hash. HDEL is idempotent (removing an absent
 // field is a no-op) and does NOT alter the key's TTL — the existing

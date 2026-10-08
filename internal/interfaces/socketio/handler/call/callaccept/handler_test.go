@@ -39,10 +39,11 @@ func TestAccept_DirectFirstDevice_NotifiesOtherEnvelopeDevices(t *testing.T) {
 
 	assert.Equal(t, 1, media.coturnCalls)
 	assert.Equal(t, 1, state.updateStatusCalls)
-	assert.Equal(t, 1, state.addMemberCalls)
-	assert.Equal(t, testCallerDevice, state.lastExclude)
-	assert.Equal(t, testMobileDevice, state.addedDeviceID)
-	assert.Equal(t, testCalleeID, state.addedUserID)
+	assert.Equal(t, 1, state.claimCalls)
+	assert.Equal(t, testCallerDevice, state.claimCaller)
+	assert.Equal(t, 0, state.addMemberCalls, "the claim already recorded the direct accept")
+	assert.Equal(t, []string{testMobileDevice}, state.memberDeviceIDs())
+	assert.Empty(t, state.removedDeviceIDs)
 
 	require.Len(t, dispatch.emitCalls, 1)
 	accepted := mustAccepted(t, dispatch.emitCalls[0].payload)
@@ -80,7 +81,8 @@ func TestAccept_DirectSameDeviceRetry_NoStateChange(t *testing.T) {
 	assert.Equal(t, 0, media.coturnCalls)
 	assert.Equal(t, 0, state.updateStatusCalls)
 	assert.Equal(t, 0, state.addMemberCalls)
-	assert.Equal(t, testCallerDevice, state.lastExclude)
+	assert.Equal(t, testCallerDevice, state.claimCaller)
+	assert.Empty(t, state.removedDeviceIDs)
 	assert.Empty(t, dispatch.deviceCalls)
 	require.Len(t, dispatch.emitCalls, 1)
 	got := mustRoomRef(t, dispatch.emitCalls[0].payload)
@@ -134,7 +136,7 @@ func TestAccept_GroupSkipsSingleDeviceGate(t *testing.T) {
 
 	require.NoError(t, h.handle(context.Background(), testSocketID, []any{map[string]any{"callRoomId": testCallRoomID}}))
 
-	assert.Equal(t, 0, state.listCalls)
+	assert.Equal(t, 0, state.claimCalls)
 	assert.Equal(t, 1, media.coturnCalls)
 	assert.Equal(t, 1, state.addMemberCalls)
 	require.Len(t, dispatch.emitCalls, 1)
@@ -143,9 +145,9 @@ func TestAccept_GroupSkipsSingleDeviceGate(t *testing.T) {
 	assert.Equal(t, event.CallAccepted, mustAccepted(t, dispatch.deviceCalls[0].payload).Event)
 }
 
-func TestAccept_ListCallMembersError_NoAccept(t *testing.T) {
+func TestAccept_ClaimError_NoAccept(t *testing.T) {
 	state := newDirectCallState()
-	state.listErr = errors.New("cache down")
+	state.claimErr = errors.New("cache down")
 	media := okCoturn()
 	h := newTestHandler(state, media, &stubDispatcher{}, testMobileDevice)
 
@@ -164,7 +166,8 @@ func TestAccept_SiblingNotifyFailure_DoesNotFailAccept(t *testing.T) {
 	h := newTestHandler(state, okCoturn(), dispatch, testMobileDevice)
 
 	require.NoError(t, h.handle(context.Background(), testSocketID, []any{map[string]any{"callRoomId": testCallRoomID}}))
-	assert.Equal(t, 1, state.addMemberCalls)
+	assert.Equal(t, []string{testMobileDevice}, state.memberDeviceIDs())
+	assert.Empty(t, state.removedDeviceIDs)
 	require.Len(t, dispatch.emitCalls, 1)
 	assert.Equal(t, event.CallAccepted, mustAccepted(t, dispatch.emitCalls[0].payload).Event)
 }
@@ -177,10 +180,79 @@ func TestAccept_RequireCallFails_NotFound(t *testing.T) {
 	h := newTestHandler(state, media, dispatch, testMobileDevice)
 
 	require.NoError(t, h.handle(context.Background(), testSocketID, []any{map[string]any{"callRoomId": testCallRoomID}}))
-	assert.Equal(t, 0, state.listCalls)
+	assert.Equal(t, 0, state.claimCalls)
 	assert.Equal(t, 0, media.coturnCalls)
 	got := mustRoomRef(t, dispatch.emitCalls[0].payload)
 	assert.Equal(t, event.CallNotFound, got.Event)
+}
+
+func TestAccept_DirectCoturnFailure_ReleasesClaimSoRetryWins(t *testing.T) {
+	state := newDirectCallState()
+	media := &stubMedia{coturn: func(context.Context, *mediapb.CoturnConfigRequest) (*mediapb.CoturnConfigResponse, error) {
+		return nil, errors.New("media down")
+	}}
+	dispatch := &stubDispatcher{}
+	h := newTestHandler(state, media, dispatch, testMobileDevice)
+	args := []any{map[string]any{"callRoomId": testCallRoomID}}
+
+	require.Error(t, h.handle(context.Background(), testSocketID, args))
+	assert.Equal(t, []string{testMobileDevice}, state.removedDeviceIDs)
+	assert.Empty(t, state.memberDeviceIDs())
+	assert.Empty(t, dispatch.emitCalls)
+	assert.Empty(t, dispatch.deviceCalls)
+
+	media.coturn = okCoturn().coturn
+	require.NoError(t, h.handle(context.Background(), testSocketID, args))
+	require.Len(t, dispatch.emitCalls, 1)
+	assert.Equal(t, event.CallAccepted, mustAccepted(t, dispatch.emitCalls[0].payload).Event)
+	assert.Equal(t, []string{testMobileDevice}, state.memberDeviceIDs())
+}
+
+// Both devices pass RequireCall and the status gate; the media RPC
+// stalls so both are in flight at once. Exactly one may accept.
+func TestAccept_DirectConcurrentDevices_ExactlyOneWins(t *testing.T) {
+	state := newDirectCallState()
+	release := make(chan struct{})
+	slowCoturn := func(ctx context.Context, req *mediapb.CoturnConfigRequest) (*mediapb.CoturnConfigResponse, error) {
+		<-release
+		return okCoturn().coturn(ctx, req)
+	}
+	mobileDispatch, webDispatch := &stubDispatcher{}, &stubDispatcher{}
+	mobile := newTestHandler(state, &stubMedia{coturn: slowCoturn}, mobileDispatch, testMobileDevice)
+	web := newTestHandler(state, &stubMedia{coturn: slowCoturn}, webDispatch, testWebDevice)
+	args := []any{map[string]any{"callRoomId": testCallRoomID}}
+
+	var wg sync.WaitGroup
+	for _, h := range []*Handler{mobile, web} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			assert.NoError(t, h.handle(context.Background(), testSocketID, args))
+		}()
+	}
+	require.Eventually(t, func() bool {
+		state.mu.Lock()
+		defer state.mu.Unlock()
+		return state.claimCalls == 2
+	}, time.Second, time.Millisecond)
+	close(release)
+	wg.Wait()
+
+	var accepted, rejected int
+	for _, d := range []*stubDispatcher{mobileDispatch, webDispatch} {
+		require.Len(t, d.emitCalls, 1)
+		switch ev := d.emitCalls[0].payload.(type) {
+		case domainresponse.ResponsePayload[call.CallAcceptedData]:
+			assert.Equal(t, event.CallAccepted, ev.Event)
+			accepted++
+		case domainresponse.ResponsePayload[call.CallRoomRef]:
+			assert.Equal(t, event.CallAlreadyAccepted, ev.Event)
+			rejected++
+		}
+	}
+	assert.Equal(t, 1, accepted)
+	assert.Equal(t, 1, rejected)
+	assert.Len(t, state.memberDeviceIDs(), 1)
 }
 
 func newDirectCallState() *stubCallState {
@@ -256,16 +328,54 @@ func (s *stubSessions) UpdateTokenExpireTime(string, time.Time) bool {
 func (s *stubSessions) SetActive(string, bool) (bool, bool) { return false, false }
 
 type stubCallState struct {
+	mu                sync.Mutex
 	data              call.CallSignalingData
 	members           []call.CallMember
 	requireErr        error
-	listErr           error
-	listCalls         int
-	lastExclude       string
+	claimErr          error
+	claimCalls        int
+	claimCaller       string
 	updateStatusCalls int
 	addMemberCalls    int
 	addedDeviceID     string
 	addedUserID       string
+	removedDeviceIDs  []string
+}
+
+// ClaimDirectAccept mirrors the Lua script's rules under a mutex.
+func (s *stubCallState) ClaimDirectAccept(_ context.Context, _, callerDeviceID, deviceID, userID string) (call.DirectAcceptClaim, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.claimCalls++
+	s.claimCaller = callerDeviceID
+	if s.claimErr != nil {
+		return 0, s.claimErr
+	}
+	other := false
+	for _, m := range s.members {
+		if m.DeviceID == "" || m.UserID == "" || m.DeviceID == callerDeviceID {
+			continue
+		}
+		if m.DeviceID == deviceID {
+			return call.DirectAcceptAlreadyThisDevice, nil
+		}
+		other = true
+	}
+	if other {
+		return call.DirectAcceptAlreadyOtherDevice, nil
+	}
+	s.members = append(s.members, call.CallMember{UserID: userID, DeviceID: deviceID})
+	return call.DirectAcceptClaimed, nil
+}
+
+func (s *stubCallState) memberDeviceIDs() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, 0, len(s.members))
+	for _, m := range s.members {
+		out = append(out, m.DeviceID)
+	}
+	return out
 }
 
 func (s *stubCallState) CreateCall(context.Context, string, call.CallSignalingData) error {
@@ -281,33 +391,37 @@ func (s *stubCallState) RequireCall(context.Context, string) (call.CallSignaling
 	return s.data, nil
 }
 func (s *stubCallState) UpdateCallStatus(context.Context, string, call.CallStatus) error {
+	s.mu.Lock()
 	s.updateStatusCalls++
+	s.mu.Unlock()
 	return nil
 }
 func (s *stubCallState) RequireCallMember(context.Context, string, string) (call.CallSignalingData, error) {
 	return call.CallSignalingData{}, nil
 }
 func (s *stubCallState) AddCallMember(_ context.Context, _, deviceID, userID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.addMemberCalls++
 	s.addedDeviceID = deviceID
 	s.addedUserID = userID
 	return nil
 }
-func (s *stubCallState) RemoveCallMember(context.Context, string, string) error { return nil }
-func (s *stubCallState) ListCallMembers(_ context.Context, _, excludeDeviceID string) ([]call.CallMember, error) {
-	s.listCalls++
-	s.lastExclude = excludeDeviceID
-	if s.listErr != nil {
-		return nil, s.listErr
-	}
-	out := make([]call.CallMember, 0, len(s.members))
+func (s *stubCallState) RemoveCallMember(_ context.Context, _, deviceID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.removedDeviceIDs = append(s.removedDeviceIDs, deviceID)
+	kept := s.members[:0]
 	for _, m := range s.members {
-		if excludeDeviceID != "" && m.DeviceID == excludeDeviceID {
-			continue
+		if m.DeviceID != deviceID {
+			kept = append(kept, m)
 		}
-		out = append(out, m)
 	}
-	return out, nil
+	s.members = kept
+	return nil
+}
+func (s *stubCallState) ListCallMembers(context.Context, string, string) ([]call.CallMember, error) {
+	return nil, errors.New("unexpected ListCallMembers")
 }
 
 type stubDispatcher struct {

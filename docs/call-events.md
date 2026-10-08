@@ -295,10 +295,9 @@ sequenceDiagram
     G-->>C: call:ringing:accepted { callRoomId }
 
     E->>G: call:accept
-    G->>R: ListCallMembers exclude callerDevice
+    G->>R: ClaimDirectAccept (Lua: check + HSET call:members calleeDevice)
     G->>M: CoturnConfig(deviceId)
     G->>R: status = inprogress
-    G->>R: HSET call:members calleeDevice
     G-->>C: call:accepted { callRoomId, config }
     G-->>E: call:accepted { callRoomId, config, ciphertext, callerDeviceId }
     G-->>O: call:accepted:by:another:device { callRoomId }
@@ -329,7 +328,7 @@ sequenceDiagram
 ```
 
 `call:accepted:by:another:device` is **DIRECT only** and is omitted when the
-callee has a single envelope device. GROUP skips the ListCallMembers gate
+callee has a single envelope device. GROUP skips the ClaimDirectAccept gate
 and the sibling notify.
 
 ### 5.2 Status machine
@@ -413,8 +412,8 @@ Ringing callee devices are **not** members. That is why:
 - a still-ringing callee **cannot** send `call:leaved` (not a member); they
   decline with `call:rejected`
 
-DIRECT accept uses `ListCallMembers(excludeDeviceID = CallerDeviceID)` to
-see whether a receiver device has already accepted (§8.4).
+DIRECT accept uses the atomic `ClaimDirectAccept` to decide whether a
+receiver device has already accepted and, if not, record this one (§8.4).
 
 ### Access guards
 
@@ -670,12 +669,15 @@ Package `callaccept`. This is where TURN leaves the gateway.
 > this gap matters more because TURN credentials are handed out.
 
 **Direct single-device accept** (`chatType == DIRECT` only). After the
-status gate, `ListCallMembers(callRoomId, excludeDeviceID = CallerDeviceID)`
-and inspect remaining (receiver) devices:
+status gate, `ClaimDirectAccept(callRoomId, CallerDeviceID, deviceId, userId)`
+runs one Lua script on `call:members:{callRoomId}`: it ignores the caller's
+device, inspects the remaining (receiver) devices and, only when there are
+none, writes this device (`HSET` + members TTL) in the same atomic step.
+Two devices accepting at the same instant therefore cannot both win.
 
 | Receiver members | Outcome | Client |
 | --- | --- | --- |
-| none | First accept — continue Coturn / status / emit | Enter the call on `call:accepted` |
+| none | This device is recorded — continue Coturn / status / emit | Enter the call on `call:accepted` |
 | this session's `deviceId` | `call:already:accepted:by:this:device` `{ callRoomId }`. No Coturn, no status write, no member write, no sibling notify | Already in the call; ignore |
 | any other `deviceId` | `call:already:accepted` `{ callRoomId }` to **this** socket. Same no-mutation rule | Close incoming UI; do not enter the call |
 
@@ -695,16 +697,17 @@ All four accept-related outbound events use `status: "success"`.
 - `media.CoturnConfig(deviceId)` — accepting **device's** TURN pair
 - `UpdateCallStatus(callRoomId, inprogress)`
 
-Then: build config → `AddCallMember(session.DeviceID, userId)` → dual emit
-→ DIRECT sibling notify from envelopes.
+Then: build config → `AddCallMember(session.DeviceID, userId)` (GROUP only;
+DIRECT was recorded by the claim) → dual emit → DIRECT sibling notify from
+envelopes.
 
-Member write stays **after** the group so a Coturn failure never leaves a
-member behind. A Coturn failure *can* leave status `inprogress`; that is
-intentional so a retry still passes `AllowsAccept()` (and, on DIRECT, still
-looks like a first accept if no member was written).
-
-The ListCallMembers check is not atomic with `AddCallMember`. Two devices
-accepting at the same instant can both see an empty receiver list.
+If the errgroup fails on DIRECT, the claim is released with
+`RemoveCallMember` (best-effort, logged on failure) so a Coturn failure never
+leaves a member behind and the retry still looks like a first accept. A
+sibling device that hit the claim during that window has already received
+`call:already:accepted`. On GROUP the member write stays **after** the group.
+A Coturn failure *can* leave status `inprogress`; that is intentional so a
+retry still passes `AllowsAccept()`.
 
 **Credential construction**
 
@@ -1468,13 +1471,8 @@ Handler stays thin (decode + log + map type → quality). Fan-out lives in
 - **`call:join:with-webrtc` retries create extra transports**
   (`CreateWebRtcTransport` is not idempotent). True request-id dedup is
   Phase 2.
-- **DIRECT concurrent accept** is not atomic: two devices can both pass
-  ListCallMembers before either writes a member.
 - **`MaxCallStartCiphertextLen` (600)** in `signaling.go` is unused;
   `call:start` ciphertext is validated with `domainciphertext` (max 65536).
-- **`call:ringing:accepted` is not in the rate-limit registry**
-  (`provideRateLimitRegistry`). With `RATELIMIT_DEFAULT_CAPACITY=0` it
-  is unlimited. Every other inbound call event is ruled (§7.1).
 - **`media.EndRoom` is unused.** Room teardown is `LeaveRoom` + Redis
   TTL / `UpdateCallStatus(ended)`.
 
@@ -1538,6 +1536,6 @@ Gone inbound names (no `On`): `call:join`, `call:create:webrtc`,
 | --- | --- |
 | `call:start` | `CreateCall` + `AddCallMember` (caller) |
 | `call:rejected` | `UpdateCallStatus(rejected)` |
-| `call:accept` | `UpdateCallStatus(inprogress)` + `AddCallMember` (unless DIRECT gate short-circuits) |
+| `call:accept` | DIRECT: `ClaimDirectAccept` (Lua) + `UpdateCallStatus(inprogress)`, `RemoveCallMember` on failure. GROUP: `UpdateCallStatus(inprogress)` + `AddCallMember` |
 | `call:leaved` | `RemoveCallMember` + `UpdateCallStatus(ended)` |
 | all others | **none** (read-only `RequireCall` / `RequireCallMember` / `ListCallMembers`, or NATS quality read) |

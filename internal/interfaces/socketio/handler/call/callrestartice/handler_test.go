@@ -242,6 +242,9 @@ func (s *stubCallState) AddCallMember(context.Context, string, string, string) e
 	s.addMemberCalls++
 	return nil
 }
+func (s *stubCallState) ClaimDirectAccept(context.Context, string, string, string, string) (call.DirectAcceptClaim, error) {
+	return call.DirectAcceptClaimed, nil
+}
 func (s *stubCallState) RemoveCallMember(context.Context, string, string) error {
 	s.removeMemberCalls++
 	return nil

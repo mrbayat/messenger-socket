@@ -20,9 +20,10 @@
 //     (e.g. ended), OR
 //     C. the call exists but the sender is NOT its callee.
 //
-//  5. DIRECT calls only — single-device accept. ListCallMembers with
-//     excludeDeviceID = CallerDeviceID, then:
-//     - no receiver device → first accept, continue;
+//  5. DIRECT calls only — single-device accept via the atomic
+//     ClaimDirectAccept (one Lua script on call:members, caller device
+//     ignored):
+//     - no receiver device → this device is recorded, continue;
 //     - this device already in members → emit
 //       call:already:accepted:by:this:device ({ callRoomId }),
 //       no state change;
@@ -34,14 +35,16 @@
 //     - the media gRPC CoturnConfig RPC (the accepting user's TURN
 //     credentials), and
 //     - transitioning call:room's status to inprogress.
-//     If EITHER errors the whole flow aborts before any member record
-//     or emit. A Coturn failure may still leave the status written —
-//     benign, because AllowsAccept() admits inprogress and the
-//     client's retry therefore still passes the gate.
+//     If EITHER errors the whole flow aborts before any emit, and a
+//     Direct claim is released so the client's retry can win again. A
+//     Coturn failure may still leave the status written — benign,
+//     because AllowsAccept() admits inprogress and the retry therefore
+//     still passes the gate.
 //
 //  7. Build the call config (parse the opaque urls string; base64 the
 //     "username|password" credential), record the accepting callee in
-//     call:members, then emit CALL_ACCEPTED to BOTH the original
+//     call:members (GROUP only — Direct was recorded by the claim),
+//     then emit CALL_ACCEPTED to BOTH the original
 //     caller's initiating device AND the accepting callee socket.
 //     The callee-side EmitLocal also carries the per-device ciphertext
 //     from CallSignalingData.Envelopes whose receiverDeviceID matches
@@ -200,10 +203,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Direct calls: only one of the callee's devices may accept.
+	// Direct calls: only one of the callee's devices may accept. The
+	// claim is atomic and happens BEFORE the media RPC, so a concurrent
+	// accept from a sibling device cannot slip in between check and write.
 	// Group calls skip this — multiple receivers may accept/join.
-	if callData.ChatType == call.ChatTypeDirect {
-		blocked, gErr := h.gateDirectSingleDeviceAccept(ctx, socketID, session.DeviceID, callRoomID, callData)
+	direct := callData.ChatType == call.ChatTypeDirect
+	if direct {
+		blocked, gErr := h.claimDirectAccept(ctx, socketID, session.DeviceID, userID, callRoomID, callData)
 		if gErr != nil {
 			return gErr
 		}
@@ -237,6 +243,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return h.callState.UpdateCallStatus(gctx, callRoomID, call.CallStatusInProgress)
 	})
 	if err := g.Wait(); err != nil {
+		if direct {
+			// Release the claim so this device's retry is not answered
+			// with call:already:accepted:by:this:device.
+			h.releaseDirectClaim(ctx, socketID, callRoomID, session.DeviceID)
+		}
 		return err
 	}
 
@@ -245,8 +256,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		Credential: buildCredential(coturn.GetUsername(), coturn.GetPassword()),
 	}
 
-	if err := h.callState.AddCallMember(ctx, callRoomID, session.DeviceID, userID); err != nil {
-		return err
+	// Direct accepts were recorded by the claim.
+	if !direct {
+		if err := h.callState.AddCallMember(ctx, callRoomID, session.DeviceID, userID); err != nil {
+			return err
+		}
 	}
 
 	data := call.CallAcceptedData{CallRoomID: callRoomID, Config: config}
@@ -275,23 +289,22 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	return nil
 }
 
-// gateDirectSingleDeviceAccept applies the Direct-call rule that the
-// first callee device to accept wins. ListCallMembers excludes the
-// caller's device so the remaining entries are receiver devices.
-// Returns blocked=true when the accept must not continue (the matching
-// client event has already been emitted). A non-nil error is a cache
-// transport failure.
-func (h *Handler) gateDirectSingleDeviceAccept(
+// claimDirectAccept applies the Direct-call rule that the first callee
+// device to accept wins, via the atomic ClaimDirectAccept. Returns
+// blocked=true when the accept must not continue (the matching client
+// event has already been emitted). A non-nil error is a cache transport
+// failure.
+func (h *Handler) claimDirectAccept(
 	ctx context.Context,
-	socketID, sessionDeviceID, callRoomID string,
+	socketID, sessionDeviceID, userID, callRoomID string,
 	callData call.CallSignalingData,
 ) (bool, error) {
-	members, err := h.callState.ListCallMembers(ctx, callRoomID, callData.CallerDeviceID)
+	claim, err := h.callState.ClaimDirectAccept(ctx, callRoomID, callData.CallerDeviceID, sessionDeviceID, userID)
 	if err != nil {
 		return false, err
 	}
-	switch classifyDirectAccept(members, sessionDeviceID, callData.CallerDeviceID) {
-	case directAcceptSameDevice:
+	switch claim {
+	case call.DirectAcceptAlreadyThisDevice:
 		slog.Warn("call:accept rejected; already accepted by this device",
 			"socket_id", socketID,
 			"call_room_id", callRoomID,
@@ -299,7 +312,7 @@ func (h *Handler) gateDirectSingleDeviceAccept(
 		)
 		_ = h.dispatch.EmitLocal(ctx, socketID, response.Success(event.CallAlreadyAcceptedByThisDevice, call.CallRoomRef{CallRoomID: callRoomID}))
 		return true, nil
-	case directAcceptOtherDevice:
+	case call.DirectAcceptAlreadyOtherDevice:
 		slog.Info("call:accept rejected; already accepted by another device",
 			"socket_id", socketID,
 			"call_room_id", callRoomID,
@@ -309,6 +322,21 @@ func (h *Handler) gateDirectSingleDeviceAccept(
 		return true, nil
 	default:
 		return false, nil
+	}
+}
+
+// releaseDirectClaim undoes a Direct claim after the accept failed.
+// Best-effort: a failure is logged and the original error still
+// propagates. Runs detached from ctx cancellation so an aborted request
+// still releases.
+func (h *Handler) releaseDirectClaim(ctx context.Context, socketID, callRoomID, deviceID string) {
+	if err := h.callState.RemoveCallMember(context.WithoutCancel(ctx), callRoomID, deviceID); err != nil {
+		slog.Warn("call:accept: release direct claim failed",
+			"socket_id", socketID,
+			"call_room_id", callRoomID,
+			"device_id", deviceID,
+			"error", err.Error(),
+		)
 	}
 }
 
