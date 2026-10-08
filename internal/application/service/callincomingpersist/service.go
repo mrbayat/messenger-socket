@@ -13,9 +13,9 @@
 //
 // Persisted rows: one call:incoming:offline
 // (deviceevent.EventTypeCallIncomingOffline) per distinct
-// receiverDeviceID, user_id = callee. The stored name differs from the
-// wire event (still call:incoming, realtime and replay) so the store
-// shows the row exists for offline delivery. Payload is the JSON of
+// receiverDeviceID, user_id = callee. The realtime emit is
+// call:incoming; replay inside DEVICE_EVENT_BATCH is
+// call:incoming:offline. Payload is the JSON of
 // deviceevent.CallIncomingPayload — the bytes the replay decoder in
 // wire.go unmarshals. idempotency_key is
 // {callRoomId}:{deviceId}:{eventType}; callRoomId is server-generated

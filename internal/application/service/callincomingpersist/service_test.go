@@ -202,7 +202,7 @@ func TestPersist_MismatchedResponse_ReturnsError(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestWireMappings_ReplayMatchesRealtime(t *testing.T) {
+func TestWireMappings_ReplayAsOfflineEvent(t *testing.T) {
 	mappings := callincomingpersist.WireMappings()
 	require.Len(t, mappings, 2)
 	assert.Equal(t, deviceevent.EventTypeCallIncomingOffline, mappings[0].EventType)
@@ -225,7 +225,7 @@ func TestWireMappings_ReplayMatchesRealtime(t *testing.T) {
 			require.NoError(t, err)
 
 			wire := toMap(m.Transformer(deviceevent.DeviceEvent{DeviceSeq: 7, EventType: m.EventType, Payload: decoded}))
-			assert.Equal(t, "call:incoming", wire["event"])
+			assert.Equal(t, "call:incoming:offline", wire["event"])
 			assert.Equal(t, map[string]any{
 				"deviceEventSeq":    float64(7),
 				"callRoomId":        "room-1",

@@ -866,6 +866,11 @@ const (
 	// callType, and the per-device ciphertext.
 	CallIncoming = "call:incoming"
 
+	// CallIncomingOffline is the replayed form of CallIncoming inside
+	// DEVICE_EVENT_BATCH — same data shape, delivered to a callee
+	// device that missed the realtime emit.
+	CallIncomingOffline = "call:incoming:offline"
+
 	// CallBusy is emitted (server → CALLER's socket) when the callee
 	// cannot take the call because they appear occupied. CALL_START
 	// uses this when the callee has blocked the caller: no room is

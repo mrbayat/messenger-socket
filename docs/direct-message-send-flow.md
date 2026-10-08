@@ -61,7 +61,7 @@ validate → block check → یک AppendBatch → اگر موفق بود: ack �
 | Logout: هندلر کافکا (`user.sessions.logout_requested`) | `internal/application/messaging/usersessionslogoutrequested/handler.go` |
 | **Logout: persist + emit + nudge** | `internal/application/service/sessionlogout/{service.go,wire.go}` (پورت: `internal/domain/session.LogoutFanOut`) |
 | Call incoming: handler (`call:start`) | `internal/interfaces/socketio/handler/call/callstart/handler.go` |
-| **Call incoming: orchestrator (persist + emit)** | `internal/application/service/callincomingpersist/{service.go,wire.go}` (یک ردیف با `event_type` = `call:incoming:offline` برای هر `receiverDeviceID` از envelopeها؛ event روی سوکت همان `call:incoming` است) |
+| **Call incoming: orchestrator (persist + emit)** | `internal/application/service/callincomingpersist/{service.go,wire.go}` (یک ردیف با `event_type` = `call:incoming:offline` برای هر `receiverDeviceID` از envelopeها؛ event روی سوکت `call:incoming` و در `DEVICE_EVENT_BATCH` `call:incoming:offline` است) |
 | Emit با seq ازپیش‌تعیین‌شده | `internal/application/service/eventdispatcher/dispatcher.go` (`EmitAssigned`؛ برای emit تک‌کاربره `EmitAssignedTargets`) |
 | AppendBatch مشترک (یک RPC + چک طول و `deviceId` به ترتیب) | `internal/application/service/deviceeventappend/correlate.go` (`Correlate`) |
 | قرارداد proto | `proto/device_event_store/v1/device_event_store.proto` (`AppendBatch`، `LoadBatch`) |

@@ -570,7 +570,8 @@ validation → `BAD_REQUEST`.
    `AppendBatch`, `event_type` = `call:incoming:offline`, `user_id` = callee,
    idempotency key `{callRoomId}:{deviceId}:call:incoming:offline`). The
    stored name marks the row as the offline-delivery copy; the wire event is
-   `call:incoming` both realtime and on replay. Any error aborts with no emits.
+   `call:incoming` realtime and `call:incoming:offline` on replay
+   (`DEVICE_EVENT_BATCH`). Any error aborts with no emits.
 6. `call:ringing` to caller.
 7. `call:incoming` per persisted row, with its store-assigned `deviceEventSeq`
    (best-effort; an offline device gets it on replay after reconnect).

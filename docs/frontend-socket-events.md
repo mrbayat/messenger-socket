@@ -172,8 +172,8 @@ Roles on the wire:
 - `config.chat.directMessageEditWindowMinutes`: a DIRECT message can be
   edited by its sender only within this many minutes after it was sent.
   Hide the "Edit" action once the window has passed.
-- `config.call.incomingMissedAfterSeconds`: a `call:incoming` received in
-  `DEVICE_EVENT_BATCH` whose `timestamp` is older than this many seconds
+- `config.call.incomingMissedAfterSeconds`: a `call:incoming:offline`
+  received in `DEVICE_EVENT_BATCH` whose `timestamp` is older than this many seconds
   is shown as a missed call directly, without asking `call:status`.
 
 If the server is ahead of your cursor it then emits an unsolicited
@@ -759,7 +759,8 @@ Note the envelope key: **`receiverDeviceID`** (capital `ID`).
 `call:incoming` is a persisted device event: track `deviceEventSeq` like
 any other device event. `timestamp` is when the call was started (server
 time, Unix ms). A device that was offline receives it on replay after
-reconnect, possibly after the call ended — use `timestamp` to show an old
+reconnect inside `DEVICE_EVENT_BATCH` as `call:incoming:offline` (same
+`data` shape), possibly after the call ended — use `timestamp` to show an old
 call as missed, and for a recent one call `call:status` with `callRoomId`
 and ring only if the call is still active.
 

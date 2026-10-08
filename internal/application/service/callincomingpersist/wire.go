@@ -10,9 +10,13 @@ import (
 	"socket-gateway-service/internal/domain/event"
 )
 
-// WireEventCallIncoming is the public `event` field. Same string as
-// deviceevent.EventTypeCallIncoming and event.CallIncoming.
+// WireEventCallIncoming is the public `event` field of the realtime
+// emit. Same string as deviceevent.EventTypeCallIncoming.
 const WireEventCallIncoming = event.CallIncoming
+
+// WireEventCallIncomingOffline is the public `event` field of a
+// replayed row inside DEVICE_EVENT_BATCH.
+const WireEventCallIncomingOffline = event.CallIncomingOffline
 
 // CallIncomingWirePayload is the public `data` shape for call:incoming:
 // server-assigned room id, caller identity from the authenticated
@@ -32,6 +36,14 @@ type CallIncomingWirePayload struct {
 }
 
 func toCallIncomingWirePayload(envelope deviceevent.DeviceEvent) any {
+	return toWirePayload(WireEventCallIncoming, envelope)
+}
+
+func toCallIncomingOfflineWirePayload(envelope deviceevent.DeviceEvent) any {
+	return toWirePayload(WireEventCallIncomingOffline, envelope)
+}
+
+func toWirePayload(wireEvent string, envelope deviceevent.DeviceEvent) any {
 	p, ok := envelope.Payload.(deviceevent.CallIncomingPayload)
 	if !ok {
 		return nil
@@ -42,7 +54,7 @@ func toCallIncomingWirePayload(envelope deviceevent.DeviceEvent) any {
 	if timestamp == 0 {
 		timestamp = envelope.CreatedAt
 	}
-	return response.Success(WireEventCallIncoming, CallIncomingWirePayload{
+	return response.Success(wireEvent, CallIncomingWirePayload{
 		DeviceEventSeq:    envelope.DeviceSeq,
 		CallRoomID:        p.CallRoomID,
 		CallerID:          p.CallerID,
@@ -57,18 +69,19 @@ func toCallIncomingWirePayload(envelope deviceevent.DeviceEvent) any {
 // WireMappings registers the replay decoder + transformer for the stored
 // event_type call:incoming:offline, and for call:incoming rows persisted
 // before that name existed (a registry miss fails the device's replay).
-// Both replay as the call:incoming wire event.
+// Both replay as the call:incoming:offline wire event; the realtime
+// emit stays call:incoming.
 func WireMappings() []wiretransformerregistry.Mapping {
 	return []wiretransformerregistry.Mapping{
 		{
 			EventType:     deviceevent.EventTypeCallIncomingOffline,
 			DecodePayload: decodeCallIncomingPayload,
-			Transformer:   toCallIncomingWirePayload,
+			Transformer:   toCallIncomingOfflineWirePayload,
 		},
 		{
 			EventType:     deviceevent.EventTypeCallIncoming,
 			DecodePayload: decodeCallIncomingPayload,
-			Transformer:   toCallIncomingWirePayload,
+			Transformer:   toCallIncomingOfflineWirePayload,
 		},
 	}
 }

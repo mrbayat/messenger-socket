@@ -144,9 +144,10 @@ const (
 
 	// EventTypeCallIncomingOffline is the event_type persisted in the
 	// DeviceEventStore for call:incoming, named for the case it serves:
-	// delivering the ring to a device that was offline, via replay. The
-	// wire event stays call:incoming; the client checks call:status
-	// before ringing a replayed call.
+	// delivering the ring to a device that was offline, via replay.
+	// Replay emits it as call:incoming:offline (realtime stays
+	// call:incoming); the client checks call:status before ringing a
+	// replayed call.
 	EventTypeCallIncomingOffline EventType = "call:incoming:offline"
 )
 
