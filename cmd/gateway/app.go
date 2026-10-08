@@ -145,23 +145,46 @@ func (a *app) healthCheckAll(ctx context.Context) error {
 // path in main; a nil return on graceful shutdown keeps the success
 // path unchanged.
 func (a *app) runUntilDone(ctx context.Context) error {
-	g, gctx := errgroup.WithContext(ctx)
-	g.Go(func() error { return a.SocketIO.Start(gctx) })
-	g.Go(func() error { return a.KafkaConsumerRunner.Run(gctx) })
-	g.Go(func() error { return a.NATSConsumerRunner.Run(gctx) })
+	components := []func(context.Context) error{
+		a.SocketIO.Start,
+		a.KafkaConsumerRunner.Run,
+		a.NATSConsumerRunner.Run,
+	}
 	if a.RoutingModule != nil {
 		// Module.Start returns after the inbox subscription is up (or
-		// fails); heartbeat/dispatcher loops keep running on gctx.
-		// Block until cancellation so errgroup owns the lifecycle.
-		g.Go(func() error {
-			if err := a.RoutingModule.Start(gctx); err != nil {
-				return err
-			}
-			<-gctx.Done()
-			return gctx.Err()
-		})
+		// fails); heartbeat/dispatcher loops keep running on ctx.
+		components = append(components, blockAfterStart(a.RoutingModule.Start))
 	}
-	return g.Wait()
+	return runComponents(ctx, components...)
+}
+
+// runComponents runs every component under one errgroup and returns
+// the first real error. context.Canceled after the parent ctx was
+// cancelled (SIGINT/SIGTERM) is a graceful shutdown and returns nil, so
+// main runs the shutdown sequence and exits 0.
+func runComponents(ctx context.Context, components ...func(context.Context) error) error {
+	g, gctx := errgroup.WithContext(ctx)
+	for _, run := range components {
+		g.Go(func() error { return run(gctx) })
+	}
+	err := g.Wait()
+	if err != nil && errors.Is(err, context.Canceled) && ctx.Err() != nil {
+		return nil
+	}
+	return err
+}
+
+// blockAfterStart adapts a Start that returns once its background loops
+// are up into a component that blocks until ctx is cancelled, so the
+// errgroup owns its lifecycle. Cancellation is a clean exit (nil).
+func blockAfterStart(start func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if err := start(ctx); err != nil {
+			return err
+		}
+		<-ctx.Done()
+		return nil
+	}
 }
 
 // shutdown closes resources in reverse dependency order. Close methods

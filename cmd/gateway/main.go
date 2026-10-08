@@ -29,15 +29,26 @@ const (
 )
 
 func main() {
-	if err := run(); err != nil {
-		var coded *exitErr
-		if errors.As(err, &coded) {
-			fmt.Fprintln(os.Stderr, coded.Error())
-			os.Exit(coded.code)
-		}
+	err := run()
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
 	}
+	if code := exitCode(err); code != 0 {
+		os.Exit(code)
+	}
+}
+
+// exitCode maps run's result to the process exit code: nil (graceful
+// shutdown) is 0, an *exitErr carries its own code, anything else is 1.
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	var coded *exitErr
+	if errors.As(err, &coded) {
+		return coded.code
+	}
+	return 1
 }
 
 // run keeps main tiny. It returns *exitErr so each failure path can carry
