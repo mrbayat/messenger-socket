@@ -8,7 +8,7 @@
 **نگه داشته شد (با دلیل):**
 
 - **C1–C3** (`provideNilSocketIOAdapter`، `provideRoutingHeartbeat`، `provideRoutingDeregister`): در بررسی دقیق‌تر معلوم شد مرده نیستند — `socketio.NewServer` به `socket.AdapterConstructor`، heartbeat use case به `HeartbeatManager` و `disconnect.NewService` به `SessionDeregistrar` نیاز دارند و graph در `wire.go` این وابستگی‌ها را فقط از همین providerها تأمین می‌کند (`wire_gen.go` مقدارشان را inline کرده). حذفشان `wire generate` آینده را می‌شکند.
-- **D5** (`keys.BootstrapAllow`): در gate امنیتی کامنت‌شده‌ی `devicebootstrap.StartBootstrap` استفاده می‌شود که قرار است دوباره فعال شود.
+- **D5** (`keys.BootstrapAllow`): gate امنیتی `devicebootstrap.StartBootstrap` دوباره فعال شد و از آن استفاده می‌کند (کلید را user-auth-service در تکمیل QR می‌نویسد).
 - **D21، D22 و گروه E**: طبق توضیح جدول‌ها.
 - `response.StatusInfo`/`StatusWarning`: پس از حذف builderها فقط در تست ماندند، ولی بخشی از enum مستند wire (`docs/call-events.md`) هستند.
 
@@ -102,7 +102,7 @@
 | D2 | `ShouldRegister`، `ShouldDeregister`، `ShouldReap` (کل فایل) | `internal/domain/routing/fence.go` | منطق fencing در registry پیاده شده و این‌ها صدا زده نمی‌شوند. **پیشنهاد: حذف** |
 | D3 | `response.Info`، `response.Warning`، `response.ErrorEmpty` | `internal/application/response/builder.go:32,37,48` | **پیشنهاد: حذف** |
 | D4 | `keys.MessageAckHash` (+ `ackHashPrefix`) | `internal/application/cache/keys/message_ack_keys.go:15,53` | **پیشنهاد: حذف** |
-| D5 | `keys.BootstrapAllow` | `internal/application/cache/keys/sync_keys.go:33` | **پیشنهاد: حذف** |
+| D5 | `keys.BootstrapAllow` | `internal/application/cache/keys/sync_keys.go:33` | در gate فعال `StartBootstrap` استفاده می‌شود. **نگه داشته شد** |
 | D6 | `NormalizeOTLPEndpoint`، `EndpointIsHTTPS` | `internal/config/otel.go:10,24` | `ClearOTLPProcessEnv` همان فایل استفاده می‌شود و می‌ماند. **پیشنهاد: حذف** |
 | D7 | `DefaultRoutingConfig` | `internal/infrastructure/config/routing_defaults.go:24` | فقط fixture تست. **پیشنهاد: حذف یا انتقال به فایل تست** |
 | D8 | `splitCSV` | `internal/infrastructure/config/grpc_resilience_config.go:107` | **پیشنهاد: حذف** |

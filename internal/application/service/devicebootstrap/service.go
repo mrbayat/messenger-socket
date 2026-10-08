@@ -327,13 +327,13 @@ func NewServiceWithTTL(
 //
 // Phase 1 then resolves (creates or reuses) the per-device session.
 func (s *Service) StartBootstrap(ctx context.Context, userID, deviceID string) (Session, error) {
-	// allowed, err := s.cache.Exists(ctx, keys.BootstrapAllow(deviceID))
-	// if err != nil {
-	// 	return Session{}, fmt.Errorf("device-bootstrap: check bootstrap permission: %w", err)
-	// }
-	// if !allowed {
-	// 	return Session{}, ErrBootstrapNotAllowed
-	// }
+	allowed, err := s.cache.Exists(ctx, keys.BootstrapAllow(deviceID))
+	if err != nil {
+		return Session{}, fmt.Errorf("device-bootstrap: check bootstrap permission: %w", err)
+	}
+	if !allowed {
+		return Session{}, ErrBootstrapNotAllowed
+	}
 
 	return s.resolveSession(ctx, userID, deviceID)
 }
