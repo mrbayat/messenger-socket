@@ -566,9 +566,11 @@ validation → `BAD_REQUEST`.
    Transport error → `INTERNAL_SERVER_ERROR` (fail closed).
 4. Generate `callRoomId` (UUIDv7).
 5. Concurrent: `CreateCall` + `AddCallMember(caller device)` + persist one
-   `call:incoming` row per distinct envelope `receiverDeviceID` in the
-   DeviceEventStore (one `AppendBatch`, `user_id` = callee, idempotency key
-   `{callRoomId}:{deviceId}:call:incoming`). Any error aborts with no emits.
+   row per distinct envelope `receiverDeviceID` in the DeviceEventStore (one
+   `AppendBatch`, `event_type` = `call:incoming:offline`, `user_id` = callee,
+   idempotency key `{callRoomId}:{deviceId}:call:incoming:offline`). The
+   stored name marks the row as the offline-delivery copy; the wire event is
+   `call:incoming` both realtime and on replay. Any error aborts with no emits.
 6. `call:ringing` to caller.
 7. `call:incoming` per persisted row, with its store-assigned `deviceEventSeq`
    (best-effort; an offline device gets it on replay after reconnect).

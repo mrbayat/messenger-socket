@@ -11,9 +11,12 @@
 // is durable, and every emitted deviceEventSeq is the seq the store
 // holds for replay via LoadBatch.
 //
-// Persisted rows: one call:incoming (deviceevent.EventTypeCallIncoming)
-// per distinct receiverDeviceID, user_id = callee. Payload is the JSON
-// of deviceevent.CallIncomingPayload — the bytes the replay decoder in
+// Persisted rows: one call:incoming:offline
+// (deviceevent.EventTypeCallIncomingOffline) per distinct
+// receiverDeviceID, user_id = callee. The stored name differs from the
+// wire event (still call:incoming, realtime and replay) so the store
+// shows the row exists for offline delivery. Payload is the JSON of
+// deviceevent.CallIncomingPayload — the bytes the replay decoder in
 // wire.go unmarshals. idempotency_key is
 // {callRoomId}:{deviceId}:{eventType}; callRoomId is server-generated
 // per CALL_START, so only transport retries of the same AppendBatch
@@ -65,7 +68,7 @@ func NewService(store port.DeviceEventStoreClient, dispatcher *eventdispatcher.S
 
 // IdempotencyKey builds the AppendBatch idempotency key of one row.
 func IdempotencyKey(callRoomID, deviceID string) string {
-	return callRoomID + ":" + deviceID + ":" + string(deviceevent.EventTypeCallIncoming)
+	return callRoomID + ":" + deviceID + ":" + string(deviceevent.EventTypeCallIncomingOffline)
 }
 
 // Persist appends one row per distinct, non-blank receiverDeviceID in
@@ -104,7 +107,7 @@ func (s *Service) Persist(ctx context.Context, in Input) (Persisted, error) {
 		entries = append(entries, deviceeventstore.AppendEntry{
 			DeviceID:       deviceID,
 			UserID:         in.CalleeID,
-			EventType:      string(deviceevent.EventTypeCallIncoming),
+			EventType:      string(deviceevent.EventTypeCallIncomingOffline),
 			Payload:        b,
 			IdempotencyKey: IdempotencyKey(in.CallRoomID, deviceID),
 		})

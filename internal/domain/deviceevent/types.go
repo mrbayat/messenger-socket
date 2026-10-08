@@ -135,13 +135,19 @@ const (
 	// field. Persisted so an offline device receives it on replay.
 	EventTypeUserSyncContacts EventType = "user:sync:contacts"
 
-	// EventTypeCallIncoming is the substrate-internal discriminator
-	// for call:incoming (CALL_START rang one callee device). Same
-	// string as the wire event name; the transformer in
-	// callincomingpersist/wire.go owns the wire `event` field.
-	// Persisted so an offline device receives it on replay; the
-	// client checks call:status before ringing a replayed call.
+	// EventTypeCallIncoming is the realtime discriminator for
+	// call:incoming (CALL_START rang one callee device). Same string as
+	// the wire event name; the transformer in callincomingpersist/wire.go
+	// owns the wire `event` field. Only rows persisted before
+	// EventTypeCallIncomingOffline existed carry it in the store.
 	EventTypeCallIncoming EventType = "call:incoming"
+
+	// EventTypeCallIncomingOffline is the event_type persisted in the
+	// DeviceEventStore for call:incoming, named for the case it serves:
+	// delivering the ring to a device that was offline, via replay. The
+	// wire event stays call:incoming; the client checks call:status
+	// before ringing a replayed call.
+	EventTypeCallIncomingOffline EventType = "call:incoming:offline"
 )
 
 // DeviceEvent is the standardized envelope every device receives.

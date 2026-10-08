@@ -45,9 +45,17 @@ func toCallIncomingWirePayload(envelope deviceevent.DeviceEvent) any {
 	})
 }
 
-// WireMappings registers the call:incoming replay decoder + transformer.
+// WireMappings registers the replay decoder + transformer for the stored
+// event_type call:incoming:offline, and for call:incoming rows persisted
+// before that name existed (a registry miss fails the device's replay).
+// Both replay as the call:incoming wire event.
 func WireMappings() []wiretransformerregistry.Mapping {
 	return []wiretransformerregistry.Mapping{
+		{
+			EventType:     deviceevent.EventTypeCallIncomingOffline,
+			DecodePayload: decodeCallIncomingPayload,
+			Transformer:   toCallIncomingWirePayload,
+		},
 		{
 			EventType:     deviceevent.EventTypeCallIncoming,
 			DecodePayload: decodeCallIncomingPayload,

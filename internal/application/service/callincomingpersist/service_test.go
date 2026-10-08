@@ -116,8 +116,8 @@ func TestPersistAndEmit_OneRowPerReceiverDevice(t *testing.T) {
 		e := store.entries[i]
 		assert.Equal(t, want.device, e.DeviceID)
 		assert.Equal(t, "callee", e.UserID)
-		assert.Equal(t, string(deviceevent.EventTypeCallIncoming), e.EventType)
-		assert.Equal(t, "room-1:"+want.device+":call:incoming", e.IdempotencyKey)
+		assert.Equal(t, "call:incoming:offline", e.EventType)
+		assert.Equal(t, "room-1:"+want.device+":call:incoming:offline", e.IdempotencyKey)
 
 		var payload deviceevent.CallIncomingPayload
 		require.NoError(t, json.Unmarshal(e.Payload, &payload))
@@ -201,9 +201,9 @@ func TestPersist_MismatchedResponse_ReturnsError(t *testing.T) {
 
 func TestWireMappings_ReplayMatchesRealtime(t *testing.T) {
 	mappings := callincomingpersist.WireMappings()
-	require.Len(t, mappings, 1)
-	m := mappings[0]
-	assert.Equal(t, deviceevent.EventTypeCallIncoming, m.EventType)
+	require.Len(t, mappings, 2)
+	assert.Equal(t, deviceevent.EventTypeCallIncomingOffline, mappings[0].EventType)
+	assert.Equal(t, deviceevent.EventTypeCallIncoming, mappings[1].EventType, "legacy rows stored before the offline name")
 
 	raw, err := json.Marshal(deviceevent.CallIncomingPayload{
 		CallRoomID:        "room-1",
@@ -214,22 +214,27 @@ func TestWireMappings_ReplayMatchesRealtime(t *testing.T) {
 		Ciphertext:        "ct",
 	})
 	require.NoError(t, err)
-	decoded, err := m.DecodePayload(raw)
-	require.NoError(t, err)
 
-	wire := toMap(m.Transformer(deviceevent.DeviceEvent{DeviceSeq: 7, Payload: decoded}))
-	assert.Equal(t, "call:incoming", wire["event"])
-	assert.Equal(t, map[string]any{
-		"deviceEventSeq":    float64(7),
-		"callRoomId":        "room-1",
-		"callerId":          "caller",
-		"callerDeviceId":    "caller-dev",
-		"callerDisplayName": "Ada",
-		"callType":          "VOICE",
-		"ciphertext":        "ct",
-	}, wire["data"])
+	for _, m := range mappings {
+		t.Run(string(m.EventType), func(t *testing.T) {
+			decoded, err := m.DecodePayload(raw)
+			require.NoError(t, err)
 
-	_, err = m.DecodePayload([]byte("not-json"))
-	require.Error(t, err)
-	assert.Nil(t, m.Transformer(deviceevent.DeviceEvent{Payload: 123}))
+			wire := toMap(m.Transformer(deviceevent.DeviceEvent{DeviceSeq: 7, EventType: m.EventType, Payload: decoded}))
+			assert.Equal(t, "call:incoming", wire["event"])
+			assert.Equal(t, map[string]any{
+				"deviceEventSeq":    float64(7),
+				"callRoomId":        "room-1",
+				"callerId":          "caller",
+				"callerDeviceId":    "caller-dev",
+				"callerDisplayName": "Ada",
+				"callType":          "VOICE",
+				"ciphertext":        "ct",
+			}, wire["data"])
+
+			_, err = m.DecodePayload([]byte("not-json"))
+			require.Error(t, err)
+			assert.Nil(t, m.Transformer(deviceevent.DeviceEvent{Payload: 123}))
+		})
+	}
 }
