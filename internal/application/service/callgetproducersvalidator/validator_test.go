@@ -14,6 +14,13 @@ import (
 // server-side NewCallRoomID generator's hyphenated 8-4-4-4-12 form.
 const validCallRoomID = "018f1234-5678-7890-abcd-ef1234567890"
 
+// Only the canonical lowercase form matches the stored call room key.
+func TestUnit_UppercaseCallRoomID_Rejected(t *testing.T) {
+	err := callgetproducersvalidator.NewService().Validate(call.GetProducersPayload{CallRoomID: "018F1234-5678-7890-ABCD-EF1234567890"})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "callRoomId")
+}
+
 func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	svc := callgetproducersvalidator.NewService()
 
@@ -22,7 +29,6 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 		payload call.GetProducersPayload
 	}{
 		{"baseline", call.GetProducersPayload{CallRoomID: validCallRoomID}},
-		{"uppercase_hex", call.GetProducersPayload{CallRoomID: "018F1234-5678-7890-ABCD-EF1234567890"}},
 		{"padded_whitespace", call.GetProducersPayload{CallRoomID: "  " + validCallRoomID + "  "}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

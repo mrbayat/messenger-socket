@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
+	domainuuid "socket-gateway-service/internal/domain/uuid"
 )
 
 // Gateway-injected handshake header names (canonical MIME form). The
@@ -118,7 +118,7 @@ func IsMobile(role string) bool {
 // it can apply the two-tier grace-period policy (notify vs. notify +
 // disconnect); it is deliberately not folded in here.
 func (d UserSessionData) HasValidIdentity() bool {
-	if !isValidUUIDv7(d.UserID) {
+	if !domainuuid.IsValidV7(d.UserID) {
 		return false
 	}
 	if d.DeviceID == "" {
@@ -150,7 +150,7 @@ func BuildSessionFromHeaders(h http.Header, now time.Time) (UserSessionData, boo
 	realIP := h.Get(HeaderRealIP)
 	tokenExpireRaw := h.Get(HeaderTokenExpireTime)
 
-	if !isValidUUIDv7(userID) {
+	if !domainuuid.IsValidV7(userID) {
 		return UserSessionData{}, false
 	}
 	if deviceID == "" {
@@ -186,17 +186,6 @@ func BuildSessionFromHeaders(h http.Header, now time.Time) (UserSessionData, boo
 		RealIP:          realIP,
 		TokenExpireTime: tokenExpire,
 	}, true
-}
-
-// isValidUUIDv7 reports whether s parses as a UUID whose version is 7.
-// Mirrors the existing validation pattern used elsewhere in the repo
-// (uuid.Parse + Version()==7).
-func isValidUUIDv7(s string) bool {
-	if s == "" {
-		return false
-	}
-	id, err := uuid.Parse(s)
-	return err == nil && id.Version() == 7
 }
 
 // isValidRole reports whether role is exactly one of the two accepted

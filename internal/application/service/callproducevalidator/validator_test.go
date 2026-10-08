@@ -23,6 +23,15 @@ func validPayload() call.ProducePayload {
 	}
 }
 
+// Only the canonical lowercase form matches the stored call room key.
+func TestUnit_UppercaseCallRoomID_Rejected(t *testing.T) {
+	p := validPayload()
+	p.CallRoomID = "018F1234-5678-7890-ABCD-EF1234567890"
+	err := callproducevalidator.NewService().Validate(p)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "callRoomId")
+}
+
 func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	svc := callproducevalidator.NewService()
 
@@ -36,14 +45,6 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 			payload: func() call.ProducePayload {
 				p := validPayload()
 				p.Kind = call.MediaKindVideo
-				return p
-			}(),
-		},
-		{
-			name: "uppercase_hex_room_id",
-			payload: func() call.ProducePayload {
-				p := validPayload()
-				p.CallRoomID = "018F1234-5678-7890-ABCD-EF1234567890"
 				return p
 			}(),
 		},

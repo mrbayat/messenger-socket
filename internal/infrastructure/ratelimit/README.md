@@ -139,7 +139,8 @@ fail-opens are **sampled** in logs to avoid floods under abuse/outage.
 
 Per-event rules map onto real event constants in
 `cmd/gateway/providers.go:provideRateLimitRegistry` — add an override by
-adding one map entry there.
+adding one map entry there. Every registered handler's event must have an
+entry: startup fails otherwise, so a new handler cannot ship unlimited.
 
 ## Wiring (matches the composition root)
 
@@ -148,13 +149,14 @@ components:
 
 ```go
 rateLimitConfig := config.RateLimitCfg(configConfig)
+rateLimitRegistry, err := provideRateLimitRegistry(rateLimitConfig, v2) // v2 = registrars
+// ... error/cleanup chain ...
 rateLimitStore, cleanup9, err := ratelimitinfra.NewRedisTokenBucketStore(
     ctx, redisConfig, rateLimitConfig.KeyTTL, rateLimitConfig.L2Timeout)
 // ... error/cleanup chain ...
 rateLimitLeaseCache := ratelimitinfra.NewInMemoryLeaseCache(
     rateLimitConfig.LeaseTTL, rateLimitConfig.L1MaxKeys, rateLimitConfig.L1SweepInterval)
 rateLimitMetrics  := ratelimitinfra.NewAtomicMetrics()
-rateLimitRegistry := provideRateLimitRegistry(rateLimitConfig)
 rateLimitTiered   := ratelimitinfra.NewTieredRateLimiter(
     rateLimitRegistry, rateLimitLeaseCache, rateLimitStore, rateLimitMetrics, rateLimitConfig.LeaseBatch)
 rateLimitService  := ratelimitapp.NewService(

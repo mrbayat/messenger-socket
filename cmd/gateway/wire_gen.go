@@ -539,6 +539,18 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	deviceOfflineSubject := provideDeviceOfflineSubject(natsConfig)
 	disconnectService := disconnect.NewService(socketSessionStore, routingModule.Deregister, natsClient, deviceOfflineSubject, adminonlinedeviceService)
 	rateLimitConfig := config.RateLimitCfg(configConfig)
+	rateLimitRegistry, err := provideRateLimitRegistry(rateLimitConfig, v2)
+	if err != nil {
+		cleanup8()
+		cleanupRouting()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
 	rateLimitStore, cleanup9, err := ratelimitinfra.NewRedisTokenBucketStore(ctx, redisConfig, rateLimitConfig.KeyTTL, rateLimitConfig.L2Timeout)
 	if err != nil {
 		cleanup8()
@@ -553,7 +565,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	}
 	rateLimitLeaseCache := ratelimitinfra.NewInMemoryLeaseCache(rateLimitConfig.LeaseTTL, rateLimitConfig.L1MaxKeys, rateLimitConfig.L1SweepInterval)
 	rateLimitMetrics := ratelimitinfra.NewAtomicMetrics()
-	rateLimitRegistry := provideRateLimitRegistry(rateLimitConfig)
 	rateLimitTiered := ratelimitinfra.NewTieredRateLimiter(rateLimitRegistry, rateLimitLeaseCache, rateLimitStore, rateLimitMetrics, rateLimitConfig.LeaseBatch)
 	rateLimitService := ratelimitapp.NewService(rateLimitTiered, rateLimitMetrics, rateLimitConfig.Enabled, rateLimitConfig.DenyLogSampleN, rateLimitConfig.FailOpenLogSampleN)
 	mainApp := &app{

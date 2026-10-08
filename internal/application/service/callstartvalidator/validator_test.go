@@ -44,6 +44,15 @@ func validPayload() call.StartCallPayload {
 	}
 }
 
+// Only the canonical lowercase form matches stored user keys.
+func TestUnit_UppercaseCalleeID_Rejected(t *testing.T) {
+	p := validPayload()
+	p.CalleeID = "018F1234-5678-7890-ABCD-EF1234567890"
+	err := callstartvalidator.NewService().Validate(p)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "calleeId")
+}
+
 func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	svc := callstartvalidator.NewService()
 
@@ -66,14 +75,6 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 			payload: func() call.StartCallPayload {
 				p := validPayload()
 				p.Envelopes = envelopes(call.MaxEnvelopesPerCallStart)
-				return p
-			}(),
-		},
-		{
-			name: "uppercase_hex_callee_id",
-			payload: func() call.StartCallPayload {
-				p := validPayload()
-				p.CalleeID = "018F1234-5678-7890-ABCD-EF1234567890"
 				return p
 			}(),
 		},

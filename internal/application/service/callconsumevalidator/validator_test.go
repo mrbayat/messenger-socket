@@ -22,6 +22,15 @@ func validPayload() call.ConsumePayload {
 	}
 }
 
+// Only the canonical lowercase form matches the stored call room key.
+func TestUnit_UppercaseCallRoomID_Rejected(t *testing.T) {
+	p := validPayload()
+	p.CallRoomID = "018F1234-5678-7890-ABCD-EF1234567890"
+	err := callconsumevalidator.NewService().Validate(p)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "callRoomId")
+}
+
 func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 	svc := callconsumevalidator.NewService()
 
@@ -30,11 +39,6 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 		payload call.ConsumePayload
 	}{
 		{"baseline", validPayload()},
-		{"uppercase_hex_room_id", func() call.ConsumePayload {
-			p := validPayload()
-			p.CallRoomID = "018F1234-5678-7890-ABCD-EF1234567890"
-			return p
-		}()},
 		{"padded_whitespace_room_id", func() call.ConsumePayload {
 			p := validPayload()
 			p.CallRoomID = "  " + validCallRoomID + "  "

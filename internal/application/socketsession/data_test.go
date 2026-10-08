@@ -3,6 +3,7 @@ package socketsession
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -64,6 +65,9 @@ func TestHasValidIdentity(t *testing.T) {
 		{"empty userID", func(d *UserSessionData) { d.UserID = "" }},
 		{"non-uuid userID", func(d *UserSessionData) { d.UserID = "not-a-uuid" }},
 		{"uuid v4 userID", func(d *UserSessionData) { d.UserID = uuid.NewString() }}, // v4, not v7
+		{"uppercase userID", func(d *UserSessionData) { d.UserID = strings.ToUpper(d.UserID) }},
+		{"urn userID", func(d *UserSessionData) { d.UserID = "urn:uuid:" + d.UserID }},
+		{"braced userID", func(d *UserSessionData) { d.UserID = "{" + d.UserID + "}" }},
 		{"empty deviceID", func(d *UserSessionData) { d.DeviceID = "" }},
 		{"invalid role", func(d *UserSessionData) { d.Role = "root" }},
 		{"invalid platform", func(d *UserSessionData) { d.Platform = "iOS" }},
@@ -145,6 +149,8 @@ func TestBuildSessionFromHeaders_Invalid(t *testing.T) {
 	}{
 		{"missing userID", func(h http.Header) { h.Del(HeaderUserID) }},
 		{"invalid userID", func(h http.Header) { h.Set(HeaderUserID, "bad") }},
+		{"uppercase userID", func(h http.Header) { h.Set(HeaderUserID, strings.ToUpper(validUUID)) }},
+		{"urn userID", func(h http.Header) { h.Set(HeaderUserID, "urn:uuid:"+validUUID) }},
 		{"missing deviceID", func(h http.Header) { h.Del(HeaderDeviceID) }},
 		{"invalid role", func(h http.Header) { h.Set(HeaderUserRole, "root") }},
 		{"invalid platform", func(h http.Header) { h.Set(HeaderPlatformID, "iOS") }},

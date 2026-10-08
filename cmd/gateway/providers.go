@@ -330,7 +330,9 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 // registry keys reference the shared event.* constants and can never drift
 // from the .On(...) registrations. Unlisted (non-inbound / unknown) events
 // fall to the default rule (pass-through when DefaultCapacity is 0).
-func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Registry {
+// Startup fails if any registered handler's event has no explicit rule,
+// so a new handler cannot silently run unlimited.
+func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketiohandler.Registrar) (ratelimitdomain.Registry, error) {
 	ipm := cfg.IPMultiplier
 	rule := func(capacity, refill float64, cost int) ratelimitdomain.Rule {
 		return ratelimitdomain.Rule{Capacity: capacity, RefillPerSec: refill, Cost: cost, IPMultiplier: ipm}
@@ -370,7 +372,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		event.UserPresenceUpdate:        signal,
 		event.UserPresenceContacts:      read, // batch ResolveMany — treated as an expensive read
 		event.Heartbeat:                 signal,
-
+		event.AppState:                  signal, // publishes to NATS on every event
 		// Expensive reads (cache + gRPC).
 		event.GetMyDevices:     read,
 		event.GetUserDevices:   read,
@@ -396,6 +398,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		// Call / WebRTC signaling.
 		event.CallStart:              callInit,
 		event.CallRejected:           room,
+		event.CallRingingAccepted:    room,
 		event.CallAccept:             room,
 		event.CallJoinWithWebRTC:     room,
 		event.CallLeaved:             room,
@@ -410,8 +413,25 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig) ratelimitdomain.Regist
 		event.CallReconnected:        callSignal,
 	}
 
+	if err := checkRateLimitCoverage(rules, registrars); err != nil {
+		return nil, err
+	}
+
 	defaultRule := rule(cfg.DefaultCapacity, cfg.DefaultRefillPerSec, 1)
-	return ratelimitdomain.NewMapRegistry(rules, defaultRule)
+	return ratelimitdomain.NewMapRegistry(rules, defaultRule), nil
+}
+
+func checkRateLimitCoverage(rules map[string]ratelimitdomain.Rule, registrars []socketiohandler.Registrar) error {
+	var missing []string
+	for _, r := range registrars {
+		if _, ok := rules[r.Event()]; !ok {
+			missing = append(missing, r.Event())
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("rate limit registry: no rule for inbound events %v", missing)
+	}
+	return nil
 }
 
 // provideWireTransformerRegistry constructs the Phase 3 replay
