@@ -22,7 +22,6 @@ package devicesync
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"socket-gateway-service/internal/application/response"
@@ -100,7 +99,6 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 		"lastDeviceEventSeq", lastDeviceEventSeq,
 		"count", len(batch.Events),
 	)
-	fmt.Println(">>>>>>>>>>>", "deviceID:", deviceID, "lastDeviceEventSeq : ", lastDeviceEventSeq, "batch : ", batch)
 	s.emitBatch(ctx, socketID, deviceID, lastDeviceEventSeq, batch)
 	return nil
 }

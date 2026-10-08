@@ -122,6 +122,21 @@ func Install(
 	)
 
 	io.Of("/", nil).On("connection", func(args ...any) {
+		var s *socket.Socket
+		// A panic mid-setup may leave the socket without its auth guard
+		// or listeners, so the socket is dropped rather than kept.
+		defer func() {
+			if r := recover(); r != nil {
+				var sid string
+				if s != nil {
+					sid = string(s.Id())
+				}
+				logPanic("connection", sid, "connection", r)
+				if s != nil {
+					s.Disconnect(true)
+				}
+			}
+		}()
 		s, ok := args[0].(*socket.Socket)
 		if !ok {
 			slog.Warn("socketio connection arg not *socket.Socket",
@@ -178,6 +193,26 @@ func Install(
 		// acceptable noise.
 		s.Use(func(evtArgs []any, next func(error)) {
 			var eventName string
+			// Middlewares and OnAny run synchronously on the library's
+			// packet goroutine, and later middlewares (rate limiter) run
+			// inside this one's next(nil) — so this recover also covers
+			// them. next is called at most once: only if the panic came
+			// before this middleware decided.
+			nextCalled := false
+			proceed := next
+			next = func(err error) {
+				nextCalled = true
+				proceed(err)
+			}
+			defer func() {
+				if r := recover(); r != nil {
+					logPanic("middleware", socketID, eventName, r)
+					_ = errResponder.EmitInternalError(context.Background(), socketID)
+					if !nextCalled {
+						proceed(errMiddlewarePanic)
+					}
+				}
+			}()
 			if len(evtArgs) > 0 {
 				if name, ok := evtArgs[0].(string); ok {
 					eventName = name
@@ -269,6 +304,11 @@ func Install(
 		// cleanup is reusable across both). socketID is captured
 		// at the top of this connection callback (reused here).
 		s.On("disconnect", func(reasonArgs ...any) {
+			defer func() {
+				if r := recover(); r != nil {
+					logPanic("disconnect", socketID, "disconnect", r)
+				}
+			}()
 			var reason string
 			if len(reasonArgs) > 0 {
 				reason = fmt.Sprint(reasonArgs[0])
@@ -286,8 +326,16 @@ func Install(
 			// to run first, Handle's Get would return
 			// (zero, false) and the cleanup would silently
 			// no-op — no deregister, no device-offline publish.
-			// Keep Handle ABOVE Delete.
-			disconnectHandler.Handle(socketID)
+			// Keep Handle ABOVE Delete. A panic in Handle must not
+			// skip Delete (the store would leak the entry).
+			func() {
+				defer func() {
+					if r := recover(); r != nil {
+						logPanic("disconnect", socketID, "disconnect", r)
+					}
+				}()
+				disconnectHandler.Handle(socketID)
+			}()
 			sessionStore.Delete(socketID)
 		})
 
@@ -298,6 +346,7 @@ func Install(
 				logkit.Component("socketio"),
 			)
 			r.Bind(s)
+			protectListeners(s, r.Event(), socketID, errResponder)
 		}
 
 		// NOT_FOUND hook. OnAny fires for every inbound event on
@@ -307,6 +356,18 @@ func Install(
 		// Node.js Socket.IO semantics. (Reusing the socketID
 		// captured above for the disconnect hook.)
 		s.OnAny(func(evtArgs ...any) {
+			// Runs before the event's own listener on the same packet
+			// goroutine; a recovered panic is logged only, and the event
+			// still dispatches normally.
+			defer func() {
+				if r := recover(); r != nil {
+					var name string
+					if len(evtArgs) > 0 {
+						name, _ = evtArgs[0].(string)
+					}
+					logPanic("onany", socketID, name, r)
+				}
+			}()
 			if len(evtArgs) == 0 {
 				slog.DebugContext(context.Background(), "OnAny empty args",
 					slog.String("socket_id", socketID),

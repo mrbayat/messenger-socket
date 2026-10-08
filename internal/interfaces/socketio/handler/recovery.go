@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 
 	"github.com/matfagroup/otelkit/logkit"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -63,13 +64,11 @@ type HandlerFunc func(ctx context.Context, socketID string, args []any) error
 // site. It does not affect the wire-level event emitted: that is
 // fixed by domain contract to INTERNAL_SERVER_ERROR.
 //
-// TODO(consistency): apply this wrapper to every event handler
-// in the registry — CHAT_JOIN, CHAT_LEAVE, CHAT_TYPING_START,
-// CHAT_TYPING_END, USER_PRESENCE_UPDATE, HEARTBEAT. Today only
-// DIRECT_MESSAGE_SEND is wrapped (the spec's primary scope) and
-// the others retain their phase-original "best-effort closure"
-// shape. The fix is mechanical: extract their closure bodies into
-// methods returning error and apply WithErrorRecovery in Bind.
+// Install applies this wrapper's panic path to EVERY registrar's
+// listeners (protectListeners), so panic safety does not depend on a
+// handler opting in. Mapping a returned error to INTERNAL_SERVER_ERROR
+// stays opt-in: handlers that call WithErrorRecovery in Bind get it;
+// the rest (e.g. CHAT_JOIN, HEARTBEAT) keep discarding their errors.
 func WithErrorRecovery(
 	inner HandlerFunc,
 	responder domainsocketio.SocketErrorResponder,
@@ -82,6 +81,7 @@ func WithErrorRecovery(
 					slog.String("event", eventName),
 					slog.String("socket_id", socketID),
 					slog.Any("panic", r),
+					slog.String("stack", string(debug.Stack())),
 					logkit.Component("socketio"),
 				)
 				if emitErr := responder.EmitInternalError(ctx, socketID); emitErr != nil {
