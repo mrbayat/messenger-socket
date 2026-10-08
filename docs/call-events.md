@@ -212,7 +212,7 @@ same media steps**.
 1.  Caller  → call:start
               ← call:ringing          { callRoomId }
     Callee  ← call:incoming           { deviceEventSeq, callRoomId, callerId, callerDeviceId,
-                                        callerDisplayName, callType, ciphertext }
+                                        callerDisplayName, callType, ciphertext, timestamp }
 
 2.  Callee  → call:ringing:accepted   { callRoomId }     (optional, UI picked up the ring)
     Caller  ← call:ringing:accepted   { callRoomId }
@@ -592,13 +592,16 @@ validation → `BAD_REQUEST`.
   "callerDeviceId": "...",
   "callerDisplayName": "...",
   "callType": "VOICE",
-  "ciphertext": "base64..."
+  "ciphertext": "base64...",
+  "timestamp": 1791387052192
 }
 ```
 
-`callerDisplayName` is `session.DisplayName`. Absent on purpose: `chatType`,
-timestamp. Replay delivers the same shape, possibly long after the call
-ended — the client checks `call:status` for `callRoomId` before ringing.
+`callerDisplayName` is `session.DisplayName`. `timestamp` is the server time
+of `call:start` (Unix ms). Absent on purpose: `chatType`. Replay delivers the
+same shape, possibly long after the call ended — the client can treat an old
+`timestamp` as a missed call and checks `call:status` for `callRoomId` before
+ringing a recent one.
 
 **Failures**
 
@@ -1369,7 +1372,7 @@ and swallowed.
 | Event | JSON |
 | --- | --- |
 | `call:ringing` | `{ callRoomId }` |
-| `call:incoming` | `{ deviceEventSeq, callRoomId, callerId, callerDeviceId, callerDisplayName, callType, ciphertext }` (persisted; replayed) |
+| `call:incoming` | `{ deviceEventSeq, callRoomId, callerId, callerDeviceId, callerDisplayName, callType, ciphertext, timestamp }` (persisted; replayed) |
 | `call:ringing:accepted` | `{ callRoomId }` |
 | `call:rejected` (decline) | `{ callRoomId }` |
 | `call:busy` (blocked / occupied) | `{ calleeId }` |

@@ -148,6 +148,8 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			ContactsMaxPhoneNumbers: c.Identify.ContactsMaxPhoneNumbers,
 
 			DirectMessageEditWindowMinutes: c.Identify.DirectMessageEditWindowMinutes,
+
+			CallIncomingMissedAfterMinutes: c.Identify.CallIncomingMissedAfterMinutes,
 		},
 		Auth: infracfg.AuthConfig{
 			AccessTokenExpiryGracePeriod: c.Auth.AccessTokenExpiryGracePeriod.Duration(),

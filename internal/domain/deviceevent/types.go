@@ -409,7 +409,9 @@ type UserSyncContactsPayload struct {
 
 // CallIncomingPayload is the INTERNAL per-device body for
 // EventTypeCallIncoming. Holds every call:incoming wire field except
-// deviceEventSeq; only Ciphertext varies per device.
+// deviceEventSeq; only Ciphertext varies per device. Timestamp is the
+// server time of CALL_START (Unix ms); rows persisted before it existed
+// decode it as 0.
 type CallIncomingPayload struct {
 	CallRoomID        string `json:"callRoomId"`
 	CallerID          string `json:"callerId"`
@@ -417,6 +419,7 @@ type CallIncomingPayload struct {
 	CallerDisplayName string `json:"callerDisplayName"`
 	CallType          string `json:"callType"`
 	Ciphertext        string `json:"ciphertext"`
+	Timestamp         int64  `json:"timestamp"`
 }
 
 // UserSyncContact is one contact entry inside UserSyncContactsPayload.

@@ -147,6 +147,9 @@ Roles on the wire:
       },
       "chat": {
         "directMessageEditWindowMinutes": 30
+      },
+      "call": {
+        "incomingMissedAfterMinutes": 60
       }
     },
     "devices": ["<otherDeviceId>"],
@@ -169,6 +172,9 @@ Roles on the wire:
 - `config.chat.directMessageEditWindowMinutes`: a DIRECT message can be
   edited by its sender only within this many minutes after it was sent.
   Hide the "Edit" action once the window has passed.
+- `config.call.incomingMissedAfterMinutes`: a `call:incoming` received in
+  `DEVICE_EVENT_BATCH` whose `timestamp` is older than this many minutes
+  is shown as a missed call directly, without asking `call:status`.
 
 If the server is ahead of your cursor it then emits an unsolicited
 `DEVICE_EVENT_BATCH`. Apply those events, then paginate with
@@ -745,14 +751,17 @@ Note the envelope key: **`receiverDeviceID`** (capital `ID`).
   "callerDeviceId": "…",
   "callerDisplayName": "…",
   "callType": "VOICE",
-  "ciphertext": "…"
+  "ciphertext": "…",
+  "timestamp": 1791387052192
 }
 ```
 
 `call:incoming` is a persisted device event: track `deviceEventSeq` like
-any other device event. A device that was offline receives it on replay
-after reconnect, possibly after the call ended — call `call:status` with
-`callRoomId` and ring only if the call is still active.
+any other device event. `timestamp` is when the call was started (server
+time, Unix ms). A device that was offline receives it on replay after
+reconnect, possibly after the call ended — use `timestamp` to show an old
+call as missed, and for a recent one call `call:status` with `callRoomId`
+and ring only if the call is still active.
 
 If the callee has blocked the caller: **`call:busy`** `{ calleeId }`
 to the caller. No room is created. Do **not** tell the user they

@@ -93,6 +93,8 @@ type AckConfig struct {
 	ContactsMaxPhoneNumbers int
 
 	DirectMessageEditWindowMinutes int
+
+	CallIncomingMissedAfterMinutes int
 }
 
 // heartbeatIntervalWithJitterMs returns the env-configured base
@@ -142,13 +144,23 @@ type IdentifyAckChatConfig struct {
 	DirectMessageEditWindowMinutes int `json:"directMessageEditWindowMinutes"`
 }
 
+// IdentifyAckCallConfig is the call-feature config advertised on
+// IDENTIFY_ACK.config.call. IncomingMissedAfterMinutes is how many
+// minutes after a call started (call:incoming timestamp) the client
+// shows a replayed call:incoming as missed without asking call:status.
+type IdentifyAckCallConfig struct {
+	IncomingMissedAfterMinutes int `json:"incomingMissedAfterMinutes"`
+}
+
 // IdentifyAckConfig is the IDENTIFY_ACK config block. It namespaces the
 // socket protocol-tuning constants under a "socket" key, contacts-sync
-// limits under "contacts", and chat-feature config under "chat".
+// limits under "contacts", chat-feature config under "chat", and
+// call-feature config under "call".
 type IdentifyAckConfig struct {
 	Socket   IdentifyAckSocketConfig   `json:"socket"`
 	Contacts IdentifyAckContactsConfig `json:"contacts"`
 	Chat     IdentifyAckChatConfig     `json:"chat"`
+	Call     IdentifyAckCallConfig     `json:"call"`
 }
 
 type IdentifyAckMessageState struct {
@@ -170,6 +182,7 @@ type IdentifyAckMessageState struct {
 //	      socket: { ... },
 //	      contacts: { maxPhoneNumbers },
 //	      chat: { directMessageEditWindowMinutes },
+//	      call: { incomingMissedAfterMinutes },
 //	    },
 //	    devices: [...]
 //	  }
@@ -469,6 +482,9 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 				},
 				Chat: IdentifyAckChatConfig{
 					DirectMessageEditWindowMinutes: h.ackCfg.DirectMessageEditWindowMinutes,
+				},
+				Call: IdentifyAckCallConfig{
+					IncomingMissedAfterMinutes: h.ackCfg.CallIncomingMissedAfterMinutes,
 				},
 			},
 			Devices:       otherDevices,

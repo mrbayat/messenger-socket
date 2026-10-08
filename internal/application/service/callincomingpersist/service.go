@@ -46,6 +46,8 @@ type Input struct {
 	CallerDisplayName string
 	CallType          call.CallType
 	Envelopes         []call.CallStartEnvelope
+	// Timestamp is the server time of CALL_START (Unix ms).
+	Timestamp int64
 }
 
 // Persisted holds the callee targets stamped with their store-assigned
@@ -99,6 +101,7 @@ func (s *Service) Persist(ctx context.Context, in Input) (Persisted, error) {
 			CallerDisplayName: in.CallerDisplayName,
 			CallType:          string(in.CallType),
 			Ciphertext:        env.Ciphertext,
+			Timestamp:         in.Timestamp,
 		}
 		b, err := json.Marshal(payload)
 		if err != nil {

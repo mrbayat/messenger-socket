@@ -18,7 +18,8 @@ const WireEventCallIncoming = event.CallIncoming
 // server-assigned room id, caller identity from the authenticated
 // session, call medium, the device's own ciphertext, and
 // deviceEventSeq so the client can gap-detect and replay matches
-// realtime. No chatType, no timestamp.
+// realtime. Timestamp is the server time of CALL_START (Unix ms), so a
+// replayed call can be judged by age. No chatType.
 type CallIncomingWirePayload struct {
 	DeviceEventSeq    int64         `json:"deviceEventSeq"`
 	CallRoomID        string        `json:"callRoomId"`
@@ -27,12 +28,19 @@ type CallIncomingWirePayload struct {
 	CallerDisplayName string        `json:"callerDisplayName"`
 	CallType          call.CallType `json:"callType"`
 	Ciphertext        string        `json:"ciphertext"`
+	Timestamp         int64         `json:"timestamp"`
 }
 
 func toCallIncomingWirePayload(envelope deviceevent.DeviceEvent) any {
 	p, ok := envelope.Payload.(deviceevent.CallIncomingPayload)
 	if !ok {
 		return nil
+	}
+	// Rows persisted before payload Timestamp existed fall back to the
+	// row's created_at, written in the same CALL_START.
+	timestamp := p.Timestamp
+	if timestamp == 0 {
+		timestamp = envelope.CreatedAt
 	}
 	return response.Success(WireEventCallIncoming, CallIncomingWirePayload{
 		DeviceEventSeq:    envelope.DeviceSeq,
@@ -42,6 +50,7 @@ func toCallIncomingWirePayload(envelope deviceevent.DeviceEvent) any {
 		CallerDisplayName: p.CallerDisplayName,
 		CallType:          call.CallType(p.CallType),
 		Ciphertext:        p.Ciphertext,
+		Timestamp:         timestamp,
 	})
 }
 

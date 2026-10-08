@@ -180,6 +180,8 @@ type IdentifyAckConfig struct {
 	ContactsMaxPhoneNumbers int     `yaml:"contacts_max_phone_numbers"`
 
 	DirectMessageEditWindowMinutes int `yaml:"direct_message_edit_window_minutes"`
+
+	CallIncomingMissedAfterMinutes int `yaml:"call_incoming_missed_after_minutes"`
 }
 
 type AuthConfig struct {

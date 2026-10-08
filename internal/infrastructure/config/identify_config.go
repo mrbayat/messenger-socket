@@ -46,4 +46,11 @@ type IdentifyConfig struct {
 	// IDENTIFY_ACK.config.chat.directMessageEditWindowMinutes. Default
 	// 30. A non-positive value is soft-corrected to 30 by the provider.
 	DirectMessageEditWindowMinutes int `mapstructure:"IDENTIFY_DIRECT_MESSAGE_EDIT_WINDOW_MINUTES"`
+
+	// CallIncomingMissedAfterMinutes is how many minutes after a call
+	// started (call:incoming timestamp) the client shows a replayed
+	// call:incoming as missed without asking call:status. Advertised on
+	// IDENTIFY_ACK.config.call.incomingMissedAfterMinutes. Default 60. A
+	// non-positive value is soft-corrected to 60 by the provider.
+	CallIncomingMissedAfterMinutes int `mapstructure:"IDENTIFY_CALL_INCOMING_MISSED_AFTER_MINUTES"`
 }

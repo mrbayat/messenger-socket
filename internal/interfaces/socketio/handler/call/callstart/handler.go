@@ -50,6 +50,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/matfagroup/otelkit/logkit"
 
@@ -257,6 +258,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 			CallerDisplayName: session.DisplayName,
 			CallType:          payload.CallType,
 			Envelopes:         payload.Envelopes,
+			Timestamp:         time.Now().UnixMilli(),
 		})
 		if err != nil {
 			return fmt.Errorf("call-start: persist call:incoming: %w", err)

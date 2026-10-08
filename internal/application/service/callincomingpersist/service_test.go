@@ -97,6 +97,7 @@ func input(envelopes ...call.CallStartEnvelope) callincomingpersist.Input {
 		CallerDisplayName: "Ada",
 		CallType:          call.CallTypeVideo,
 		Envelopes:         envelopes,
+		Timestamp:         1700000000000,
 	}
 }
 
@@ -128,6 +129,7 @@ func TestPersistAndEmit_OneRowPerReceiverDevice(t *testing.T) {
 			CallerDisplayName: "Ada",
 			CallType:          "VIDEO",
 			Ciphertext:        want.ct,
+			Timestamp:         1700000000000,
 		}, payload)
 	}
 
@@ -149,6 +151,7 @@ func TestPersistAndEmit_OneRowPerReceiverDevice(t *testing.T) {
 		"callerDisplayName": "Ada",
 		"callType":          "VIDEO",
 		"ciphertext":        "ct-b",
+		"timestamp":         float64(1700000000000),
 	}, wire["data"])
 	assert.Equal(t, float64(100), router.wires["dev-a"]["data"].(map[string]any)["deviceEventSeq"])
 }
@@ -212,6 +215,7 @@ func TestWireMappings_ReplayMatchesRealtime(t *testing.T) {
 		CallerDisplayName: "Ada",
 		CallType:          "VOICE",
 		Ciphertext:        "ct",
+		Timestamp:         1700000000000,
 	})
 	require.NoError(t, err)
 
@@ -230,6 +234,7 @@ func TestWireMappings_ReplayMatchesRealtime(t *testing.T) {
 				"callerDisplayName": "Ada",
 				"callType":          "VOICE",
 				"ciphertext":        "ct",
+				"timestamp":         float64(1700000000000),
 			}, wire["data"])
 
 			_, err = m.DecodePayload([]byte("not-json"))
@@ -237,4 +242,13 @@ func TestWireMappings_ReplayMatchesRealtime(t *testing.T) {
 			assert.Nil(t, m.Transformer(deviceevent.DeviceEvent{Payload: 123}))
 		})
 	}
+}
+
+func TestTransformer_RowWithoutTimestamp_FallsBackToCreatedAt(t *testing.T) {
+	m := callincomingpersist.WireMappings()[0]
+	decoded, err := m.DecodePayload([]byte(`{"callRoomId":"room-1","ciphertext":"ct"}`))
+	require.NoError(t, err)
+
+	wire := toMap(m.Transformer(deviceevent.DeviceEvent{DeviceSeq: 3, Payload: decoded, CreatedAt: 1690000000000}))
+	assert.Equal(t, float64(1690000000000), wire["data"].(map[string]any)["timestamp"])
 }
