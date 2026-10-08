@@ -24,11 +24,13 @@
 //
 //  6. Generate the server-side callRoomId (UUIDv7).
 //
-//  7. BEFORE notifying anyone, concurrently: persist the call state in
-//     Redis (with TTL) — so any follow-up event the caller fires on
-//     receiving CALL_RINGING can find the room — and persist one
-//     CALL_INCOMING row per envelope receiverDeviceID in the
-//     DeviceEventStore (one AppendBatch, store-assigned seqs).
+//  7. BEFORE notifying anyone: persist the call state and the caller's
+//     member record in Redis concurrently (with TTL) — so any follow-up
+//     event the caller fires on receiving CALL_RINGING can find the
+//     room — and only THEN persist one CALL_INCOMING row per envelope
+//     receiverDeviceID in the DeviceEventStore (one AppendBatch,
+//     store-assigned seqs). A failed Redis write therefore never leaves
+//     a durable row that replays a call that does not exist.
 //
 //  8. Emit CALL_RINGING to the CALLER socket.
 //
@@ -230,8 +232,10 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// notifying anyone — so a follow-up event the caller fires on
 	// receiving CALL_RINGING can resolve the room, and a ringing caller
 	// means every callee device can get CALL_INCOMING (live or replay).
-	// The three writes are INDEPENDENT and run concurrently (errgroup);
-	// any error aborts the flow (no emits) via the recovery wrapper.
+	// The two Redis writes run concurrently; CALL_INCOMING is persisted
+	// only after both succeed, because its rows are durable and would
+	// otherwise be replayed for a call that was never created. Any error
+	// aborts the flow (no emits) via the recovery wrapper.
 	callData := call.CallSignalingData{
 		CallerID:       callerUserID,
 		CallerDeviceID: session.DeviceID,
@@ -241,7 +245,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		Status:         call.CallStatusPending,
 		Envelopes:      payload.Envelopes,
 	}
-	var incoming callincomingpersist.Persisted
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() error {
 		return h.callState.CreateCall(gctx, callRoomID, callData)
@@ -249,25 +252,22 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	g.Go(func() error {
 		return h.callState.AddCallMember(gctx, callRoomID, session.DeviceID, callerUserID)
 	})
-	g.Go(func() error {
-		persisted, err := h.incoming.Persist(gctx, callincomingpersist.Input{
-			CallRoomID:        callRoomID,
-			CalleeID:          calleeID,
-			CallerID:          callerUserID,
-			CallerDeviceID:    session.DeviceID,
-			CallerDisplayName: session.DisplayName,
-			CallType:          payload.CallType,
-			Envelopes:         payload.Envelopes,
-			Timestamp:         time.Now().UnixMilli(),
-		})
-		if err != nil {
-			return fmt.Errorf("call-start: persist call:incoming: %w", err)
-		}
-		incoming = persisted
-		return nil
-	})
 	if err := g.Wait(); err != nil {
 		return err
+	}
+
+	incoming, err := h.incoming.Persist(ctx, callincomingpersist.Input{
+		CallRoomID:        callRoomID,
+		CalleeID:          calleeID,
+		CallerID:          callerUserID,
+		CallerDeviceID:    session.DeviceID,
+		CallerDisplayName: session.DisplayName,
+		CallType:          payload.CallType,
+		Envelopes:         payload.Envelopes,
+		Timestamp:         time.Now().UnixMilli(),
+	})
+	if err != nil {
+		return fmt.Errorf("call-start: persist call:incoming: %w", err)
 	}
 
 	// CALL_RINGING → caller socket only. The caller already knows

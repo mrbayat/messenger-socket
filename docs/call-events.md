@@ -564,13 +564,18 @@ validation → `BAD_REQUEST`.
 
    Transport error → `INTERNAL_SERVER_ERROR` (fail closed).
 4. Generate `callRoomId` (UUIDv7).
-5. Concurrent: `CreateCall` + `AddCallMember(caller device)` + persist one
+5. Concurrent: `CreateCall` + `AddCallMember(caller device)`. Only after
+   both succeed, persist one
    row per distinct envelope `receiverDeviceID` in the DeviceEventStore (one
    `AppendBatch`, `event_type` = `call:incoming:offline`, `user_id` = callee,
    idempotency key `{callRoomId}:{deviceId}:call:incoming:offline`). The
    stored name marks the row as the offline-delivery copy; the wire event is
    `call:incoming` realtime and `call:incoming:offline` on replay
-   (`DEVICE_EVENT_BATCH`). Any error aborts with no emits.
+   (`DEVICE_EVENT_BATCH`). Any error aborts with no emits. The ordering
+   means a failed Redis write never leaves a durable row that would replay
+   `call:incoming:offline` for a call that does not exist; a failed
+   `AppendBatch` after Redis succeeded only leaves an unreferenced
+   `call:room` that expires with its TTL.
 6. `call:ringing` to caller.
 7. `call:incoming` per persisted row, with its store-assigned `deviceEventSeq`
    (best-effort; an offline device gets it on replay after reconnect).
