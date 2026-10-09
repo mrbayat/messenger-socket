@@ -449,11 +449,9 @@ func socketLaneTable() lanes.Table {
 		event.ChatTypingStart:    lanes.Presence,
 		event.ChatTypingEnd:      lanes.Presence,
 
-		// Chat: send / edit / receipts / sync mutations / rooms.
+		// Chat: send / edit / sync mutations / rooms.
 		event.DirectMessageSend:                  lanes.Chat,
 		event.EditDirectMessage:                  lanes.Chat,
-		event.DirectMessageDeliveredAck:          lanes.Chat,
-		event.DirectMessageSeenAck:               lanes.Chat,
 		event.DirectMessageDeleteForMeSync:       lanes.Chat,
 		event.DirectMessageDeleteForEveryoneSync: lanes.Chat,
 		event.DirectMessageClearSync:             lanes.Chat,
@@ -462,6 +460,11 @@ func socketLaneTable() lanes.Table {
 		event.ArchiveChatSync:                    lanes.Chat,
 		event.ChatJoin:                           lanes.Chat,
 		event.ChatLeave:                          lanes.Chat,
+
+		// Direct-chat receipts: delivered and seen share one lane so their
+		// relative order is kept, apart from sends and edits.
+		event.DirectMessageDeliveredAck: lanes.Receipt,
+		event.DirectMessageSeenAck:      lanes.Receipt,
 
 		// Call / WebRTC signaling.
 		event.CallStart:              lanes.Call,

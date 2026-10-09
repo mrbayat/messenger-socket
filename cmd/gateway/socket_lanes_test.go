@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -45,6 +47,53 @@ func TestSocketLanes_Assignments(t *testing.T) {
 	assert.Equal(t, lanes.Default, table.LaneFor(event.AccessTokenResume))
 	assert.Equal(t, lanes.Default, table.LaneFor("unknown:event"))
 }
+
+func TestSocketLanes_ReceiptLaneHoldsOnlyDirectChatReceipts(t *testing.T) {
+	receipts := map[string]bool{event.DirectMessageDeliveredAck: true, event.DirectMessageSeenAck: true}
+	for ev, l := range socketLaneTable() {
+		if receipts[ev] {
+			assert.Equalf(t, lanes.Receipt, l, "%s must be in the receipt lane", ev)
+		} else {
+			assert.NotEqualf(t, lanes.Receipt, l, "%s must not be in the receipt lane", ev)
+		}
+	}
+	for ev := range receipts {
+		_, ok := socketLaneTable()[ev]
+		assert.Truef(t, ok, "%s is mapped explicitly", ev)
+	}
+}
+
+func TestSocketLanes_BurstCheckLogsNoWarning(t *testing.T) {
+	var warnings []string
+	prev := slog.Default()
+	slog.SetDefault(slog.New(recordWarnings{&warnings}))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	registrars := productionRegistrars()
+	reg, err := provideRateLimitRegistry(testRateLimitConfig(), registrars)
+	require.NoError(t, err)
+	got, err := provideSocketLanes(testSocketIOLanesConfig(), reg, registrars)
+	require.NoError(t, err)
+	assert.Empty(t, warnings)
+	assert.Equal(t, 64, got.Config.CapacityFor(lanes.Receipt))
+
+	small := testSocketIOLanesConfig()
+	small.Lanes.QueueCapacityOverrides = map[string]int{"default": 256, "receipt": 8}
+	_, err = provideSocketLanes(small, reg, registrars)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"socket lane smaller than rate-limit burst", "socket lane smaller than rate-limit burst"}, warnings,
+		"one warning per receipt event when the lane is below the signal burst of 30")
+}
+
+type recordWarnings struct{ msgs *[]string }
+
+func (recordWarnings) Enabled(_ context.Context, l slog.Level) bool { return l >= slog.LevelWarn }
+func (r recordWarnings) Handle(_ context.Context, rec slog.Record) error {
+	*r.msgs = append(*r.msgs, rec.Message)
+	return nil
+}
+func (r recordWarnings) WithAttrs([]slog.Attr) slog.Handler { return r }
+func (r recordWarnings) WithGroup(string) slog.Handler      { return r }
 
 func TestSocketLanes_ConfigMapping(t *testing.T) {
 	got, err := provideSocketLanes(testSocketIOLanesConfig(), nil, nil)

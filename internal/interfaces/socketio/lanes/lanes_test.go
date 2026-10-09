@@ -414,7 +414,7 @@ func TestAbandonLimit_StuckDownstreamKeepsGoroutinesBounded(t *testing.T) {
 	peak = max(peak, runtime.NumGoroutine())
 
 	// Without the cap every lane would hold ~15 stuck handlers by now
-	// (sockets*4*15 = 12000 goroutines). With it, at most 2 per lane stay
+	// (sockets*len(All())*15 = 15000 goroutines). With it, at most 2 per lane stay
 	// running; the momentary peak may add one short-lived timeout callback
 	// per stuck handler and one OnAbandonLimit call per socket.
 	maxStuck := sockets * len(All()) * 2

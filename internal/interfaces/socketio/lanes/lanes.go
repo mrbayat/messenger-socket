@@ -44,6 +44,7 @@ type Lane uint8
 const (
 	Presence Lane = iota
 	Chat
+	Receipt
 	Call
 	Default
 
@@ -51,7 +52,7 @@ const (
 )
 
 // All lists every lane in index order.
-func All() []Lane { return []Lane{Presence, Chat, Call, Default} }
+func All() []Lane { return []Lane{Presence, Chat, Receipt, Call, Default} }
 
 func (l Lane) String() string {
 	switch l {
@@ -59,6 +60,8 @@ func (l Lane) String() string {
 		return "presence"
 	case Chat:
 		return "chat"
+	case Receipt:
+		return "receipt"
 	case Call:
 		return "call"
 	default:

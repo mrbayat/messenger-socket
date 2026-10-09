@@ -30,7 +30,7 @@ type SocketLanesConfig struct {
 	// QueueCapacity bounds each lane of each socket.
 	QueueCapacity int
 	// QueueCapacityOverrides replaces QueueCapacity per lane name
-	// (presence, chat, call, default).
+	// (presence, chat, receipt, call, default).
 	QueueCapacityOverrides map[string]int
 	// EventTimeout is how long a lane waits for one event before moving on.
 	EventTimeout time.Duration

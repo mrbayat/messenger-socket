@@ -85,7 +85,13 @@ func (a *panickyAuth) Validate(ctx context.Context, sid string) (socketsession.U
 
 type panickyLimiter struct{}
 
+// harnessLimited holds extra event names the harness limiter denies.
+var harnessLimited sync.Map
+
 func (panickyLimiter) Allow(_ context.Context, event, _, _ string) ratelimit.Decision {
+	if _, ok := harnessLimited.Load(event); ok {
+		return ratelimit.Deny(ratelimit.LimitedByUser, 0, 2*time.Second)
+	}
 	switch event {
 	case "boom-limiter":
 		panic("rate limiter exploded")
