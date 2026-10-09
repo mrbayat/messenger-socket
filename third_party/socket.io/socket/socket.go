@@ -122,6 +122,8 @@ type (
 		_anyOutgoingListeners *types.Slice[events.Listener]
 
 		canJoin atomic.Bool
+
+		eventRouter atomic.Pointer[EventRouter] // PATCH(ordered-lanes): see SetEventRouter
 	}
 )
 
@@ -1013,3 +1015,54 @@ func (s *Socket) newBroadcastOperator() *BroadcastOperator {
 	s.flags.Store(&BroadcastFlags{})
 	return NewBroadcastOperator(s.adapter, types.NewSet[Room](), types.NewSet(Room(s.id)), &flags)
 }
+
+// PATCH(ordered-lanes): EventRouter receives the args of every inbound EVENT
+// and BINARY_EVENT packet (with the ack callback appended last, exactly as
+// onevent builds them) on the connection's reader goroutine, in packet order.
+// It must not block; it owns running the event, normally via RunEvent.
+type EventRouter = func(s *Socket, args []any) // PATCH(ordered-lanes)
+
+// PATCH(ordered-lanes): SetEventRouter installs r for this socket; nil restores
+// the library's default asynchronous dispatch.
+func (s *Socket) SetEventRouter(r EventRouter) { // PATCH(ordered-lanes)
+	if r == nil { // PATCH(ordered-lanes)
+		s.eventRouter.Store(nil) // PATCH(ordered-lanes)
+		return                   // PATCH(ordered-lanes)
+	} // PATCH(ordered-lanes)
+	s.eventRouter.Store(&r) // PATCH(ordered-lanes)
+} // PATCH(ordered-lanes)
+
+// PATCH(ordered-lanes): routeEvent hands an event packet to the router, if any.
+func (s *Socket) routeEvent(packet *parser.Packet) bool { // PATCH(ordered-lanes)
+	r := s.eventRouter.Load() // PATCH(ordered-lanes)
+	if r == nil {             // PATCH(ordered-lanes)
+		return false // PATCH(ordered-lanes)
+	} // PATCH(ordered-lanes)
+	args := packet.Data.([]any) // PATCH(ordered-lanes)
+	if nil != packet.Id {       // PATCH(ordered-lanes)
+		args = append(args, s.ack(*packet.Id)) // PATCH(ordered-lanes)
+	} // PATCH(ordered-lanes)
+	(*r)(s, args) // PATCH(ordered-lanes)
+	return true   // PATCH(ordered-lanes)
+} // PATCH(ordered-lanes)
+
+// PATCH(ordered-lanes): RunEvent runs the OnAny listeners, the middleware chain
+// and the event listener synchronously on the calling goroutine. It is the
+// body of onevent + dispatch without the dispatch goroutine.
+func (s *Socket) RunEvent(args []any) { // PATCH(ordered-lanes)
+	socket_log.Debug("emitting event %v", args)      // PATCH(ordered-lanes)
+	for _, listener := range s._anyListeners.All() { // PATCH(ordered-lanes)
+		listener(args...) // PATCH(ordered-lanes)
+	} // PATCH(ordered-lanes)
+	s.run(args, func(err error) { // PATCH(ordered-lanes)
+		if err != nil { // PATCH(ordered-lanes)
+			s._onerror(err) // PATCH(ordered-lanes)
+			return          // PATCH(ordered-lanes)
+		} // PATCH(ordered-lanes)
+		if s.Connected() { // PATCH(ordered-lanes)
+			s.EmitUntyped(args[0].(string), args[1:]...) // PATCH(ordered-lanes)
+		} else { // PATCH(ordered-lanes)
+			socket_log.Debug("ignore packet received after disconnection") // PATCH(ordered-lanes)
+		} // PATCH(ordered-lanes)
+	}) // PATCH(ordered-lanes)
+} // PATCH(ordered-lanes)

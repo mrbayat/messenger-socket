@@ -213,6 +213,9 @@ func (c *Client) ondecoded(args ...any) {
 	if !ok && packet.Type == parser.CONNECT {
 		c.connect(namespace, authPayload)
 	} else if ok && packet.Type != parser.CONNECT && packet.Type != parser.CONNECT_ERROR {
+		if (packet.Type == parser.EVENT || packet.Type == parser.BINARY_EVENT) && socket.routeEvent(packet) { // PATCH(ordered-lanes)
+			return // PATCH(ordered-lanes)
+		} // PATCH(ordered-lanes)
 		go socket._onpacket(packet)
 	} else {
 		client_log.Debug("invalid state (packet type: %s)", packet.Type.String())
