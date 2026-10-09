@@ -3,7 +3,9 @@
 Status: **implemented.** Part I (§1–§13, Decisions) is the approved Phase 1
 analysis, kept as written; library line numbers there refer to upstream v2.5.0.
 Part II (§14 onward) describes what was built, the test and benchmark results,
-and the final report.
+and the final report. §30 moves direct-chat delivered/seen receipts from
+`chat` into a fifth lane, `receipt`; the sections it touched (§17–§19, §23,
+§26.5–§26.6, §27, §28) describe the five-lane state.
 
 Path prefixes used below (library sources are read from the Go module cache,
 `$GOMODCACHE = ~/go/pkg/mod`):
@@ -549,7 +551,8 @@ engine's `flushMu` and writable flag (`eio/engine/socket.go:509`).
 ## 17. Final lane mapping
 
 Defined in `cmd/gateway/providers.go:443` (`socketLaneTable`). This is the §9
-table exactly. Typing is in `presence` (Q6), and unmapped events go to
+table, except that the two direct-chat receipts moved from `chat` to
+`receipt` (§30). Typing is in `presence` (Q6), and unmapped events go to
 `default`. Startup fails if any registrar's event has no explicit lane
 (`TestSocketLanes_EveryProductionEventHasExplicitLane`,
 `TestSocketLanes_FailsStartupForEventWithoutLane`).
@@ -557,7 +560,8 @@ table exactly. Typing is in `presence` (Q6), and unmapped events go to
 | Lane | Events |
 |---|---|
 | `presence` | HEARTBEAT, app:state, user:presence:update, CHAT_TYPING_START, CHAT_TYPING_END |
-| `chat` | DIRECT_MESSAGE_SEND, EDIT_DIRECT_MESSAGE, delivered/seen ACKs, delete-for-me / delete-for-everyone / clear / delete-chat sync, PIN_CHAT_SYNC, ARCHIVE_CHAT_SYNC, CHAT_JOIN, CHAT_LEAVE (12) |
+| `chat` | DIRECT_MESSAGE_SEND, EDIT_DIRECT_MESSAGE, delete-for-me / delete-for-everyone / clear / delete-chat sync, PIN_CHAT_SYNC, ARCHIVE_CHAT_SYNC, CHAT_JOIN, CHAT_LEAVE (10) |
+| `receipt` | DIRECT_MESSAGE_DELIVERED_ACK, DIRECT_MESSAGE_SEEN_ACK (2) |
 | `call` | call:start, reject, ringing-accepted, accept, join-with-webrtc, connect-webrtc, restart-ice, produce, consume, set-preferred-layers, get-producers, mute-toggle, status, reconnected, call:leaved (15) |
 | `default` | IDENTIFY, auth:access-token:resume, device sync/next, get-my-devices, get-my-full-devices, get-user-devices, user presence contacts, all sync:device:bootstrap:* events, and any unknown event |
 
@@ -600,15 +604,16 @@ the socket (`close`).
 that something is really stuck (a handler not bounded by any deadline), not a
 slow but valid call.
 
-**Burst check** (`providers.go:506-560`): for every registrar, `provideSocketLanes`
+**Burst check** (`providers.go:547-563`): for every registrar, `provideSocketLanes`
 compares the rule's `capacity/cost` with its lane's capacity and logs
 `"socket lane smaller than rate-limit burst"` if it is larger. With the shipped
-config every lane passes: presence 30 ≤ 64, chat 30 ≤ 64, call 50 ≤ 64,
-default 200 ≤ 256. So no warning is logged.
+config every lane passes: presence 30 ≤ 64, chat 30 ≤ 64, receipt 30 ≤ 64,
+call 50 ≤ 64, default 200 ≤ 256. So no warning is logged
+(`TestSocketLanes_BurstCheckLogsNoWarning`).
 
 ## 19. Worker lifecycle and scaling
 
-- A `Set` holds 4 lanes. Each lane has a slice queue, a `head` index, and
+- A `Set` holds 5 lanes. Each lane has a slice queue, a `head` index, and
   `running`, `gated`, `closed` and `gen` fields under one small mutex. The mutex
   is never held while middleware, a handler, or I/O runs (`lanes.go:249-251`,
   `:487-520`).
@@ -618,14 +623,17 @@ default 200 ≤ 256. So no warning is logged.
   (`TestNoLostWakeup_*`).
 - **Gating:** lanes are created gated. Events received during connection setup
   are queued, and `Open()` at the end of setup starts them (`registrar.go:418-422`).
-- **Idle cost:** 0 goroutines. I measured it with a temporary test (since
-  deleted): 100,000 idle `Set`s took 100.8 MB of heap, about **1,008 B per
-  socket**, and added no goroutines.
+- **Idle cost:** 0 goroutines. `TestIdleLaneSetHeap`
+  (`bench/directmessage/bench_test.go`) creates 100,000 idle `Set`s: 86.4 MB
+  of heap, **864 B per socket** with 5 lanes, and no goroutines. The same
+  test at 97e313c (4 lanes) gave 736 B, so the `receipt` lane costs 128 B per
+  idle socket (§30). The 1,008 B reported earlier came from a different
+  temporary test and is not comparable.
 - **Active cost:** at most one goroutine per non-empty lane, plus abandoned
   handlers. At 1,000 sockets, the lanes-mode peak was 5–6k goroutines in every
   cell. That covers the client and server sides of 1,000 websockets plus the
   workers. With 100k sockets, the worker count is bounded by
-  `active lanes ≤ 4 × sockets`, and in practice by the number of sockets
+  `active lanes ≤ 5 × sockets`, and in practice by the number of sockets
   currently sending.
 - **Queue memory** is released once a drained queue grew beyond `releaseCap`
   (`popLocked`).
@@ -673,8 +681,9 @@ default 200 ≤ 256. So no warning is logged.
       - calls `Close` (drops the queue and cancels the socket context);
       - calls `Options.OnAbandonLimit`, which the gateway wires to
         `s.Disconnect(true)` (`handler/lanes.go`).
-  - Worst case per socket, in both modes: 2 stuck handlers per lane, so 8 in
-    total, released when those handlers return.
+  - Worst case per socket, in both modes: 2 stuck handlers per lane, so 10 in
+    total with 5 lanes (8 before the `receipt` lane), released when those
+    handlers return.
   - The cap does not remove the one overlap allowed after the *first*
     timeout: the next event runs alongside the first abandoned handler (Q2).
     Reject mode only guarantees that nothing more runs in that lane once the
@@ -684,7 +693,7 @@ default 200 ≤ 256. So no warning is logged.
   - Disconnect-driven abandonment never triggers the limit.
   - Tests:
     - `TestAbandonLimit_StuckDownstreamKeepsGoroutinesBounded` (`close`):
-      200 sockets, 4 lanes, handlers that never return, 20 ms timeout, 300 ms
+      200 sockets, every lane (`lanes.All()`, now 5), handlers that never return, 20 ms timeout, 300 ms
       flood. That would be about 15 stuck handlers per lane without the cap.
       It asserts:
       - the goroutine peak stays within 2 per lane plus 1 per socket;
@@ -792,7 +801,10 @@ for both middlewares. A future violation is bounded by `event_timeout`.
 
 ## 23. Metrics
 
-OTel instruments (`lanes/metrics.go:67-103`). The only attribute is `lane`.
+OTel instruments (`lanes/metrics.go:67-103`). The only attribute is `lane`,
+with values `presence`, `chat`, `receipt`, `call`, `default`
+(`lanes.go` `Lane.String`). The `receipt` lane added a label value, not an
+instrument.
 
 | Instrument | Type |
 |---|---|
@@ -1304,18 +1316,121 @@ env $B LANES_BENCH_ON_ABANDON_LIMIT=close  LANES_BENCH_EVENT_TIMEOUT=200ms /tmp/
   gets `overloaded` ACKs. That is the intended backpressure. FIFO was not
   weakened to improve these numbers.
 
-**Caveat (data-backed risk).** The `chat` lane also carries delivered/seen
-receipts (signal rule, burst 30, 20/s), edits, deletes and syncs. If downstream
-latency rises to about 50 ms while a client sends receipts at the signal rate,
-the combined chat-lane rate can exceed about 20/s, and waits will grow. Watch
-`socket_lane.wait{lane="chat"}` and `socket_lane.overflow{lane="chat"}`. If
-they grow, the data supports moving receipts to their own lane (a mapping
-change, `providers.go:443`). Do not drop FIFO.
+**Caveat (data-backed risk, now addressed).** The `chat` lane used to carry
+delivered/seen receipts (signal rule, burst 30, 20/s) together with sends.
+§26.6 measured it: at 50 ms downstream latency a full seen burst pushed send
+ACK p50 to about 2.4 s and overflowed the chat lane. Receipts now have their
+own lane (§30). The `chat` lane still carries edits, deletes and syncs; watch
+`socket_lane.wait{lane="chat"}` and `socket_lane.overflow{lane="chat"}`. Do
+not drop FIFO.
 
 **Bottleneck identification.** When a lane is saturated, wait ≫ handler time,
 so the limit is serialization behind the downstream call
 (`AppendBatch`), not middleware or the lane machinery. Per-event lane overhead
 is in the noise: lanes' handler p50 matches baseline's in unsaturated cells.
+
+### 26.6 Receipt lane: send wait under receipt bursts (§30)
+
+**Question:** does separating receipts reduce send wait under receipt bursts,
+without breaking ordering or adding meaningful memory?
+
+**Answer: yes.** Under a full seen burst, send ACK p99 fell from 151–403 ms
+to 93–105 ms at 10 ms latency, and p50 fell from about 2.4 s (with chat-lane
+overflow) to 51 ms at 50 ms latency. Every run had 0 reorders for sends and
+for receipts, and no socket was closed. Idle memory grows by 128 B per socket
+(736 → 864 B).
+
+**Setup** (`TestReceiptLaneScenarios`, `bench/directmessage/bench_test.go`):
+- The same server as §26, with the real `DIRECT_MESSAGE_SEEN_ACK` handler
+  added. Its Redis cursor check is a fake that sleeps for the *receipt
+  latency* and always reports "advanced"; the Kafka publisher is a no-op.
+- One socket sends `DIRECT_MESSAGE_SEND` at the `send` limit (burst 10, then
+  5/s) and, at the same time, `DIRECT_MESSAGE_SEEN_ACK` at the `signal` limit
+  (burst 30, then 20/s; `config.qa.yaml:210-215`). Each run lasts 5 s:
+  35 sends and 130 seen ACKs. The limiter itself is `nil`, as in §26; the
+  client paces at exactly the maximum the limits allow.
+- "before" maps the seen ACK to `chat` (the previous table), "after" to
+  `receipt`. The toggle is the bench's own lane table; there is no
+  production flag.
+- Receipt latency is the time to the handler's `DIRECT_MESSAGE_SEEN_ACK`
+  echo, which the handler emits before the cursor check
+  (`directmessageseenack/handler.go:100-111`). So it measures the lane wait
+  plus a little handler time; the cursor latency delays the *next* receipt.
+- Wait and max depth are per lane (a bench-only wrapper around
+  `RecordingMetrics`). Goroutines count both client and server (§26).
+- Apple M1 Pro, `GOMAXPROCS=10`. Background load during the run: a
+  virtual machine at about 84% of one core plus editor/browser processes.
+  `ps` showed no other test or benchmark running.
+
+Command (one run, 114.1 s):
+
+```
+LANES_BENCH=1 go test -run '^TestReceiptLaneScenarios$' -v -count=1 ./bench/directmessage/
+```
+
+Raw output (3 runs per scenario, modes interleaved; latencies in ms):
+
+| scenario | send latency | receipt latency | run | seen ACK lane | sends sent/acked | send ACK p50 | p95 | p99 | receipts sent/echoed | receipt p50 | p95 | p99 | chat wait p50 | p99 | receipt wait p50 | p99 | max depth chat/receipt | overflow | reorders send/receipt | closed | goroutines idle→peak |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A | 10ms | 10ms | 1 | chat (before) | 35/35 | 21.1 | 392.6 | 403.0 | 130/130 | 0.7 | 257.8 | 299.2 | 0.0 | 381.9 | – | – | 39/0 | 0 | 0/0 | false | 6→11 |
+| A | 10ms | 10ms | 1 | receipt (after) | 35/35 | 10.9 | 86.8 | 97.2 | 130/130 | 0.5 | 239.5 | 280.4 | 0.0 | 82.9 | 0.0 | 280.1 | 9/29 | 0 | 0/0 | false | 6→11 |
+| A | 10ms | 10ms | 2 | chat (before) | 35/35 | 20.9 | 227.8 | 265.3 | 130/130 | 0.6 | 330.7 | 381.9 | 0.0 | 381.7 | – | – | 39/0 | 0 | 0/0 | false | 6→11 |
+| A | 10ms | 10ms | 2 | receipt (after) | 35/35 | 10.9 | 82.7 | 93.1 | 130/130 | 0.6 | 238.4 | 281.0 | 0.0 | 82.6 | 0.0 | 280.0 | 9/29 | 0 | 0/0 | false | 6→11 |
+| A | 10ms | 10ms | 3 | chat (before) | 35/35 | 21.9 | 141.2 | 151.5 | 130/130 | 0.8 | 360.2 | 403.2 | 0.0 | 402.9 | – | – | 39/0 | 0 | 0/0 | false | 6→11 |
+| A | 10ms | 10ms | 3 | receipt (after) | 35/35 | 12.2 | 94.2 | 104.9 | 130/130 | 1.2 | 249.8 | 294.2 | 0.0 | 93.5 | 0.0 | 293.7 | 9/29 | 0 | 0/0 | false | 6→11 |
+| A | 50ms | 50ms | 1 | chat (before) | 35/34 | 2353.6 | 3212.5 | 3266.1 | 130/129 | 2407.6 | 3165.0 | 3218.9 | 2406.3 | 3218.6 | – | – | 64/0 | 2 | 0/0 | false | 6→12 |
+| A | 50ms | 50ms | 1 | receipt (after) | 35/35 | 51.4 | 406.4 | 456.4 | 130/130 | 1497.0 | 1539.2 | 1541.8 | 0.0 | 403.6 | 1496.5 | 1540.5 | 9/31 | 0 | 0/0 | false | 6→11 |
+| A | 50ms | 50ms | 2 | chat (before) | 35/34 | 2427.3 | 3288.5 | 3340.6 | 130/129 | 2430.9 | 3239.4 | 3293.8 | 2429.1 | 3293.0 | – | – | 64/0 | 2 | 0/0 | false | 6→13 |
+| A | 50ms | 50ms | 2 | receipt (after) | 35/35 | 53.4 | 405.7 | 455.9 | 130/130 | 1502.2 | 1548.0 | 1554.0 | 0.0 | 405.5 | 1499.5 | 1553.3 | 9/31 | 0 | 0/0 | false | 6→13 |
+| A | 50ms | 50ms | 3 | chat (before) | 35/33 | 2406.3 | 3117.2 | 3173.5 | 130/130 | 2410.1 | 3226.7 | 3229.6 | 2408.4 | 3228.2 | – | – | 64/0 | 2 | 0/0 | false | 6→11 |
+| A | 50ms | 50ms | 3 | receipt (after) | 35/35 | 51.1 | 402.7 | 453.6 | 130/130 | 1502.1 | 1540.7 | 1551.2 | 0.0 | 402.6 | 1501.7 | 1550.6 | 9/31 | 0 | 0/0 | false | 6→12 |
+| B | 50ms | 1ms | 1 | chat (before) | 35/35 | 53.7 | 430.5 | 480.9 | 130/130 | 2.3 | 555.3 | 561.1 | 1.6 | 560.8 | – | – | 39/0 | 0 | 0/0 | false | 6→13 |
+| B | 50ms | 1ms | 1 | receipt (after) | 35/35 | 51.5 | 403.7 | 454.1 | 130/130 | 0.6 | 27.1 | 33.1 | 0.0 | 403.4 | 0.0 | 32.5 | 9/29 | 0 | 0/0 | false | 6→12 |
+| B | 50ms | 1ms | 2 | chat (before) | 35/35 | 52.9 | 446.3 | 496.7 | 130/130 | 2.6 | 259.5 | 403.9 | 1.7 | 446.4 | – | – | 39/0 | 0 | 0/0 | false | 6→11 |
+| B | 50ms | 1ms | 2 | receipt (after) | 35/35 | 51.9 | 407.6 | 459.6 | 130/130 | 0.7 | 25.7 | 31.9 | 0.0 | 407.0 | 0.0 | 31.7 | 9/29 | 0 | 0/0 | false | 6→12 |
+| B | 50ms | 1ms | 3 | chat (before) | 35/35 | 54.7 | 433.6 | 483.6 | 130/130 | 3.3 | 485.9 | 540.7 | 1.5 | 540.4 | – | – | 39/0 | 0 | 0/0 | false | 6→13 |
+| B | 50ms | 1ms | 3 | receipt (after) | 35/35 | 51.3 | 403.0 | 453.4 | 130/130 | 0.6 | 26.3 | 32.0 | 0.0 | 402.9 | 0.0 | 31.8 | 9/29 | 0 | 0/0 | false | 6→11 |
+
+Idle heap (`TestIdleLaneSetHeap`, 100,000 idle `Set`s, 3 runs each, identical):
+
+| Tree | Lanes | Heap | Per socket | Goroutines |
+|---|---|---|---|---|
+| 97e313c (receipts in `chat`) | 4 | 73.6 MB | 736 B | 2→2 |
+| working tree (`receipt` lane) | 5 | 86.4 MB | 864 B | 2→2 |
+
+Summary (ranges over the 3 runs):
+
+| Scenario | Mode | Send ACK p50 / p99 (ms) | Receipt p50 / p99 (ms) | Chat wait p99 (ms) | Overflow | Reorders |
+|---|---|---|---|---|---|---|
+| A, 10 ms / 10 ms | before | 20.9–21.9 / 151.5–403.0 | 0.6–0.8 / 299.2–403.2 | 381.7–402.9 | 0 | 0 |
+| A, 10 ms / 10 ms | after | 10.9–12.2 / 93.1–104.9 | 0.5–1.2 / 280.4–294.2 | 82.6–93.5 | 0 | 0 |
+| A, 50 ms / 50 ms | before | 2353.6–2427.3 / 3173.5–3340.6 | 2407.6–2430.9 / 3218.9–3293.8 | 3218.6–3293.0 | 2 per run | 0 |
+| A, 50 ms / 50 ms | after | 51.1–53.4 / 453.6–456.4 | 1497.0–1502.2 / 1541.8–1554.0 | 402.6–405.5 | 0 | 0 |
+| B, 50 ms send / 1 ms receipt | before | 52.9–54.7 / 480.9–496.7 | 2.3–3.3 / 403.9–561.1 | 446.4–560.8 | 0 | 0 |
+| B, 50 ms send / 1 ms receipt | after | 51.3–51.9 / 453.4–459.6 | 0.6–0.7 / 31.9–33.1 | 402.9–407.0 | 0 | 0 |
+
+Reading the results:
+- **Sends no longer wait behind receipts.** After the change, chat wait p99
+  (about 83–93 ms at 10 ms, 403–407 ms at 50 ms) is the send burst itself:
+  the n-th of the 10 burst sends waits (n − 1) × the send latency. Before,
+  sends also waited behind the 30-receipt burst.
+- **A at 50 ms, before: the chat lane was overloaded.** 20 receipts/s ×
+  50 ms plus 5 sends/s × 50 ms is 1.25 s of work per second, so the queue
+  only grew: depth reached the cap of 64, 2 events per run got the overloaded
+  ACK (1–2 of them sends), and send ACK p50 was about 2.4 s.
+- **A at 50 ms, after: the receipt lane runs at exactly 100%.** 20/s × 50 ms
+  is 1.0 s of work per second, so the initial 30-receipt backlog never
+  drains, and receipts wait about 1.5 s (30 × 50 ms) for the whole run, with
+  no overflow (max depth 31 of 64). Sends are unaffected. A sustained seen
+  stream at the full `signal` rate with ≥ 50 ms cursor latency is the
+  receipt lane's own limit (§28 item 14).
+- **B: receipts no longer wait behind slow sends.** Receipt p99 fell from
+  404–561 ms to 32–33 ms; send latency did not change.
+- **Ordering:** 0 send reorders and 0 receipt reorders in all 18 runs. The
+  FIFO, isolation and order tests in §30 cover this directly.
+- **Goroutines:** peak 11–13 in both modes. One socket adds at most one
+  more worker.
+- **Memory:** +128 B per idle socket, 0 goroutines.
 
 ## 27. Before / after
 
@@ -1324,7 +1439,7 @@ is in the noise: lanes' handler p50 matches baseline's in unsaturated cells.
 | Per-socket order | None. Two `go` hops per event. | FIFO per socket and lane, from `ondecoded` through the handler. |
 | Auth / rate limit | Concurrent, arbitrary order. | In the worker, in order. Rejection frames identical. |
 | Goroutines per event | 2 (P + L) | 0 new per event; 1 worker per active lane |
-| Idle socket | 0 goroutines | 0 goroutines, ~1 KB heap |
+| Idle socket | 0 goroutines | 0 goroutines, 864 B heap (5 lanes) |
 | Overload | Unbounded goroutines (559k peak in the bench) | Bounded queue, `{"error":"overloaded","retry_after":1}` ACK, 5–6k peak |
 | Events during connection setup | Could hit a partially installed socket (§7) | Queued (gated) until setup completes |
 | Disconnect | In-flight P/L goroutines kept running middleware | Queue dropped, worker released, no waiting |
@@ -1350,8 +1465,9 @@ is in the noise: lanes' handler p50 matches baseline's in unsaturated cells.
    next DIRECT_MESSAGE_SEND in `chat` can run in either order (Q6).
 4. **Typing in `presence`** shares the lane with heartbeat and app:state. A
    slow `app:state` NATS publish delays typing indicators.
-5. **The `chat` lane carries receipts and mutations together with sends**
-   (§26.5 caveat).
+5. **The `chat` lane carries mutations together with sends** (§26.5
+   caveat). Receipts moved to `receipt` (§30), which adds its own
+   limitations (items 13–15).
 6. **Dependency patch upgrade cost.** Every socket.io upgrade must re-apply 3
    hunks (56 lines) and re-check that `onevent`/`dispatch` still match
    `routeEvent`/`RunEvent` (`PATCHES.md`). The Dockerfile depends on
@@ -1460,6 +1576,26 @@ is in the noise: lanes' handler p50 matches baseline's in unsaturated cells.
       handlers fail fast instead of hanging, which stops new timeouts. I did
       not test whether it opens before the second lane timeout in a real
       stall.
+13. **Receipts are no longer ordered relative to sends or edits from the
+    same socket** (§30).
+    - A delivered/seen ACK sent after a `DIRECT_MESSAGE_SEND` or
+      `EDIT_DIRECT_MESSAGE` on the same socket can now run before it, and
+      the other way round.
+    - §30.3 found no gateway-side dependency between them: receipts refer to
+      messages this device received, and their only shared state, the
+      Redis watermark, is not written by the gateway.
+    - Delivered and seen still keep their relative order, because they share
+      the `receipt` lane.
+14. **The `receipt` lane is saturated by a sustained seen stream at the full
+    `signal` rate when the cursor check takes ≥ 50 ms.** One lane processes
+    at most 1/latency events per second; 20/s × 50 ms fills it exactly, so a
+    burst backlog never drains (§26.6: about 1.5 s receipt latency, no
+    overflow). Sends are not affected. Watch
+    `socket_lane.wait{lane="receipt"}` and
+    `socket_lane.overflow{lane="receipt"}`.
+15. **More stuck handlers per socket.** The abandon-limit worst case grows
+    from 8 to 10 handlers per socket (2 per lane, §19), and idle memory from
+    736 B to 864 B per socket.
 
 ## 29. Follow-ups
 
@@ -1514,3 +1650,188 @@ is in the noise: lanes' handler p50 matches baseline's in unsaturated cells.
        abandoned. It trades availability (more overloaded ACKs after a
        single slow event) for strict FIFO, and it would be a new value
        next to `reject` and `close`.
+6. **Proposal only (not implemented): coalesce superseded seen receipts per
+   chat inside the receipt lane (watermark semantics).**
+   - A seen ACK is a watermark: a newer `lastSeenMsgId` for the same chat
+     supersedes older ones, and the handler drops a cursor that is not newer
+     than the stored one (§30.4).
+   - Idea: when a seen ACK for chat X is admitted while an older seen ACK
+     for X is still queued (not running) in the same socket's `receipt` lane,
+     keep only the newer one.
+   - Benefit: under the §26.6 saturation case (a full-rate seen stream with
+     ≥ 50 ms cursor latency), the backlog would shrink to one entry per chat
+     instead of growing (§28 item 14).
+   - Open points before implementing:
+     - The client protocol: every seen ACK is echoed today
+       (`directmessageseenack/handler.go:100`). Coalescing would drop the
+       echo for superseded ones, unless it answers them some other way.
+     - Delivered ACKs must not be merged with seen ACKs, and the
+       delivered/seen order must be kept.
+     - It needs a payload-aware hook in the lane, which is generic today.
+   - Measure first with `socket_lane.wait{lane="receipt"}` and
+     `socket_lane.queue_depth{lane="receipt"}` in production.
+
+## 30. Receipt lane (direct-chat delivered/seen)
+
+Direct-chat delivered and seen receipts moved from `chat` into a new fifth
+lane, `receipt`. Delivered and seen share that lane; nothing else moved.
+
+### 30.1 Events moved
+
+| Constant | Wire name | Handler `Event()` | Rate-limit rule |
+|---|---|---|---|
+| `event.DirectMessageDeliveredAck` (`internal/domain/event/events.go:194`) | `DIRECT_MESSAGE_DELIVERED_ACK` | `directmessagedeliveredack/handler.go:53` | `signal` (`cmd/gateway/providers.go:372`) |
+| `event.DirectMessageSeenAck` (`events.go:217`) | `DIRECT_MESSAGE_SEEN_ACK` | `directmessageseenack/handler.go:53` | `signal` (`providers.go:373`) |
+
+Both handlers are built in `cmd/gateway/wire.go:331` and `:336`
+(`wire_gen.go:451`, `:453`) and registered through `provideRegistrars`
+(`providers.go:147-148`, `wire_gen.go:535`). The lane table entries are
+`providers.go:464-467`. Handler paths are under
+`internal/interfaces/socketio/handler/directchat/`.
+
+### 30.2 Events left where they were
+
+- **No other inbound receipt event exists.** The lane table
+  (`providers.go:443-501`) has no other delivered/seen/read event.
+- **Outbound only, so not in any lane:** `DirectMessageDeliveredConfirm`
+  (`events.go:205`), `DirectMessageSeen` (`:232`) and `DirectMessageSeenSync`
+  (`:244`). The receipt handlers emit them
+  (`directmessagedeliveredack/handler.go:138-139`,
+  `directmessageseenack/handler.go:141-142`, `:158-159`).
+- **`GroupStateChanged`** (`events.go:833`) is a shared group event, not a
+  receipt, and is not an inbound lane-table entry.
+- Edits, deletes, clears, pin/archive syncs and room join/leave stay in
+  `chat` (`providers.go:452-462`).
+
+### 30.3 Cross-lane dependencies
+
+What a receipt handler touches (both handlers have the same shape):
+1. **The socket session** (`sessions.Get`,
+   `directmessageseenack/handler.go:89`,
+   `directmessagedeliveredack/handler.go:89`). It is stored at connect by
+   `hello.storeAndRegister` (`internal/interfaces/socketio/hello/hello.go:119`),
+   called from `hello.OnConnect` at `handler/registrar.go:179`, before the
+   lanes open at `registrar.go:420`. So it exists before any lane runs.
+2. **The local echo** (`EmitLocal`, `directmessageseenack/handler.go:100`,
+   `directmessagedeliveredack/handler.go:100`), written to this socket only.
+3. **The Redis watermark** (`messagestatecursor.IsAdvanced`,
+   `internal/application/service/messagestatecursor/service.go:31-51`).
+4. **Kafka** (`PublishSeen` at `directmessageseenack/handler.go:127`,
+   `PublishDelivered` at `directmessagedeliveredack/handler.go:124`).
+5. **Fan-out to users** (`RouteToUser`, `directmessageseenack/handler.go:141`,
+   `:158`; `directmessagedeliveredack/handler.go:138`).
+
+None of these reads state that a `chat`-lane handler on the same socket
+writes. The gateway only reads the message-state hash
+(`messagestatecursor/service.go:41`, `messagestatequery/service.go:29`); it
+never writes it. Receipts refer to messages this device *received*, not to
+messages this socket sent. So no receipt depends on a send, edit or other
+`chat` event of the same socket having run first.
+
+### 30.4 Watermark semantics
+
+- `IsAdvanced` reads the user's message-state hash (`HGetAll`,
+  `service.go:41`) and returns true only if the new cursor is strictly
+  greater than the stored one (`domainuuid.CompareV7(new, stored) > 0`,
+  `service.go:50`), or if none is stored (`:46-49`).
+- Delivered and seen use separate fields per chat
+  (`fieldForKind`, `service.go:53-62`).
+- So a receipt is a monotonic watermark: a stale or repeated one is dropped
+  after its echo (`handler.go:118-120` in the delivered handler, `:121-123`
+  in the seen handler). Keeping delivered and seen in one FIFO lane keeps the
+  order the client sent them, which is what the watermark check sees.
+
+### 30.5 Capacity and the burst check
+
+- Both receipts use the `signal` rule: capacity 30, refill 20/s
+  (`config/config.{qa,develop,local}.yaml:214-215`), cost 1. The burst is
+  30.
+- `signal` is shared with other events (`cmd/gateway/providers.go:351`,
+  `:371-379`):
+
+  | Event | Constant | Lane |
+  |---|---|---|
+  | `DIRECT_MESSAGE_DELIVERED_ACK` | `event.DirectMessageDeliveredAck` | `receipt` |
+  | `DIRECT_MESSAGE_SEEN_ACK` | `event.DirectMessageSeenAck` | `receipt` |
+  | `CHAT_TYPING_START` | `event.ChatTypingStart` | `presence` |
+  | `CHAT_TYPING_END` | `event.ChatTypingEnd` | `presence` |
+  | `user:presence:update` | `event.UserPresenceUpdate` | `presence` |
+  | `HEARTBEAT` | `event.Heartbeat` | `presence` |
+  | `app:state` | `event.AppState` | `presence` |
+
+  Lanes from `providers.go:445-450` and `:464-467`.
+- They share the rule's *parameters*, not its tokens. The limiter keys every
+  bucket by event and user (`bucketKey{event, id, isIP}`,
+  `internal/infrastructure/ratelimit/tiered.go:93`; Redis key
+  `rl:{event}:u:{userID}`, `:121-130`). So a typing or heartbeat burst does
+  not consume receipt tokens, and each receipt event has its own burst of 30.
+  The `receipt` lane can therefore receive 30 delivered + 30 seen = 60 events
+  in one burst, which still fits 64 (4 slots spare). The burst check is per
+  event, so it does not show this sum. The §26.6 benchmark used seen ACKs
+  only (a burst of 30).
+- The `receipt` lane uses the default `queue_capacity: 64`
+  (`config/*.yaml:64`); only `default` has an override (`:65-66`). 30 ≤ 64,
+  so the burst check (`providers.go:547-563`) logs no warning, and no
+  config change is needed. `queue_capacity_overrides.receipt` is accepted
+  (`ParseLane`, `lanes.go:73-80`).
+- `TestSocketLanes_BurstCheckLogsNoWarning` checks this with the production
+  table and limits, and checks that a `receipt: 8` override produces exactly
+  two warnings (one per receipt event).
+
+### 30.6 What did not change
+
+- The lane model: lazy workers, `event_timeout` (20 s), recover, close on
+  disconnect, the overloaded ACK, the abandon limit with `on_abandon_limit`
+  and `max_pause_multiplier`, and the `socket_lane.paused` gauge. `receipt`
+  is one more `lane` in the `Set` array.
+- Metrics: no new instrument; the `lane` label gains the value `receipt`
+  (§23).
+- Handlers, payloads, ACK formats and the client protocol. Auth and
+  rate-limit rejection frames are byte-identical
+  (`TestLanes_ReceiptRateLimitRejectionUnchanged`,
+  `TestLanes_ReceiptAuthRejectionUnchanged`).
+- `third_party/` is untouched.
+
+What changed in cost: the worst case grows from 8 to 10 stuck handlers per
+socket (§19), and idle heap from 736 B to 864 B per socket (§26.6).
+
+### 30.7 Files
+
+- `internal/interfaces/socketio/lanes/lanes.go`: the `Receipt` constant,
+  `All()` and `String()`.
+- `cmd/gateway/providers.go`: the two table entries move from `Chat` to
+  `Receipt`.
+- `internal/infrastructure/config/socketio_config.go`: the lane list in a
+  comment.
+- Tests: `cmd/gateway/socket_lanes_test.go`,
+  `internal/interfaces/socketio/handler/lanes_receipt_test.go` (new),
+  `internal/interfaces/socketio/handler/panicguard_test.go` (a test-only
+  limiter hook), and a comment in `lanes/lanes_test.go`.
+- `bench/directmessage/bench_test.go`: `TestReceiptLaneScenarios` and
+  `TestIdleLaneSetHeap`. The existing matrix cells are unchanged.
+
+### 30.8 Tests
+
+In `internal/interfaces/socketio/handler/lanes_receipt_test.go`, through the
+real `Install`:
+- `TestLanes_ReceiptFIFO_DeliveredBeforeSeenAndSeenWatermarks`: 100
+  delivered/seen pairs with random handler delays run in send order.
+- `TestLanes_ReceiptsRunWhileChatIsBlocked` and
+  `TestLanes_SendsRunWhileReceiptIsBlocked`: isolation in both directions,
+  using channels and no sleeps.
+- `TestLanes_ChatOrderUnchangedWithReceiptLane`: send/seen/edit interleaved
+  over 100 rounds; sends and edits keep their order.
+- `TestLanes_DisconnectDropsQueuedReceipts`: queued receipts are dropped on
+  disconnect, and goroutines return to baseline.
+- `TestLanes_StuckReceiptPausesLaneThenClosesAfterMaxPause`: a stuck receipt
+  handler pauses only `receipt` (overloaded ACK, `paused` = 1), while chat
+  and presence keep running. The socket closes after the max pause.
+- `TestLanes_ReceiptRateLimitRejectionUnchanged` and
+  `TestLanes_ReceiptAuthRejectionUnchanged`: the frames are identical with
+  lanes on and off.
+
+In `cmd/gateway/socket_lanes_test.go`:
+`TestSocketLanes_ReceiptLaneHoldsOnlyDirectChatReceipts` and
+`TestSocketLanes_BurstCheckLogsNoWarning`. Existing tests that iterate
+`lanes.All()` (for example `TestAbandonLimit_StuckDownstreamKeepsGoroutinesBounded`)
+now cover the fifth lane too.
