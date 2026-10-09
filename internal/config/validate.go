@@ -138,6 +138,20 @@ func (c *Config) Validate(service, env string) error {
 	if strings.TrimSpace(c.SocketIO.AdapterChannelPrefix) == "" {
 		errs = append(errs, "socketio.adapter_channel_prefix is required")
 	}
+	if c.SocketIO.Lanes.QueueCapacity < 0 {
+		errs = append(errs, "socketio.lanes.queue_capacity must be >= 0")
+	}
+	for lane, n := range c.SocketIO.Lanes.QueueCapacityOverrides {
+		if n <= 0 {
+			errs = append(errs, fmt.Sprintf("socketio.lanes.queue_capacity_overrides.%s must be > 0", lane))
+		}
+	}
+	if c.SocketIO.Lanes.EventTimeout.Duration() < 0 {
+		errs = append(errs, "socketio.lanes.event_timeout must be >= 0")
+	}
+	if c.SocketIO.Lanes.OverflowDisconnectAfter < 0 {
+		errs = append(errs, "socketio.lanes.overflow_disconnect_after must be >= 0")
+	}
 
 	for _, svc := range []struct {
 		name string

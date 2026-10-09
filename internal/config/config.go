@@ -96,7 +96,23 @@ type SocketIOConfig struct {
 	CORSAllowedOrigins   []string `yaml:"cors_allowed_origins"`
 	CORSAllowCredentials bool     `yaml:"cors_allow_credentials"`
 	AdapterChannelPrefix string   `yaml:"adapter_channel_prefix"`
+
+	Lanes SocketLanesConfig `yaml:"lanes"`
 }
+
+// SocketLanesConfig configures the ordered per-socket event lanes.
+type SocketLanesConfig struct {
+	// Enabled defaults to true when omitted; false restores the library's
+	// original unordered dispatch.
+	Enabled                 *bool          `yaml:"enabled"`
+	QueueCapacity           int            `yaml:"queue_capacity"`
+	QueueCapacityOverrides  map[string]int `yaml:"queue_capacity_overrides"`
+	EventTimeout            Duration       `yaml:"event_timeout"`
+	OverflowDisconnectAfter int            `yaml:"overflow_disconnect_after"`
+}
+
+// IsEnabled reports whether lanes are on (nil means on).
+func (c SocketLanesConfig) IsEnabled() bool { return c.Enabled == nil || *c.Enabled }
 
 type GRPCConfig struct {
 	Resilience       GRPCResilienceConfig `yaml:"resilience"`

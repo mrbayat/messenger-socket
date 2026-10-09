@@ -567,6 +567,21 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	rateLimitMetrics := ratelimitinfra.NewAtomicMetrics()
 	rateLimitTiered := ratelimitinfra.NewTieredRateLimiter(rateLimitRegistry, rateLimitLeaseCache, rateLimitStore, rateLimitMetrics, rateLimitConfig.LeaseBatch)
 	rateLimitService := ratelimitapp.NewService(rateLimitTiered, rateLimitMetrics, rateLimitConfig.Enabled, rateLimitConfig.DenyLogSampleN, rateLimitConfig.FailOpenLogSampleN)
+	// HAND-EDIT (ordered socket lanes): see provideSocketLanes.
+	socketLanes, err := provideSocketLanes(socketIOConfig, rateLimitRegistry, v2)
+	if err != nil {
+		rateLimitLeaseCache.Stop()
+		cleanup9()
+		cleanup8()
+		cleanupRouting()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
 	mainApp := &app{
 		Cfg:                   configConfig,
 		Cache:                 client,
@@ -600,6 +615,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		Dispatcher:            routingDispatcher,
 		RateLimit:             rateLimitService,
 		RLRejectOnMissingUser: rateLimitConfig.RejectOnMissingUser,
+		SocketLanes:           socketLanes,
 	}
 	return mainApp, func() {
 		rateLimitLeaseCache.Stop()

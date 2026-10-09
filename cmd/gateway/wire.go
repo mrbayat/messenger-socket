@@ -213,7 +213,8 @@ var configSet = wire.NewSet(
 // trivial per-field providers; hand-wiring it beside the other config-
 // driven components (identify ack, auth) is the established pattern here.
 // See initializeApp in wire_gen.go and provideRateLimitRegistry in
-// providers.go.
+// providers.go. provideSocketLanes (app.SocketLanes) is hand-wired the
+// same way, right after the rate limiter whose registry it reads.
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
 var infraSet = wire.NewSet(

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"strings"
 
 	infracfg "socket-gateway-service/internal/infrastructure/config"
@@ -109,6 +110,13 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			CORSAllowedOrigins:   append([]string(nil), c.SocketIO.CORSAllowedOrigins...),
 			CORSAllowCredentials: c.SocketIO.CORSAllowCredentials,
 			AdapterChannelPrefix: c.SocketIO.AdapterChannelPrefix,
+			Lanes: infracfg.SocketLanesConfig{
+				Enabled:                 c.SocketIO.Lanes.IsEnabled(),
+				QueueCapacity:           c.SocketIO.Lanes.QueueCapacity,
+				QueueCapacityOverrides:  maps.Clone(c.SocketIO.Lanes.QueueCapacityOverrides),
+				EventTimeout:            c.SocketIO.Lanes.EventTimeout.Duration(),
+				OverflowDisconnectAfter: c.SocketIO.Lanes.OverflowDisconnectAfter,
+			},
 		},
 		GRPC: infracfg.GRPCConfig{
 			UserPresence:     grpcSvc(c.GRPC.UserPresence, c.Secrets.GRPC.UserPresenceAPIKey),

@@ -109,6 +109,50 @@ func TestQAAndLocalEnvironments(t *testing.T) {
 	}
 }
 
+func TestSocketLanesYAMLAndMapping(t *testing.T) {
+	for _, env := range []string{"develop", "qa", "local"} {
+		cfg := mustLoadYAML(t, env)
+		fillTestSecrets(cfg)
+		inf, err := cfg.ToInfra()
+		if err != nil {
+			t.Fatal(err)
+		}
+		l := inf.SocketIO.Lanes
+		if !l.Enabled || l.QueueCapacity != 64 || l.QueueCapacityOverrides["default"] != 256 ||
+			l.EventTimeout != 20*time.Second || l.OverflowDisconnectAfter != 0 {
+			t.Fatalf("%s lanes=%+v", env, l)
+		}
+	}
+}
+
+func TestSocketLanesEnabledDefaultsToTrue(t *testing.T) {
+	if !(SocketLanesConfig{}).IsEnabled() {
+		t.Fatal("omitted enabled must mean true")
+	}
+	off := false
+	if (SocketLanesConfig{Enabled: &off}).IsEnabled() {
+		t.Fatal("enabled: false must disable lanes")
+	}
+}
+
+func TestValidateSocketLanesRejectsNegatives(t *testing.T) {
+	cfg := mustLoadYAML(t, "develop")
+	fillTestSecrets(cfg)
+	cfg.SocketIO.Lanes.QueueCapacity = -1
+	cfg.SocketIO.Lanes.QueueCapacityOverrides = map[string]int{"chat": 0}
+	cfg.SocketIO.Lanes.EventTimeout = Duration{d: -time.Second}
+	cfg.SocketIO.Lanes.OverflowDisconnectAfter = -1
+	err := cfg.Validate("socket-gateway-service", "develop")
+	if err == nil {
+		t.Fatal("expected lane validation errors")
+	}
+	for _, want := range []string{"queue_capacity must", "queue_capacity_overrides.chat", "event_timeout", "overflow_disconnect_after"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error should mention %q: %v", want, err)
+		}
+	}
+}
+
 func mustLoadYAML(t *testing.T, env string) *Config {
 	t.Helper()
 	path := filepath.Join("..", "..", "config", "config."+env+".yaml")

@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
+
+	"github.com/matfagroup/otelkit/logkit"
 
 	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
@@ -37,8 +40,8 @@ import (
 	sessionlogoutsvc "socket-gateway-service/internal/application/service/sessionlogout"
 	usersynccontactssvc "socket-gateway-service/internal/application/service/usersynccontacts"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
-	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	appstateuc "socket-gateway-service/internal/application/usecase/appstate"
+	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	"socket-gateway-service/internal/domain/event"
 	ratelimitdomain "socket-gateway-service/internal/domain/ratelimit"
@@ -84,9 +87,9 @@ import (
 	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagesend"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/editdirectmessage"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
+	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
-	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapbatch"
@@ -94,6 +97,7 @@ import (
 	syncdevicebootstrapgetconversionshandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapgetconversions"
 	syncdevicebootstrapsessioninfohandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapsessioninfo"
 	syncdevicerequestbootstraphandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicerequestbootstrap"
+	"socket-gateway-service/internal/interfaces/socketio/lanes"
 	// TODO(cleanup): temporary IDENTIFY handler — remove this import,
 	// the param, and the slice entry when the identify package is
 	// deleted.
@@ -432,6 +436,129 @@ func checkRateLimitCoverage(rules map[string]ratelimitdomain.Rule, registrars []
 		return fmt.Errorf("rate limit registry: no rule for inbound events %v", missing)
 	}
 	return nil
+}
+
+// socketLaneTable assigns every inbound event to the per-socket lane whose
+// FIFO order it needs. Unlisted events run on lanes.Default.
+func socketLaneTable() lanes.Table {
+	return lanes.Table{
+		// Presence / liveness: the last state sent must win.
+		event.Heartbeat:          lanes.Presence,
+		event.AppState:           lanes.Presence,
+		event.UserPresenceUpdate: lanes.Presence,
+		event.ChatTypingStart:    lanes.Presence,
+		event.ChatTypingEnd:      lanes.Presence,
+
+		// Chat: send / edit / receipts / sync mutations / rooms.
+		event.DirectMessageSend:                  lanes.Chat,
+		event.EditDirectMessage:                  lanes.Chat,
+		event.DirectMessageDeliveredAck:          lanes.Chat,
+		event.DirectMessageSeenAck:               lanes.Chat,
+		event.DirectMessageDeleteForMeSync:       lanes.Chat,
+		event.DirectMessageDeleteForEveryoneSync: lanes.Chat,
+		event.DirectMessageClearSync:             lanes.Chat,
+		event.DirectMessageDeleteChatSync:        lanes.Chat,
+		event.PinChatSync:                        lanes.Chat,
+		event.ArchiveChatSync:                    lanes.Chat,
+		event.ChatJoin:                           lanes.Chat,
+		event.ChatLeave:                          lanes.Chat,
+
+		// Call / WebRTC signaling.
+		event.CallStart:              lanes.Call,
+		event.CallRejected:           lanes.Call,
+		event.CallRingingAccepted:    lanes.Call,
+		event.CallAccept:             lanes.Call,
+		event.CallJoinWithWebRTC:     lanes.Call,
+		event.CallConnectWebRtc:      lanes.Call,
+		event.CallRestartIce:         lanes.Call,
+		event.CallProduce:            lanes.Call,
+		event.CallConsume:            lanes.Call,
+		event.CallSetPreferredLayers: lanes.Call,
+		event.CallGetProducers:       lanes.Call,
+		event.CallMuteToggle:         lanes.Call,
+		event.CallStatus:             lanes.Call,
+		event.CallReconnected:        lanes.Call,
+		event.CallLeaved:             lanes.Call,
+
+		// Session / devices / reads / bootstrap.
+		identifyhandler.EventIdentify:           lanes.Default,
+		event.AccessTokenResume:                 lanes.Default,
+		event.DeviceSyncNext:                    lanes.Default,
+		event.GetMyDevices:                      lanes.Default,
+		event.GetMyFullDevices:                  lanes.Default,
+		event.GetUserDevices:                    lanes.Default,
+		event.UserPresenceContacts:              lanes.Default,
+		event.SyncDeviceRequestBootstrap:        lanes.Default,
+		event.SyncDeviceBootstrapAccepted:       lanes.Default,
+		event.SyncDeviceBootstrapBatch:          lanes.Default,
+		event.SyncDeviceBootstrapSessionInfo:    lanes.Default,
+		event.SyncDeviceBootstrapGetConversions: lanes.Default,
+		event.SyncDeviceBootstrapCompleted:      lanes.Default,
+	}
+}
+
+// provideSocketLanes builds the ordered per-socket lane configuration, or
+// returns nil when lanes are disabled (original unordered dispatch).
+// Startup fails if a registered handler's event has no explicit lane, so a
+// new handler is placed deliberately. A lane smaller than the rate-limit
+// burst of one of its events is logged: such a burst overflows the lane
+// (overloaded ACK) before the limiter would reject it.
+func provideSocketLanes(cfg config.SocketIOConfig, rl ratelimitdomain.Registry, registrars []socketiohandler.Registrar) (*socketiohandler.Lanes, error) {
+	lc := cfg.Lanes
+	if !lc.Enabled {
+		return nil, nil
+	}
+	table := socketLaneTable()
+	var missing []string
+	for _, r := range registrars {
+		if _, ok := table[r.Event()]; !ok {
+			missing = append(missing, r.Event())
+		}
+	}
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("socket lanes: no lane for inbound events %v", missing)
+	}
+
+	lanesCfg := lanes.Config{
+		QueueCapacity:           lc.QueueCapacity,
+		EventTimeout:            lc.EventTimeout,
+		OverflowDisconnectAfter: lc.OverflowDisconnectAfter,
+	}
+	if len(lc.QueueCapacityOverrides) > 0 {
+		lanesCfg.CapacityOverrides = make(map[lanes.Lane]int, len(lc.QueueCapacityOverrides))
+		for name, n := range lc.QueueCapacityOverrides {
+			l, ok := lanes.ParseLane(name)
+			if !ok {
+				return nil, fmt.Errorf("socket lanes: unknown lane %q in queue capacity overrides", name)
+			}
+			lanesCfg.CapacityOverrides[l] = n
+		}
+	}
+
+	if rl != nil {
+		for ev, l := range table {
+			rule, ok := rl.RuleFor(ev)
+			if !ok || rule.Cost <= 0 {
+				continue
+			}
+			burst := int(rule.Capacity) / rule.Cost
+			if c := lanesCfg.CapacityFor(l); burst > c {
+				slog.Warn("socket lane smaller than rate-limit burst",
+					slog.String("event", ev),
+					slog.String("lane", l.String()),
+					slog.Int("lane_capacity", c),
+					slog.Int("rate_limit_burst", burst),
+					logkit.Component("socketio"),
+				)
+			}
+		}
+	}
+
+	return &socketiohandler.Lanes{
+		Table:   table,
+		Config:  lanesCfg,
+		Metrics: lanes.NewOTelMetrics(),
+	}, nil
 }
 
 // provideWireTransformerRegistry constructs the Phase 3 replay

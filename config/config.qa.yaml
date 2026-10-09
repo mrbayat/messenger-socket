@@ -57,6 +57,15 @@ socketio:
     - "*"
   cors_allow_credentials: true
   adapter_channel_prefix: socket.io
+  # Ordered per-socket event lanes (docs/socket-ordering.md). enabled:
+  # false restores the library's original unordered dispatch.
+  lanes:
+    enabled: true
+    queue_capacity: 64
+    queue_capacity_overrides:
+      default: 256
+    event_timeout: 20s
+    overflow_disconnect_after: 0
 
 grpc:
   resilience:
