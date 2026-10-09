@@ -116,6 +116,8 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 				QueueCapacityOverrides:  maps.Clone(c.SocketIO.Lanes.QueueCapacityOverrides),
 				EventTimeout:            c.SocketIO.Lanes.EventTimeout.Duration(),
 				OverflowDisconnectAfter: c.SocketIO.Lanes.OverflowDisconnectAfter,
+				OnAbandonLimit:          c.SocketIO.Lanes.OnAbandonLimit,
+				MaxPauseMultiplier:      c.SocketIO.Lanes.MaxPauseMultiplier,
 			},
 		},
 		GRPC: infracfg.GRPCConfig{

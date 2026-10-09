@@ -152,6 +152,14 @@ func (c *Config) Validate(service, env string) error {
 	if c.SocketIO.Lanes.OverflowDisconnectAfter < 0 {
 		errs = append(errs, "socketio.lanes.overflow_disconnect_after must be >= 0")
 	}
+	switch c.SocketIO.Lanes.OnAbandonLimit {
+	case "", "reject", "close":
+	default:
+		errs = append(errs, fmt.Sprintf("socketio.lanes.on_abandon_limit must be reject or close, got %q", c.SocketIO.Lanes.OnAbandonLimit))
+	}
+	if c.SocketIO.Lanes.MaxPauseMultiplier < 0 {
+		errs = append(errs, "socketio.lanes.max_pause_multiplier must be >= 0")
+	}
 
 	for _, svc := range []struct {
 		name string

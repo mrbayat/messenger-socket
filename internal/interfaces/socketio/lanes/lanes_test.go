@@ -380,7 +380,7 @@ func TestOverflowLimit_FiresOnceAfterConsecutiveOverflows(t *testing.T) {
 
 // A downstream that is always slower than the event timeout must not pile
 // up abandoned handlers: each lane holds at most one abandoned event, and
-// the next timeout closes the socket.
+// with AbandonClose the next timeout closes the socket.
 func TestAbandonLimit_StuckDownstreamKeepsGoroutinesBounded(t *testing.T) {
 	const sockets = 200
 	base := runtime.NumGoroutine()
@@ -391,7 +391,7 @@ func TestAbandonLimit_StuckDownstreamKeepsGoroutinesBounded(t *testing.T) {
 
 	sets := make([]*Set, sockets)
 	for i := range sets {
-		sets[i] = NewSet(context.Background(), Config{EventTimeout: 20 * time.Millisecond}, Options{
+		sets[i] = NewSet(context.Background(), Config{EventTimeout: 20 * time.Millisecond, AbandonLimitAction: AbandonClose}, Options{
 			Metrics:        m,
 			OnAbandonLimit: func() { limits.Add(1) },
 		})
@@ -435,7 +435,7 @@ func TestAbandonLimit_StuckDownstreamKeepsGoroutinesBounded(t *testing.T) {
 func TestAbandonLimit_OnlyWhilePreviousAbandonedStillRuns(t *testing.T) {
 	m := &RecordingMetrics{}
 	var limits atomic.Int64
-	s := NewSet(context.Background(), Config{EventTimeout: 20 * time.Millisecond}, Options{
+	s := NewSet(context.Background(), Config{EventTimeout: 20 * time.Millisecond, AbandonLimitAction: AbandonClose}, Options{
 		Metrics:        m,
 		OnAbandonLimit: func() { limits.Add(1) },
 	})
@@ -469,4 +469,232 @@ func TestAbandonLimit_OnlyWhilePreviousAbandonedStillRuns(t *testing.T) {
 	require.EqualValues(t, 1, m.AbandonLimits.Load())
 	require.Equal(t, Closed, s.Enqueue(Chat, Event{Run: func(context.Context) {}}))
 	close(releaseSecond)
+}
+
+// With AbandonReject (the default) a never-returning downstream is bounded
+// the same way, but no socket is closed: each lane rejects instead, and
+// resumes once its abandoned handlers return.
+func TestAbandonReject_StuckDownstreamKeepsGoroutinesBounded(t *testing.T) {
+	const sockets = 200
+	base := runtime.NumGoroutine()
+	m := &RecordingMetrics{}
+	var closes atomic.Int64
+	release := make(chan struct{})
+	stuck := Event{Name: "stuck", Run: func(context.Context) { <-release }}
+
+	sets := make([]*Set, sockets)
+	for i := range sets {
+		sets[i] = NewSet(context.Background(), Config{EventTimeout: 20 * time.Millisecond, MaxPauseMultiplier: 1000}, Options{
+			Metrics:        m,
+			OnAbandonLimit: func() { closes.Add(1) },
+		})
+		sets[i].Open()
+		defer sets[i].Close()
+	}
+
+	var peak int
+	flood := time.Now().Add(300 * time.Millisecond)
+	for time.Now().Before(flood) {
+		for _, s := range sets {
+			for _, l := range All() {
+				s.Enqueue(l, stuck)
+			}
+		}
+		peak = max(peak, runtime.NumGoroutine())
+		time.Sleep(time.Millisecond)
+	}
+	lanesTotal := int64(sockets * len(All()))
+	eventually(t, func() bool { return m.AbandonRejects.Load() == lanesTotal }, "every lane to hit the abandon limit")
+	peak = max(peak, runtime.NumGoroutine())
+
+	maxStuck := sockets * len(All()) * 2
+	require.LessOrEqual(t, m.PeakAbandoned.Load(), int64(maxStuck))
+	require.LessOrEqual(t, peak-base, 2*maxStuck+sockets, "peak goroutines stay bounded")
+	eventually(t, func() bool { return runtime.NumGoroutine()-base <= maxStuck },
+		"only the stuck handlers remain")
+	require.Equal(t, lanesTotal, m.AbandonLimits.Load(), "exactly one abandon limit per lane, all reject")
+	require.Zero(t, closes.Load(), "reject mode never closes the socket")
+	require.Equal(t, lanesTotal, m.PausedNow.Load(), "every lane is paused")
+	for _, s := range sets {
+		for _, l := range All() {
+			require.Equal(t, Overflow, s.Enqueue(l, stuck), "lane rejects, socket stays open")
+		}
+	}
+
+	close(release)
+	eventually(t, func() bool { return m.AbandonedNow.Load() == 0 }, "abandoned handlers to finish")
+	require.Zero(t, m.PausedNow.Load(), "no lane is paused once its handlers returned")
+	var resumed sync.WaitGroup
+	resumed.Add(int(lanesTotal))
+	for _, s := range sets {
+		for _, l := range All() {
+			require.Equal(t, Accepted, s.Enqueue(l, Event{Run: func(context.Context) { resumed.Done() }}))
+		}
+	}
+	allResumed := make(chan struct{})
+	go func() { resumed.Wait(); close(allResumed) }()
+	waitClosed(t, allResumed, "every lane to resume")
+	eventually(t, func() bool { return runtime.NumGoroutine() <= base }, "goroutines back to baseline")
+}
+
+// In reject mode nothing runs in the lane between the abandon limit and
+// the return of its last abandoned handler: queued and new events are
+// rejected as Overflow, other lanes keep working, and the lane then
+// resumes in order.
+func TestAbandonReject_LanePausesWithoutReorderAndResumes(t *testing.T) {
+	m := &RecordingMetrics{}
+	var closes atomic.Int64
+	s := NewSet(context.Background(), Config{EventTimeout: 20 * time.Millisecond, MaxPauseMultiplier: 1000}, Options{
+		Metrics:        m,
+		OnAbandonLimit: func() { closes.Add(1) },
+	})
+	s.Open()
+	defer s.Close()
+
+	var (
+		mu       sync.Mutex
+		ran      []string
+		rejected []string
+		inFlight atomic.Int64
+		overlaps atomic.Int64
+	)
+	ev := func(name string, wait <-chan struct{}) Event {
+		return Event{
+			Name: name,
+			Run: func(context.Context) {
+				if inFlight.Add(1) > 1 {
+					overlaps.Add(1)
+				}
+				defer inFlight.Add(-1)
+				mu.Lock()
+				ran = append(ran, name)
+				mu.Unlock()
+				if wait != nil {
+					<-wait
+				}
+			},
+			Reject: func(res Result) {
+				if res != Overflow {
+					name += "!not-overflow"
+				}
+				mu.Lock()
+				rejected = append(rejected, name)
+				mu.Unlock()
+			},
+		}
+	}
+	snapshot := func() (r, j []string) {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), ran...), append([]string(nil), rejected...)
+	}
+
+	// A times out and B starts while A still runs (the one overlap the cap
+	// allows). B times out while A still runs: the abandon limit. C and D
+	// were queued behind B.
+	releaseA, releaseB := make(chan struct{}), make(chan struct{})
+	for _, e := range []Event{ev("A", releaseA), ev("B", releaseB), ev("C", nil), ev("D", nil)} {
+		require.Equal(t, Accepted, s.Enqueue(Chat, e))
+	}
+	eventually(t, func() bool { _, j := snapshot(); return len(j) == 2 }, "queued events to be rejected")
+	require.EqualValues(t, 1, m.AbandonRejects.Load())
+	require.EqualValues(t, 2, m.Timeouts.Load())
+
+	require.Equal(t, Overflow, s.Enqueue(Chat, ev("E", nil)), "new events are rejected while A and B run")
+	other := make(chan struct{})
+	require.Equal(t, Accepted, s.Enqueue(Presence, Event{Run: func(context.Context) { close(other) }}))
+	waitClosed(t, other, "other lane to keep working")
+
+	close(releaseA)
+	eventually(t, func() bool { return m.AbandonedNow.Load() == 1 }, "A to return")
+	require.Equal(t, Overflow, s.Enqueue(Chat, ev("F", nil)), "still rejecting while B runs")
+
+	close(releaseB)
+	eventually(t, func() bool { return m.AbandonedNow.Load() == 0 }, "B to return")
+	last := make(chan struct{})
+	for _, name := range []string{"G", "H", "I"} {
+		require.Equal(t, Accepted, s.Enqueue(Chat, ev(name, nil)))
+	}
+	require.Equal(t, Accepted, s.Enqueue(Chat, ev("J", last)))
+	close(last)
+	eventually(t, func() bool { r, _ := snapshot(); return len(r) == 6 }, "lane to resume")
+
+	r, j := snapshot()
+	require.Equal(t, []string{"A", "B", "G", "H", "I", "J"}, r, "nothing ran during the rejection window; order kept after it")
+	require.Equal(t, []string{"C", "D", "E", "F"}, j)
+	require.EqualValues(t, 1, overlaps.Load(), "only B overlapped A; nothing overlapped after the limit")
+	require.EqualValues(t, 4, m.Overflows.Load())
+	require.EqualValues(t, 1, m.AbandonLimits.Load())
+	require.Zero(t, closes.Load())
+	require.Zero(t, m.PausedNow.Load())
+	require.EqualValues(t, 1, m.PeakPaused.Load())
+}
+
+// A reject-mode pause is bounded: with a handler that never returns, the
+// lane rejects first and the socket is closed once the pause outlives
+// MaxPauseMultiplier × EventTimeout, counted as an AbandonClose limit.
+func TestAbandonReject_MaxPauseEscalatesToClose(t *testing.T) {
+	const (
+		sockets = 100
+		timeout = 20 * time.Millisecond
+		mult    = 3
+	)
+	base := runtime.NumGoroutine()
+	m := &RecordingMetrics{}
+	release := make(chan struct{})
+	stuck := Event{Name: "stuck", Run: func(context.Context) { <-release }}
+
+	var closes, closedBeforeReject, closedEarly atomic.Int64
+	sets := make([]*Set, sockets)
+	for i := range sets {
+		var rejectedAt atomic.Int64
+		sets[i] = NewSet(context.Background(), Config{EventTimeout: timeout, MaxPauseMultiplier: mult}, Options{
+			Metrics: m,
+			OnAbandonLimit: func() {
+				closes.Add(1)
+				at := rejectedAt.Load()
+				switch {
+				case at == 0:
+					closedBeforeReject.Add(1)
+				case time.Since(time.Unix(0, at)) < mult*timeout-5*time.Millisecond:
+					closedEarly.Add(1)
+				}
+			},
+		})
+		sets[i].Open()
+		defer sets[i].Close()
+		third := stuck
+		third.Reject = func(res Result) {
+			if res == Overflow {
+				rejectedAt.CompareAndSwap(0, time.Now().UnixNano())
+			}
+		}
+		for _, ev := range []Event{stuck, stuck, third} {
+			require.Equal(t, Accepted, sets[i].Enqueue(Chat, ev))
+		}
+	}
+
+	eventually(t, func() bool { return m.AbandonRejects.Load() == sockets }, "every lane to be rejected first")
+	peak := runtime.NumGoroutine()
+	eventually(t, func() bool { return closes.Load() == sockets }, "every socket to be closed after the max pause")
+	peak = max(peak, runtime.NumGoroutine())
+
+	require.Zero(t, closedBeforeReject.Load(), "the lane rejected before the socket was closed")
+	require.Zero(t, closedEarly.Load(), "no socket closed before the max pause")
+	require.EqualValues(t, 2*sockets, m.AbandonLimits.Load(), "one reject and one close per socket")
+	require.EqualValues(t, sockets, m.AbandonRejects.Load())
+	require.EqualValues(t, sockets, m.PeakPaused.Load())
+	require.Zero(t, m.PausedNow.Load(), "closing ends the pause")
+	for _, s := range sets {
+		require.Equal(t, Closed, s.Enqueue(Chat, stuck))
+	}
+
+	maxStuck := sockets * 2
+	require.LessOrEqual(t, m.PeakAbandoned.Load(), int64(maxStuck))
+	require.LessOrEqual(t, peak-base, 2*maxStuck+sockets, "peak goroutines stay bounded")
+	eventually(t, func() bool { return runtime.NumGoroutine()-base <= maxStuck }, "only the stuck handlers remain")
+
+	close(release)
+	eventually(t, func() bool { return m.AbandonedNow.Load() == 0 }, "abandoned handlers to finish")
+	eventually(t, func() bool { return runtime.NumGoroutine() <= base }, "goroutines back to baseline")
 }

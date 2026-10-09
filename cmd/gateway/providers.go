@@ -519,10 +519,16 @@ func provideSocketLanes(cfg config.SocketIOConfig, rl ratelimitdomain.Registry, 
 		return nil, fmt.Errorf("socket lanes: no lane for inbound events %v", missing)
 	}
 
+	action, ok := lanes.ParseAbandonLimitAction(lc.OnAbandonLimit)
+	if !ok {
+		return nil, fmt.Errorf("socket lanes: unknown on_abandon_limit %q (want reject or close)", lc.OnAbandonLimit)
+	}
 	lanesCfg := lanes.Config{
 		QueueCapacity:           lc.QueueCapacity,
 		EventTimeout:            lc.EventTimeout,
 		OverflowDisconnectAfter: lc.OverflowDisconnectAfter,
+		AbandonLimitAction:      action,
+		MaxPauseMultiplier:      lc.MaxPauseMultiplier,
 	}
 	if len(lc.QueueCapacityOverrides) > 0 {
 		lanesCfg.CapacityOverrides = make(map[lanes.Lane]int, len(lc.QueueCapacityOverrides))

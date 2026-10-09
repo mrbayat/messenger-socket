@@ -19,7 +19,11 @@ type RecordingMetrics struct {
 	PeakAbandoned atomic.Int64
 	AbandonedAll  atomic.Int64
 	AbandonLimits atomic.Int64
-	MaxQueueDepth atomic.Int64
+	// AbandonRejects counts the AbandonLimits with AbandonReject.
+	AbandonRejects atomic.Int64
+	MaxQueueDepth  atomic.Int64
+	PausedNow      atomic.Int64
+	PeakPaused     atomic.Int64
 
 	mu    sync.Mutex
 	waits []time.Duration
@@ -40,7 +44,22 @@ func (r *RecordingMetrics) DroppedOnDisconnect(_ Lane, n int) { r.Dropped.Add(in
 func (r *RecordingMetrics) Timeout(Lane)                      { r.Timeouts.Add(1) }
 func (r *RecordingMetrics) Panic(Lane)                        { r.Panics.Add(1) }
 
-func (r *RecordingMetrics) AbandonLimit(Lane) { r.AbandonLimits.Add(1) }
+func (r *RecordingMetrics) AbandonLimit(_ Lane, action AbandonLimitAction) {
+	r.AbandonLimits.Add(1)
+	if action == AbandonReject {
+		r.AbandonRejects.Add(1)
+	}
+}
+
+func (r *RecordingMetrics) Paused(_ Lane, delta int) {
+	n := r.PausedNow.Add(int64(delta))
+	for {
+		cur := r.PeakPaused.Load()
+		if n <= cur || r.PeakPaused.CompareAndSwap(cur, n) {
+			return
+		}
+	}
+}
 
 func (r *RecordingMetrics) Abandoned(_ Lane, delta int) {
 	n := r.AbandonedNow.Add(int64(delta))

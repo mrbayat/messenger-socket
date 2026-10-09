@@ -286,7 +286,7 @@ func TestLanes_PanicInLaneIsRecoveredAndLaneContinues(t *testing.T) {
 }
 
 func TestLanes_StuckDownstreamClosesSocketAtAbandonLimit(t *testing.T) {
-	m := useLanes(t, lanes.Table{"stuck": lanes.Chat}, lanes.Config{EventTimeout: 30 * time.Millisecond})
+	m := useLanes(t, lanes.Table{"stuck": lanes.Chat}, lanes.Config{EventTimeout: 30 * time.Millisecond, AbandonLimitAction: lanes.AbandonClose})
 	release := make(chan struct{})
 	var started sync.WaitGroup
 	h := newHarness(t, listener("stuck", func(*socket.Socket, []any) {
@@ -309,4 +309,43 @@ func TestLanes_StuckDownstreamClosesSocketAtAbandonLimit(t *testing.T) {
 	close(release)
 	started.Wait()
 	require.Eventually(t, func() bool { return m.AbandonedNow.Load() == 0 && m.Workers.Load() == 0 }, testWait, time.Millisecond)
+}
+
+func TestLanes_StuckDownstreamRejectsLaneAndKeepsSocket(t *testing.T) {
+	m := useLanes(t, lanes.Table{"stuck": lanes.Chat, "after": lanes.Chat}, lanes.Config{EventTimeout: 30 * time.Millisecond, MaxPauseMultiplier: 1000})
+	release := make(chan struct{})
+	rec := &recorder{}
+	h := newHarness(t,
+		listener("stuck", func(*socket.Socket, []any) {
+			rec.add("stuck")
+			<-release
+		}),
+		listener("after", func(_ *socket.Socket, args []any) {
+			rec.add("after:" + payloadField(args, "n"))
+		}),
+	)
+	c := h.connect(t)
+
+	overloaded := `[{"error":"overloaded","retry_after":1}]`
+	c.write(`42["stuck",{}]`)
+	c.write(`42["stuck",{}]`)
+	c.write(`421["after",{"n":0}]`) // queued behind the second stuck event
+	assert.Equal(t, "431"+overloaded, c.expect("ack for the event queued at the limit",
+		func(f string) bool { return strings.HasPrefix(f, "431") }))
+	c.write(`422["after",{"n":1}]`) // admitted while the lane rejects
+	assert.Equal(t, "432"+overloaded, c.expect("ack for a new event during the window",
+		func(f string) bool { return strings.HasPrefix(f, "432") }))
+	c.ping() // the default lane keeps working and the socket is connected
+
+	assert.EqualValues(t, 1, m.AbandonRejects.Load())
+	assert.EqualValues(t, 1, m.AbandonLimits.Load())
+	assert.EqualValues(t, 2, m.Timeouts.Load())
+	assert.Zero(t, h.disconnects.Load(), "reject mode keeps the socket")
+
+	close(release)
+	require.Eventually(t, func() bool { return m.AbandonedNow.Load() == 0 }, testWait, time.Millisecond)
+	c.write(`42["after",{"n":2}]`)
+	require.Eventually(t, func() bool { return len(rec.snapshot()) == 3 }, testWait, time.Millisecond)
+	assert.Equal(t, []string{"stuck", "stuck", "after:2"}, rec.snapshot(), "rejected events never ran; the lane resumed")
+	c.ping()
 }

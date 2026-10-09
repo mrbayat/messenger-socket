@@ -21,29 +21,33 @@ type Metrics interface {
 	Panic(l Lane)
 	ActiveWorkers(l Lane, delta int)
 	Abandoned(l Lane, delta int)
-	AbandonLimit(l Lane)
+	AbandonLimit(l Lane, action AbandonLimitAction)
+	Paused(l Lane, delta int)
 }
 
 // NoopMetrics discards everything.
 type NoopMetrics struct{}
 
-func (NoopMetrics) QueueDepth(Lane, int)          {}
-func (NoopMetrics) Overflow(Lane)                 {}
-func (NoopMetrics) DroppedOnDisconnect(Lane, int) {}
-func (NoopMetrics) Wait(Lane, time.Duration)      {}
-func (NoopMetrics) Process(Lane, time.Duration)   {}
-func (NoopMetrics) Timeout(Lane)                  {}
-func (NoopMetrics) Panic(Lane)                    {}
-func (NoopMetrics) ActiveWorkers(Lane, int)       {}
-func (NoopMetrics) Abandoned(Lane, int)           {}
-func (NoopMetrics) AbandonLimit(Lane)             {}
+func (NoopMetrics) QueueDepth(Lane, int)                  {}
+func (NoopMetrics) Overflow(Lane)                         {}
+func (NoopMetrics) DroppedOnDisconnect(Lane, int)         {}
+func (NoopMetrics) Wait(Lane, time.Duration)              {}
+func (NoopMetrics) Process(Lane, time.Duration)           {}
+func (NoopMetrics) Timeout(Lane)                          {}
+func (NoopMetrics) Panic(Lane)                            {}
+func (NoopMetrics) ActiveWorkers(Lane, int)               {}
+func (NoopMetrics) Abandoned(Lane, int)                   {}
+func (NoopMetrics) AbandonLimit(Lane, AbandonLimitAction) {}
+func (NoopMetrics) Paused(Lane, int)                      {}
 
 const metricMeterName = "websocket-gateway/socket-lanes"
 
 // OTelMetrics records lane metrics through the global OpenTelemetry meter.
-// Every metric has the lane name as its only attribute.
+// Every metric has the lane name as attribute; abandon_limit also has the
+// action (reject or close).
 type OTelMetrics struct {
-	attrs [numLanes]metric.MeasurementOption
+	attrs      [numLanes]metric.MeasurementOption
+	limitAttrs [numLanes][AbandonClose + 1]metric.MeasurementOption
 
 	queueDepth    metric.Int64Histogram
 	overflow      metric.Int64Counter
@@ -55,6 +59,7 @@ type OTelMetrics struct {
 	activeWorkers metric.Int64UpDownCounter
 	abandoned     metric.Int64UpDownCounter
 	abandonLimit  metric.Int64Counter
+	paused        metric.Int64UpDownCounter
 }
 
 // NewOTelMetrics creates the instruments. A failing instrument is replaced
@@ -64,6 +69,11 @@ func NewOTelMetrics() *OTelMetrics {
 	m := &OTelMetrics{}
 	for i := range m.attrs {
 		m.attrs[i] = metric.WithAttributeSet(attribute.NewSet(attribute.String("lane", Lane(i).String())))
+		for a := range m.limitAttrs[i] {
+			m.limitAttrs[i][a] = metric.WithAttributeSet(attribute.NewSet(
+				attribute.String("lane", Lane(i).String()),
+				attribute.String("action", AbandonLimitAction(a).String())))
+		}
 	}
 	m.queueDepth, _ = meter.Int64Histogram("socket_lane.queue_depth",
 		metric.WithDescription("Lane queue depth sampled at enqueue and dequeue"),
@@ -86,7 +96,9 @@ func NewOTelMetrics() *OTelMetrics {
 	m.abandoned, _ = meter.Int64UpDownCounter("socket_lane.abandoned_handlers",
 		metric.WithDescription("Handlers still running after their lane stopped waiting for them"))
 	m.abandonLimit, _ = meter.Int64Counter("socket_lane.abandon_limit",
-		metric.WithDescription("Sockets closed because a lane timed out while its previously abandoned handler was still running"))
+		metric.WithDescription("Lanes that timed out while their previously abandoned handler was still running; action=reject paused the lane, action=close closed the socket"))
+	m.paused, _ = meter.Int64UpDownCounter("socket_lane.paused",
+		metric.WithDescription("Lanes currently paused by on_abandon_limit=reject"))
 	return m
 }
 
@@ -144,8 +156,14 @@ func (m *OTelMetrics) Abandoned(l Lane, delta int) {
 	}
 }
 
-func (m *OTelMetrics) AbandonLimit(l Lane) {
-	if m.abandonLimit != nil {
-		m.abandonLimit.Add(context.Background(), 1, m.attrs[l])
+func (m *OTelMetrics) AbandonLimit(l Lane, action AbandonLimitAction) {
+	if m.abandonLimit != nil && action <= AbandonClose {
+		m.abandonLimit.Add(context.Background(), 1, m.limitAttrs[l][action])
+	}
+}
+
+func (m *OTelMetrics) Paused(l Lane, delta int) {
+	if m.paused != nil {
+		m.paused.Add(context.Background(), int64(delta), m.attrs[l])
 	}
 }

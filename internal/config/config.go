@@ -109,6 +109,10 @@ type SocketLanesConfig struct {
 	QueueCapacityOverrides  map[string]int `yaml:"queue_capacity_overrides"`
 	EventTimeout            Duration       `yaml:"event_timeout"`
 	OverflowDisconnectAfter int            `yaml:"overflow_disconnect_after"`
+	// OnAbandonLimit is "reject" (default when omitted) or "close".
+	OnAbandonLimit string `yaml:"on_abandon_limit"`
+	// MaxPauseMultiplier × event_timeout bounds a reject pause; 0 means 3.
+	MaxPauseMultiplier int `yaml:"max_pause_multiplier"`
 }
 
 // IsEnabled reports whether lanes are on (nil means on).

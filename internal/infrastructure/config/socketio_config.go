@@ -37,6 +37,14 @@ type SocketLanesConfig struct {
 	// OverflowDisconnectAfter disconnects a socket after this many
 	// consecutive overflows; 0 never disconnects.
 	OverflowDisconnectAfter int
+	// OnAbandonLimit is what a lane does when it times out while its
+	// previously abandoned event is still running: "reject" (default, also
+	// for "") rejects that lane's events until it returns, "close" closes
+	// the socket.
+	OnAbandonLimit string
+	// MaxPauseMultiplier × EventTimeout is the longest a "reject" pause may
+	// last before the socket is closed; 0 means 3.
+	MaxPauseMultiplier int
 }
 
 // AllowsAnyOrigin reports whether the CORS list contains "*".

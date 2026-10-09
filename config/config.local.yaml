@@ -66,6 +66,13 @@ socketio:
       default: 256
     event_timeout: 20s
     overflow_disconnect_after: 0
+    # A lane that times out while its previous timed-out handler is still
+    # running: reject its events until that handler returns, or close the
+    # socket.
+    on_abandon_limit: reject
+    # A reject pause longer than max_pause_multiplier x event_timeout
+    # closes the socket.
+    max_pause_multiplier: 3
 
 grpc:
   resilience:

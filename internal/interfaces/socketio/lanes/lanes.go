@@ -17,8 +17,13 @@
 // An event that outlives the event timeout is abandoned: it keeps running
 // and a new worker continues the lane. If the lane times out again while
 // a previously abandoned event is still running (the abandon limit), the
-// Set closes and calls Options.OnAbandonLimit, so a downstream that never
-// answers costs at most two stuck handlers per lane.
+// lane stops running events, so a downstream that never answers costs at
+// most two stuck handlers per lane. Config.AbandonLimitAction decides what
+// happens then: AbandonReject rejects the lane's queued and new events as
+// Overflow until every abandoned event of the lane returned, and then the
+// lane resumes; AbandonClose closes the Set and calls
+// Options.OnAbandonLimit. A lane paused by AbandonReject for longer than
+// Config.MaxPauseMultiplier × the event timeout escalates to AbandonClose.
 package lanes
 
 import (
@@ -90,6 +95,9 @@ const (
 	// deadlines of DIRECT_MESSAGE_SEND, block check (5s gRPC) + AppendBatch
 	// (10s gRPC) = 15s, plus headroom for middleware and scheduling.
 	DefaultEventTimeout = 20 * time.Second
+	// DefaultMaxPauseMultiplier bounds an AbandonReject pause to this many
+	// event timeouts.
+	DefaultMaxPauseMultiplier = 3
 
 	// queues whose backing array grew past this are released when drained,
 	// so a socket that once burst does not keep the memory while idle.
@@ -106,8 +114,45 @@ type Config struct {
 	// DefaultEventTimeout.
 	EventTimeout time.Duration
 	// OverflowDisconnectAfter calls Options.OnOverflowLimit after this many
-	// consecutive overflows on a socket; 0 disables it.
+	// consecutive overflows on a socket; 0 disables it. Rejections caused
+	// by the abandon limit do not count.
 	OverflowDisconnectAfter int
+	// AbandonLimitAction is applied when a lane hits the abandon limit.
+	AbandonLimitAction AbandonLimitAction
+	// MaxPauseMultiplier × EventTimeout is the longest a lane may stay
+	// paused by AbandonReject before the Set is closed as with
+	// AbandonClose; <= 0 means DefaultMaxPauseMultiplier.
+	MaxPauseMultiplier int
+}
+
+// AbandonLimitAction is what a lane does when it times out while a
+// previously abandoned event of the same lane is still running.
+type AbandonLimitAction uint8
+
+const (
+	// AbandonReject rejects the lane's queued and new events as Overflow
+	// until every abandoned event of the lane returned. The default.
+	AbandonReject AbandonLimitAction = iota
+	// AbandonClose closes the Set and calls Options.OnAbandonLimit.
+	AbandonClose
+)
+
+func (a AbandonLimitAction) String() string {
+	if a == AbandonClose {
+		return "close"
+	}
+	return "reject"
+}
+
+// ParseAbandonLimitAction parses "reject" or "close"; "" means reject.
+func ParseAbandonLimitAction(s string) (AbandonLimitAction, bool) {
+	switch s {
+	case "", "reject":
+		return AbandonReject, true
+	case "close":
+		return AbandonClose, true
+	}
+	return 0, false
 }
 
 // CapacityFor returns the effective capacity of lane l.
@@ -126,6 +171,15 @@ func (c Config) eventTimeout() time.Duration {
 		return c.EventTimeout
 	}
 	return DefaultEventTimeout
+}
+
+// MaxPause returns how long an AbandonReject pause may last.
+func (c Config) MaxPause() time.Duration {
+	n := c.MaxPauseMultiplier
+	if n <= 0 {
+		n = DefaultMaxPauseMultiplier
+	}
+	return time.Duration(n) * c.eventTimeout()
 }
 
 // Result is the outcome of an admission.
@@ -162,7 +216,8 @@ type Options struct {
 	OnOverflowLimit func()
 	// OnAbandonLimit runs once, on its own goroutine, after the Set closed
 	// itself because a lane timed out while its previously abandoned event
-	// was still running.
+	// was still running (AbandonClose), or stayed paused longer than the
+	// max pause (AbandonReject).
 	OnAbandonLimit func()
 }
 
@@ -172,6 +227,7 @@ type Set struct {
 	cancel    context.CancelFunc
 	cfg       Config
 	timeout   time.Duration
+	maxPause  time.Duration
 	id        string
 	metrics   Metrics
 	onLimit   func()
@@ -204,6 +260,14 @@ type lane struct {
 	// abandoned counts events of this lane still running after their
 	// lane stopped waiting for them.
 	abandoned int
+	// rejecting is set at the abandon limit with AbandonReject and cleared
+	// when abandoned drops to 0 or the Set closes. While set, the queue is
+	// empty, no worker runs and admissions return Overflow.
+	rejecting bool
+	// pauseTimer closes the Set if rejecting outlives Config.MaxPause;
+	// pauseSeq tells a stale timer from the current pause.
+	pauseTimer *time.Timer
+	pauseSeq   uint64
 }
 
 type queued struct {
@@ -229,6 +293,7 @@ func NewSet(parent context.Context, cfg Config, opts Options) *Set {
 		cancel:    cancel,
 		cfg:       cfg,
 		timeout:   cfg.eventTimeout(),
+		maxPause:  cfg.MaxPause(),
 		id:        opts.ID,
 		metrics:   m,
 		onLimit:   opts.OnOverflowLimit,
@@ -249,7 +314,7 @@ func (s *Set) Enqueue(id Lane, ev Event) Result {
 		id = Default
 	}
 	l := &s.lanes[id]
-	res, depth, gen, start := l.push(ev)
+	res, depth, gen, start, rejecting := l.push(ev)
 	switch res {
 	case Accepted:
 		s.overflowStreak.Store(0)
@@ -262,7 +327,9 @@ func (s *Set) Enqueue(id Lane, ev Event) Result {
 		if ev.Reject != nil {
 			ev.Reject(res)
 		}
-		s.noteOverflow()
+		if !rejecting {
+			s.noteOverflow()
+		}
 	case Closed:
 		if ev.Reject != nil {
 			ev.Reject(res)
@@ -300,9 +367,13 @@ func (s *Set) Close() {
 			dropped := l.lenLocked()
 			l.queue = nil
 			l.head = 0
+			unpaused := l.unpauseLocked()
 			l.mu.Unlock()
 			if dropped > 0 {
 				s.metrics.DroppedOnDisconnect(l.id, dropped)
+			}
+			if unpaused {
+				s.metrics.Paused(l.id, -1)
 			}
 		}
 		s.cancel()
@@ -323,14 +394,31 @@ func (s *Set) noteOverflow() {
 
 func (l *lane) lenLocked() int { return len(l.queue) - l.head }
 
-func (l *lane) push(ev Event) (res Result, depth int, gen uint64, start bool) {
+// unpauseLocked ends an AbandonReject pause and reports whether there was
+// one.
+func (l *lane) unpauseLocked() bool {
+	if !l.rejecting {
+		return false
+	}
+	l.rejecting = false
+	if l.pauseTimer != nil {
+		l.pauseTimer.Stop()
+		l.pauseTimer = nil
+	}
+	return true
+}
+
+func (l *lane) push(ev Event) (res Result, depth int, gen uint64, start, rejecting bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closed {
-		return Closed, 0, 0, false
+		return Closed, 0, 0, false, false
+	}
+	if l.rejecting {
+		return Overflow, 0, 0, false, true
 	}
 	if l.lenLocked() >= l.capacity {
-		return Overflow, l.lenLocked(), 0, false
+		return Overflow, l.lenLocked(), 0, false, false
 	}
 	if l.head > 0 && len(l.queue) == cap(l.queue) {
 		n := copy(l.queue, l.queue[l.head:])
@@ -341,10 +429,10 @@ func (l *lane) push(ev Event) (res Result, depth int, gen uint64, start bool) {
 	l.queue = append(l.queue, queued{ev: ev, at: time.Now()})
 	depth = l.lenLocked()
 	if l.running || l.gated {
-		return Accepted, depth, 0, false
+		return Accepted, depth, 0, false, false
 	}
 	l.running = true
-	return Accepted, depth, l.gen, true
+	return Accepted, depth, l.gen, true, false
 }
 
 func (l *lane) popLocked() (queued, int, bool) {
@@ -411,11 +499,18 @@ func (l *lane) exec(q queued) bool {
 	l.mu.Lock()
 	st.done = true
 	abandoned := st.abandoned
+	unpaused := false
 	if abandoned {
 		l.abandoned--
+		if l.abandoned == 0 {
+			unpaused = l.unpauseLocked()
+		}
 	}
 	l.mu.Unlock()
 
+	if unpaused {
+		s.metrics.Paused(l.id, -1)
+	}
 	s.metrics.Process(l.id, time.Since(start))
 	if abandoned {
 		s.metrics.Abandoned(l.id, -1)
@@ -427,9 +522,10 @@ func (l *lane) exec(q queued) bool {
 // abandon releases the lane from an event that is still running after its
 // context ended. The event keeps running (it cannot be interrupted); a new
 // worker takes over the rest of the queue, unless the lane already holds
-// an abandoned event, in which case the Set is closed.
+// an abandoned event, in which case Config.AbandonLimitAction applies.
 func (l *lane) abandon(ctx context.Context, st *execState) {
 	timedOut := errors.Is(ctx.Err(), context.DeadlineExceeded)
+	closeAtLimit := l.set.cfg.AbandonLimitAction == AbandonClose
 	l.mu.Lock()
 	if st.done {
 		l.mu.Unlock()
@@ -440,9 +536,21 @@ func (l *lane) abandon(ctx context.Context, st *execState) {
 	l.abandoned++
 	l.gen++
 	gen := l.gen
+	var rejected []queued
+	reject := limit && !closeAtLimit && !l.closed && !l.rejecting
+	if reject {
+		l.rejecting = true
+		rejected = l.queue[l.head:]
+		l.queue = nil
+		l.head = 0
+		l.pauseSeq++
+		seq := l.pauseSeq
+		l.pauseTimer = time.AfterFunc(l.set.maxPause, func() { l.pauseExpired(seq) })
+	}
 	start := !l.closed && !limit && l.lenLocked() > 0
-	// At the limit, running stays true so no worker restarts before Close.
-	if !start && !limit {
+	// With AbandonClose, running stays true so no worker restarts before
+	// Close.
+	if !start && !(limit && closeAtLimit) {
 		l.running = false
 	}
 	l.mu.Unlock()
@@ -459,22 +567,58 @@ func (l *lane) abandon(ctx context.Context, st *execState) {
 	}
 	m.Abandoned(l.id, 1)
 	switch {
-	case limit:
-		l.set.abandonLimit(l.id)
+	case reject:
+		l.rejectAtLimit(rejected)
+	case limit && closeAtLimit:
+		l.set.abandonLimit(l.id, "socket lane timed out again while its previous event is still running; closing socket")
 	case start:
 		go l.work(gen)
 	}
 }
 
+// rejectAtLimit answers the events that were queued when the lane hit the
+// abandon limit with AbandonReject.
+func (l *lane) rejectAtLimit(rejected []queued) {
+	s := l.set
+	s.metrics.AbandonLimit(l.id, AbandonReject)
+	s.metrics.Paused(l.id, 1)
+	slog.Warn("socket lane timed out again while its previous event is still running; rejecting its events until they return",
+		slog.String("socket_id", s.id),
+		slog.String("lane", l.id.String()),
+		slog.Duration("timeout", s.timeout),
+		slog.Duration("max_pause", s.maxPause),
+		slog.Int("rejected_queued", len(rejected)),
+		logkit.Component("socketio"),
+	)
+	for _, q := range rejected {
+		s.metrics.Overflow(l.id)
+		if q.ev.Reject != nil {
+			q.ev.Reject(Overflow)
+		}
+	}
+}
+
+// pauseExpired escalates an AbandonReject pause that outlived the max
+// pause to AbandonClose. seq ignores a timer of an already ended pause.
+func (l *lane) pauseExpired(seq uint64) {
+	l.mu.Lock()
+	expired := l.rejecting && l.pauseSeq == seq && !l.closed
+	l.mu.Unlock()
+	if expired {
+		l.set.abandonLimit(l.id, "socket lane stayed paused longer than the max pause; closing socket")
+	}
+}
+
 // abandonLimit closes the Set after lane id timed out while it still held
-// an abandoned event.
-func (s *Set) abandonLimit(id Lane) {
+// an abandoned event (AbandonClose) or stayed paused past the max pause.
+func (s *Set) abandonLimit(id Lane, msg string) {
 	s.abandonOnce.Do(func() {
-		s.metrics.AbandonLimit(id)
-		slog.Warn("socket lane timed out again while its previous event is still running; closing socket",
+		s.metrics.AbandonLimit(id, AbandonClose)
+		slog.Warn(msg,
 			slog.String("socket_id", s.id),
 			slog.String("lane", id.String()),
 			slog.Duration("timeout", s.timeout),
+			slog.Duration("max_pause", s.maxPause),
 			logkit.Component("socketio"),
 		)
 		s.Close()

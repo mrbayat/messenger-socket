@@ -119,7 +119,7 @@ func TestSocketLanesYAMLAndMapping(t *testing.T) {
 		}
 		l := inf.SocketIO.Lanes
 		if !l.Enabled || l.QueueCapacity != 64 || l.QueueCapacityOverrides["default"] != 256 ||
-			l.EventTimeout != 20*time.Second || l.OverflowDisconnectAfter != 0 {
+			l.EventTimeout != 20*time.Second || l.OverflowDisconnectAfter != 0 || l.OnAbandonLimit != "reject" || l.MaxPauseMultiplier != 3 {
 			t.Fatalf("%s lanes=%+v", env, l)
 		}
 	}
@@ -142,11 +142,13 @@ func TestValidateSocketLanesRejectsNegatives(t *testing.T) {
 	cfg.SocketIO.Lanes.QueueCapacityOverrides = map[string]int{"chat": 0}
 	cfg.SocketIO.Lanes.EventTimeout = Duration{d: -time.Second}
 	cfg.SocketIO.Lanes.OverflowDisconnectAfter = -1
+	cfg.SocketIO.Lanes.OnAbandonLimit = "off"
+	cfg.SocketIO.Lanes.MaxPauseMultiplier = -1
 	err := cfg.Validate("socket-gateway-service", "develop")
 	if err == nil {
 		t.Fatal("expected lane validation errors")
 	}
-	for _, want := range []string{"queue_capacity must", "queue_capacity_overrides.chat", "event_timeout", "overflow_disconnect_after"} {
+	for _, want := range []string{"queue_capacity must", "queue_capacity_overrides.chat", "event_timeout", "overflow_disconnect_after", "on_abandon_limit", "max_pause_multiplier"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error should mention %q: %v", want, err)
 		}

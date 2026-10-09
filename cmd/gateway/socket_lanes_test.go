@@ -52,6 +52,24 @@ func TestSocketLanes_ConfigMapping(t *testing.T) {
 	assert.Equal(t, 64, got.Config.CapacityFor(lanes.Chat))
 	assert.Equal(t, 256, got.Config.CapacityFor(lanes.Default))
 	assert.Equal(t, 20*time.Second, got.Config.EventTimeout)
+	assert.Equal(t, lanes.AbandonReject, got.Config.AbandonLimitAction, "omitted on_abandon_limit means reject")
+	assert.Equal(t, 60*time.Second, got.Config.MaxPause(), "omitted max_pause_multiplier means 3")
+
+	cfg := testSocketIOLanesConfig()
+	cfg.Lanes.OnAbandonLimit = "close"
+	cfg.Lanes.MaxPauseMultiplier = 5
+	got, err = provideSocketLanes(cfg, nil, nil)
+	require.NoError(t, err)
+	assert.Equal(t, lanes.AbandonClose, got.Config.AbandonLimitAction)
+	assert.Equal(t, 100*time.Second, got.Config.MaxPause())
+}
+
+func TestSocketLanes_UnknownAbandonLimitActionFails(t *testing.T) {
+	cfg := testSocketIOLanesConfig()
+	cfg.Lanes.OnAbandonLimit = "off"
+	_, err := provideSocketLanes(cfg, nil, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "on_abandon_limit")
 }
 
 func TestSocketLanes_DisabledReturnsNil(t *testing.T) {
