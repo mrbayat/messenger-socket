@@ -36,6 +36,7 @@ import (
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/interfaces/socketio/hello"
+	"socket-gateway-service/internal/interfaces/socketio/lanes"
 	ratelimitmw "socket-gateway-service/internal/interfaces/socketio/ratelimit"
 )
 
@@ -107,6 +108,7 @@ func Install(
 	registerRetryBudget time.Duration,
 	rateLimiter ratelimitmw.Decider,
 	rlRejectOnMissingUser bool,
+	laneCfg *Lanes,
 ) {
 	// Build the registered-events set once at installer time. The
 	// set is closed over by the per-socket OnAny listener below.
@@ -123,6 +125,7 @@ func Install(
 
 	io.Of("/", nil).On("connection", func(args ...any) {
 		var s *socket.Socket
+		var laneSet *lanes.Set
 		// A panic mid-setup may leave the socket without its auth guard
 		// or listeners, so the socket is dropped rather than kept.
 		defer func() {
@@ -132,6 +135,9 @@ func Install(
 					sid = string(s.Id())
 				}
 				logPanic("connection", sid, "connection", r)
+				if laneSet != nil {
+					laneSet.Close()
+				}
 				if s != nil {
 					s.Disconnect(true)
 				}
@@ -153,6 +159,15 @@ func Install(
 			slog.String("socket_id", socketID),
 			logkit.Component("socketio"),
 		)
+
+		// Ordered lanes are attached before anything else so no event can
+		// bypass them. The set stays gated until setup below completes:
+		// events arriving meanwhile wait instead of running against a
+		// half-installed middleware and listener set.
+		if laneCfg != nil {
+			laneSet = attachLanes(s, socketID, laneCfg, errResponder)
+			s.On("disconnecting", func(...any) { laneSet.Close() })
+		}
 
 		// Connect-time authentication (server-initiated hook). Builds
 		// the session from the gateway-injected JWT headers, stores it,
@@ -193,8 +208,8 @@ func Install(
 		// acceptable noise.
 		s.Use(func(evtArgs []any, next func(error)) {
 			var eventName string
-			// Middlewares and OnAny run synchronously on the library's
-			// packet goroutine, and later middlewares (rate limiter) run
+			// Middlewares and OnAny run synchronously on the goroutine
+			// dispatching the event, and later middlewares (rate limiter) run
 			// inside this one's next(nil) — so this recover also covers
 			// them. next is called at most once: only if the panic came
 			// before this middleware decided.
@@ -399,6 +414,14 @@ func Install(
 			)
 			_ = errResponder.EmitNotFound(context.Background(), socketID)
 		})
+
+		if laneSet != nil {
+			if s.Connected() {
+				laneSet.Open()
+			} else {
+				laneSet.Close()
+			}
+		}
 	})
 }
 

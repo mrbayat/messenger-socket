@@ -63,11 +63,14 @@ func TestNotificationBuffer_FlushOnSize(t *testing.T) {
 	}
 
 	require.Eventually(t, func() bool {
-		return pub.calls.Load() >= 1 && pub.lastSize.Load() == 3
+		return pub.calls.Load() >= 1 && pub.lastSize.Load() == 3 && pub.totalMessages() == 3
 	}, time.Second, 10*time.Millisecond)
 
-	require.Equal(t, messaging.TopicSendNotification, pub.batches[0][0].Topic)
-	require.Equal(t, "user-1", pub.batches[0][0].AggregateID)
+	pub.mu.Lock()
+	first := pub.batches[0][0]
+	pub.mu.Unlock()
+	require.Equal(t, messaging.TopicSendNotification, first.Topic)
+	require.Equal(t, "user-1", first.AggregateID)
 }
 
 func TestNotificationBuffer_FlushOnTicker(t *testing.T) {

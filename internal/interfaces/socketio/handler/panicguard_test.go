@@ -70,20 +70,33 @@ func (r *recordingResponder) internalErrors() []string {
 type panickyAuth struct {
 	inner     socketsession.SocketAuthValidator
 	panicOnce atomic.Bool
+	deny      atomic.Bool
 }
 
 func (a *panickyAuth) Validate(ctx context.Context, sid string) (socketsession.UserSessionData, socketsession.AuthValidationResult) {
 	if a.panicOnce.CompareAndSwap(true, false) {
 		panic("auth validator exploded")
 	}
+	if a.deny.Load() {
+		return socketsession.UserSessionData{}, socketsession.AuthDenied
+	}
 	return a.inner.Validate(ctx, sid)
 }
 
 type panickyLimiter struct{}
 
+// harnessLimited holds extra event names the harness limiter denies.
+var harnessLimited sync.Map
+
 func (panickyLimiter) Allow(_ context.Context, event, _, _ string) ratelimit.Decision {
-	if event == "boom-limiter" {
+	if _, ok := harnessLimited.Load(event); ok {
+		return ratelimit.Deny(ratelimit.LimitedByUser, 0, 2*time.Second)
+	}
+	switch event {
+	case "boom-limiter":
 		panic("rate limiter exploded")
+	case "limited":
+		return ratelimit.Deny(ratelimit.LimitedByUser, 0, 2*time.Second)
 	}
 	return ratelimit.Decision{Allowed: true}
 }
@@ -94,9 +107,9 @@ func (okRegister) Handle(context.Context, routinguc.RegisterParams) (routing.Ses
 	return routing.Session{}, nil
 }
 
-type noopDisconnect struct{}
+type countingDisconnect struct{ n *atomic.Int64 }
 
-func (noopDisconnect) Handle(string) {}
+func (d countingDisconnect) Handle(string) { d.n.Add(1) }
 
 // funcRegistrar binds fn as the event's listener, like the handlers do.
 type funcRegistrar struct {
@@ -116,11 +129,16 @@ func listener(event string, fn func(s *socket.Socket, args []any)) funcRegistrar
 // --- harness -------------------------------------------------------
 
 type harness struct {
-	url       string
-	responder *recordingResponder
-	auth      *panickyAuth
-	handled   atomic.Int64
+	url         string
+	responder   *recordingResponder
+	auth        *panickyAuth
+	handled     atomic.Int64
+	disconnects atomic.Int64
 }
+
+// harnessLanes is passed to Install by newHarness; nil runs the library's
+// original dispatch.
+var harnessLanes *Lanes
 
 func newHarness(t *testing.T, extra ...Registrar) *harness {
 	t.Helper()
@@ -152,7 +170,7 @@ func newHarness(t *testing.T, extra ...Registrar) *harness {
 	opts := socket.DefaultServerOptions()
 	opts.SetTransports(eiotypes.NewSet("websocket"))
 	io := socket.NewServer(nil, opts)
-	Install(io, registrars, h.responder, store, h.auth, noopDisconnect{}, okRegister{}, time.Minute, panickyLimiter{}, false)
+	Install(io, registrars, h.responder, store, h.auth, countingDisconnect{&h.disconnects}, okRegister{}, time.Minute, panickyLimiter{}, false, harnessLanes)
 
 	mux := http.NewServeMux()
 	mux.Handle("/socket.io/", io.ServeHandler(nil))

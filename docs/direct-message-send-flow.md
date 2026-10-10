@@ -205,13 +205,15 @@ sequenceDiagram
    - **لایه‌ی ۳:** strategyهای per-type. هر ۹ مورد فعلاً stub هستند.
    - هر خطا ← `BAD_REQUEST`.
 3. **Session**: `UserID`، `DeviceID` و `DisplayName` از session ذخیره‌شده‌ی socket خوانده می‌شوند، هرگز از payload.
-4. **ساخت ack**: `messageId` سرور (UUIDv7)، `clientMessageId` و `canSeen=true`.
-5. **`serverTimestamp`** = `time.Now().UnixMilli()`.
+4. **ساخت ack**: `messageId` و `timestamp` ِ سرور از `directmessageid.Assign`: برای resend ِ همان `clientMessageId` همان مقدار قبلی برمی‌گردد (بخش ۶ ِ `chat-state-integration.md`). ack همچنین `clientMessageId` و `canSeen=true` دارد.
+5. **`serverTimestamp`** = همان `TimestampMs` ِ برگشته از `Assign` (نه `time.Now()`)، تا resend همان timestamp ِ ردیف‌های ذخیره‌شده را داشته باشد.
 6. **Block check**: `IsBlocked(receiverUserId, senderUserId)` یعنی «آیا گیرنده فرستنده را block کرده؟». **fail-open** است. اگر blocked باشد ← `canSeen=false`.
 7. **Persist** (`directmessagesendpersist.Persist`): یک `AppendBatch` برای همه‌ی targetها (بخش ۶). خطا ← handler خطا برمی‌گرداند و wrapper پیام `INTERNAL_SERVER_ERROR` می‌فرستد. جزئیات gRPC به کلاینت نمی‌رسد.
 8. **Ack**: `EmitLocal(ack)` به socket فرستنده.
 9. **Emit** (`directmessagesendpersist.Emit`): emit گیرنده‌ها و companionها **موازی** است و منتظر هر دو می‌ماند. best-effort است، چون رویدادها durable هستند و replay جبران می‌کند. حتی اگر ack شکست بخورد، emit انجام می‌شود.
 10. **فقط در حالت non-blocked:** `notification.Process` (async) و `metrickit.MessageSent`.
+
+    در حالت non-blocked، بعد از ack و emit و پیش از `notification.Process`، رویداد `chat-message-new` هم inline publish می‌شود (best-effort، با timeout ِ ۲s) تا unread ِ گیرنده بالا برود.
 11. اگر ack شکست خورده باشد، در انتها خطا برمی‌گردد ← `INTERNAL_SERVER_ERROR`.
 
 ### شاخه‌ی Block
@@ -591,6 +593,7 @@ sequenceDiagram
 - شکست store ⇒ نه ack موفق، نه emit، نه notification.
 - receiver و sender-sync با هم در یک RPC persist می‌شوند. اینکه یک RPC در store اتمیک است یا نه، به پیاده‌سازی store بستگی دارد.
 - resend کلاینت با همان `messageId` ردیف تکراری نمی‌سازد (کلید idempotency).
+- resend در بازه‌ی TTL همان `messageId` ِ سرور را در ack، emit و replay دارد.
 - شکل رویداد replayشده با شکل realtime یکسان است.
 
 **تضمین نمی‌شود:**
@@ -600,6 +603,7 @@ sequenceDiagram
 | رسیدن realtime | emit بعد از persist، best-effort است. دستگاه آفلاین یا routing ناموفق با replay جبران می‌شود. |
 | ترتیب رسیدن realtime بین دو پیام پشت‌سرهم به یک دستگاه | emitها per-device goroutine هستند. کلاینت باید با `deviceEventSeq` مرتب کند. |
 | یکتایی seq بین send و eventهای دیگر | دو شمارنده‌ی مستقل (بخش ۱۰). |
+| شمارش unread | `chat-message-new` best-effort است (`chat-state-integration.md` بخش ۹). |
 
 ---
 
@@ -610,11 +614,11 @@ sequenceDiagram
    - ترتیب seqها بین دو منبع معنایی ندارد.
 2. **(حل شد در فاز ۱۳) تصمیم replay در IDENTIFY.** تصمیم حالا با `LoadBatch` بعد از `lastDeviceEventSeq` گرفته می‌شود و Redis خوانده نمی‌شود (بخش ۸.۷). `GetHead` ساخته نشد؛ همان صفحه‌ی اول هم تصمیم است هم batch اول.
 3. **کلیدهای `device_seq:*` در Redis باقی‌اند.** کد دیگر آن‌ها را نه می‌نویسد نه می‌خواند و برای IDENTIFY هم لازم نیستند. پاک‌سازی‌شان در محیط واقعی یک کار ops جداست.
-4. **`messageId` سرور در هر resend از نو ساخته می‌شود.** اگر RPC اول در store ثبت شده باشد ولی پاسخش نرسیده باشد (مثلاً timeout):
+4. **(حل شد در فاز ۴ ِ chat-state) `messageId` سرور در هر resend از نو ساخته می‌شود.** اگر RPC اول در store ثبت شده باشد ولی پاسخش نرسیده باشد (مثلاً timeout):
    - resend یک `messageId` سرور جدید می‌سازد.
    - store با همان کلید ردیف تکراری نمی‌سازد، پس ردیف ذخیره‌شده `messageId` درخواست **اول** را دارد.
    - ولی ack و emit این بار `messageId` جدید را دارند، و replay بعدی `messageId` اول را تحویل می‌دهد.
-   - برای حل این، باید `messageId` سرور از `clientMessageId` به‌شکل قطعی ساخته شود، یا store payload ذخیره‌شده را برگرداند.
+   - راه‌حل: `directmessageid` اولین `messageId` و `timestamp` را با `SETNX` روی کلید `dm:msgid:{senderUserId}:{clientMessageId}` نگه می‌دارد و resend همان‌ها را می‌گیرد. محدودیت باقی‌مانده: روی خطای Redis fail-open است، و resend ِ دیرتر از TTL (`redis.ttl.direct_message_id`) هم `messageId` تازه می‌گیرد.
 5. **دستگاه فرستنده (originating) ردیف seqدار نمی‌گیرد.** مثل قبل، فقط ack می‌گیرد.
 6. **لیست دستگاه‌ها سمت کلاینت تعیین می‌شود.** سرور envelopeها را با لیست واقعی دستگاه‌ها تطبیق نمی‌دهد.
 7. **fail-open در block check** ← در صورت خطای سرویس block، پیام به گیرنده می‌رسد.
@@ -632,7 +636,6 @@ sequenceDiagram
 
 ## ۱۲. سؤال‌هایی که فاز بعد باید جواب بدهد
 
-- **`messageId` سرور:** آیا باید از `clientMessageId` به‌شکل قطعی ساخته شود تا resend سازگار بماند؟
 - **gap:** آیا کلاینت باید gap را تشخیص دهد و درخواست fill بدهد؟
 - **دستگاه فرستنده:** آیا A1 هم باید رویداد seqدار (یا seq داخل ack) بگیرد؟
 - **لیست دستگاه‌ها:** آیا سرور باید envelopeها را با لیست واقعی دستگاه‌ها تطبیق دهد؟

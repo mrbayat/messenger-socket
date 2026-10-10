@@ -150,10 +150,11 @@ const (
 	TopicMessageDeliveryMiss = "message.delivery.miss"
 
 	// TopicMessageState carries per-chat cursor updates (seen /
-	// delivered) from the gateway to the message-state-service via
-	// Kafka. Key = userID for per-user partition affinity. Two
-	// action variants — see ActionMessageSeen /
-	// ActionMessageDelivered.
+	// delivered acks and newly arrived messages) from the gateway to
+	// the message-state-service via Kafka. Action variants: see the
+	// ActionChat* constants. The Kafka key must equal the envelope's
+	// data.userId (the owner of the row the event lands on); the
+	// service dead-letters any record keyed otherwise.
 	TopicMessageState = "message-state"
 )
 
@@ -217,9 +218,12 @@ const (
 	ActionProfilePictureUploaded = "profile_picture.uploaded"
 	ActionProfilePictureDeleted  = "profile_picture.deleted"
 
-	// ActionMessageSeen / ActionMessageDelivered discriminate the
-	// two variants of TopicMessageState. Values match the
-	// message-state-service's consumer contract.
-	ActionMessageSeen      = "message-seen"
-	ActionMessageDelivered = "message-deliverd"
+	// ActionChat* are the actions message-state-service accepts on
+	// TopicMessageState. The Kafka key is always data.userId, the
+	// owner of the row the event lands on.
+	ActionChatPeerSeen      = "chat-peer-seen"
+	ActionChatPeerDelivered = "chat-peer-delivered"
+	ActionChatSelfSeen      = "chat-self-seen"
+	ActionChatSelfDelivered = "chat-self-delivered"
+	ActionChatMessageNew    = "chat-message-new"
 )

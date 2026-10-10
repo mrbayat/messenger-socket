@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -15,6 +16,7 @@ import (
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/directmessagedelivery"
+	"socket-gateway-service/internal/application/service/directmessageid"
 	"socket-gateway-service/internal/application/service/directmessageresponse"
 	"socket-gateway-service/internal/application/service/directmessagesendersync"
 	"socket-gateway-service/internal/application/service/directmessagesendpersist"
@@ -23,6 +25,7 @@ import (
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/deviceeventstore"
 	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/messagestate"
 	"socket-gateway-service/internal/domain/routing"
 )
 
@@ -144,11 +147,51 @@ func (f fakeErrors) EmitAccessTokenExpired(context.Context, string) error {
 	return nil
 }
 
-type fixedID string
+type assignCall struct{ sender, clientID string }
 
-func (f fixedID) NewMessageID() string { return string(f) }
+// fakeAssigner hands out the queued results in order and then repeats
+// the last one.
+type fakeAssigner struct {
+	results []directmessageid.Assigned
+	calls   []assignCall
+}
 
-const socketID = "sock-1"
+func (f *fakeAssigner) Assign(_ context.Context, sender, clientID string) directmessageid.Assigned {
+	f.calls = append(f.calls, assignCall{sender, clientID})
+	i := min(len(f.calls), len(f.results)) - 1
+	return f.results[i]
+}
+
+// fakeChatState stays out of the shared log so the existing order
+// assertions hold; logAtCall snapshots that log to pin where the
+// publish happens.
+type fakeChatState struct {
+	rec       *recorder
+	err       error
+	msgs      []messagestate.MessageNew
+	ctxs      []context.Context
+	logAtCall [][]string
+}
+
+func (f *fakeChatState) PublishMessageNew(ctx context.Context, m messagestate.MessageNew) error {
+	f.logAtCall = append(f.logAtCall, f.rec.log())
+	f.msgs = append(f.msgs, m)
+	f.ctxs = append(f.ctxs, ctx)
+	return f.err
+}
+
+func (f *fakeChatState) PublishDelivered(context.Context, messagestate.CursorAck) error {
+	panic("unexpected PublishDelivered")
+}
+
+func (f *fakeChatState) PublishSeen(context.Context, messagestate.CursorAck) error {
+	panic("unexpected PublishSeen")
+}
+
+const (
+	socketID   = "sock-1"
+	serverTsMs = int64(1_760_000_000_123)
+)
 
 var (
 	clientMsgID = uuid.Must(uuid.NewV7()).String()
@@ -162,13 +205,17 @@ var (
 )
 
 type fixture struct {
-	h     *Handler
-	rec   *recorder
-	store *fakeStore
+	h         *Handler
+	rec       *recorder
+	store     *fakeStore
+	ids       *fakeAssigner
+	chatState *fakeChatState
 }
 
 func newFixture(blocked bool, storeErr error) fixture {
 	rec := &recorder{emits: map[string]map[string]any{}}
+	ids := &fakeAssigner{results: []directmessageid.Assigned{{MessageID: serverMsgID, TimestampMs: serverTsMs}}}
+	chatState := &fakeChatState{rec: rec}
 	router := &fakeRouter{rec: rec}
 	store := &fakeStore{rec: rec, err: storeErr}
 	ed := eventdispatcher.NewService(router)
@@ -181,15 +228,17 @@ func newFixture(blocked bool, storeErr error) fixture {
 
 	h := NewHandler(
 		directmessagevalidator.NewService(),
-		directmessageresponse.NewService(fixedID(serverMsgID)),
+		directmessageresponse.NewService(),
+		ids,
 		router,
 		fakeBlocks{blocked: blocked},
 		persist,
 		fakeNotification{rec: rec},
+		chatState,
 		fakeErrors{rec: rec},
 		sessions,
 	)
-	return fixture{h: h, rec: rec, store: store}
+	return fixture{h: h, rec: rec, store: store, ids: ids, chatState: chatState}
 }
 
 func ct(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
@@ -312,4 +361,127 @@ func TestHandle_InvalidPayload_BadRequestOnly(t *testing.T) {
 	require.NoError(t, f.h.handle(context.Background(), socketID, []any{map[string]any{"messageId": "x"}}))
 
 	assert.Equal(t, []string{"bad_request"}, f.rec.log())
+	assert.Empty(t, f.ids.calls)
+	assert.Empty(t, f.chatState.msgs)
+}
+
+func storedPayloads(t *testing.T, entries []deviceeventstore.AppendEntry) []map[string]any {
+	t.Helper()
+	out := make([]map[string]any, len(entries))
+	for i, e := range entries {
+		require.NoError(t, json.Unmarshal(e.Payload, &out[i]), "entry %d payload", i)
+	}
+	return out
+}
+
+func TestHandle_ServerIDEverywhere(t *testing.T) {
+	f := newFixture(false, nil)
+
+	require.NoError(t, f.h.handle(context.Background(), socketID, []any{fullPayload()}))
+
+	assert.Equal(t, serverMsgID, f.rec.acks[0]["data"].(map[string]any)["messageId"])
+	payloads := storedPayloads(t, f.store.entries)
+	require.Len(t, payloads, 3, "two receiver rows and one companion row")
+	for i, p := range payloads {
+		assert.Equal(t, serverMsgID, p["messageId"], "stored row %d (%s)", i, f.store.entries[i].EventType)
+	}
+	require.Len(t, f.chatState.msgs, 1)
+	assert.Equal(t, serverMsgID, f.chatState.msgs[0].MsgID)
+}
+
+func TestHandle_ServerTimestampEverywhere(t *testing.T) {
+	f := newFixture(false, nil)
+
+	require.NoError(t, f.h.handle(context.Background(), socketID, []any{fullPayload()}))
+
+	for i, p := range storedPayloads(t, f.store.entries) {
+		assert.Equal(t, float64(serverTsMs), p["timestamp"], "stored row %d (%s)", i, f.store.entries[i].EventType)
+	}
+}
+
+func TestHandle_AssignUsesSessionSender(t *testing.T) {
+	f := newFixture(false, nil)
+	payload := fullPayload()
+	payload["senderUserId"] = "spoofed-sender"
+
+	require.NoError(t, f.h.handle(context.Background(), socketID, []any{payload}))
+
+	assert.Equal(t, []assignCall{{sender: senderID, clientID: clientMsgID}}, f.ids.calls)
+}
+
+func TestHandle_MessageNew(t *testing.T) {
+	f := newFixture(false, nil)
+
+	require.NoError(t, f.h.handle(context.Background(), socketID, []any{fullPayload()}))
+
+	require.Len(t, f.chatState.msgs, 1)
+	assert.Equal(t, messagestate.MessageNew{
+		ReceiverID: receiverID,
+		ChatID:     strings.Repeat("c", 24),
+		MsgID:      serverMsgID,
+	}, f.chatState.msgs[0])
+	assert.NotEqual(t, clientMsgID, f.chatState.msgs[0].MsgID)
+
+	// After the ack and the emits, before the push notification.
+	before := f.chatState.logAtCall[0]
+	assert.Equal(t, []string{"append", "ack"}, before[:2])
+	assert.Len(t, before, 5)
+	assert.NotContains(t, before, "notify")
+}
+
+func TestHandle_Blocked_NoMessageNew(t *testing.T) {
+	f := newFixture(true, nil)
+
+	require.NoError(t, f.h.handle(context.Background(), socketID, []any{fullPayload()}))
+
+	assert.Empty(t, f.chatState.msgs)
+}
+
+func TestHandle_PersistFailure_NoMessageNew(t *testing.T) {
+	f := newFixture(false, port.ErrGRPCUnavailable)
+
+	err := f.h.handle(context.Background(), socketID, []any{fullPayload()})
+	assert.ErrorIs(t, err, port.ErrGRPCUnavailable)
+	assert.Empty(t, f.chatState.msgs)
+}
+
+func TestHandle_MessageNewFailure_SendStillSucceeds(t *testing.T) {
+	f := newFixture(false, nil)
+	f.chatState.err = errors.New("broker down")
+
+	require.NoError(t, f.h.handle(context.Background(), socketID, []any{fullPayload()}))
+
+	require.Len(t, f.rec.acks, 1)
+	assert.Equal(t, serverMsgID, f.rec.acks[0]["data"].(map[string]any)["messageId"])
+	assert.Len(t, f.chatState.msgs, 1)
+}
+
+func TestHandle_MessageNewDeadline(t *testing.T) {
+	f := newFixture(false, nil)
+
+	require.NoError(t, f.h.handle(context.Background(), socketID, []any{fullPayload()}))
+
+	require.Len(t, f.chatState.ctxs, 1)
+	deadline, ok := f.chatState.ctxs[0].Deadline()
+	require.True(t, ok, "publish ran without a deadline")
+	assert.LessOrEqual(t, time.Until(deadline), messageNewTimeout)
+}
+
+func TestHandle_Resend_SameIDAndRepublish(t *testing.T) {
+	f := newFixture(false, nil)
+	f.ids.results = []directmessageid.Assigned{
+		{MessageID: serverMsgID, TimestampMs: serverTsMs},
+		{MessageID: serverMsgID, TimestampMs: serverTsMs, Reused: true},
+	}
+
+	require.NoError(t, f.h.handle(context.Background(), socketID, []any{fullPayload()}))
+	require.NoError(t, f.h.handle(context.Background(), socketID, []any{fullPayload()}))
+
+	require.Len(t, f.rec.acks, 2)
+	assert.Equal(t, serverMsgID, f.rec.acks[0]["data"].(map[string]any)["messageId"])
+	assert.Equal(t, serverMsgID, f.rec.acks[1]["data"].(map[string]any)["messageId"])
+	require.Len(t, f.chatState.msgs, 2)
+	assert.Equal(t, serverMsgID, f.chatState.msgs[0].MsgID)
+	assert.Equal(t, serverMsgID, f.chatState.msgs[1].MsgID)
+	assert.Len(t, f.ids.calls, 2)
 }

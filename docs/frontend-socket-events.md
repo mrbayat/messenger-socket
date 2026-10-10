@@ -117,12 +117,13 @@ Roles on the wire:
 **Send**
 
 ```json
-{ "lastDeviceEventSeq": 0 }
+{ "lastDeviceEventSeq": 0, "chatStatesUpdatedAfterMs": 1760000000000 }
 ```
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `lastDeviceEventSeq` | `number` (int64) | no (default `0`) | Highest device-event seq you have applied. Must be ≥ 0. Negative → `BAD_REQUEST` + disconnect. Empty body → `0`. |
+| `chatStatesUpdatedAfterMs` | `number` (int64) | no (default `0`) | Value of `chatStatesNextUpdatedAfterMs` from your previous `IDENTIFY_ACK`; `0` = all chats. Negative → `BAD_REQUEST` + disconnect. |
 
 **Listen:** `IDENTIFY_ACK`
 
@@ -153,19 +154,32 @@ Roles on the wire:
       }
     },
     "devices": ["<otherDeviceId>"],
-    "messageStates": [
+    "messageStates": [],
+    "chatStates": [
       {
         "chatId": "<uuid>",
-        "lastSeenMsgId": "<uuid>",
-        "lastDeliveredMsgId": "<uuid>"
+        "peerSeenMsgId": "<uuid>",
+        "peerDeliveredMsgId": "<uuid>",
+        "mySeenMsgId": "<uuid>",
+        "myDeliveredMsgId": "",
+        "unreadCount": 3
       }
-    ]
+    ],
+    "chatStatesNextUpdatedAfterMs": 1760000060000
   }
 }
 ```
 
 - `devices`: your **other** device IDs (current device excluded). `[]` is valid.
-- `messageStates`: delivery/seen cursors. `[]` is valid.
+- `messageStates`: **deprecated, always `[]`.** Kept only so older clients
+  don't break; it will be removed. Use `chatStates` instead.
+- `chatStates`: each entry is a full snapshot of one chat; merge it into
+  your local state by `chatId`. `[]` is valid. A chat may repeat across
+  two consecutive `IDENTIFY`s; that is normal.
+- `peer*` = ticks on your messages; `my*` and `unreadCount` = state of
+  messages sent to you. An empty id means that cursor has not moved yet.
+- Store `chatStatesNextUpdatedAfterMs` and send it on your next `IDENTIFY`.
+  The value is opaque: do not compare it with a clock or change it.
 - Drive heartbeat from `heartbeatIntervalMilliSeconds`.
 - Drive reconnect backoff from the other `config.socket` fields.
 - Cap each contacts-sync batch at `config.contacts.maxPhoneNumbers`.
@@ -248,7 +262,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 
 ## 4. Client implementation checklist
 
-1. Connect, then emit `IDENTIFY` with your stored `lastDeviceEventSeq`.
+1. Connect, then emit `IDENTIFY` with your stored `lastDeviceEventSeq` and `chatStatesNextUpdatedAfterMs`.
 2. Register **one** `socket.on("message", …)` and switch on `event`.
 3. Register `rate_limit_exceeded` separately.
 4. Apply `DEVICE_EVENT_BATCH.events[]` with the **same** router as realtime.
@@ -267,7 +281,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 
 | You send | Payload | Success / fan-out |
 | --- | --- | --- |
-| `IDENTIFY` | `{ lastDeviceEventSeq? }` | `IDENTIFY_ACK`; maybe `DEVICE_EVENT_BATCH` |
+| `IDENTIFY` | `{ lastDeviceEventSeq?, appState?, chatStatesUpdatedAfterMs? }` | `IDENTIFY_ACK`; maybe `DEVICE_EVENT_BATCH` |
 | `HEARTBEAT` | none | `HEARTBEAT_ACK` `{}` |
 | `auth:access-token:resume` | `{ accessToken }` | none |
 | `CHAT_JOIN` | `{ chatId, chatType, receiverId? }` | `CHAT_JOIN_ACK` |
@@ -487,7 +501,9 @@ you — the message is not delivered, so never expect a seen receipt for it.
 
 The response is sent only after the server has stored the message. If you get
 `INTERNAL_SERVER_ERROR` instead, the message was not accepted — resend it with
-the **same** `messageId`; the server deduplicates on it.
+the **same** `messageId`; the server deduplicates on it, and a resend within
+24 hours gets the **same** server `messageId` back in
+`DIRECT_MESSAGE_SEND_RESPONSE`.
 
 **Receiver devices** get `DIRECT_MESSAGE_DELIVERED` (includes
 `deviceEventSeq`):
@@ -544,9 +560,15 @@ again with a new `deviceEventSeq`, so apply edits by `messageId` (highest
 
 Echo (same event, your socket): `{ chatId, lastDeliveredMsgId }`
 
-First time the receiver cursor **advances**, the **original sender**
-gets `DIRECT_MESSAGE_DELIVERED_CONFIRM` `{ chatId, lastDeliveredMsgId }`
-on all their live sessions. Older/duplicate acks only echo locally.
+When the ack moves the cursor of **your account** (any of your devices)
+forward, the **original sender** gets `DIRECT_MESSAGE_DELIVERED_CONFIRM`
+`{ chatId, lastDeliveredMsgId }` on all their live sessions. Older/duplicate
+acks only echo locally.
+
+- Apply ticks monotonically: ignore a confirm or seen whose `msgId` is not
+  ahead of the one you already have. The same tick may arrive twice.
+- A device that was offline gets these cursors in
+  `IDENTIFY_ACK.chatStates` (`peer*` for ticks, `my*` for your own devices).
 
 **Seen** is the same pattern:
 

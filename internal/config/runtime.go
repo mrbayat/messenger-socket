@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"strings"
 
 	infracfg "socket-gateway-service/internal/infrastructure/config"
@@ -72,6 +73,7 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			CallMembers:         c.Redis.TTL.CallMembers.Duration(),
 			BootstrapSession:    c.Redis.TTL.BootstrapSession.Duration(),
 			BootstrapBatch:      c.Redis.TTL.BootstrapBatch.Duration(),
+			DirectMessageID:     c.Redis.TTL.DirectMessageID.Duration(),
 		},
 		Kafka: infracfg.KafkaConfig{
 			Brokers:               splitCSV(c.Secrets.Kafka.Brokers),
@@ -109,6 +111,15 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			CORSAllowedOrigins:   append([]string(nil), c.SocketIO.CORSAllowedOrigins...),
 			CORSAllowCredentials: c.SocketIO.CORSAllowCredentials,
 			AdapterChannelPrefix: c.SocketIO.AdapterChannelPrefix,
+			Lanes: infracfg.SocketLanesConfig{
+				Enabled:                 c.SocketIO.Lanes.IsEnabled(),
+				QueueCapacity:           c.SocketIO.Lanes.QueueCapacity,
+				QueueCapacityOverrides:  maps.Clone(c.SocketIO.Lanes.QueueCapacityOverrides),
+				EventTimeout:            c.SocketIO.Lanes.EventTimeout.Duration(),
+				OverflowDisconnectAfter: c.SocketIO.Lanes.OverflowDisconnectAfter,
+				OnAbandonLimit:          c.SocketIO.Lanes.OnAbandonLimit,
+				MaxPauseMultiplier:      c.SocketIO.Lanes.MaxPauseMultiplier,
+			},
 		},
 		GRPC: infracfg.GRPCConfig{
 			UserPresence:     grpcSvc(c.GRPC.UserPresence, c.Secrets.GRPC.UserPresenceAPIKey),

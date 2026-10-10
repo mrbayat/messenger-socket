@@ -1,0 +1,54 @@
+// chat-state service contract — gateway → message-state-service.
+//
+// The body mirrors message-state-service/src/proto/chat_state.proto
+// exactly; only go_package differs. The proto package and service name
+// are the wire contract (/messagestate.v1.ChatStateService/...), so a
+// change here without the same change on the server breaks every call
+// with Unimplemented and no compile error.
+syntax = "proto3";
+
+package messagestate.v1;
+
+option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/message_state/v1;messagestatev1";
+
+// ChatStateService answers what one user knows about each of their chats.
+service ChatStateService {
+  // GetChatStates returns every chat of a user, or only those changed
+  // strictly after updated_after_ms.
+  rpc GetChatStates(GetChatStatesRequest) returns (GetChatStatesResponse);
+
+  // GetChatState returns one chat. A chat with no recorded state is not
+  // an error: every field comes back empty or zero.
+  rpc GetChatState(GetChatStateRequest) returns (GetChatStateResponse);
+}
+
+message GetChatStatesRequest {
+  string user_id = 1;
+  // Unix milliseconds. Zero means a full read. Pass back the
+  // next_updated_after_ms of the previous response, never a client clock.
+  int64 updated_after_ms = 2;
+}
+
+message GetChatStatesResponse {
+  repeated ChatState states = 1;
+  // The updated_after_ms to send on the next call.
+  int64 next_updated_after_ms = 2;
+}
+
+message GetChatStateRequest {
+  string user_id = 1;
+  string chat_id = 2;
+}
+
+message GetChatStateResponse {
+  ChatState state = 1;
+}
+
+message ChatState {
+  string chat_id               = 1;
+  string peer_seen_msg_id      = 2;
+  string peer_delivered_msg_id = 3;
+  string my_seen_msg_id        = 4;
+  string my_delivered_msg_id   = 5;
+  int64  unread_count          = 6;
+}

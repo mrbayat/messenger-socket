@@ -64,6 +64,7 @@ func (c *Config) Validate(service, env string) error {
 		{"redis.ttl.call_members", c.Redis.TTL.CallMembers},
 		{"redis.ttl.bootstrap_session", c.Redis.TTL.BootstrapSession},
 		{"redis.ttl.bootstrap_batch", c.Redis.TTL.BootstrapBatch},
+		{"redis.ttl.direct_message_id", c.Redis.TTL.DirectMessageID},
 	} {
 		if item.d.Duration() <= 0 {
 			errs = append(errs, item.name+" must be > 0")
@@ -137,6 +138,28 @@ func (c *Config) Validate(service, env string) error {
 	}
 	if strings.TrimSpace(c.SocketIO.AdapterChannelPrefix) == "" {
 		errs = append(errs, "socketio.adapter_channel_prefix is required")
+	}
+	if c.SocketIO.Lanes.QueueCapacity < 0 {
+		errs = append(errs, "socketio.lanes.queue_capacity must be >= 0")
+	}
+	for lane, n := range c.SocketIO.Lanes.QueueCapacityOverrides {
+		if n <= 0 {
+			errs = append(errs, fmt.Sprintf("socketio.lanes.queue_capacity_overrides.%s must be > 0", lane))
+		}
+	}
+	if c.SocketIO.Lanes.EventTimeout.Duration() < 0 {
+		errs = append(errs, "socketio.lanes.event_timeout must be >= 0")
+	}
+	if c.SocketIO.Lanes.OverflowDisconnectAfter < 0 {
+		errs = append(errs, "socketio.lanes.overflow_disconnect_after must be >= 0")
+	}
+	switch c.SocketIO.Lanes.OnAbandonLimit {
+	case "", "reject", "close":
+	default:
+		errs = append(errs, fmt.Sprintf("socketio.lanes.on_abandon_limit must be reject or close, got %q", c.SocketIO.Lanes.OnAbandonLimit))
+	}
+	if c.SocketIO.Lanes.MaxPauseMultiplier < 0 {
+		errs = append(errs, "socketio.lanes.max_pause_multiplier must be >= 0")
 	}
 
 	for _, svc := range []struct {

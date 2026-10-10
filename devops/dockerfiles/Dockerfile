@@ -7,6 +7,7 @@ WORKDIR /app
 ENV GOPROXY=https://mirror.abrha.net/repository/go/,direct
 
 COPY go.mod go.sum ./
+COPY third_party ./third_party
 
 RUN go mod download
 

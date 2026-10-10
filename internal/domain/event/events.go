@@ -199,7 +199,7 @@ const (
 	// lastDeliveredMsgId.
 	//
 	// Idempotency: fanout and Kafka publish only when the receiver's
-	// delivered cursor advances (gated by messagestatecursor).
+	// delivered cursor advances (gated by chatstateack).
 	// Subsequent acks with the same or older cursor get the local
 	// echo but do NOT re-broadcast.
 	DirectMessageDeliveredConfirm = "DIRECT_MESSAGE_DELIVERED_CONFIRM"

@@ -107,6 +107,11 @@ type app struct {
 	// socket whose identity is absent instead of limiting an empty key.
 	RateLimit             *ratelimitapp.Service
 	RLRejectOnMissingUser bool
+
+	// SocketLanes runs each socket's inbound events through ordered
+	// per-socket lanes; nil (socketio.lanes.enabled=false) keeps the
+	// library's original unordered dispatch.
+	SocketLanes *socketiohandler.Lanes
 }
 
 // healthCheckAll runs every dependency's health check serially. The
@@ -239,5 +244,6 @@ func (a *app) registerHandlers() {
 		a.Cfg.Routing.ConnTTL,
 		rateLimiter,
 		a.RLRejectOnMissingUser,
+		a.SocketLanes,
 	)
 }

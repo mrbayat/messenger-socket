@@ -45,6 +45,8 @@ import (
 	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	callstatusvalidatorsvc "socket-gateway-service/internal/application/service/callstatusvalidator"
+	chatstateacksvc "socket-gateway-service/internal/application/service/chatstateack"
+	chatstatepublishersvc "socket-gateway-service/internal/application/service/chatstatepublisher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
@@ -62,6 +64,7 @@ import (
 	directmessagedeleteformesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
 	directmessagedeliveredackvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
+	directmessageidsvc "socket-gateway-service/internal/application/service/directmessageid"
 	directmessagenotificationsvc "socket-gateway-service/internal/application/service/directmessagenotification"
 	directmessageresponsesvc "socket-gateway-service/internal/application/service/directmessageresponse"
 	directmessageseenackvalidatorsvc "socket-gateway-service/internal/application/service/directmessageseenackvalidator"
@@ -75,9 +78,6 @@ import (
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	groupinfosvc "socket-gateway-service/internal/application/service/groupinfo"
 	groupstatechangedsvc "socket-gateway-service/internal/application/service/groupstatechanged"
-	messagestatecursorsvc "socket-gateway-service/internal/application/service/messagestatecursor"
-	messagestatepublishersvc "socket-gateway-service/internal/application/service/messagestatepublisher"
-	messagestatequerysvc "socket-gateway-service/internal/application/service/messagestatequery"
 	notificationdispatchersvc "socket-gateway-service/internal/application/service/notificationdispatcher"
 	notificationhandlersvc "socket-gateway-service/internal/application/service/notificationhandler"
 	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
@@ -213,7 +213,8 @@ var configSet = wire.NewSet(
 // trivial per-field providers; hand-wiring it beside the other config-
 // driven components (identify ack, auth) is the established pattern here.
 // See initializeApp in wire_gen.go and provideRateLimitRegistry in
-// providers.go.
+// providers.go. provideSocketLanes (app.SocketLanes) is hand-wired the
+// same way, right after the rate limiter whose registry it reads.
 
 // infraSet wires the Phase 1 adapters and binds them to their ports.
 var infraSet = wire.NewSet(
@@ -228,6 +229,7 @@ var infraSet = wire.NewSet(
 
 	kafka.NewSyncProducer,
 	wire.Bind(new(port.KafkaPublisher), new(*kafka.SyncProducer)),
+	wire.Bind(new(port.KafkaBatchPublisher), new(*kafka.SyncProducer)),
 
 	provideNotificationBuffer,
 	wire.Bind(new(domainnotification.NotificationBuffer), new(*kafka.NotificationBuffer)),
@@ -297,6 +299,9 @@ var handlersSet = wire.NewSet(
 	directmessageresponsesvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponsesvc.Service)),
 
+	provideDirectMessageID,
+	wire.Bind(new(directmessageidsvc.Assigner), new(*directmessageidsvc.Service)),
+
 	socketerrorsvc.NewService,
 	wire.Bind(new(domainsocketio.SocketErrorResponder), new(*socketerrorsvc.Service)),
 
@@ -321,11 +326,11 @@ var handlersSet = wire.NewSet(
 	directmessagedeliveredackvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageDeliveredAckValidator), new(*directmessagedeliveredackvalidatorsvc.Service)),
 
-	messagestatecursorsvc.NewService,
-	wire.Bind(new(messagestatecursorsvc.CursorChecker), new(*messagestatecursorsvc.Service)),
+	chatstatepublishersvc.NewService,
+	wire.Bind(new(port.ChatStatePublisher), new(*chatstatepublishersvc.Service)),
 
-	messagestatepublishersvc.NewService,
-	wire.Bind(new(port.MessageStatePublisher), new(*messagestatepublishersvc.Service)),
+	chatstateacksvc.NewService,
+	wire.Bind(new(chatstateacksvc.Recorder), new(*chatstateacksvc.Service)),
 
 	directmessagedeliveredackhandler.NewHandler,
 
@@ -652,10 +657,10 @@ var grpcSet = wire.NewSet(
 	deviceeventstoreclient.New,
 	wire.Bind(new(port.DeviceEventStoreClient), new(*deviceeventstoreclient.Client)),
 
-	// MessageStateClient — gateway → message-state-service.
-	// Used by IDENTIFY to inline per-chat cursors from cache-first.
-	messagestateclient.New,
-	wire.Bind(new(port.MessageStateClient), new(*messagestateclient.Client)),
+	// ChatStateClient — gateway → message-state-service ChatStateService.
+	// Used by the ack handlers' duplicate check and by IDENTIFY's chatStates.
+	messagestateclient.NewChatStateClient,
+	wire.Bind(new(port.ChatStateClient), new(*messagestateclient.ChatStateClient)),
 
 	// GroupInternalClient — gateway → group-service (s2s, x-api-key).
 	// Used by GroupInfoService (cache-first) and groupevent.Handler
@@ -871,11 +876,6 @@ var applicationServicesSet = wire.NewSet(
 
 	devicelastactivitysvc.NewService,
 	wire.Bind(new(devicelastactivitysvc.DeviceLastActivityService), new(*devicelastactivitysvc.Service)),
-
-	// MessageStateQueryService — cache-first orchestration for
-	// per-chat persisted cursors stored in Redis.
-	messagestatequerysvc.NewService,
-	wire.Bind(new(messagestatequerysvc.MessageStateQueryService), new(*messagestatequerysvc.Service)),
 
 	// AdminOnlineDeviceService — gateway-owned Redis key tracking the
 	// device an ADMIN user is currently connected on

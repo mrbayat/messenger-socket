@@ -49,10 +49,8 @@ func TestUserDeviceKeys(t *testing.T) {
 	assert.Equal(t, "user:u1:devices", UserDevices("u1"))
 }
 
-func TestMessageStateKeys(t *testing.T) {
-	assert.Equal(t, "message_state:u1", MessageState("u1"))
-	assert.Equal(t, "delivered:chat-1", MessageStateDeliveredField("chat-1"))
-	assert.Equal(t, "seen:chat-1", MessageStateSeenField("chat-1"))
+func TestDirectMessageKeys(t *testing.T) {
+	assert.Equal(t, "dm:msgid:u1:c1", DirectMessageID("u1", "c1"))
 }
 
 func TestSyncKeys(t *testing.T) {

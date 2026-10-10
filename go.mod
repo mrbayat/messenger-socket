@@ -105,3 +105,6 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 )
+
+// Ordered per-socket event lanes; see third_party/socket.io/PATCHES.md.
+replace github.com/zishang520/socket.io/v2 => ./third_party/socket.io

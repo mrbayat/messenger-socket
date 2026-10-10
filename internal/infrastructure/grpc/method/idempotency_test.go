@@ -8,6 +8,7 @@ import (
 	deviceeventstorev1 "socket-gateway-service/internal/infrastructure/grpc/gen/device_event_store/v1"
 	groupv1 "socket-gateway-service/internal/infrastructure/grpc/gen/group/v1"
 	mediav1 "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
+	messagestatev1 "socket-gateway-service/internal/infrastructure/grpc/gen/message_state/v1"
 	useraccountv1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_account/v1"
 	userdevicecachev1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_device_cache/v1"
 	userpresencev1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_presence/v1"
@@ -24,6 +25,8 @@ func TestIsIdempotent_KnownIdempotent(t *testing.T) {
 		groupv1.GroupInternalService_GetGroupMembers_FullMethodName,
 		userdevicecachev1.UserDeviceCacheService_CacheUserDevices_FullMethodName,
 		deviceeventstorev1.DeviceEventStoreService_LoadBatch_FullMethodName,
+		messagestatev1.ChatStateService_GetChatStates_FullMethodName,
+		messagestatev1.ChatStateService_GetChatState_FullMethodName,
 		mediav1.MediaService_GetProducers_FullMethodName,
 		mediav1.MediaService_CoturnConfig_FullMethodName,
 		mediav1.MediaService_LeaveRoom_FullMethodName,

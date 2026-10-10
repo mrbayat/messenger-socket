@@ -25,6 +25,7 @@ redis:
     call_members: 24h
     bootstrap_session: 2h
     bootstrap_batch: 2h
+    direct_message_id: 24h
 
 kafka:
   client_id: api-gateway-socket
@@ -57,6 +58,22 @@ socketio:
     - "*"
   cors_allow_credentials: true
   adapter_channel_prefix: socket.io
+  # Ordered per-socket event lanes (docs/socket-ordering.md). enabled:
+  # false restores the library's original unordered dispatch.
+  lanes:
+    enabled: true
+    queue_capacity: 64
+    queue_capacity_overrides:
+      default: 256
+    event_timeout: 20s
+    overflow_disconnect_after: 0
+    # A lane that times out while its previous timed-out handler is still
+    # running: reject its events until that handler returns, or close the
+    # socket.
+    on_abandon_limit: reject
+    # A reject pause longer than max_pause_multiplier x event_timeout
+    # closes the socket.
+    max_pause_multiplier: 3
 
 grpc:
   resilience:
@@ -95,7 +112,7 @@ grpc:
     insecure: true
   user_account:
     host: localhost
-    port: 80
+    port: 8094
     timeout: 5s
     keepalive_time: 60s
     keepalive_timeout: 20s
@@ -127,7 +144,7 @@ grpc:
     insecure: true
   message_state:
     host: localhost
-    port: 80
+    port: 9094
     timeout: 5s
     keepalive_time: 30s
     keepalive_timeout: 10s
