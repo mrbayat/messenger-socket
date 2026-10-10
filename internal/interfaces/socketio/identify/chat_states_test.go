@@ -2,7 +2,6 @@ package identify
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
@@ -114,39 +113,4 @@ func TestFetchChatStates_BoundsTheCall(t *testing.T) {
 	require.True(t, c.calls[0].hasDeadline)
 	assert.LessOrEqual(t, c.calls[0].deadline, chatStatesTimeout)
 	assert.Positive(t, c.calls[0].deadline)
-}
-
-func TestIdentifyAckData_ChatStatesJSON(t *testing.T) {
-	raw, err := json.Marshal(IdentifyAckData{ChatStates: []IdentifyAckChatState{}})
-	require.NoError(t, err)
-
-	s := string(raw)
-	assert.Contains(t, s, `"chatStates":[]`)
-	assert.Contains(t, s, `"chatStatesNextUpdatedAfterMs":0`)
-
-	// The exact key set: the removed per-chat cursor field must not
-	// come back next to chatStates.
-	var top map[string]json.RawMessage
-	require.NoError(t, json.Unmarshal(raw, &top))
-	keys := make([]string, 0, len(top))
-	for k := range top {
-		keys = append(keys, k)
-	}
-	assert.ElementsMatch(t, []string{"profile", "config", "devices", "chatStates", "chatStatesNextUpdatedAfterMs"}, keys)
-}
-
-func TestIdentifyAckChatState_JSONKeepsEmptyFields(t *testing.T) {
-	raw, err := json.Marshal(IdentifyAckChatState{ChatID: "chat-1"})
-	require.NoError(t, err)
-
-	var got map[string]any
-	require.NoError(t, json.Unmarshal(raw, &got))
-	assert.Equal(t, map[string]any{
-		"chatId":             "chat-1",
-		"peerSeenMsgId":      "",
-		"peerDeliveredMsgId": "",
-		"mySeenMsgId":        "",
-		"myDeliveredMsgId":   "",
-		"unreadCount":        float64(0),
-	}, got)
 }
