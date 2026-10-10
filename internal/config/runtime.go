@@ -65,6 +65,10 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			DB:           db,
 			PoolSize:     c.Redis.PoolSize,
 			MinIdleConns: c.Redis.MinIdleConns,
+			DialTimeout:  c.Redis.Timeouts.Dial.Duration(),
+			ReadTimeout:  c.Redis.Timeouts.Read.Duration(),
+			WriteTimeout: c.Redis.Timeouts.Write.Duration(),
+			PoolTimeout:  c.Redis.Timeouts.Pool.Duration(),
 		},
 		RedisTTL: infracfg.RedisTTLConfig{
 			AdminOnlineDevice:   c.Redis.TTL.AdminOnlineDevice.Duration(),

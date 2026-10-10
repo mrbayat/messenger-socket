@@ -20,17 +20,31 @@ type Client struct {
 	inner *redis.Client
 }
 
+// Options maps cfg onto go-redis options. ContextTimeoutEnabled makes a
+// caller's ctx deadline bound the socket read/write too; without it
+// go-redis ignores ctx deadlines and only the client timeouts apply.
+// A command that times out closes its connection, so a deadline far
+// below normal Redis latency causes reconnect churn.
+func Options(cfg config.RedisConfig) *redis.Options {
+	return &redis.Options{
+		Addr:                  cfg.Addr,
+		Password:              cfg.Password,
+		DB:                    cfg.DB,
+		PoolSize:              cfg.PoolSize,
+		MinIdleConns:          cfg.MinIdleConns,
+		DialTimeout:           cfg.DialTimeout,
+		ReadTimeout:           cfg.ReadTimeout,
+		WriteTimeout:          cfg.WriteTimeout,
+		PoolTimeout:           cfg.PoolTimeout,
+		ContextTimeoutEnabled: true,
+	}
+}
+
 // New constructs a pool-tuned redis client and pings the server so callers
 // fail fast on misconfiguration or unreachable hosts. The returned cleanup
 // closes the client and is chained by Wire on partial-init failure.
 func New(ctx context.Context, cfg config.RedisConfig) (*Client, func(), error) {
-	inner := redis.NewClient(&redis.Options{
-		Addr:         cfg.Addr,
-		Password:     cfg.Password,
-		DB:           cfg.DB,
-		PoolSize:     cfg.PoolSize,
-		MinIdleConns: cfg.MinIdleConns,
-	})
+	inner := redis.NewClient(Options(cfg))
 
 	if err := rediskit.Instrument(inner); err != nil {
 		_ = inner.Close()

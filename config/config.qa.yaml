@@ -16,6 +16,13 @@ otel:
 redis:
   pool_size: 100
   min_idle_conns: 10
+  # Cache and ratelimit clients. A shorter ctx deadline (e.g.
+  # ratelimit.l2_timeout) wins; a timed-out command closes its connection.
+  timeouts:
+    dial: 2s
+    read: 500ms
+    write: 500ms
+    pool: 1s
   # Key TTLs this process writes. Routing lease/conn/reap_lock and
   # ratelimit.key_ttl stay in those sections.
   ttl:

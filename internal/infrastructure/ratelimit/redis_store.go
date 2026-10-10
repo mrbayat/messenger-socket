@@ -21,6 +21,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	domain "socket-gateway-service/internal/domain/ratelimit"
+	cacheredis "socket-gateway-service/internal/infrastructure/cache/redis"
 	"socket-gateway-service/internal/infrastructure/config"
 )
 
@@ -55,13 +56,7 @@ func NewRedisTokenBucketStore(
 	redisCfg config.RedisConfig,
 	keyTTL, l2Timeout time.Duration,
 ) (*RedisTokenBucketStore, func(), error) {
-	client := redis.NewClient(&redis.Options{
-		Addr:         redisCfg.Addr,
-		Password:     redisCfg.Password,
-		DB:           redisCfg.DB,
-		PoolSize:     redisCfg.PoolSize,
-		MinIdleConns: redisCfg.MinIdleConns,
-	})
+	client := redis.NewClient(cacheredis.Options(redisCfg))
 	if err := client.Ping(ctx).Err(); err != nil {
 		_ = client.Close()
 		return nil, nil, fmt.Errorf("ratelimit store: ping: %w", err)

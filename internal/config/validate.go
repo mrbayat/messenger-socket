@@ -58,6 +58,10 @@ func (c *Config) Validate(service, env string) error {
 		name string
 		d    Duration
 	}{
+		{"redis.timeouts.dial", c.Redis.Timeouts.Dial},
+		{"redis.timeouts.read", c.Redis.Timeouts.Read},
+		{"redis.timeouts.write", c.Redis.Timeouts.Write},
+		{"redis.timeouts.pool", c.Redis.Timeouts.Pool},
 		{"redis.ttl.admin_online_device", c.Redis.TTL.AdminOnlineDevice},
 		{"redis.ttl.presence_subscribers", c.Redis.TTL.PresenceSubscribers},
 		{"redis.ttl.call_room", c.Redis.TTL.CallRoom},

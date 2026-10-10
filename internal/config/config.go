@@ -48,9 +48,20 @@ type OtelConfig struct {
 }
 
 type RedisConfig struct {
-	PoolSize     int            `yaml:"pool_size"`
-	MinIdleConns int            `yaml:"min_idle_conns"`
-	TTL          RedisTTLConfig `yaml:"ttl"`
+	PoolSize     int                 `yaml:"pool_size"`
+	MinIdleConns int                 `yaml:"min_idle_conns"`
+	Timeouts     RedisTimeoutsConfig `yaml:"timeouts"`
+	TTL          RedisTTLConfig      `yaml:"ttl"`
+}
+
+// RedisTimeoutsConfig bounds every command of the shared cache client and
+// the ratelimit client. A caller's ctx deadline, when shorter, wins.
+type RedisTimeoutsConfig struct {
+	Dial  Duration `yaml:"dial"`
+	Read  Duration `yaml:"read"`
+	Write Duration `yaml:"write"`
+	// Pool is how long a command waits for a free connection.
+	Pool Duration `yaml:"pool"`
 }
 
 // RedisTTLConfig is the lifetime of every Redis key this process writes.

@@ -10,6 +10,12 @@ type RedisConfig struct {
 	DB           int    `mapstructure:"REDIS_DB"`
 	PoolSize     int    `mapstructure:"REDIS_POOL_SIZE"`
 	MinIdleConns int    `mapstructure:"REDIS_MIN_IDLE_CONNS"`
+
+	// Zero means the go-redis default; the YAML loader requires all four.
+	DialTimeout  time.Duration `mapstructure:"-"`
+	ReadTimeout  time.Duration `mapstructure:"-"`
+	WriteTimeout time.Duration `mapstructure:"-"`
+	PoolTimeout  time.Duration `mapstructure:"-"`
 }
 
 // RedisTTLConfig is the lifetime of Redis keys this process writes
@@ -38,6 +44,9 @@ func (c RedisConfig) Validate() error {
 	}
 	if c.MinIdleConns < 0 || c.MinIdleConns > c.PoolSize {
 		return invalidValue("REDIS_MIN_IDLE_CONNS", "must be in range 0..REDIS_POOL_SIZE")
+	}
+	if c.DialTimeout < 0 || c.ReadTimeout < 0 || c.WriteTimeout < 0 || c.PoolTimeout < 0 {
+		return invalidValue("redis.timeouts", "must be >= 0")
 	}
 	return nil
 }

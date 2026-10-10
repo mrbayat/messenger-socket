@@ -100,6 +100,46 @@ func TestDevelopYAMLParses(t *testing.T) {
 	}
 }
 
+func TestRedisTimeoutsYAMLAndMapping(t *testing.T) {
+	for _, env := range []string{"develop", "qa", "local"} {
+		cfg := mustLoadYAML(t, env)
+		fillTestSecrets(cfg)
+		inf, err := cfg.ToInfra()
+		if err != nil {
+			t.Fatalf("%s: %v", env, err)
+		}
+		r := inf.Redis
+		if r.DialTimeout != 2*time.Second || r.ReadTimeout != 500*time.Millisecond ||
+			r.WriteTimeout != 500*time.Millisecond || r.PoolTimeout != time.Second {
+			t.Fatalf("%s redis timeouts dial=%s read=%s write=%s pool=%s",
+				env, r.DialTimeout, r.ReadTimeout, r.WriteTimeout, r.PoolTimeout)
+		}
+	}
+}
+
+func TestValidateRedisTimeoutsRequired(t *testing.T) {
+	for _, name := range []string{"dial", "read", "write", "pool"} {
+		t.Run(name, func(t *testing.T) {
+			cfg := mustLoadYAML(t, "develop")
+			fillTestSecrets(cfg)
+			switch name {
+			case "dial":
+				cfg.Redis.Timeouts.Dial = Duration{}
+			case "read":
+				cfg.Redis.Timeouts.Read = Duration{}
+			case "write":
+				cfg.Redis.Timeouts.Write = Duration{}
+			case "pool":
+				cfg.Redis.Timeouts.Pool = Duration{}
+			}
+			err := cfg.Validate("socket-gateway-service", "develop")
+			if err == nil || !strings.Contains(err.Error(), "redis.timeouts."+name) {
+				t.Fatalf("expected redis.timeouts.%s error, got %v", name, err)
+			}
+		})
+	}
+}
+
 func TestQAAndLocalEnvironments(t *testing.T) {
 	for _, env := range []string{"qa", "local"} {
 		cfg := mustLoadYAML(t, env)
