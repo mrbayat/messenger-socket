@@ -95,6 +95,9 @@ func TestDevelopYAMLParses(t *testing.T) {
 	if cfg.Redis.TTL.BootstrapSession.Duration() != 2*time.Hour {
 		t.Fatalf("bootstrap_session ttl=%s", cfg.Redis.TTL.BootstrapSession.Duration())
 	}
+	if cfg.Redis.TTL.DirectMessageID.Duration() != 24*time.Hour {
+		t.Fatalf("direct_message_id ttl=%s", cfg.Redis.TTL.DirectMessageID.Duration())
+	}
 }
 
 func TestQAAndLocalEnvironments(t *testing.T) {

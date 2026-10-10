@@ -8,6 +8,7 @@ import (
 	"github.com/IBM/sarama"
 	"github.com/matfagroup/otelkit/kafkakit"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/infrastructure/config"
 )
 
@@ -57,13 +58,9 @@ func NewSyncProducer(cfg config.KafkaConfig) (*SyncProducer, func(), error) {
 	return p, func() { _ = p.Close() }, nil
 }
 
-// BatchMessage is one entry for PublishBatch. Topic + AggregateID +
-// Payload mirror the single-message Publish arguments.
-type BatchMessage struct {
-	Topic       string
-	AggregateID string
-	Payload     []byte
-}
+// BatchMessage is the port type, so SyncProducer satisfies
+// port.KafkaBatchPublisher without a conversion on the hot path.
+type BatchMessage = port.KafkaMessage
 
 // Publish implements port.KafkaPublisher.
 //
@@ -193,3 +190,8 @@ func buildSyncProducerConfig(cfg config.KafkaConfig) *sarama.Config {
 	c.Producer.Return.Successes = true
 	return c
 }
+
+var (
+	_ port.KafkaPublisher      = (*SyncProducer)(nil)
+	_ port.KafkaBatchPublisher = (*SyncProducer)(nil)
+)

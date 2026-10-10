@@ -32,6 +32,7 @@ import (
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
 	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
+	directmessageidsvc "socket-gateway-service/internal/application/service/directmessageid"
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
@@ -43,6 +44,7 @@ import (
 	appstateuc "socket-gateway-service/internal/application/usecase/appstate"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
+	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/event"
 	ratelimitdomain "socket-gateway-service/internal/domain/ratelimit"
 	"socket-gateway-service/internal/infrastructure/config"
@@ -200,6 +202,10 @@ func providePresenceSubscriber(cache port.Cache, ttl config.RedisTTLConfig) *pre
 
 func provideCallState(cache port.Cache, ttl config.RedisTTLConfig) *callstatesvc.Service {
 	return callstatesvc.NewServiceWithTTL(cache, ttl.CallRoom, ttl.CallMembers)
+}
+
+func provideDirectMessageID(cache port.Cache, ids directmessage.MessageIDGenerator, ttl config.RedisTTLConfig) *directmessageidsvc.Service {
+	return directmessageidsvc.NewService(cache, ids, ttl.DirectMessageID)
 }
 
 func provideAdminOnlineDevice(cache port.Cache, ttl config.RedisTTLConfig) *adminonlinedevicesvc.Service {

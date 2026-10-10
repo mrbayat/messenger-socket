@@ -64,6 +64,7 @@ func (c *Config) Validate(service, env string) error {
 		{"redis.ttl.call_members", c.Redis.TTL.CallMembers},
 		{"redis.ttl.bootstrap_session", c.Redis.TTL.BootstrapSession},
 		{"redis.ttl.bootstrap_batch", c.Redis.TTL.BootstrapBatch},
+		{"redis.ttl.direct_message_id", c.Redis.TTL.DirectMessageID},
 	} {
 		if item.d.Duration() <= 0 {
 			errs = append(errs, item.name+" must be > 0")

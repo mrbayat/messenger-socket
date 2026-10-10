@@ -51,6 +51,8 @@ import (
 	"socket-gateway-service/internal/application/service/callsetpreferredlayersvalidator"
 	"socket-gateway-service/internal/application/service/callstartvalidator"
 	"socket-gateway-service/internal/application/service/callstatusvalidator"
+	"socket-gateway-service/internal/application/service/chatstateack"
+	"socket-gateway-service/internal/application/service/chatstatepublisher"
 	"socket-gateway-service/internal/application/service/devicereplay"
 	"socket-gateway-service/internal/application/service/devicelastactivity"
 	"socket-gateway-service/internal/application/service/devicesync"
@@ -81,9 +83,6 @@ import (
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/service/groupinfo"
 	"socket-gateway-service/internal/application/service/groupstatechanged"
-	"socket-gateway-service/internal/application/service/messagestatecursor"
-	"socket-gateway-service/internal/application/service/messagestatepublisher"
-	messagestatequerysvc "socket-gateway-service/internal/application/service/messagestatequery"
 	"socket-gateway-service/internal/application/service/notificationdispatcher"
 	"socket-gateway-service/internal/application/service/notificationhandler"
 	"socket-gateway-service/internal/application/service/notificationpublisher"
@@ -381,19 +380,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	// HAND-EDIT (cutover step 3a): ACK EmitToSocket → routingDispatcher.EmitLocal
 	socketerrorService := socketerror.NewService(routingDispatcher)
-	messageStateClient, err := messagestateclient.New(connectionManager, grpcConfig)
-	if err != nil {
-		cleanup8()
-		cleanupRouting()
-		cleanup6()
-		cleanup5()
-		cleanup4()
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	messageStateQueryService := messagestatequerysvc.NewService(client, messageStateClient)
 	chatjoinService := chatjoin.NewService(presencesubscriberService, routingDispatcher, runner, socketerrorService, socketSessionStore, userdevicequeryService, privacypolicyService)
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(presencesubscriberService, runner, socketSessionStore)
@@ -439,18 +425,31 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	callendednotificationService := callendednotification.NewService(adminonlinedeviceService, accountService, notificationpublisherService, runner)
 	callleavedHandler := callleaved.NewHandler(callleavedvalidatorService, socketSessionStore, callstateService, mediaClient, deferredNoopRoomJoiner, deferredNoopEmitter, routingDispatcher, callendednotificationService, socketerrorService)
 	directmessagevalidatorService := directmessagevalidator.NewService()
-	directmessageresponseService := directmessageresponse.NewService(uuiDv7Generator)
+	directmessageresponseService := directmessageresponse.NewService()
+	directmessageidService := provideDirectMessageID(client, uuiDv7Generator, redisTTLConfig)
 	directmessagedeliveryService := directmessagedelivery.NewService(eventdispatcherService)
 	directmessagesendersyncService := directmessagesendersync.NewService(eventdispatcherService)
 	directmessagesendpersistService := directmessagesendpersist.NewService(deviceeventstoreClient, directmessagedeliveryService, directmessagesendersyncService)
 	directmessagenotificationService := directmessagenotification.NewService(adminonlinedeviceService, accountService, notificationpublisherService, runner)
-	directmessagesendHandler := directmessagesend.NewHandler(directmessagevalidatorService, directmessageresponseService, routingDispatcher, userblockService, directmessagesendpersistService, directmessagenotificationService, socketerrorService, socketSessionStore)
+	chatstatepublisherService := chatstatepublisher.NewService(syncProducer)
+	directmessagesendHandler := directmessagesend.NewHandler(directmessagevalidatorService, directmessageresponseService, directmessageidService, routingDispatcher, userblockService, directmessagesendpersistService, directmessagenotificationService, chatstatepublisherService, socketerrorService, socketSessionStore)
 	directmessagedeliveredackvalidatorService := directmessagedeliveredackvalidator.NewService()
-	messageStateCursorService := messagestatecursor.NewService(client)
-	messageStatePublisherService := messagestatepublisher.NewService(syncProducer)
-	directmessagedeliveredackHandler := directmessagedeliveredack.NewHandler(directmessagedeliveredackvalidatorService, routingDispatcher, messageStateCursorService, messageStatePublisherService, socketerrorService, socketSessionStore)
+	chatStateClient, err := messagestateclient.NewChatStateClient(connectionManager, grpcConfig)
+	if err != nil {
+		cleanup8()
+		cleanupRouting()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	chatstateackService := chatstateack.NewService(chatStateClient, chatstatepublisherService)
+	directmessagedeliveredackHandler := directmessagedeliveredack.NewHandler(directmessagedeliveredackvalidatorService, routingDispatcher, chatstateackService, socketerrorService, socketSessionStore)
 	directmessageseenackvalidatorService := directmessageseenackvalidator.NewService()
-	directmessageseenackHandler := directmessageseenack.NewHandler(directmessageseenackvalidatorService, routingDispatcher, messageStateCursorService, messageStatePublisherService, socketerrorService, socketSessionStore)
+	directmessageseenackHandler := directmessageseenack.NewHandler(directmessageseenackvalidatorService, routingDispatcher, chatstateackService, socketerrorService, socketSessionStore)
 	directmessagedeleteformesyncvalidatorService := directmessagedeleteformesyncvalidator.NewService()
 	directmessagedeleteformesyncService := directmessagedeleteformesync.NewService(eventdispatcherService)
 	directmessagedeleteformepersistService := directmessagedeleteformepersist.NewService(deviceeventstoreClient, directmessagedeleteformesyncService)
@@ -527,7 +526,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	identifyConfig := config.IdentifyCfg(configConfig)
 	ackConfig := provideIdentifyAckConfig(identifyConfig)
 	deviceOnlineSubject := provideDeviceOnlineSubject(natsConfig)
-	identifyHandler := identify.NewHandler(socketSessionStore, routingDispatcher, socketerrorService, natsClient, deviceOnlineSubject, runner, usercachebootstrapService, userdevicequeryService, messageStateQueryService, adminonlinedeviceService, devicesyncService, ackConfig)
+	identifyHandler := identify.NewHandler(socketSessionStore, routingDispatcher, socketerrorService, natsClient, deviceOnlineSubject, runner, usercachebootstrapService, userdevicequeryService, chatStateClient, adminonlinedeviceService, devicesyncService, ackConfig)
 	jwtConfig := config.JWTCfg(configConfig)
 	mobileAccessVerifier := jwtinfra.NewMobileAccessVerifier(jwtConfig.MobileAccessSecret)
 	resumeAccessTokenUseCase := resumeaccesstokenuc.NewUseCase(mobileAccessVerifier, socketSessionStore)

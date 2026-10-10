@@ -1,12 +1,11 @@
 // Package directmessageresponse is the application-layer assembler
-// for the DIRECT_MESSAGE_SEND success acknowledgment. It composes
-// one small primitive (MessageIDGenerator) into the envelope the
+// for the DIRECT_MESSAGE_SEND success acknowledgment. It maps the
+// validated payload and the server messageId (fixed per
+// (sender, clientMessageId) by directmessageid) into the envelope the
 // handler emits back to the originating socket.
 //
-// Onion: depends only on the domain (directmessage interfaces +
-// DTOs, event-name constants). The UUID library lives behind the
-// infrastructure-side MessageIDGenerator implementation; this
-// package never imports it directly.
+// Onion: depends only on the domain (directmessage DTOs, event-name
+// constants).
 package directmessageresponse
 
 import (
@@ -15,34 +14,32 @@ import (
 )
 
 // Service implements directmessage.DirectMessageSendResponseBuilder.
-// Stateless once constructed; safe for concurrent use.
-type Service struct {
-	ids directmessage.MessageIDGenerator
-}
+// Stateless; safe for concurrent use.
+type Service struct{}
 
-// NewService wires the builder from its single dependency.
-func NewService(ids directmessage.MessageIDGenerator) *Service {
-	return &Service{ids: ids}
+// NewService returns the builder.
+func NewService() *Service {
+	return &Service{}
 }
 
 // Build assembles the success-path envelope from the validated
-// inbound payload. Generates the messageId EXACTLY ONCE per call —
-// the handler must call this method once per request and reuse the
-// returned envelope for the single emit.
+// inbound payload and the server messageId the caller already fixed
+// for this send. It generates nothing, so a resend that gets the same
+// messageID gets the same envelope.
 //
 // Field-mapping invariants (also documented on
 // DirectMessageSendResponseData):
-//   - Data.MessageID       ← s.ids.NewMessageID()  (server's UUIDv7)
-//   - Data.ClientMessageID ← p.MessageID           (client's original)
-//   - Data.ChatID          ← p.ChatID              (passthrough)
-//   - Data.CanSeen         ← true                  (the handler clears it on block)
-func (s *Service) Build(p directmessage.DirectChatMessagePayload) directmessage.DirectMessageSendResponseEnvelope {
+//   - Data.MessageID       ← messageID     (server's UUIDv7)
+//   - Data.ClientMessageID ← p.MessageID   (client's original)
+//   - Data.ChatID          ← p.ChatID      (passthrough)
+//   - Data.CanSeen         ← true          (the handler clears it on block)
+func (s *Service) Build(p directmessage.DirectChatMessagePayload, messageID string) directmessage.DirectMessageSendResponseEnvelope {
 	return directmessage.DirectMessageSendResponseEnvelope{
 		Event:  event.DirectMessageSendResponse,
 		Status: directmessage.StatusSuccess,
 		Data: directmessage.DirectMessageSendResponseData{
 			ChatID:          p.ChatID,
-			MessageID:       s.ids.NewMessageID(),
+			MessageID:       messageID,
 			ClientMessageID: p.MessageID,
 			CanSeen:         true,
 		},

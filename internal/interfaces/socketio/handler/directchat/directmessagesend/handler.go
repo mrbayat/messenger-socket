@@ -6,8 +6,9 @@
 //  2. Validate → BAD_REQUEST on failure (validator's err is
 //     observability-only; never reaches the wire).
 //
-//  3. Build the ack envelope (server messageId, canSeen=true) and the
-//     server timestamp — once per request.
+//  3. Build the ack envelope (canSeen=true) with the server messageId
+//     and timestamp fixed per (sender, clientMessageId) by
+//     directmessageid, so a resend reuses both.
 //
 //  4. Block check (UserBlockService.IsBlocked, fail-OPEN on error).
 //     Blocked → canSeen=false and no receiver rows/emits.
@@ -27,8 +28,9 @@
 //     its store-assigned deviceEventSeq. Best-effort: replay recovers
 //     a failed emit.
 //
-//  8. Non-blocked only: push notification (async) + MessageSent
-//     metric.
+//  8. Non-blocked only: chat-message-new to message-state-service
+//     (synchronous, bounded, best-effort; raises the receiver's
+//     unread count), push notification (async) + MessageSent metric.
 //
 // The ack targets the originating socket via EmitLocal — NOT the
 // user's personal room (which would deliver to every device the sender
@@ -54,12 +56,15 @@ import (
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/routing/dispatcher"
+	"socket-gateway-service/internal/application/service/directmessageid"
 	"socket-gateway-service/internal/application/service/directmessagesendpersist"
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/messagestate"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
@@ -68,24 +73,29 @@ import (
 // Stateless beyond its injected dependencies:
 //
 //   - validator    — fails fast on malformed payloads
-//   - builder      — assembles the ack envelope (server-side UUIDv7
-//     messageId generated ONCE per request and reused
-//     in every persisted/emitted payload)
+//   - builder      — assembles the ack envelope around the server
+//     messageId from ids
+//   - ids          — the server messageId and timestamp, fixed per
+//     (sender, clientMessageId) and reused in the ack and in every
+//     persisted/emitted payload
 //   - dispatch     — EmitLocal for the ack
 //   - userBlocks   — block-list lookup (has the receiver blocked the
 //     sender?)
 //   - persist      — one AppendBatch for all target devices, then the
 //     parallel emit with the store-assigned seqs
 //   - notification — async chat:direct:new push for the receiver
+//   - chatState    — chat-message-new for the receiver's unread count
 //   - errors       — SocketErrorResponder for BAD_REQUEST, and via
 //     WithErrorRecovery for INTERNAL_SERVER_ERROR
 type Handler struct {
 	validator    directmessage.DirectMessageSendValidator
 	builder      directmessage.DirectMessageSendResponseBuilder
+	ids          directmessageid.Assigner
 	dispatch     dispatcher.Dispatcher
 	userBlocks   userblocksvc.UserBlockService
 	persist      *directmessagesendpersist.Service
 	notification directmessage.MessageNotificationProcessor
+	chatState    port.ChatStatePublisher
 	errors       domainsocketio.SocketErrorResponder
 	sessions     socketsession.SocketSessionStore
 }
@@ -94,20 +104,24 @@ type Handler struct {
 func NewHandler(
 	validator directmessage.DirectMessageSendValidator,
 	builder directmessage.DirectMessageSendResponseBuilder,
+	ids directmessageid.Assigner,
 	dispatch dispatcher.Dispatcher,
 	userBlocks userblocksvc.UserBlockService,
 	persist *directmessagesendpersist.Service,
 	notification directmessage.MessageNotificationProcessor,
+	chatState port.ChatStatePublisher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
 		validator:    validator,
 		builder:      builder,
+		ids:          ids,
 		dispatch:     dispatch,
 		userBlocks:   userBlocks,
 		persist:      persist,
 		notification: notification,
+		chatState:    chatState,
 		errors:       errors,
 		sessions:     sessions,
 	}
@@ -176,14 +190,19 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	senderDeviceID := session.DeviceID
 	senderDisplayName := session.DisplayName
 
-	// The server messageId is generated here exactly once per request
-	// and reused in the ack and in every persisted/emitted payload.
-	envelope := h.builder.Build(payload)
+	// The server messageId is fixed per (sender, clientMessageId) and
+	// reused in the ack and in every persisted/emitted payload, so a
+	// resend matches the rows the first send stored.
+	idStart := time.Now()
+	assigned := h.ids.Assign(ctx, senderUserID, payload.MessageID)
+	idDur := time.Since(idStart)
+	envelope := h.builder.Build(payload, assigned.MessageID)
 
 	// Server-authoritative send timestamp (Unix ms), shared by every
-	// persisted/emitted payload. The client's payload.Timestamp is
-	// IGNORED for output — clocks are untrusted (skew, tampering).
-	serverTimestamp := time.Now().UnixMilli()
+	// persisted/emitted payload and fixed with the messageId. The
+	// client's payload.Timestamp is IGNORED for output — clocks are
+	// untrusted (skew, tampering).
+	serverTimestamp := assigned.TimestampMs
 
 	// Block-validation guard.
 	//
@@ -229,6 +248,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		slog.WarnContext(ctx, "direct-message-send: timing (persist failed)",
 			slog.String("message_id", envelope.Data.MessageID),
 			slog.String("client_message_id", payload.MessageID),
+			slog.Bool("id_reused", assigned.Reused),
+			slog.Float64("id_assign_ms", durationMs(idDur)),
 			slog.Float64("block_check_ms", durationMs(blockDur)),
 			slog.Float64("persist_ms", durationMs(persistDur)),
 			slog.Float64("total_ms", durationMs(time.Since(handleStart))),
@@ -252,8 +273,10 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		slog.String("message_id", envelope.Data.MessageID),
 		slog.String("client_message_id", payload.MessageID),
 		slog.Bool("blocked", blocked),
+		slog.Bool("id_reused", assigned.Reused),
 		slog.Int("envelopes", len(payload.Envelopes)),
 		slog.Float64("prepare_ms", durationMs(blockStart.Sub(handleStart))),
+		slog.Float64("id_assign_ms", durationMs(idDur)),
 		slog.Float64("block_check_ms", durationMs(blockDur)),
 		slog.Float64("persist_ms", durationMs(persistDur)),
 		slog.Float64("ack_ms", durationMs(ackDur)),
@@ -263,6 +286,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	)
 
 	if !blocked {
+		h.publishMessageNew(ctx, payload, envelope.Data.MessageID)
+
 		// Async chat:direct:new push, gated on the receiver being
 		// offline and not having push notifications turned off;
 		// failures are logged inside the processor and never affect
@@ -275,6 +300,34 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return fmt.Errorf("direct-message-send: emit ack: %w", ackErr)
 	}
 	return nil
+}
+
+// messageNewTimeout bounds the unread publish. The ack is already out,
+// so this only holds the socket's chat lane; a broker outage must not
+// hold it for the producer's full retry budget.
+const messageNewTimeout = 2 * time.Second
+
+// publishMessageNew raises the receiver's unread count. It runs inline,
+// not on the AsyncRunner: the runner drops tasks silently when its
+// queue is full, which would under-count unread with no trace. A
+// resend publishes again under the same messageId; the server's
+// watermark keeps it from counting twice.
+func (h *Handler) publishMessageNew(ctx context.Context, payload directmessage.DirectChatMessagePayload, messageID string) {
+	ctx, cancel := context.WithTimeout(ctx, messageNewTimeout)
+	defer cancel()
+	if err := h.chatState.PublishMessageNew(ctx, messagestate.MessageNew{
+		ReceiverID: payload.ReceiverUserID,
+		ChatID:     payload.ChatID,
+		MsgID:      messageID,
+	}); err != nil {
+		slog.WarnContext(ctx, "direct-message-send: chat-message-new publish failed (best-effort; send already acked)",
+			slog.String("receiver_id", payload.ReceiverUserID),
+			slog.String("chat_id", payload.ChatID),
+			slog.String("message_id", messageID),
+			slog.Any("err", err),
+			logkit.Component("socketio"),
+		)
+	}
 }
 
 // buildDeliveryInput assembles the receiver-side input from the

@@ -3,7 +3,6 @@ package directmessagedeliveredack
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 
 	"github.com/matfagroup/otelkit/logkit"
@@ -11,10 +10,9 @@ import (
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	"socket-gateway-service/internal/application/service/messagestatecursor"
+	"socket-gateway-service/internal/application/service/chatstateack"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/event"
@@ -26,8 +24,7 @@ import (
 type Handler struct {
 	validator directmessage.DirectMessageDeliveredAckValidator
 	dispatch  dispatcher.Dispatcher
-	cursor    messagestatecursor.CursorChecker
-	statePub  port.MessageStatePublisher
+	acks      chatstateack.Recorder
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
 }
@@ -35,16 +32,14 @@ type Handler struct {
 func NewHandler(
 	validator directmessage.DirectMessageDeliveredAckValidator,
 	dispatch dispatcher.Dispatcher,
-	cursor messagestatecursor.CursorChecker,
-	statePub port.MessageStatePublisher,
+	acks chatstateack.Recorder,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
 		validator: validator,
 		dispatch:  dispatch,
-		cursor:    cursor,
-		statePub:  statePub,
+		acks:      acks,
 		errors:    errors,
 		sessions:  sessions,
 	}
@@ -90,8 +85,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if !ok {
 		return nil
 	}
-	receiverDeviceID := session.DeviceID
-	messageStateUserID := payload.SenderID
 
 	echo := directmessage.DirectMessageDeliveredAckEcho{
 		ChatID:             payload.ChatID,
@@ -105,35 +98,18 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		)
 	}
 
-	advanced, err := h.cursor.IsAdvanced(
-		ctx,
-		messageStateUserID,
-		payload.ChatID,
-		messagestatecursor.KindDelivered,
-		payload.LastDeliveredMsgID,
-	)
-	if err != nil {
-		return fmt.Errorf("direct-message-delivered-ack: cursor check: %w", err)
+	ack := messagestate.CursorAck{
+		UserID:   session.UserID,
+		DeviceID: session.DeviceID,
+		PeerID:   payload.SenderID,
+		ChatID:   payload.ChatID,
+		MsgID:    payload.LastDeliveredMsgID,
 	}
-	if !advanced {
+	if !h.acks.Record(ctx, chatstateack.Delivered, ack) {
 		return nil
 	}
 
 	metrickit.MessageDelivered(ctx, "direct_message", "direct")
-
-	if err := h.statePub.PublishDelivered(ctx, payload.LastDeliveredMsgID, messagestate.DeliveredMessage{
-		UserID:             messageStateUserID,
-		ChatID:             payload.ChatID,
-		LastDeliveredMsgID: payload.LastDeliveredMsgID,
-		DeviceID:           receiverDeviceID,
-	}); err != nil {
-		slog.Warn("direct-message-delivered-ack: kafka publish failed (best-effort; fanout continues)",
-			"user_id", messageStateUserID,
-			"chat_id", payload.ChatID,
-			"last_delivered_msg_id", payload.LastDeliveredMsgID,
-			"err", err,
-		)
-	}
 
 	if err := h.dispatch.RouteToUser(ctx, payload.SenderID, response.Success(
 		event.DirectMessageDeliveredConfirm,

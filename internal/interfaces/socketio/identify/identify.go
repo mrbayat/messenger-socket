@@ -37,7 +37,6 @@ import (
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
-	messagestatequerysvc "socket-gateway-service/internal/application/service/messagestatequery"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
@@ -163,10 +162,17 @@ type IdentifyAckConfig struct {
 	Call     IdentifyAckCallConfig     `json:"call"`
 }
 
-type IdentifyAckMessageState struct {
+// IdentifyAckChatState is one chat as the connecting user sees it.
+// peer* is how far the other participant got with my messages (ticks);
+// my* is how far my own devices got with messages sent to me. An empty
+// id means that cursor has never moved.
+type IdentifyAckChatState struct {
 	ChatID             string `json:"chatId"`
-	LastSeenMsgID      string `json:"lastSeenMsgId"`
-	LastDeliveredMsgID string `json:"lastDeliveredMsgId"`
+	PeerSeenMsgID      string `json:"peerSeenMsgId"`
+	PeerDeliveredMsgID string `json:"peerDeliveredMsgId"`
+	MySeenMsgID        string `json:"mySeenMsgId"`
+	MyDeliveredMsgID   string `json:"myDeliveredMsgId"`
+	UnreadCount        int64  `json:"unreadCount"`
 }
 
 // IdentifyAckData is the data block of the IDENTIFY_ACK envelope.
@@ -184,7 +190,12 @@ type IdentifyAckMessageState struct {
 //	      chat: { directMessageEditWindowMinutes },
 //	      call: { incomingMissedAfterSeconds },
 //	    },
-//	    devices: [...]
+//	    devices: [...],
+//	    chatStates: [
+//	      { chatId, peerSeenMsgId, peerDeliveredMsgId,
+//	        mySeenMsgId, myDeliveredMsgId, unreadCount },
+//	    ],
+//	    chatStatesNextUpdatedAfterMs: 1760000000000
 //	  }
 //	}
 //
@@ -194,16 +205,24 @@ type IdentifyAckMessageState struct {
 // empty array on cache miss + gRPC failure or single-device user.
 // Inlining it here saves the client a round-trip on connect.
 //
+// ChatStates is the user's chats changed after the client's
+// chatStatesUpdatedAfterMs (all of them for 0), from
+// ChatStateService.GetChatStates; never null. ChatStatesNextUpdatedAfterMs
+// is the token the client sends on its next IDENTIFY. On a failed read
+// ChatStates is [] and the token is the client's own, so the next
+// IDENTIFY asks for the same window again (see fetchChatStates).
+//
 // REMOVED: the prior `enc` field (IdentifyAckEnc — placeholder
 // {serverEphPub, ivPrefix4, salt} for a future encryption
 // handshake) is gone. If the e2ee handshake lands, add the field
 // back here (and a sibling type) at that point with real key
 // material; do NOT re-introduce empty placeholders.
 type IdentifyAckData struct {
-	Profile       IdentifyAckProfile        `json:"profile"`
-	Config        IdentifyAckConfig         `json:"config"`
-	Devices       []string                  `json:"devices"`
-	MessageStates []IdentifyAckMessageState `json:"messageStates"`
+	Profile                      IdentifyAckProfile     `json:"profile"`
+	Config                       IdentifyAckConfig      `json:"config"`
+	Devices                      []string               `json:"devices"`
+	ChatStates                   []IdentifyAckChatState `json:"chatStates"`
+	ChatStatesNextUpdatedAfterMs int64                  `json:"chatStatesNextUpdatedAfterMs"`
 }
 
 // Handler implements handler.Registrar for the IDENTIFY event.
@@ -217,19 +236,21 @@ type IdentifyAckData struct {
 //     standardized "message" channel.
 //   - errors    — centralised SocketErrorResponder (BAD_REQUEST /
 //     INTERNAL_SERVER_ERROR paths).
+//   - chatStates — message-state-service ChatStateService; the
+//     IDENTIFY_ACK chatStates delta read.
 type Handler struct {
-	store             socketsession.SocketSessionStore
-	dispatch          dispatcher.Dispatcher
-	errors            domainsocketio.SocketErrorResponder
-	publisher         port.Publisher
-	onlineSubject     DeviceOnlineSubject
-	async             port.AsyncRunner
-	bootstrap         usercachebootstrap.UserCacheBootstrapService
-	userDeviceQuery   userdevicequery.UserDeviceQueryService
-	messageStateQuery messagestatequerysvc.MessageStateQueryService
-	adminDevices      adminonlinedevice.AdminOnlineDeviceService
-	sync              *devicesyncsvc.Service
-	ackCfg            AckConfig
+	store           socketsession.SocketSessionStore
+	dispatch        dispatcher.Dispatcher
+	errors          domainsocketio.SocketErrorResponder
+	publisher       port.Publisher
+	onlineSubject   DeviceOnlineSubject
+	async           port.AsyncRunner
+	bootstrap       usercachebootstrap.UserCacheBootstrapService
+	userDeviceQuery userdevicequery.UserDeviceQueryService
+	chatStates      port.ChatStateClient
+	adminDevices    adminonlinedevice.AdminOnlineDeviceService
+	sync            *devicesyncsvc.Service
+	ackCfg          AckConfig
 }
 
 // DeviceOnlineSubject is the NATS subject used to publish device-online
@@ -252,24 +273,24 @@ func NewHandler(
 	async port.AsyncRunner,
 	bootstrap usercachebootstrap.UserCacheBootstrapService,
 	userDeviceQuery userdevicequery.UserDeviceQueryService,
-	messageStateQuery messagestatequerysvc.MessageStateQueryService,
+	chatStates port.ChatStateClient,
 	adminDevices adminonlinedevice.AdminOnlineDeviceService,
 	sync *devicesyncsvc.Service,
 	ackCfg AckConfig,
 ) *Handler {
 	return &Handler{
-		store:             store,
-		dispatch:          dispatch,
-		errors:            errors,
-		publisher:         publisher,
-		onlineSubject:     onlineSubject,
-		async:             async,
-		bootstrap:         bootstrap,
-		userDeviceQuery:   userDeviceQuery,
-		messageStateQuery: messageStateQuery,
-		adminDevices:      adminDevices,
-		sync:              sync,
-		ackCfg:            ackCfg,
+		store:           store,
+		dispatch:        dispatch,
+		errors:          errors,
+		publisher:       publisher,
+		onlineSubject:   onlineSubject,
+		async:           async,
+		bootstrap:       bootstrap,
+		userDeviceQuery: userDeviceQuery,
+		chatStates:      chatStates,
+		adminDevices:    adminDevices,
+		sync:            sync,
+		ackCfg:          ackCfg,
 	}
 }
 
@@ -335,6 +356,11 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			return nil
 		}
 		if payload.LastDeviceEventSeq < 0 {
+			_ = h.errors.EmitBadRequest(ctx, socketID)
+			s.Disconnect(true)
+			return nil
+		}
+		if payload.ChatStatesUpdatedAfterMs < 0 {
 			_ = h.errors.EmitBadRequest(ctx, socketID)
 			s.Disconnect(true)
 			return nil
@@ -411,8 +437,9 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		// auth-critical, and a session that already loaded
 		// successfully in Step 2 deserves to complete.
 		var (
-			otherDevices  []string
-			messageStates []IdentifyAckMessageState
+			otherDevices   []string
+			chatStates     []IdentifyAckChatState
+			chatStatesNext int64
 		)
 
 		var wg sync.WaitGroup
@@ -435,26 +462,7 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 
 		go func() {
 			defer wg.Done()
-			states, err := h.messageStateQuery.GetMessageStates(ctx, session.UserID)
-			if err != nil {
-				slog.Warn("identify: message states fetch failed; degrading IDENTIFY_ACK to empty messageStates",
-					"user_id", session.UserID, "device_id", session.DeviceID, "err", err)
-				messageStates = []IdentifyAckMessageState{}
-				return
-			}
-			if len(states) == 0 {
-				messageStates = []IdentifyAckMessageState{}
-				return
-			}
-			out := make([]IdentifyAckMessageState, 0, len(states))
-			for _, s := range states {
-				out = append(out, IdentifyAckMessageState{
-					ChatID:             s.ChatID,
-					LastSeenMsgID:      s.LastSeenMsgID,
-					LastDeliveredMsgID: s.LastDeliveredMsgID,
-				})
-			}
-			messageStates = out
+			chatStates, chatStatesNext = fetchChatStates(ctx, h.chatStates, session.UserID, payload.ChatStatesUpdatedAfterMs)
 		}()
 
 		wg.Wait()
@@ -487,8 +495,9 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 					IncomingMissedAfterSeconds: h.ackCfg.CallIncomingMissedAfterSeconds,
 				},
 			},
-			Devices:       otherDevices,
-			MessageStates: messageStates,
+			Devices:                      otherDevices,
+			ChatStates:                   chatStates,
+			ChatStatesNextUpdatedAfterMs: chatStatesNext,
 		}
 
 		if err := h.dispatch.EmitLocal(ctx, socketID, response.Success(EventIdentifyAck, ack)); err != nil {
@@ -577,9 +586,14 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 // (legacy clients) defaults to foreground via ParseAppState so
 // presence behaviour stays backward-compatible. Invalid values are
 // rejected with BAD_REQUEST + disconnect.
+//
+// ChatStatesUpdatedAfterMs is the chatStatesNextUpdatedAfterMs of the
+// client's previous IDENTIFY_ACK, not a client clock. Absent → 0 (all
+// chats); negative → BAD_REQUEST + disconnect.
 type IdentifyPayload struct {
-	LastDeviceEventSeq int64  `json:"lastDeviceEventSeq"`
-	AppState           string `json:"appState"`
+	LastDeviceEventSeq       int64  `json:"lastDeviceEventSeq"`
+	AppState                 string `json:"appState"`
+	ChatStatesUpdatedAfterMs int64  `json:"chatStatesUpdatedAfterMs"`
 }
 
 // decodeIdentifyPayload parses args[0] into IdentifyPayload.

@@ -51,14 +51,15 @@ import (
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	routinguc "socket-gateway-service/internal/application/routing/usecase"
+	"socket-gateway-service/internal/application/service/chatstateack"
 	"socket-gateway-service/internal/application/service/directmessagedelivery"
+	"socket-gateway-service/internal/application/service/directmessageid"
 	"socket-gateway-service/internal/application/service/directmessageresponse"
 	"socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	"socket-gateway-service/internal/application/service/directmessagesendersync"
 	"socket-gateway-service/internal/application/service/directmessagesendpersist"
 	"socket-gateway-service/internal/application/service/directmessagevalidator"
 	"socket-gateway-service/internal/application/service/eventdispatcher"
-	"socket-gateway-service/internal/application/service/messagestatecursor"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/deviceeventstore"
 	"socket-gateway-service/internal/domain/event"
@@ -172,6 +173,20 @@ func (r timedRegistrar) Bind(s *socket.Socket) {
 	}
 }
 
+// freshIDs assigns a new id and timestamp per send; the bench has no
+// resends.
+type freshIDs struct{ ids *uuidinfra.UUIDv7Generator }
+
+func (f freshIDs) Assign(context.Context, string, string) directmessageid.Assigned {
+	return directmessageid.Assigned{MessageID: f.ids.NewMessageID(), TimestampMs: time.Now().UnixMilli()}
+}
+
+type noopChatState struct{}
+
+func (noopChatState) PublishDelivered(context.Context, messagestate.CursorAck) error   { return nil }
+func (noopChatState) PublishSeen(context.Context, messagestate.CursorAck) error        { return nil }
+func (noopChatState) PublishMessageNew(context.Context, messagestate.MessageNew) error { return nil }
+
 type readyRegistrar struct{}
 
 func (readyRegistrar) Event() string { return "ready" }
@@ -195,11 +210,13 @@ func startServer(laneCfg *handler.Lanes, latency time.Duration, handlerTimes *du
 	)
 	dm := directmessagesend.NewHandler(
 		directmessagevalidator.NewService(),
-		directmessageresponse.NewService(ids),
+		directmessageresponse.NewService(),
+		freshIDs{ids},
 		disp,
 		fakeBlocks{},
 		persist,
 		noopNotification{},
+		noopChatState{},
 		noopResponder{},
 		sessions,
 	)
@@ -723,19 +740,13 @@ func TestDirectMessageMatrix(t *testing.T) {
 // maps it to the receipt lane. The receipt latency is the time to the
 // handler's DIRECT_MESSAGE_SEEN_ACK echo.
 
-// fakeCursor is the Redis watermark check: always advanced, after latency.
-type fakeCursor struct{ latency time.Duration }
+// fakeRecorder stands in for the duplicate check and publish: always
+// advanced, after latency.
+type fakeRecorder struct{ latency time.Duration }
 
-func (c fakeCursor) IsAdvanced(context.Context, string, string, messagestatecursor.Kind, string) (bool, error) {
-	time.Sleep(c.latency)
-	return true, nil
-}
-
-type noopStatePub struct{}
-
-func (noopStatePub) PublishSeen(context.Context, string, messagestate.SeenMessage) error { return nil }
-func (noopStatePub) PublishDelivered(context.Context, string, messagestate.DeliveredMessage) error {
-	return nil
+func (r fakeRecorder) Record(context.Context, chatstateack.Kind, messagestate.CursorAck) bool {
+	time.Sleep(r.latency)
+	return true
 }
 
 // laneStats adds per-lane wait samples, peak depth and overflows to
@@ -809,7 +820,7 @@ func runReceiptScenario(t *testing.T, sc receiptScenario, receiptsInChat bool, d
 	}
 	seenAck := func(d dispatcher.Dispatcher, s socketsession.SocketSessionStore) handler.Registrar {
 		return directmessageseenack.NewHandler(directmessageseenackvalidator.NewService(), d,
-			fakeCursor{latency: sc.seenLatency}, noopStatePub{}, noopResponder{}, s)
+			fakeRecorder{latency: sc.seenLatency}, noopResponder{}, s)
 	}
 	url, stop := startServer(laneCfg, sc.sendLatency, &durations{}, seenAck)
 	defer stop()

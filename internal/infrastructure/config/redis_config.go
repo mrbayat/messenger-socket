@@ -21,6 +21,7 @@ type RedisTTLConfig struct {
 	CallMembers         time.Duration
 	BootstrapSession    time.Duration
 	BootstrapBatch      time.Duration
+	DirectMessageID     time.Duration
 }
 
 // Validate enforces field presence and pool-sizing sanity. Password is

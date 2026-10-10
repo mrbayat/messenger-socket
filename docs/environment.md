@@ -154,7 +154,7 @@
 | `MEDIA_GRPC_*` | SFU: ساخت اتاق، WebRTC transport، produce/consume، mute، TURN. **در `.env.example` نیست ولی برای بوت لازم است.** |
 | `USER_DEVICE_CACHE_GRPC_*` | رفرش کش لیست دستگاه‌ها. |
 | `DEVICE_EVENT_STORE_GRPC_*` | `LoadBatch` برای replay همگام‌سازی دستگاه. |
-| `MESSAGE_STATE_GRPC_*` | cursor seen/delivered. **در `.env.example` نیست ولی برای بوت لازم است.** |
+| `MESSAGE_STATE_GRPC_*` | `ChatStateService`: بررسی تکرار در ack و `chatStates` ِ IDENTIFY. **در `.env.example` نیست ولی برای بوت لازم است.** |
 | `GROUP_GRPC_*` | `GetGroupConfig` / `GetGroupMembers` (سرویس گروه، s2s). |
 
 ---

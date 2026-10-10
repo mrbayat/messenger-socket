@@ -73,6 +73,7 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			CallMembers:         c.Redis.TTL.CallMembers.Duration(),
 			BootstrapSession:    c.Redis.TTL.BootstrapSession.Duration(),
 			BootstrapBatch:      c.Redis.TTL.BootstrapBatch.Duration(),
+			DirectMessageID:     c.Redis.TTL.DirectMessageID.Duration(),
 		},
 		Kafka: infracfg.KafkaConfig{
 			Brokers:               splitCSV(c.Secrets.Kafka.Brokers),

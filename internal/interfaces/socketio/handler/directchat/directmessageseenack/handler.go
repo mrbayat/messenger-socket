@@ -3,7 +3,6 @@ package directmessageseenack
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 
 	"github.com/matfagroup/otelkit/logkit"
@@ -11,10 +10,9 @@ import (
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	"socket-gateway-service/internal/application/service/messagestatecursor"
+	"socket-gateway-service/internal/application/service/chatstateack"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/event"
@@ -26,8 +24,7 @@ import (
 type Handler struct {
 	validator directmessage.DirectMessageSeenAckValidator
 	dispatch  dispatcher.Dispatcher
-	cursor    messagestatecursor.CursorChecker
-	statePub  port.MessageStatePublisher
+	acks      chatstateack.Recorder
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
 }
@@ -35,16 +32,14 @@ type Handler struct {
 func NewHandler(
 	validator directmessage.DirectMessageSeenAckValidator,
 	dispatch dispatcher.Dispatcher,
-	cursor messagestatecursor.CursorChecker,
-	statePub port.MessageStatePublisher,
+	acks chatstateack.Recorder,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
 		validator: validator,
 		dispatch:  dispatch,
-		cursor:    cursor,
-		statePub:  statePub,
+		acks:      acks,
 		errors:    errors,
 		sessions:  sessions,
 	}
@@ -91,7 +86,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 	receiverDeviceID := session.DeviceID
-	messageStateUserID := payload.SenderID
 
 	echo := directmessage.DirectMessageSeenAckEcho{
 		ChatID:        payload.ChatID,
@@ -108,35 +102,18 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		)
 	}
 
-	advanced, err := h.cursor.IsAdvanced(
-		ctx,
-		messageStateUserID,
-		payload.ChatID,
-		messagestatecursor.KindSeen,
-		payload.LastSeenMsgID,
-	)
-	if err != nil {
-		return fmt.Errorf("direct-message-seen-ack: cursor check: %w", err)
+	ack := messagestate.CursorAck{
+		UserID:   session.UserID,
+		DeviceID: session.DeviceID,
+		PeerID:   payload.SenderID,
+		ChatID:   payload.ChatID,
+		MsgID:    payload.LastSeenMsgID,
 	}
-	if !advanced {
+	if !h.acks.Record(ctx, chatstateack.Seen, ack) {
 		return nil
 	}
 
 	metrickit.MessageRead(ctx, "direct_message", "direct")
-
-	if err := h.statePub.PublishSeen(ctx, payload.LastSeenMsgID, messagestate.SeenMessage{
-		UserID:        messageStateUserID,
-		ChatID:        payload.ChatID,
-		LastSeenMsgID: payload.LastSeenMsgID,
-		DeviceID:      receiverDeviceID,
-	}); err != nil {
-		slog.Warn("direct-message-seen-ack: kafka publish failed (best-effort; fanout continues)",
-			"user_id", messageStateUserID,
-			"chat_id", payload.ChatID,
-			"last_seen_msg_id", payload.LastSeenMsgID,
-			"err", err,
-		)
-	}
 
 	if err := h.dispatch.RouteToUser(ctx, payload.SenderID, response.Success(
 		event.DirectMessageSeen,
@@ -154,7 +131,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// Companion notify: every live session of the acking user,
 	// including the originator (that device ignores when deviceId
-	// is its own). Offline companions pick up lastSeen via IDENTIFY.
+	// is its own). Offline companions pick it up from IDENTIFY's chatStates (mySeenMsgId).
 	if err := h.dispatch.RouteToUser(ctx, session.UserID, response.Success(
 		event.DirectMessageSeenSync,
 		directmessage.DirectMessageSeenSyncEvent{

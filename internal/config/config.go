@@ -62,6 +62,7 @@ type RedisTTLConfig struct {
 	CallMembers         Duration `yaml:"call_members"`
 	BootstrapSession    Duration `yaml:"bootstrap_session"`
 	BootstrapBatch      Duration `yaml:"bootstrap_batch"`
+	DirectMessageID     Duration `yaml:"direct_message_id"`
 }
 
 type KafkaConfig struct {

@@ -1707,39 +1707,51 @@ Both handlers are built in `cmd/gateway/wire.go:331` and `:336`
 
 What a receipt handler touches (both handlers have the same shape):
 1. **The socket session** (`sessions.Get`,
-   `directmessageseenack/handler.go:89`,
-   `directmessagedeliveredack/handler.go:89`). It is stored at connect by
+   `directmessageseenack/handler.go:84`,
+   `directmessagedeliveredack/handler.go:84`). It is stored at connect by
    `hello.storeAndRegister` (`internal/interfaces/socketio/hello/hello.go:119`),
    called from `hello.OnConnect` at `handler/registrar.go:179`, before the
    lanes open at `registrar.go:420`. So it exists before any lane runs.
-2. **The local echo** (`EmitLocal`, `directmessageseenack/handler.go:100`,
-   `directmessagedeliveredack/handler.go:100`), written to this socket only.
-3. **The Redis watermark** (`messagestatecursor.IsAdvanced`,
-   `internal/application/service/messagestatecursor/service.go:31-51`).
-4. **Kafka** (`PublishSeen` at `directmessageseenack/handler.go:127`,
-   `PublishDelivered` at `directmessagedeliveredack/handler.go:124`).
-5. **Fan-out to users** (`RouteToUser`, `directmessageseenack/handler.go:141`,
-   `:158`; `directmessagedeliveredack/handler.go:138`).
+2. **The local echo** (`EmitLocal`, `directmessageseenack/handler.go:94`,
+   `directmessagedeliveredack/handler.go:93`), written to this socket only.
+3. **The duplicate check** (`chatstateack.Service.Record`,
+   `internal/application/service/chatstateack/service.go:59`, called at
+   `directmessageseenack/handler.go:112` and
+   `directmessagedeliveredack/handler.go:108`). It reads the acking user's
+   own row with `GetChatState` (`service.go:91`) under a 250ms deadline
+   (`checkTimeout`, `service.go:40`) and fails open (`service.go:93-96`).
+4. **Kafka**, through `chatstateack` (`service.go:72-76`): `PublishSeen` /
+   `PublishDelivered` of `chatstatepublisher` send the self and peer
+   records as one two-record batch
+   (`internal/application/service/chatstatepublisher/publisher.go:70-93`).
+5. **Fan-out to users** (`RouteToUser`, `directmessageseenack/handler.go:118`,
+   `:135`; `directmessagedeliveredack/handler.go:114`).
 
 None of these reads state that a `chat`-lane handler on the same socket
-writes. The gateway only reads the message-state hash
-(`messagestatecursor/service.go:41`, `messagestatequery/service.go:29`); it
-never writes it. Receipts refer to messages this device *received*, not to
-messages this socket sent. So no receipt depends on a send, edit or other
-`chat` event of the same socket having run first.
+writes. The gateway no longer reads or writes any message-state data in
+Redis: it reads chat state only over gRPC (`ChatStateService`) and writes
+it only through Kafka (`message-state` topic). Receipts refer to messages
+this device *received*, not to messages this socket sent. So no receipt
+depends on a send, edit or other `chat` event of the same socket having
+run first.
 
 ### 30.4 Watermark semantics
 
-- `IsAdvanced` reads the user's message-state hash (`HGetAll`,
-  `service.go:41`) and returns true only if the new cursor is strictly
-  greater than the stored one (`domainuuid.CompareV7(new, stored) > 0`,
-  `service.go:50`), or if none is stored (`:46-49`).
-- Delivered and seen use separate fields per chat
-  (`fieldForKind`, `service.go:53-62`).
+- The duplicate check (`advanced`, `chatstateack/service.go:89-104`)
+  compares the ack's `msgId` with the cursor of the same kind on the
+  user's own row: `MyDeliveredMsgID` for delivered, `MySeenMsgID` for seen
+  (`service.go:98-101`). An ack is a duplicate when
+  `domainuuid.CompareV7(msgId, cursor) <= 0`, i.e. the `msgId` is at or
+  behind the current cursor (`service.go:102`).
+- An empty cursor counts as advanced (`service.go:102`), and so does a
+  failed check (fail-open, `service.go:93-96`).
+- The gateway check is only a filter. message-state-service is the
+  authority that keeps cursors monotonic: it never moves one backwards.
 - So a receipt is a monotonic watermark: a stale or repeated one is dropped
-  after its echo (`handler.go:118-120` in the delivered handler, `:121-123`
-  in the seen handler). Keeping delivered and seen in one FIFO lane keeps the
-  order the client sent them, which is what the watermark check sees.
+  after its echo (`directmessagedeliveredack/handler.go:108-110`,
+  `directmessageseenack/handler.go:112-114`). Keeping delivered and seen in
+  one FIFO lane keeps the order the client sent them, which is what the
+  watermark check sees.
 
 ### 30.5 Capacity and the burst check
 

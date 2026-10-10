@@ -164,11 +164,8 @@ type MessageIDGenerator interface {
 }
 
 // DirectMessageSendResponseBuilder assembles the success-path
-// envelope. Single method, called exactly ONCE per request — the
-// generator's NewMessageID() is invoked once inside Build; any
-// retry path would correctly produce a NEW message id because
-// retries represent new requests in this phase (no idempotency
-// yet).
+// envelope. messageID is the server id the caller already fixed for
+// this send (directmessageid), so a resend gets the same id.
 type DirectMessageSendResponseBuilder interface {
-	Build(p DirectChatMessagePayload) DirectMessageSendResponseEnvelope
+	Build(p DirectChatMessagePayload, messageID string) DirectMessageSendResponseEnvelope
 }

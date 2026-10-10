@@ -25,6 +25,7 @@ redis:
     call_members: 24h
     bootstrap_session: 2h
     bootstrap_batch: 2h
+    direct_message_id: 24h
 
 kafka:
   client_id: api-gateway-socket
