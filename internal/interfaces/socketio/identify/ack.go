@@ -125,6 +125,7 @@ type IdentifyAckChatState struct {
 //	      call: { incomingMissedAfterSeconds },
 //	    },
 //	    devices: [...],
+//	    messageStates: [],
 //	    chatStates: [
 //	      { chatId, peerSeenMsgId, peerDeliveredMsgId,
 //	        mySeenMsgId, myDeliveredMsgId, unreadCount },
@@ -145,6 +146,10 @@ type IdentifyAckChatState struct {
 // ChatStates is [] and the token is the client's own, so the next
 // IDENTIFY asks for the same window again (see fetchChatStates).
 //
+// MessageStates is deprecated and always []: it keeps the key for
+// clients that still read it until they move to chatStates. Remove it
+// once no client reads it.
+//
 // Field order is the JSON key order on the wire. If an e2ee handshake
 // field is ever added, it carries real key material; do NOT
 // re-introduce empty placeholders.
@@ -152,6 +157,7 @@ type IdentifyAckData struct {
 	Profile                      IdentifyAckProfile     `json:"profile"`
 	Config                       IdentifyAckConfig      `json:"config"`
 	Devices                      []string               `json:"devices"`
+	MessageStates                []struct{}             `json:"messageStates"`
 	ChatStates                   []IdentifyAckChatState `json:"chatStates"`
 	ChatStatesNextUpdatedAfterMs int64                  `json:"chatStatesNextUpdatedAfterMs"`
 }
@@ -192,6 +198,7 @@ func (h *Handler) buildAck(userID string, devices []string, chats []IdentifyAckC
 			},
 		},
 		Devices:                      devices,
+		MessageStates:                []struct{}{},
 		ChatStates:                   chats,
 		ChatStatesNextUpdatedAfterMs: chatsNext,
 	}

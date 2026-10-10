@@ -154,6 +154,7 @@ Roles on the wire:
       }
     },
     "devices": ["<otherDeviceId>"],
+    "messageStates": [],
     "chatStates": [
       {
         "chatId": "<uuid>",
@@ -170,6 +171,8 @@ Roles on the wire:
 ```
 
 - `devices`: your **other** device IDs (current device excluded). `[]` is valid.
+- `messageStates`: **deprecated, always `[]`.** Kept only so older clients
+  don't break; it will be removed. Use `chatStates` instead.
 - `chatStates`: each entry is a full snapshot of one chat; merge it into
   your local state by `chatId`. `[]` is valid. A chat may repeat across
   two consecutive `IDENTIFY`s; that is normal.
