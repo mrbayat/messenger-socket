@@ -1,6 +1,6 @@
 services:
   socket-gateway-service:
-    image: APPLICATION_IMAGE
+    image: registry.hamdocker.ir/matfa/docker-images/software-project/messenger/backend/socket-gateway-service/stage:3.0
     restart: always
     networks:
       - shared_network
