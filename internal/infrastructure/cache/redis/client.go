@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/matfagroup/otelkit/rediskit"
@@ -17,7 +18,8 @@ import (
 // application's Cache port. Use Inner to access the raw client from
 // adapters that need it.
 type Client struct {
-	inner *redis.Client
+	inner  *redis.Client // never reassigned; safe to read without locking
+	closed atomic.Bool
 }
 
 // Options maps cfg onto go-redis options. ContextTimeoutEnabled makes a
@@ -66,7 +68,7 @@ func Wrap(inner *redis.Client) *Client { return &Client{inner: inner} }
 
 // HealthCheck pings the server, honouring ctx for cancellation.
 func (c *Client) HealthCheck(ctx context.Context) error {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return ErrClientClosed
 	}
 	return c.inner.Ping(ctx).Err()
@@ -77,7 +79,7 @@ func (c *Client) HealthCheck(ctx context.Context) error {
 // without importing the go-redis sentinel. Network/protocol errors
 // surface via err.
 func (c *Client) Get(ctx context.Context, key string) ([]byte, bool, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return nil, false, ErrClientClosed
 	}
 	b, err := c.inner.Get(ctx, key).Bytes()
@@ -93,7 +95,7 @@ func (c *Client) Get(ctx context.Context, key string) ([]byte, bool, error) {
 // Set writes value under key. ttl > 0 sets the per-key TTL; ttl == 0
 // stores without expiry. Single round-trip (SET key value EX ttl).
 func (c *Client) Set(ctx context.Context, key string, value []byte, ttl time.Duration) error {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return ErrClientClosed
 	}
 	return c.inner.Set(ctx, key, value, ttl).Err()
@@ -108,7 +110,7 @@ func (c *Client) Set(ctx context.Context, key string, value []byte, ttl time.Dur
 // conversion below normalises that to a yes/no without leaking the
 // count to the caller (the port contract has no need for it).
 func (c *Client) Exists(ctx context.Context, key string) (bool, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return false, ErrClientClosed
 	}
 	n, err := c.inner.Exists(ctx, key).Result()
@@ -135,7 +137,7 @@ func (c *Client) Exists(ctx context.Context, key string) (bool, error) {
 // SET key value NX EX ttl on the wire; the *BoolCmd return
 // distinguishes "we created it" from "it already existed."
 func (c *Client) SetNX(ctx context.Context, key string, value []byte, ttl time.Duration) (bool, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return false, ErrClientClosed
 	}
 	created, err := c.inner.SetNX(ctx, key, value, ttl).Result()
@@ -148,7 +150,7 @@ func (c *Client) SetNX(ctx context.Context, key string, value []byte, ttl time.D
 // Delete removes key. Returns nil if the key did not exist (Redis
 // returns a count, not an error, on missing keys).
 func (c *Client) Delete(ctx context.Context, key string) error {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return ErrClientClosed
 	}
 	return c.inner.Del(ctx, key).Err()
@@ -159,7 +161,7 @@ func (c *Client) Delete(ctx context.Context, key string) error {
 // callers can distinguish refresh-success from refresh-after-expiry
 // without a second round-trip.
 func (c *Client) Expire(ctx context.Context, key string, ttl time.Duration) (bool, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return false, ErrClientClosed
 	}
 	return c.inner.Expire(ctx, key, ttl).Result()
@@ -169,7 +171,7 @@ func (c *Client) Expire(ctx context.Context, key string, ttl time.Duration) (boo
 // returns 0 with err==nil — Redis SCARD semantics; callers can branch
 // on "any online devices?" without a separate EXISTS round-trip.
 func (c *Client) SetCardinality(ctx context.Context, key string) (int64, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return 0, ErrClientClosed
 	}
 	return c.inner.SCard(ctx, key).Result()
@@ -179,7 +181,7 @@ func (c *Client) SetCardinality(ctx context.Context, key string) (int64, error) 
 // pipelined round-trip. Missing keys appear as 0. Empty keys returns
 // an empty non-nil map with no I/O.
 func (c *Client) SetCardinalityMany(ctx context.Context, keys []string) (map[string]int64, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return nil, ErrClientClosed
 	}
 	if len(keys) == 0 {
@@ -207,7 +209,7 @@ func (c *Client) SetCardinalityMany(ctx context.Context, keys []string) (map[str
 // round-trip. Only hits with non-empty values appear in the map.
 // Empty keys returns an empty non-nil map with no I/O.
 func (c *Client) GetMany(ctx context.Context, keys []string) (map[string][]byte, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return nil, ErrClientClosed
 	}
 	if len(keys) == 0 {
@@ -237,7 +239,7 @@ func (c *Client) GetMany(ctx context.Context, keys []string) (map[string][]byte,
 // SMEMBERS round-trip. Missing key returns an empty slice and nil
 // error.
 func (c *Client) SMembers(ctx context.Context, key string) ([]string, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return nil, ErrClientClosed
 	}
 	return c.inner.SMembers(ctx, key).Result()
@@ -249,7 +251,7 @@ func (c *Client) SMembers(ctx context.Context, key string) ([]string, error) {
 // or nil — both shapes are normalised here so callers receive a
 // uniform [][]byte.
 func (c *Client) MGet(ctx context.Context, keys []string) ([][]byte, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return nil, ErrClientClosed
 	}
 	if len(keys) == 0 {
@@ -302,7 +304,7 @@ func fillMGet(out [][]byte, vals []any) {
 // (pipelines are not concurrency-safe; the underlying *redis.Client
 // is). Per-key errors surface aggregated through pipe.Exec(ctx).
 func (c *Client) SMembersBatch(ctx context.Context, keys []string) ([][]string, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return nil, ErrClientClosed
 	}
 	if len(keys) == 0 {
@@ -329,7 +331,7 @@ func (c *Client) SMembersBatch(ctx context.Context, keys []string) ([][]string, 
 // result as a set membership lookup can iterate keys cheaply; the
 // values carry optional per-member metadata.
 func (c *Client) HGetAll(ctx context.Context, key string) (map[string]string, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return nil, ErrClientClosed
 	}
 	res, err := c.inner.HGetAll(ctx, key).Result()
@@ -346,7 +348,7 @@ func (c *Client) HGetAll(ctx context.Context, key string) (map[string]string, er
 // single round-trip. Refreshes key TTL on every write (same shape as
 // SAddWithExpireBatch, but Hash-field scoped).
 func (c *Client) HSetWithExpire(ctx context.Context, key, field, value string, ttl time.Duration) error {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return ErrClientClosed
 	}
 	pipe := c.inner.Pipeline()
@@ -360,7 +362,7 @@ func (c *Client) HSetWithExpire(ctx context.Context, key, field, value string, t
 
 // HDel removes fields from the Hash at key. Empty fields is a no-op.
 func (c *Client) HDel(ctx context.Context, key string, fields ...string) error {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return ErrClientClosed
 	}
 	if len(fields) == 0 {
@@ -373,7 +375,7 @@ func (c *Client) HDel(ctx context.Context, key string, fields ...string) error {
 // single HEXISTS round-trip. A missing key returns (false, nil) —
 // Redis HEXISTS semantics.
 func (c *Client) HExists(ctx context.Context, key, field string) (bool, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return false, ErrClientClosed
 	}
 	return c.inner.HExists(ctx, key, field).Result()
@@ -388,7 +390,7 @@ func (c *Client) HExists(ctx context.Context, key, field string) (bool, error) {
 // across goroutines, but the underlying *redis.Client is). Per-key
 // errors surface aggregated through pipe.Exec(ctx)'s error return.
 func (c *Client) IncrBatch(ctx context.Context, keys []string) error {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return ErrClientClosed
 	}
 	if len(keys) == 0 {
@@ -410,7 +412,7 @@ func (c *Client) IncrBatch(ctx context.Context, keys []string) error {
 // per-device sequence numbers. The atomicity is the entire
 // correctness guarantee against concurrent callers.
 func (c *Client) Incr(ctx context.Context, key string) (int64, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return 0, ErrClientClosed
 	}
 	return c.inner.Incr(ctx, key).Result()
@@ -427,7 +429,7 @@ func (c *Client) Incr(ctx context.Context, key string) (int64, error) {
 // is). The first per-key error aborts the batch via pipe.Exec(ctx)'s
 // error return.
 func (c *Client) IncrBatchValues(ctx context.Context, keys []string) ([]int64, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return nil, ErrClientClosed
 	}
 	if len(keys) == 0 {
@@ -456,7 +458,7 @@ func (c *Client) IncrBatchValues(ctx context.Context, keys []string) ([]int64, e
 // returns (false, nil) — Redis SISMEMBER semantics; callers branch on
 // the bool without an extra EXISTS round-trip.
 func (c *Client) SIsMember(ctx context.Context, key, member string) (bool, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return false, ErrClientClosed
 	}
 	return c.inner.SIsMember(ctx, key, member).Result()
@@ -471,7 +473,7 @@ func (c *Client) SIsMember(ctx context.Context, key, member string) (bool, error
 // safe; *redis.Client is). Per-op errors surface aggregated through
 // pipe.Exec(ctx).
 func (c *Client) SAddWithExpireBatch(ctx context.Context, items []port.SAddItem, ttl time.Duration) error {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return ErrClientClosed
 	}
 	if len(items) == 0 {
@@ -498,7 +500,7 @@ func (c *Client) SAddWithExpireBatch(ctx context.Context, items []port.SAddItem,
 //
 // Empty members short-circuits — no network call.
 func (c *Client) SAdd(ctx context.Context, key string, members ...string) error {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return ErrClientClosed
 	}
 	if len(members) == 0 {
@@ -519,7 +521,7 @@ func (c *Client) SAdd(ctx context.Context, key string, members ...string) error 
 //
 // Empty members short-circuits — no network call.
 func (c *Client) SRem(ctx context.Context, key string, members ...string) error {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return ErrClientClosed
 	}
 	if len(members) == 0 {
@@ -537,7 +539,7 @@ func (c *Client) SRem(ctx context.Context, key string, members ...string) error 
 // does not exist, so this method inherently behaves as "refresh only
 // if the key exists" — no XX flag plumbing required.
 func (c *Client) ExpireBatch(ctx context.Context, keys []string, ttl time.Duration) error {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return ErrClientClosed
 	}
 	if len(keys) == 0 {
@@ -558,7 +560,7 @@ func (c *Client) ExpireBatch(ctx context.Context, keys []string, ttl time.Durati
 // sentinel. Non-numeric Lua returns are coerced where possible by the
 // driver, or surface as an error.
 func (c *Client) Eval(ctx context.Context, script string, keys []string, args []any) (int64, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return 0, ErrClientClosed
 	}
 	res, err := c.inner.Eval(ctx, script, keys, args...).Int64()
@@ -581,7 +583,7 @@ func (c *Client) Eval(ctx context.Context, script string, keys []string, args []
 // Array-returning sibling of Eval. Used by the batch first-ack claim
 // (one HSETNX per field, returning a per-field 1/0 mask).
 func (c *Client) EvalInt64s(ctx context.Context, script string, keys []string, args []any) ([]int64, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return nil, ErrClientClosed
 	}
 	raw, err := c.inner.Eval(ctx, script, keys, args...).Result()
@@ -610,7 +612,7 @@ func (c *Client) EvalInt64s(ctx context.Context, script string, keys []string, a
 // Per-call nil-bulk replies normalise to 0; the first per-call error is
 // returned with the remaining results still filled in.
 func (c *Client) EvalBatch(ctx context.Context, script string, calls []port.EvalCall) ([]int64, error) {
-	if c.inner == nil {
+	if c.closed.Load() {
 		return nil, ErrClientClosed
 	}
 	if len(calls) == 0 {
@@ -637,12 +639,12 @@ func (c *Client) EvalBatch(ctx context.Context, script string, calls []port.Eval
 	return out, firstErr
 }
 
-// Close releases pooled connections. Safe to call multiple times.
+// Close releases pooled connections. Safe to call multiple times and
+// concurrently with other methods: a command already past its closed
+// check fails inside go-redis with the same ErrClientClosed.
 func (c *Client) Close() error {
-	if c.inner == nil {
+	if !c.closed.CompareAndSwap(false, true) {
 		return nil
 	}
-	err := c.inner.Close()
-	c.inner = nil
-	return err
+	return c.inner.Close()
 }

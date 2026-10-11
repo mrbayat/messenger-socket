@@ -166,9 +166,11 @@ All differences except users=1/live are significant (p=0.002, n=6).
   prune flush in `Registry.Close` then fails with `ErrClientClosed` and logs
   one warning. Nothing is lost (the members are pruned on a later lookup).
   The existing lease `Deregister` in the same cleanup has the same problem.
-  Separately, `Client.Close` sets `inner = nil` without synchronisation,
-  which already races with any background user of the cache (heartbeat
-  loops), and now also with the pruner. Neither is changed here.
+  Not changed here.
+- **Close is race-free.** `cache/redis.Client` keeps `inner` immutable and
+  marks closing with an atomic flag, so background users (heartbeat loops,
+  the pruner) can run while `Close` is called. A command that races with
+  `Close` gets `ErrClientClosed`, which is now `redis.ErrClosed`.
 - **Observability.** Prune failures and drops are logged. There is no
   metric yet. If dead-member volume matters, a counter for
   pruned/dropped/failed is the next step.

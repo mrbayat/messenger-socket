@@ -3,11 +3,13 @@ package redis
 import (
 	"context"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"socket-gateway-service/internal/application/port"
@@ -88,6 +90,37 @@ func TestEvalBatch_PositionalResultsInOneRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, out)
 	require.EqualValues(t, 1, hook.n.Load(), "empty batch does no I/O")
+}
+
+func TestClose_ConcurrentWithCommands(t *testing.T) {
+	_, c, _ := newMiniClient(t)
+	ctx := context.Background()
+
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			for j := 0; j < 200; j++ {
+				_, _, err := c.Get(ctx, "k")
+				if err != nil {
+					assert.ErrorIs(t, err, ErrClientClosed)
+				}
+				_, _ = c.MGet(ctx, []string{"a", "b"})
+			}
+		}()
+	}
+	close(start)
+	require.NoError(t, c.Close())
+	wg.Wait()
+
+	require.NoError(t, c.Close(), "idempotent")
+	_, _, err := c.Get(ctx, "k")
+	require.ErrorIs(t, err, ErrClientClosed)
+	_, err = c.EvalBatch(ctx, "return 1", []port.EvalCall{{}})
+	require.ErrorIs(t, err, ErrClientClosed)
 }
 
 func TestEvalBatch_ReturnsFirstErrorKeepsOtherResults(t *testing.T) {
