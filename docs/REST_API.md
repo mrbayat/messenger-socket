@@ -1,0 +1,632 @@
+# HTTP API — `socket-gateway-service`
+
+> Derived **strictly from the source code**. Behaviour that belongs to third-party libraries (Engine.IO / Socket.IO protocol handling) is marked as such rather than specified here.
+> Architecture overview: [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+---
+
+## 1. Summary
+
+This service has **no REST business API**. Its HTTP server (`internal/infrastructure/socketio/server.go`) registers exactly two routes on a single `http.ServeMux`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| any (intended `GET`) | `/health` | Static liveness probe |
+| `GET` (WebSocket upgrade) | `{socketio.path}` (shipped YAML: `/socket.io/`) and everything below it | Engine.IO / Socket.IO endpoint — the real-time API |
+
+All business operations are **Socket.IO events** carried over the second endpoint. They are specified in full in this document:
+
+| § | Content |
+|---|---|
+| 4 | Conventions: frames, pipeline, standard errors, throttling, recipient terms |
+| 5 | Index of all 45 inbound (client → server) events |
+| 6 | Each inbound event: input, validation, reply, pushes, errors |
+| 7 | Every server-push event: payload, recipients, trigger |
+| 8 | Offline replay (`DEVICE_EVENT_BATCH`) |
+| 9 | Error reference across all layers |
+
+There are no other listeners: no metrics, pprof or gRPC server.
+
+### Server facts
+
+| Item | Value | Source |
+|---|---|---|
+| Listen address | `:{server.internal_port}` (all interfaces). Shipped YAML: `8080` (local), `80` (develop, qa); Docker `EXPOSE 80` | `server.go`, `config/config.*.yaml` |
+| Handler wrapping | `otelkit/httpkit.Handler(mux)` (OpenTelemetry HTTP instrumentation) | `server.go` |
+| `ReadHeaderTimeout` | `socketio.ping_timeout` (shipped: `20s`). No read / write / idle timeouts are set | `server.go` |
+| Unmatched paths | Standard `http.ServeMux` behaviour: `404 page not found` | `server.go` (no catch-all route) |
+| Shutdown | Socket.IO server closed first, then `http.Server.Shutdown` bounded by `socketio.ping_timeout` | `server.go` |
+
+---
+
+## 2. `GET /health`
+
+Static liveness endpoint.
+
+- **Auth:** none.
+- **Inputs:** none. No query, headers or body are read. No HTTP method restriction is applied (the route is registered with `HandleFunc("/health", …)`).
+- **Validation:** none.
+- **Behaviour:** always returns success. It does **not** check Redis, Kafka, NATS, gRPC peers or the routing subsystem. Dependency checks run only once at process startup, and a failure there makes the process exit with code `2` before the listener starts.
+
+**Response:**
+
+| Status | Body | Content-Type |
+|---|---|---|
+| `200 OK` | `ok` | Not set explicitly (Go `net/http` sniffs it as `text/plain; charset=utf-8`) |
+
+There are no error responses defined for this route.
+
+---
+
+## 3. Socket.IO endpoint — `{socketio.path}`
+
+Mounted with `mux.Handle(socketio.path, io.ServeHandler(nil))`. The path ends with `/`, so it matches the whole subtree. The Engine.IO/Socket.IO handshake, upgrade and framing are implemented by `zishang520/engine.io/v2` and a patched `zishang520/socket.io/v2` (`third_party/socket.io`). Protocol-level request/response formats and protocol error codes are library behaviour and are not defined in this repository.
+
+### 3.1 Server options set by this service
+
+| Option | Config key | Shipped value |
+|---|---|---|
+| Path | `socketio.path` (must start with `/`) | `/socket.io/` |
+| Transports | `socketio.websocket_only: true` → only `websocket` | `true` (HTTP long-polling disabled) |
+| Ping interval / timeout | `socketio.ping_interval` / `socketio.ping_timeout` (timeout < interval) | `25s` / `20s` |
+| Max message size | `socketio.max_http_buffer_size` (bytes) | `1048576` |
+| CORS origin | `socketio.cors_allowed_origins`. If it allows any origin → `*`, otherwise the list | `["*"]` |
+| CORS credentials | `socketio.cors_allow_credentials` | `true` |
+| Adapter | none (in-memory default) | — |
+
+Only the default namespace `/` has a connection handler in this code.
+
+### 3.2 Authentication (handshake headers)
+
+The service does **not** verify a JWT or any token on this endpoint. It expects the upstream API gateway (APISIX, per code comments) to have authenticated the client and to inject the following **HTTP request headers**. Lookup is case-insensitive.
+
+| Header | Required | Validation |
+|---|---|---|
+| `X-User-Id` | yes | UUIDv7 |
+| `X-Device-Id` | yes | non-empty |
+| `X-User-Role` | yes | exactly `user.mobile` or `user.web` |
+| `X-Platform-Id` | yes | exactly `Android` or `Web` |
+| `X-User-Display-Name` | yes | non-empty |
+| `X-Real-Ip` | yes | non-empty (also used as the rate-limit IP) |
+| `X-Token-Expire-Time` | yes | Unix seconds, Unix milliseconds (values ≥ 1e12), or RFC3339; must be in the future at connect time |
+
+Source: `internal/application/socketsession/data.go` (`BuildSessionFromHeaders`), invoked from `internal/interfaces/socketio/hello/hello.go` (`OnConnect`).
+
+### 3.3 Outcomes
+
+Authentication happens **after** the Socket.IO connection is established (in the `connection` handler), not at the HTTP layer. The service therefore never returns `401` / `403` itself.
+
+| Situation | Result |
+|---|---|
+| All headers valid, routing registration succeeds | Socket stays connected. The session is stored in memory and registered in the routing registry. No event is sent; the client is expected to send `IDENTIFY`. |
+| Routing registration fails transiently | Socket stays connected. Registration is retried in the background (backoff 100ms→5s, bounded by `routing.conn_ttl`). |
+| Any header missing / invalid, or token already expired | Server-side `socket.Disconnect(true)`. **No error envelope is emitted.** |
+| Registration rejected as stale (a newer epoch exists for this socket) | Server-side disconnect. |
+| Transport other than `websocket` while `websocket_only` is on, malformed handshake, disallowed origin, oversize message | Handled by the Engine.IO / Socket.IO library; exact status codes / error payloads are library-defined. |
+
+### 3.4 After connection
+
+Everything after the handshake is Socket.IO events. They are specified in full in §4–§8 below.
+
+---
+
+## 4. Socket.IO Conventions
+
+### 4.1 Frames
+
+| Direction | Socket.IO event name | Payload |
+|---|---|---|
+| Client → server | The business event name (e.g. `DIRECT_MESSAGE_SEND`) | The request object (or a top-level array for some `*_SYNC` events) |
+| Server → client | Always **`"message"`** | Envelope `{ "event": "<NAME>", "status": "success" \| "error" \| "warning" \| "info", "data": {...} }` |
+| Server → client (exception) | `rate_limit_exceeded` | Raw object, not the envelope (§4.4) |
+
+The client dispatches on `payload.event`. All IDs described as UUIDv7 must be valid UUID version 7 strings.
+
+### 4.2 Pipeline applied to every inbound event
+
+Each event passes through these steps, in this order:
+
+1. **Lane** (if `socketio.lanes.enabled`). The event is queued in its per-socket FIFO lane (presence / chat / receipt / call / default; see the index in §5). Events on the same lane are processed strictly in order.
+2. **Auth guard.** The in-memory session from the handshake is re-validated, including token expiry. `auth:access-token:resume` is exempt.
+   - Expired within `auth.access_token_expiry_grace_period`: the server emits `auth:access-token:expired` and still processes the event.
+   - Expired past the grace window: the server emits `auth:access-token:expired`, then disconnects.
+   - Invalid session: silent disconnect.
+3. **Rate limiter** (if `ratelimit.enabled`). Per-user, then per-IP token bucket per event.
+4. **Handler.** Decode, validate, execute, reply.
+
+An event name not in §5 gets `NOT_FOUND`.
+
+### 4.3 Standard error events
+
+They are sent on `"message"` with `status: "error"` and `data: { code, message }`.
+
+| `event` / `data.code` | `data.message` | When |
+|---|---|---|
+| `BAD_REQUEST` | `The request was invalid.` | Undecodable or invalid payload |
+| `ACCESS_DENIED` | `You do not have permission to perform this action.` | `auth:access-token:resume` failure; `GET_MY_FULL_DEVICES` by a non-mobile role |
+| `NOT_FOUND` | `The requested event is not registered.` | Unknown inbound event name |
+| `INTERNAL_SERVER_ERROR` | `An unexpected error occurred.` | Infrastructure failure or panic |
+| `auth:access-token:expired` (code `ACCESS_TOKEN_EXPIRED`) | `Your access token has expired.` | Per-event auth guard (§4.2) |
+
+Domain-specific errors: `sync:error` `{code}` for bootstrap sync, and `call:notfound` `{callRoomId}` (status `success`) for calls.
+
+### 4.4 Throttling and overload
+
+| Situation | Client sees | Socket |
+|---|---|---|
+| Rate limited | Raw event `rate_limit_exceeded` `{ event, limited_by: "user" \| "ip", retry_after: <seconds> }`. If the event was sent with an ack callback, the ack receives `{ error: "rate_limited", retry_after }`. | Kept; the event is dropped |
+| Lane full | The ack callback (if any) receives `{ error: "overloaded", retry_after: 1 }` | Kept, unless `socketio.lanes.overflow_disconnect_after` consecutive overflows occur |
+| Event exceeds `socketio.lanes.event_timeout` repeatedly | — | Subsequent events rejected or socket closed, per `socketio.lanes.on_abandon_limit` |
+
+### 4.5 Recipient terms used below
+
+| Term | Meaning |
+|---|---|
+| **caller socket** | Only the socket that sent the request |
+| **user's sessions** | Every connected socket of that user, on any gateway node, including the sender's own |
+| **device** | One specific (user, device) socket |
+| **own other devices** | The sender user's devices except the originating device |
+
+Delivery to sockets on other gateway nodes is transparent: directed routing is described in `ARCHITECTURE.md` §6.
+
+---
+
+## 5. Inbound Event Index (client → server)
+
+All 45 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
+
+| # | Event | Area | Lane | Reply to caller |
+|---|---|---|---|---|
+| 1 | `IDENTIFY` | Session | default | `IDENTIFY_ACK` (+ `DEVICE_EVENT_BATCH`) |
+| 2 | `auth:access-token:resume` | Session | default | — (error: `ACCESS_DENIED`) |
+| 3 | `HEARTBEAT` | Session | presence | `HEARTBEAT_ACK` |
+| 4 | `app:state` | Session | presence | `app:state:ack` |
+| 5 | `user:presence:update` | Presence | presence | `user:presence:update` |
+| 6 | `user:presence:contacts` | Presence | default | `user:presence:contacts:ack` |
+| 7 | `GET_MY_DEVICES` | Devices | default | `GET_MY_DEVICES_ACK` |
+| 8 | `GET_MY_FULL_DEVICES` | Devices | default | `GET_MY_FULL_DEVICES_ACK` |
+| 9 | `GET_USER_DEVICES` | Devices | default | `GET_USER_DEVICES_ACK` |
+| 10 | `DEVICE_SYNC_NEXT` | Replay | default | `DEVICE_EVENT_BATCH` |
+| 11 | `CHAT_JOIN` | Chat | chat | `CHAT_JOIN_ACK` |
+| 12 | `CHAT_LEAVE` | Chat | chat | — |
+| 13 | `CHAT_TYPING_START` | Chat | presence | — |
+| 14 | `CHAT_TYPING_END` | Chat | presence | — |
+| 15 | `DIRECT_MESSAGE_SEND` | Direct message | chat | `DIRECT_MESSAGE_SEND_RESPONSE` |
+| 16 | `EDIT_DIRECT_MESSAGE` | Direct message | chat | `EDIT_DIRECT_MESSAGE_RESPONSE` |
+| 17 | `DIRECT_MESSAGE_DELIVERED_ACK` | Receipts | receipt | `DIRECT_MESSAGE_DELIVERED_ACK` |
+| 18 | `DIRECT_MESSAGE_SEEN_ACK` | Receipts | receipt | `DIRECT_MESSAGE_SEEN_ACK` |
+| 19 | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC_ACK` |
+| 20 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC_ACK` |
+| 21 | `DIRECT_MESSAGE_CLEAR_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_CLEAR_SYNC_ACK` |
+| 22 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` |
+| 23 | `PIN_CHAT_SYNC` | Multi-device sync | chat | `PIN_CHAT_SYNC_ACK` |
+| 24 | `ARCHIVE_CHAT_SYNC` | Multi-device sync | chat | `ARCHIVE_CHAT_SYNC_ACK` |
+| 25 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
+| 26 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
+| 27 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
+| 28 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
+| 29 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
+| 30 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
+| 31 | `call:start` | Call | call | `call:ringing` |
+| 32 | `call:rejected` | Call | call | — |
+| 33 | `call:ringing:accepted` | Call | call | — |
+| 34 | `call:accept` | Call | call | `call:accepted` |
+| 35 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
+| 36 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
+| 37 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
+| 38 | `call:produce` | Call | call | `call:produce:ack` |
+| 39 | `call:consume` | Call | call | `call:consume:ack` |
+| 40 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
+| 41 | `call:get:producers` | Call | call | `call:get:producers:ack` |
+| 42 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
+| 43 | `call:status` | Call | call | `call:status:ack` |
+| 44 | `call:reconnected` | Call | call | — |
+| 45 | `call:leaved` | Call | call | — |
+
+Unless stated otherwise:
+- a payload that cannot be decoded or fails validation returns `BAD_REQUEST`;
+- an infrastructure failure returns `INTERNAL_SERVER_ERROR`.
+
+---
+
+## 6. Inbound Events — Details
+
+### 6.1 Session
+
+#### `IDENTIFY`
+Sent once after connecting to bootstrap the client.
+
+- **Input** (all fields optional; an empty body is valid):
+  - `lastDeviceEventSeq` (int64 ≥ 0): the last device event the client has applied.
+  - `appState` (`"foreground"` | `"background"`; empty means foreground).
+  - `chatStatesUpdatedAfterMs` (int64 ≥ 0): incremental chat-state cursor.
+- **Validation:** a negative number or an unknown `appState` returns `BAD_REQUEST` and disconnects the socket.
+- **Reply** `IDENTIFY_ACK`:
+  ```json
+  {
+    "profile": { "id": "<userId>" },
+    "config": {
+      "socket": { "timestamp": 0, "heartbeatIntervalMilliSeconds": 0, "initialDelayMilliseconds": 0,
+                  "maxDelayMilliseconds": 0, "backoffMultiplier": 0.0, "jitterPercentage": 0, "maxAttempts": 0 },
+      "contacts": { "maxPhoneNumbers": 0 },
+      "chat": { "directMessageEditWindowMinutes": 0 },
+      "call": { "incomingMissedAfterSeconds": 0 }
+    },
+    "devices": ["<own other deviceIds>"],
+    "messageStates": [],
+    "chatStates": [{ "chatId": "", "peerSeenMsgId": "", "peerDeliveredMsgId": "", "mySeenMsgId": "", "myDeliveredMsgId": "", "unreadCount": 0 }],
+    "chatStatesNextUpdatedAfterMs": 0
+  }
+  ```
+  - `timestamp` is in Unix seconds.
+  - `heartbeatIntervalMilliSeconds` is the configured interval plus 100–999 ms of jitter.
+  - `messageStates` is always empty (deprecated).
+  - `devices` and `chatStates` degrade to `[]` if their lookups fail.
+- **Then:**
+  - If there are stored device events after `lastDeviceEventSeq`, the server sends `DEVICE_EVENT_BATCH` (§8).
+  - If the app state is foreground, the device becomes visible as online.
+- **Errors:** an unexpected failure returns `INTERNAL_SERVER_ERROR` and disconnects.
+
+#### `auth:access-token:resume`
+Refreshes the token expiry of a mobile session without reconnecting. It bypasses the auth guard, so it works even after the grace window.
+
+- **Input:** `{ "accessToken": "<JWT>" }` (required).
+- **Validation:**
+  - the session exists and its role is `user.mobile`;
+  - the JWT is HS256-signed with the service secret and has `exp`;
+  - its `userId` and `deviceId` claims equal the session's;
+  - its `role` claim is `user.mobile`.
+- **Success:** no reply. The session's token expiry is updated.
+- **Errors:**
+  - An undecodable body returns `BAD_REQUEST`.
+  - Any verification failure returns `ACCESS_DENIED`; the socket stays connected.
+
+#### `HEARTBEAT`
+- **Input:** ignored.
+- **Reply:** `HEARTBEAT_ACK` `{}`.
+- **Side effects:** refreshes the socket's routing registration TTL. While the app is in the foreground, it also publishes a presence heartbeat.
+
+#### `app:state`
+- **Input:** `{ "appState": "foreground" | "background" }`. A missing or malformed body is treated as foreground.
+- **Reply:** `app:state:ack` `{}`.
+- **Side effects:** a state change publishes device online (foreground) or offline (background) presence.
+- **Errors:** an unknown value returns `BAD_REQUEST`.
+
+### 6.2 Presence
+
+#### `user:presence:update`
+- **Input:** `{ "userId": "<UUIDv7>" }` (trimmed).
+- **Reply:** `user:presence:update`:
+  ```json
+  { "userId": "", "presence": { "status": "ONLINE|OFFLINE", "lastSeenAt": 0, "onlineDevices": 0 } }
+  ```
+  - Last-seen privacy and blocks are applied, and a denied or failed lookup returns the hidden shape.
+  - When `userId` is the caller's own id, the reply is `ONLINE` without a lookup. `lastSeenAt` and `onlineDevices` are then `0`.
+- **Errors:** `INTERNAL_SERVER_ERROR` if the resolver fails unexpectedly.
+
+#### `user:presence:contacts`
+- **Input:** `{ "userIds": ["<UUIDv7>", ...] }`, 1–20 entries.
+- **Reply:** `user:presence:contacts:ack` `{ "presences": [{ "userId": "", "presence": { "status", "lastSeenAt", "onlineDevices" } }] }`, in request order.
+
+### 6.3 Devices & replay
+
+#### `GET_MY_DEVICES`
+- **Input:** none.
+- **Reply:** `GET_MY_DEVICES_ACK` `{ "devices": ["<deviceId>"] }`, excluding the calling device.
+
+#### `GET_MY_FULL_DEVICES`
+- **Input:** none.
+- **Authorization:** caller role must be `user.mobile`; otherwise `ACCESS_DENIED`.
+- **Reply:** `GET_MY_FULL_DEVICES_ACK` `{ "devices": [{ "deviceId", "platform", "os", "osVersion", "screenResolution", "appVersion", "location", "lastActivity" }] }`. Only `Web` platform devices are listed.
+
+#### `GET_USER_DEVICES`
+- **Input:** `{ "userId": "<UUIDv7>" }`. It must not be the caller's own id (`BAD_REQUEST`).
+- **Reply:** `GET_USER_DEVICES_ACK` `{ "devices": ["<deviceId>"] }`.
+
+#### `DEVICE_SYNC_NEXT`
+- **Input:** `{ "lastDeviceEventSeq": <int64 ≥ 0> }`.
+- **Reply:** `DEVICE_EVENT_BATCH` (§8), always sent, even when empty.
+- **Errors:** a store failure returns `INTERNAL_SERVER_ERROR`.
+
+### 6.4 Chat
+
+#### `CHAT_JOIN`
+Opens a direct chat and subscribes the device to the peer's presence.
+
+- **Input:** `{ "chatId": "<20–100 chars>", "chatType": "DIRECT" | "GROUP" | "CHANNEL", "receiverId": "<UUIDv7, required for DIRECT>" }`.
+- **Validation:** only `DIRECT` is accepted; any other type returns `BAD_REQUEST`.
+- **Reply:** `CHAT_JOIN_ACK`:
+  ```json
+  { "chatId": "", "userId": "<receiverId>", "chatType": "DIRECT", "devices": ["<receiver deviceIds>"], "canViewLastSeen": true }
+  ```
+  - `canViewLastSeen` follows the receiver's privacy settings; it is `false` if the lookup fails.
+  - `devices` lists all receiver devices; it is `[]` if the lookup fails.
+  - **Self chat** (`receiverId` is the caller): `devices` excludes the calling device, and `canViewLastSeen` is always `true`.
+- **Side effect:** the device receives `PRESENCE_UPDATE` pushes for `receiverId` (§7.2) until `CHAT_LEAVE`.
+
+#### `CHAT_LEAVE`
+- **Input:** the same fields and rules as `CHAT_JOIN`.
+- **Reply:** none. Invalid input is dropped silently.
+- **Side effect:** the presence subscription is removed.
+
+#### `CHAT_TYPING_START`
+- **Input:** `{ "chatId", "chatType", "receiverId"?, "messageType"? }`.
+  - `messageType` defaults to `text`.
+  - Allowed `messageType` values: `text`, `image`, `video`, `audio`, `document`, `voice`, `location`, `camera_video`, `call`.
+- **Reply:** none. Invalid input is dropped silently.
+- **Push:** `CHAT_TYPING_START` to the receiver's sessions (§7.3).
+
+#### `CHAT_TYPING_END`
+- **Input:** `{ "chatId", "chatType", "receiverId"? }`.
+- **Reply:** none.
+- **Push:** `CHAT_TYPING_END` to the receiver's sessions.
+
+### 6.5 Direct messages (end-to-end encrypted)
+
+#### `DIRECT_MESSAGE_SEND`
+- **Input:**
+  ```json
+  {
+    "messageId": "<UUIDv7, client-generated>",
+    "messageType": "text|image|video|audio|document|voice|location|camera_video|call",
+    "replyToMessageId": "<UUIDv7, optional>",
+    "isForward": false,
+    "chatId": "",
+    "timestamp": 1700000000000,
+    "receiverUserId": "<UUIDv7>",
+    "envelopes": [{ "isSenderCompanion": false, "deviceId": "<UUIDv7>", "ciphertext": "<base64, ≤ 65536>" }]
+  }
+  ```
+- **Validation:**
+  - `envelopes` has 1–5 entries;
+  - `timestamp` ≠ 0;
+  - IDs are UUIDv7;
+  - `ciphertext` is base64.
+- **Processing order:**
+  1. The server message id and timestamp are fixed per (sender, client `messageId`), so a resend reuses them.
+  2. Block check.
+  3. **All target rows are persisted.**
+  4. Reply.
+  5. Pushes (each carries `deviceEventSeq`).
+- **Reply:** `DIRECT_MESSAGE_SEND_RESPONSE` `{ "chatId", "messageId": "<server id>", "clientMessageId", "canSeen": true }`. If the receiver has blocked the sender, the reply is identical but with `canSeen: false`, and nothing is delivered to the receiver.
+- **Push:**
+  - `DIRECT_MESSAGE_DELIVERED` to each receiver device;
+  - `DIRECT_MESSAGE_SYNC` to the sender's companion devices (§7.1).
+- **Errors:** a persistence failure returns `INTERNAL_SERVER_ERROR` with no reply. It is safe to resend with the same `messageId`.
+
+#### `EDIT_DIRECT_MESSAGE`
+- **Input:** `{ "messageId", "chatId", "receiverUserId", "envelopes": [1..5]{ isSenderCompanion, deviceId, ciphertext } }`.
+- **Reply:** `EDIT_DIRECT_MESSAGE_RESPONSE` `{ "chatId", "messageId" }`.
+- **Push:**
+  - `EDIT_DIRECT_MESSAGE` to receiver devices (not sent if the receiver has blocked the sender);
+  - `EDIT_DIRECT_MESSAGE_SYNC` to own other devices.
+
+### 6.6 Receipts
+
+#### `DIRECT_MESSAGE_DELIVERED_ACK`
+- **Input:** `{ "chatId", "senderId": "<UUIDv7>", "lastDeliveredMsgId": "<UUIDv7>" }`.
+- **Reply:** `DIRECT_MESSAGE_DELIVERED_ACK` `{ "chatId", "lastDeliveredMsgId" }`.
+- **Push:** only if the delivered cursor advanced, `DIRECT_MESSAGE_DELIVERED_CONFIRM` to the sender's sessions.
+
+#### `DIRECT_MESSAGE_SEEN_ACK`
+- **Input:** `{ "chatId", "senderId": "<UUIDv7>", "lastSeenMsgId": "<UUIDv7>" }`.
+- **Reply:** `DIRECT_MESSAGE_SEEN_ACK` echo. This frame has `{event, data}` with **no `status` field**.
+- **Push:** only if the seen cursor advanced:
+  - `DIRECT_MESSAGE_SEEN` to the sender's sessions;
+  - `DIRECT_MESSAGE_SEEN_SYNC` to all of the caller's sessions.
+
+### 6.7 Multi-device sync
+
+All of these carry end-to-end encrypted content per target device. Each pushed copy is persisted and replayable (§8).
+
+| Event | Input | Reply | Push to |
+|---|---|---|---|
+| `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | `{ "chatId", "messages": [1..2]{ deviceId, ciphertext } }` | `…_ACK` `{ chatId }` | `DIRECT_MESSAGE_DELETED_FOR_ME` → own other devices |
+| `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | `{ "chatId", "receiverId", "messages": [1..5]{ deviceId, isSenderCompanion, ciphertext } }` | `…_ACK` `{ chatId }` | `DIRECT_MESSAGE_DELETED_FOR_EVERYONE` → receiver devices + own other devices |
+| `DIRECT_MESSAGE_CLEAR_SYNC` | top-level array `[1..2]{ deviceId, ciphertext }` | `…_ACK` `{}` | `DIRECT_MESSAGE_CLEAR_SYNC` → own other devices |
+| `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | top-level array `[1..2]{ deviceId, ciphertext }` | `…_ACK` `{}` | `DIRECT_MESSAGE_CHAT_DELETED` → own other devices |
+| `PIN_CHAT_SYNC` | top-level array `[1..2]{ deviceId, ciphertext }` | `PIN_CHAT_SYNC_ACK` `{}` | `PIN_CHAT_SYNC` → own other devices |
+| `ARCHIVE_CHAT_SYNC` | top-level array `[1..2]{ deviceId, ciphertext }` | `ARCHIVE_CHAT_SYNC_ACK` `{}` | `ARCHIVE_CHAT_SYNC` → own other devices |
+
+### 6.8 New-device bootstrap (web device ← primary mobile device)
+
+In the code, "admin" means the `user.mobile` role, and it is the primary device that sends history.
+
+```mermaid
+sequenceDiagram
+    participant W as New web device
+    participant GW as Gateway
+    participant P as Primary mobile device
+    W->>GW: sync:device:request_bootstrap
+    GW-->>W: sync:device:bootstrap:started
+    GW->>P: sync:device:bootstrap:requested
+    P->>GW: sync:device:bootstrap:accepted {sessionId, targetDeviceId, chatsCount}
+    GW-->>P: sync:device:bootstrap:start_transfer
+    GW->>W: sync:device:bootstrap:accepted
+    loop each batch
+        P->>GW: sync:device:bootstrap:batch
+        GW-->>P: sync:device:bootstrap:batch:ack
+        GW->>W: sync:device:bootstrap:batch:ack
+        W->>GW: sync:device:bootstrap:get:conversions {sessionId, batchIndex}
+        GW-->>W: sync:device:bootstrap:get:conversions:ack
+    end
+    W->>GW: sync:device:bootstrap:completed
+```
+
+| Event (sender) | Input | Reply | Errors |
+|---|---|---|---|
+| `sync:device:request_bootstrap` (web) | none | `sync:device:bootstrap:started` `{ sessionId, status, primaryDeviceId, primaryStatus, nextBatchIndex, bootstrapTimeout }`; push `sync:device:bootstrap:requested` to the primary device | Mobile caller → `sync:error {code:"ADMIN_NOT_ALLOWED"}`; device not allowed → `sync:error {code:"BOOTSTRAP_NOT_ALLOWED"}` |
+| `sync:device:bootstrap:accepted` (mobile) | `{ sessionId: UUIDv7, targetDeviceId, chatsCount: int ≥ 0 }` | `sync:device:bootstrap:start_transfer` `{ sessionId, targetDeviceId, status, nextBatchIndex, totalBatches, chatsBatchSize, scope }`; push `sync:device:bootstrap:accepted` to the web device | Undecodable → ignored; invalid / unauthorized → `sync:device:bootstrap:cancelled` `{sessionId}` |
+| `sync:device:bootstrap:batch` (mobile) | `{ sessionId, targetDeviceId, batchIndex, conversations: [{ conversationId, receiverUserId, receiverDisplayName?, receiverUnreadMessage ≥ 0, messages: [{ messageId, messageType, messageStatus?: SENT\|DELIVERED\|READ, replyToMessageId?, isForward, isOutgoing, ciphertext, timestamp }] }] }` | `sync:device:bootstrap:batch:ack` `{ sessionId, nextBatchIndex, targetDeviceId, batchIndex, isLastBatch }`; push `…:batch:ack` `{sessionId, batchIndex, isLastBatch}` to the web device | Undecodable → `sync:error`; invalid → `cancelled`; infrastructure failure → `cancelled` + `INTERNAL_SERVER_ERROR` |
+| `sync:device:bootstrap:session:info` | `{ deviceId: UUIDv7 }` | same event `{ sessionId, primaryDeviceId, nextBatchIndex, totalBatches, chatsBatchSize, targetDeviceId, status }` | `sync:error` |
+| `sync:device:bootstrap:get:conversions` (web) | `{ sessionId, batchIndex ≥ 0 }` | `sync:device:bootstrap:get:conversions:ack` `{ sessionId, batchIndex, conversations }` | `sync:error` (`INVALID_PAYLOAD…`, `ADMIN_NOT_ALLOWED`) |
+| `sync:device:bootstrap:completed` (web) | `{ sessionId }` | none | `sync:error` / `cancelled` |
+
+### 6.9 Calls (WebRTC signaling)
+
+Common rules:
+- `callRoomId` must be UUIDv7.
+- A missing room, a failed access check or a wrong call status returns **`call:notfound`** `{ "callRoomId" }`, which deliberately hides whether the call exists.
+
+| Event | Input | Reply to caller | Push to others |
+|---|---|---|---|
+| `call:start` | `{ calleeId: UUIDv7, callType: "VOICE"\|"VIDEO", chatType: "DIRECT"\|"GROUP", envelopes: [1..3]{ receiverDeviceID: UUIDv7, ciphertext } }` | `call:ringing` `{ callRoomId }`. Calling yourself → `BAD_REQUEST`; callee blocked you → `call:busy {calleeId}`; callee privacy refuses → `call:not:allowed {calleeId}` | `call:incoming` → each callee device (persisted; replayed as `call:incoming:offline`); push notification if callee is offline |
+| `call:rejected` | `{ callRoomId }` | — | `call:rejected {callRoomId}` → the other party's devices |
+| `call:ringing:accepted` | `{ callRoomId }` | — | `call:ringing:accepted {callRoomId}` → caller device |
+| `call:accept` | `{ callRoomId }` | `call:accepted` `{ callRoomId, config: { urls: [], credential }, ciphertext?, callerDeviceId? }`. DIRECT: already claimed by this device → `call:already:accepted:by:this:device`; by another device → `call:already:accepted` | `call:accepted` (without ciphertext) → caller device; `call:accepted:by:another:device` → callee's other devices |
+| `call:join:with-webrtc` | `{ callRoomId }` | `call:join:with-webrtc:ack` `{ callRoomId, routerRtpCapabilities, sendTransport, recvTransport, existingProducers }` | — |
+| `call:connect:webrtc` | `{ callRoomId, transports: [exactly 2]{ transportId, dtlsParameters } }` | `call:connect:webrtc:ack` `{ transports: [{ transportId, connected }] }` | — |
+| `call:restart:ice` | `{ callRoomId, transportId }` | `call:restart:ice:ack` `{ success, callRoomId, transportId, iceParameters? }` | — |
+| `call:produce` | `{ callRoomId, transportId, kind: "audio"\|"video", rtpParameters }` | `call:produce:ack` `{ producerId }` | `call:new:producer {producerId, kind}` → other members |
+| `call:consume` | `{ callRoomId, producerId, rtpCapabilities }` | `call:consume:ack` `{ id, producerId, kind, rtpParameters }` | — |
+| `call:set:preferred:layers` | `{ callRoomId, consumerId, spatialLayer (required), temporalLayer? }` | `call:set:preferred:layers:ack` `{ success, spatialLayer, temporalLayer }` | — |
+| `call:get:producers` | `{ callRoomId }` | `call:get:producers:ack` `{ producers: [{ producerId, peerId, kind }] }` | — |
+| `call:mute:toggle` | `{ callRoomId, producerId, muted: bool (required), kind?: default "audio" }` | `call:mute:toggle:ack` `{ callRoomId, muted }` | `call:muted` / `call:unmuted` `{callRoomId, deviceId, kind}` → other members |
+| `call:status` | `{ callRoomId }` (caller or callee only) | `call:status:ack` `{ callType, chatType, status, callerId, calleeId }` | — |
+| `call:reconnected` | `{ callRoomId }` | — | `call:reconnected {callRoomId}` → other members |
+| `call:leaved` | `{ callRoomId }` | — | `call:ended {callRoomId, userId}`: caller cancelling a ringing call → callee devices; otherwise → remaining members |
+
+Most member-scoped events (`connect`, `restart:ice`, `produce`, `consume`, `set:preferred:layers`, `get:producers`, `mute:toggle`, `leaved`) require the caller to be a member of the call.
+
+---
+
+## 7. Server-Push Events (server → client, not a reply)
+
+All of these are sent on `"message"` with `status: "success"`. The only exception is `auth:access-token:expired`, which uses `"error"`.
+
+Events marked **(persisted)** carry `deviceEventSeq` as their first `data` field and are replayed in `DEVICE_EVENT_BATCH` if the device was offline (§8).
+
+### 7.1 Messaging & multi-device
+
+| Event | `data` | Recipients | Trigger |
+|---|---|---|---|
+| `DIRECT_MESSAGE_DELIVERED` (persisted) | `deviceEventSeq, messageId, messageType, replyToMessageId?, isForward?, chatId, timestamp, receiverUserId, senderUserId, senderDeviceId, displayName?, ciphertext` | Each receiver device | `DIRECT_MESSAGE_SEND` (not sent if the receiver has blocked the sender) |
+| `DIRECT_MESSAGE_SYNC` (persisted) | Same fields as above plus `canSeen` | Sender's other devices | `DIRECT_MESSAGE_SEND` |
+| `EDIT_DIRECT_MESSAGE` (persisted) | `deviceEventSeq, messageId, chatId, receiverUserId, senderUserId, senderDeviceId, ciphertext` | Receiver devices | `EDIT_DIRECT_MESSAGE` |
+| `EDIT_DIRECT_MESSAGE_SYNC` (persisted) | `deviceEventSeq, messageId, chatId, receiverUserId, senderDeviceId, ciphertext` | Sender's other devices | `EDIT_DIRECT_MESSAGE` |
+| `DIRECT_MESSAGE_DELETED_FOR_ME` (persisted) | `deviceEventSeq, chatId, ciphertext, senderDeviceId` | Own other devices | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` |
+| `DIRECT_MESSAGE_DELETED_FOR_EVERYONE` (persisted) | `deviceEventSeq, chatId, ciphertext, senderId, senderDeviceId` | Receiver devices + own other devices | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` |
+| `DIRECT_MESSAGE_CLEAR_SYNC` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `DIRECT_MESSAGE_CLEAR_SYNC` |
+| `DIRECT_MESSAGE_CHAT_DELETED` (persisted) | `deviceEventSeq, ciphertext, senderDeviceId` | Own other devices | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` |
+| `PIN_CHAT_SYNC` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `PIN_CHAT_SYNC` |
+| `ARCHIVE_CHAT_SYNC` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `ARCHIVE_CHAT_SYNC` |
+| `DIRECT_MESSAGE_DELIVERED_CONFIRM` | `chatId, lastDeliveredMsgId` | Original sender's sessions | `DIRECT_MESSAGE_DELIVERED_ACK` (cursor advanced) |
+| `DIRECT_MESSAGE_SEEN` | `chatId, lastSeenMsgId` | Original sender's sessions | `DIRECT_MESSAGE_SEEN_ACK` (cursor advanced) |
+| `DIRECT_MESSAGE_SEEN_SYNC` | `chatId, lastSeenMsgId, deviceId` (the acking device) | All of the acking user's sessions | `DIRECT_MESSAGE_SEEN_ACK` (cursor advanced) |
+| `CHAT_TYPING_START` | `chatId, senderId, messageType` | Receiver's sessions | `CHAT_TYPING_START` |
+| `CHAT_TYPING_END` | `chatId, senderId` | Receiver's sessions | `CHAT_TYPING_END` |
+
+### 7.2 Account, contacts, devices & presence
+
+These events are triggered by platform events from Kafka or NATS.
+
+| Event | `data` | Recipients | Trigger |
+|---|---|---|---|
+| `SESSION_LOGOUT` (persisted) | `deviceEventSeq` | Each logged-out device | Kafka `user.sessions.logout_requested`. The client must sign out that device. |
+| `user:sync:contacts` (persisted) | `deviceEventSeq, contacts: [{ contactUserId, directChatId, contactPhone, contactDisplayName }], removeContacts: [userId], changeType` | User's devices except the one that made the change | Kafka `user-contacts-updated` |
+| `user:update:devices` | `userId` | Owner's sessions and devices that subscribed to the owner's presence | Kafka `user.devices.changed`, or after `SESSION_LOGOUT`. The client should re-query devices. |
+| `DEVICE_OPK_LOW` | `remaining: "LOW"` | That device | Kafka `key_bundle.opk.low`. The client should upload new one-time prekeys. |
+| `USER_BLOCKED` | `blockedId, blockerId` | Blocker's sessions | Kafka `user-blocking-events` (`UserBlocked`) |
+| `user:presence:update` | `userId` (the blocker), `presence: { status: "OFFLINE", lastSeenAt: 0, onlineDevices: 0 }` | Blocked user's sessions | Same `UserBlocked` event |
+| `USER_UNBLOCKED` | `blockedId, blockerId, unblockedAt` (RFC3339 or null) | Blocker's sessions | Kafka `user-blocking-events` (`UserUnblocked`) |
+| `user:update:profile` | `userId` | Owner's sessions | Kafka `user-account-settings-updated` (`UserProfileUpdated`) |
+| `user:update:profile:picture` | `userId, profilePicture: "updated" \| "deleted"` | Owner's sessions; contacts as allowed by profile-photo visibility (everyone / contacts / nobody) | Kafka `user.profile-picture.events` |
+| `PRESENCE_UPDATE` | `userId, status: "ONLINE" \| "OFFLINE", lastSeenAt` | Devices that `CHAT_JOIN`ed a chat with that user | NATS `presence.user` |
+
+### 7.3 Groups
+
+`group:state:changed` has `data: { action, data }`. It is triggered by Kafka `group.events`.
+
+| `action` | Inner `data` | Recipients |
+|---|---|---|
+| `group.created` | `description, groupId, maxMembers, memberIds, membersCount, name, ownerId, version` | All members |
+| `group.updated` | `description, groupId, name, version` | All members |
+| `group.settings_updated` | `addOtherMembers, editGroupSettings, groupId, inviteViaLink, joinPolicy, sendNewMessages, version` | All members |
+| `group.you_were_added` | `groupId, version` | Added users |
+| `group.member_added` | `groupId, userIds, version` | Other members |
+| `group.you_were_removed` | `groupId` | Removed user |
+| `group.member_removed` | `groupId, userId, version` | Other members |
+| `group.you_left` | `groupId` | Leaving user |
+| `group.member_left` | `groupId, userId, version` | Other members |
+| `group.your_role_changed` | `groupId, fromRole, toRole, version` | Affected user |
+| `group.member_role_changed` | `groupId, userId, fromRole, toRole, version` | Other members |
+| `group.you_became_owner` | `groupId, version` | New owner |
+| `group.ownership_transferred` | `groupId, newOwnerId, previousOwnerId, version` | Other members |
+| `group.deleted` | `deletedBy, groupId, version` | All members |
+
+### 7.4 Calls
+
+| Event | `data` | Recipients | Trigger |
+|---|---|---|---|
+| `call:incoming` (persisted; replayed as `call:incoming:offline`) | `deviceEventSeq, callRoomId, callerId, callerDeviceId, callerDisplayName, callType, ciphertext, timestamp` | Each callee device | `call:start` |
+| `call:accepted` | `callRoomId, config: { urls, credential }` | Caller device | Callee's `call:accept` |
+| `call:accepted:by:another:device` | `callRoomId` | Callee's other devices | DIRECT `call:accept` |
+| `call:ringing:accepted` | `callRoomId` | Caller device | `call:ringing:accepted` |
+| `call:rejected` | `callRoomId` | Callee rejects → caller device + callee's other devices; caller sends it → all callee devices | `call:rejected` |
+| `call:ended` | `callRoomId, userId` (who left) | Callee devices (caller cancelled while ringing) or remaining members | `call:leaved` |
+| `call:reconnected` | `callRoomId` | Other members | `call:reconnected` |
+| `call:new:producer` | `producerId, kind` | Other members | `call:produce` |
+| `call:muted` / `call:unmuted` | `callRoomId, deviceId, kind` | Other members | `call:mute:toggle` |
+| `call:peer:connection:quality` | `callRoomId, deviceId, status: "poor" \| "good"` | Other members | Media service quality events (NATS `media.events.>`) |
+
+### 7.5 Bootstrap sync & session
+
+| Event | `data` | Recipients | Trigger |
+|---|---|---|---|
+| `sync:device:bootstrap:requested` | `sessionId, targetDeviceId, status, nextBatchIndex, timestamp, scope: { mode: "recent_per_chat", lastMessageCount }` | Primary (mobile) device | Web `sync:device:request_bootstrap` |
+| `sync:device:bootstrap:accepted` | `sessionId, primaryDeviceId, nextBatchIndex, totalBatches, estimatedDuration` | Web device | Primary's `accepted` |
+| `sync:device:bootstrap:batch:ack` | `sessionId, batchIndex, isLastBatch` | Web device | Primary's `batch` |
+| `sync:device:bootstrap:cancelled` | `sessionId` | Web device (and/or caller) | Failed or unauthorized bootstrap step |
+| `auth:access-token:expired` (status `error`) | `code: "ACCESS_TOKEN_EXPIRED", message` | That socket | Any inbound event once the token has expired (§4.2) |
+
+---
+
+## 8. Offline Replay — `DEVICE_EVENT_BATCH`
+
+Sent to the requesting socket:
+- after `IDENTIFY`, only if stored events exist after the client's `lastDeviceEventSeq`;
+- as the reply to `DEVICE_SYNC_NEXT`, always.
+
+```json
+{
+  "event": "DEVICE_EVENT_BATCH",
+  "status": "success",
+  "data": {
+    "events": [
+      { "event": "DIRECT_MESSAGE_DELIVERED", "status": "success", "data": { "deviceEventSeq": 42, "...": "..." } }
+    ],
+    "nextSeq": 42,
+    "hasMore": true
+  }
+}
+```
+
+How replay works:
+- Each item in `events` is a **complete envelope, identical to the realtime frame** of that event. Clients can reuse their realtime handlers.
+- Replayable events:
+  - `DIRECT_MESSAGE_DELIVERED`, `DIRECT_MESSAGE_SYNC`
+  - `EDIT_DIRECT_MESSAGE`, `EDIT_DIRECT_MESSAGE_SYNC`
+  - `DIRECT_MESSAGE_CLEAR_SYNC`, `DIRECT_MESSAGE_CHAT_DELETED`
+  - `DIRECT_MESSAGE_DELETED_FOR_ME`, `DIRECT_MESSAGE_DELETED_FOR_EVERYONE`
+  - `PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`
+  - `SESSION_LOGOUT`, `user:sync:contacts`, `call:incoming:offline`
+- Page size and `hasMore` are decided by the DeviceEventStore.
+- While `hasMore` is true, send `DEVICE_SYNC_NEXT { lastDeviceEventSeq: nextSeq }`.
+- Rows that cannot be decoded are skipped, but `nextSeq` still advances past them.
+- The client should track the highest `deviceEventSeq` it has applied, from both realtime and replayed events, and send it as `lastDeviceEventSeq` on the next `IDENTIFY`.
+
+---
+
+## 9. Error Reference (all layers)
+
+| Layer | Error | Representation |
+|---|---|---|
+| HTTP | Unknown path | `404` (`http.ServeMux` default) |
+| HTTP | — | No `4xx`/`5xx` is emitted by application code; `/health` always returns `200` |
+| Socket.IO handshake | Invalid / missing identity headers, stale registration | Silent server-side disconnect |
+| Socket.IO events | `BAD_REQUEST`, `ACCESS_DENIED`, `NOT_FOUND`, `INTERNAL_SERVER_ERROR`, `auth:access-token:expired` | Envelope on `"message"`: `{event, status:"error", data:{code, message}}` (§4.3) |
+| Socket.IO events | Bootstrap sync failure | `sync:error` `{code}` or `sync:device:bootstrap:cancelled` `{sessionId}` |
+| Socket.IO events | Call not accessible | `call:notfound` `{callRoomId}` |
+| Socket.IO events | Rate limited | Raw event `rate_limit_exceeded` `{event, limited_by, retry_after}`; ack `{error:"rate_limited", retry_after}` |
+| Socket.IO events | Lane overflow | ack `{error:"overloaded", retry_after:1}` |
+| Socket.IO events | Invalid session during an event | Silent disconnect |
