@@ -1,0 +1,55 @@
+goos: darwin
+goarch: arm64
+pkg: socket-gateway-service/internal/infrastructure/routing/heartbeat
+cpu: Apple M1 Pro
+BenchmarkReapDeadNode/rtt=0s/sessions=100-10         	      99	  12354591 ns/op	       100.0 reaped/op	         9.010 trips/op	22734688 B/op	   91113 allocs/op
+BenchmarkReapDeadNode/rtt=0s/sessions=100-10         	      91	  12569467 ns/op	       100.0 reaped/op	         9.011 trips/op	22737598 B/op	   91127 allocs/op
+BenchmarkReapDeadNode/rtt=0s/sessions=100-10         	      88	  15145532 ns/op	       100.0 reaped/op	         9.011 trips/op	22737056 B/op	   91126 allocs/op
+BenchmarkReapDeadNode/rtt=0s/sessions=100-10         	      84	  13850179 ns/op	       100.0 reaped/op	         9.012 trips/op	22737849 B/op	   91130 allocs/op
+BenchmarkReapDeadNode/rtt=0s/sessions=10000-10       	       1	1056061917 ns/op	     10000 reaped/op	        48.00 trips/op	2253874208 B/op	 9035894 allocs/op
+BenchmarkReapDeadNode/rtt=0s/sessions=10000-10       	       2	 957027166 ns/op	     10000 reaped/op	        47.50 trips/op	2252828368 B/op	 9021574 allocs/op
+BenchmarkReapDeadNode/rtt=0s/sessions=10000-10       	       1	1039636250 ns/op	     10000 reaped/op	        48.00 trips/op	2253717992 B/op	 9035270 allocs/op
+BenchmarkReapDeadNode/rtt=0s/sessions=10000-10       	       2	 901531520 ns/op	     10000 reaped/op	        47.50 trips/op	2252826428 B/op	 9021524 allocs/op
+BenchmarkReapDeadNode/rtt=0s/sessions=50000-10       	       1	4590226250 ns/op	     50000 reaped/op	       208.0 trips/op	11262755624 B/op	45061912 allocs/op
+BenchmarkReapDeadNode/rtt=0s/sessions=50000-10       	       1	4638289834 ns/op	     50000 reaped/op	       208.0 trips/op	11262550768 B/op	45060997 allocs/op
+BenchmarkReapDeadNode/rtt=0s/sessions=50000-10       	       1	4450587666 ns/op	     50000 reaped/op	       208.0 trips/op	11262556992 B/op	45061039 allocs/op
+BenchmarkReapDeadNode/rtt=0s/sessions=50000-10       	       1	4431568167 ns/op	     50000 reaped/op	       208.0 trips/op	11262511944 B/op	45060748 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=100-10      	      74	  14181392 ns/op	       100.0 reaped/op	         9.014 trips/op	22737097 B/op	   91133 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=100-10      	      82	  15080305 ns/op	       100.0 reaped/op	         9.012 trips/op	22738366 B/op	   91135 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=100-10      	      79	  14414878 ns/op	       100.0 reaped/op	         9.013 trips/op	22738880 B/op	   91140 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=100-10      	      76	  14692308 ns/op	       100.0 reaped/op	         9.013 trips/op	22738930 B/op	   91143 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=10000-10    	       2	 923672125 ns/op	     10000 reaped/op	        47.50 trips/op	2252935908 B/op	 9021981 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=10000-10    	       2	 898522812 ns/op	     10000 reaped/op	        47.50 trips/op	2252823752 B/op	 9021522 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=10000-10    	       2	 936827187 ns/op	     10000 reaped/op	        47.50 trips/op	2252827428 B/op	 9021571 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=10000-10    	       2	 884389708 ns/op	     10000 reaped/op	        47.50 trips/op	2252815436 B/op	 9021471 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=50000-10    	       1	4470455957 ns/op	     50000 reaped/op	       208.0 trips/op	11262760840 B/op	45061938 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=50000-10    	       1	4523735666 ns/op	     50000 reaped/op	       208.0 trips/op	11262557080 B/op	45061050 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=50000-10    	       1	4351510249 ns/op	     50000 reaped/op	       208.0 trips/op	11262561352 B/op	45061074 allocs/op
+BenchmarkReapDeadNode/rtt=200µs/sessions=50000-10    	       1	4344268626 ns/op	     50000 reaped/op	       208.0 trips/op	11262553456 B/op	45061025 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=100-10          	      92	  14421863 ns/op	       100.0 sessions/op	         1.011 trips/op	22082760 B/op	   90321 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=100-10          	      75	  14034518 ns/op	       100.0 sessions/op	         1.013 trips/op	22084330 B/op	   90320 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=100-10          	      88	  14586936 ns/op	       100.0 sessions/op	         1.011 trips/op	22082584 B/op	   90316 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=100-10          	      87	  18458618 ns/op	       100.0 sessions/op	         1.011 trips/op	22079868 B/op	   90306 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=10000-10        	       1	1009461125 ns/op	     10000 sessions/op	        21.00 trips/op	2186076016 B/op	 8383116 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=10000-10        	       2	 879835271 ns/op	     10000 sessions/op	        20.50 trips/op	2190614604 B/op	 8692173 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=10000-10        	       2	 918703250 ns/op	     10000 sessions/op	        20.50 trips/op	2190612716 B/op	 8692135 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=10000-10        	       2	 873858250 ns/op	     10000 sessions/op	        20.50 trips/op	2190616020 B/op	 8692167 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=50000-10        	       1	4163990208 ns/op	     50000 sessions/op	       101.0 trips/op	10909181424 B/op	41789404 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=50000-10        	       1	4228717542 ns/op	     50000 sessions/op	       101.0 trips/op	10908772120 B/op	41787887 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=50000-10        	       1	4025146333 ns/op	     50000 sessions/op	       101.0 trips/op	10908768328 B/op	41787817 allocs/op
+BenchmarkReassertAll/rtt=0s/sessions=50000-10        	       1	4075847042 ns/op	     50000 sessions/op	       101.0 trips/op	10908773232 B/op	41787867 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=100-10       	      79	  13107597 ns/op	       100.0 sessions/op	         1.013 trips/op	22083052 B/op	   90315 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=100-10       	      80	  14036792 ns/op	       100.0 sessions/op	         1.012 trips/op	22084037 B/op	   90321 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=100-10       	      79	  13607405 ns/op	       100.0 sessions/op	         1.013 trips/op	22083764 B/op	   90320 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=100-10       	      81	  13853613 ns/op	       100.0 sessions/op	         1.012 trips/op	22083659 B/op	   90320 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=10000-10     	       2	1088029750 ns/op	     10000 sessions/op	        20.50 trips/op	2190829416 B/op	 8692918 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=10000-10     	       2	 943377625 ns/op	     10000 sessions/op	        20.50 trips/op	2190615244 B/op	 8692173 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=10000-10     	       2	 894710146 ns/op	     10000 sessions/op	        20.50 trips/op	2190604888 B/op	 8692100 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=10000-10     	       2	1061054896 ns/op	     10000 sessions/op	        20.50 trips/op	2190613288 B/op	 8692160 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=50000-10     	       1	4207156708 ns/op	     50000 sessions/op	       101.0 trips/op	10909183320 B/op	41789420 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=50000-10     	       1	4043462500 ns/op	     50000 sessions/op	       101.0 trips/op	10908763312 B/op	41787760 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=50000-10     	       1	4169773042 ns/op	     50000 sessions/op	       101.0 trips/op	10908757680 B/op	41787728 allocs/op
+BenchmarkReassertAll/rtt=200µs/sessions=50000-10     	       1	4528555083 ns/op	     50000 sessions/op	       101.0 trips/op	10908769096 B/op	41787842 allocs/op
+PASS
+ok  	socket-gateway-service/internal/infrastructure/routing/heartbeat	149.280s
+EXIT=0

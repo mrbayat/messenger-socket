@@ -112,8 +112,11 @@ func (p *pruner) flush(batch []pruneTarget) {
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), p.cfg.timeout)
-	_, err := p.cache.EvalBatch(ctx, pruneMemberScript, calls)
+	res, err := p.cache.EvalBatch(ctx, pruneMemberScript, calls)
 	cancel()
+	if err == nil {
+		err = firstEvalErr(res)
+	}
 
 	p.mu.Lock()
 	for _, t := range batch {

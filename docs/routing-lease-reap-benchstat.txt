@@ -1,0 +1,95 @@
+goos: darwin
+goarch: arm64
+pkg: socket-gateway-service/internal/infrastructure/routing/heartbeat
+cpu: Apple M1 Pro
+                                         │ /tmp/hb_before.txt │          /tmp/hb_after.txt          │
+                                         │       sec/op       │    sec/op     vs base               │
+ReapDeadNode/rtt=0s/sessions=100-10              16.86m ± ∞ ¹   13.21m ± ∞ ¹        ~ (p=0.057 n=4)
+ReapDeadNode/rtt=0s/sessions=10000-10           1357.2m ± ∞ ¹   998.3m ± ∞ ¹  -26.44% (p=0.029 n=4)
+ReapDeadNode/rtt=0s/sessions=50000-10             7.401 ± ∞ ¹    4.520 ± ∞ ¹  -38.92% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=100-10           50.52m ± ∞ ¹   14.55m ± ∞ ¹  -71.19% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=10000-10        5348.1m ± ∞ ¹   911.1m ± ∞ ¹  -82.96% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=50000-10         23.175 ± ∞ ¹    4.411 ± ∞ ¹  -80.97% (p=0.029 n=4)
+ReassertAll/rtt=0s/sessions=100-10               17.69m ± ∞ ¹   14.50m ± ∞ ¹        ~ (p=0.200 n=4)
+ReassertAll/rtt=0s/sessions=10000-10            1353.5m ± ∞ ¹   899.3m ± ∞ ¹  -33.56% (p=0.029 n=4)
+ReassertAll/rtt=0s/sessions=50000-10              6.596 ± ∞ ¹    4.120 ± ∞ ¹  -37.54% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=100-10            47.74m ± ∞ ¹   13.73m ± ∞ ¹  -71.24% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=10000-10           4.565 ± ∞ ¹    1.002 ± ∞ ¹  -78.04% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=50000-10          22.077 ± ∞ ¹    4.188 ± ∞ ¹  -81.03% (p=0.029 n=4)
+geomean                                          982.2m         385.6m        -60.74%
+¹ need >= 6 samples for confidence interval at level 0.95
+
+                                         │ /tmp/hb_before.txt │          /tmp/hb_after.txt           │
+                                         │     reaped/op      │  reaped/op    vs base                │
+ReapDeadNode/rtt=0s/sessions=100-10               100.0 ± ∞ ¹    100.0 ± ∞ ¹       ~ (p=1.000 n=4) ²
+ReapDeadNode/rtt=0s/sessions=10000-10            10.00k ± ∞ ¹   10.00k ± ∞ ¹       ~ (p=1.000 n=4) ²
+ReapDeadNode/rtt=0s/sessions=50000-10            50.00k ± ∞ ¹   50.00k ± ∞ ¹       ~ (p=1.000 n=4) ²
+ReapDeadNode/rtt=200µs/sessions=100-10            100.0 ± ∞ ¹    100.0 ± ∞ ¹       ~ (p=1.000 n=4) ²
+ReapDeadNode/rtt=200µs/sessions=10000-10         10.00k ± ∞ ¹   10.00k ± ∞ ¹       ~ (p=1.000 n=4) ²
+ReapDeadNode/rtt=200µs/sessions=50000-10         50.00k ± ∞ ¹   50.00k ± ∞ ¹       ~ (p=1.000 n=4) ²
+geomean                                          3.684k         3.684k        +0.00%
+¹ need >= 6 samples for confidence interval at level 0.95
+² all samples are equal
+
+                                         │ /tmp/hb_before.txt │         /tmp/hb_after.txt          │
+                                         │      trips/op      │  trips/op    vs base               │
+ReapDeadNode/rtt=0s/sessions=100-10             110.000 ± ∞ ¹   9.011 ± ∞ ¹  -91.81% (p=0.029 n=4)
+ReapDeadNode/rtt=0s/sessions=10000-10          10010.00 ± ∞ ¹   47.75 ± ∞ ¹  -99.52% (p=0.029 n=4)
+ReapDeadNode/rtt=0s/sessions=50000-10           50010.0 ± ∞ ¹   208.0 ± ∞ ¹  -99.58% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=100-10          110.000 ± ∞ ¹   9.013 ± ∞ ¹  -91.81% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=10000-10       10010.00 ± ∞ ¹   47.50 ± ∞ ¹  -99.53% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=50000-10        50010.0 ± ∞ ¹   208.0 ± ∞ ¹  -99.58% (p=0.029 n=4)
+ReassertAll/rtt=0s/sessions=100-10              100.000 ± ∞ ¹   1.011 ± ∞ ¹  -98.99% (p=0.029 n=4)
+ReassertAll/rtt=0s/sessions=10000-10           10000.00 ± ∞ ¹   20.50 ± ∞ ¹  -99.80% (p=0.029 n=4)
+ReassertAll/rtt=0s/sessions=50000-10            50000.0 ± ∞ ¹   101.0 ± ∞ ¹  -99.80% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=100-10           100.000 ± ∞ ¹   1.012 ± ∞ ¹  -98.99% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=10000-10        10000.00 ± ∞ ¹   20.50 ± ∞ ¹  -99.80% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=50000-10         50000.0 ± ∞ ¹   101.0 ± ∞ ¹  -99.80% (p=0.029 n=4)
+geomean                                          3.744k         23.91        -99.36%
+¹ need >= 6 samples for confidence interval at level 0.95
+
+                                         │ /tmp/hb_before.txt │          /tmp/hb_after.txt          │
+                                         │        B/op        │     B/op       vs base              │
+ReapDeadNode/rtt=0s/sessions=100-10             20.74Mi ± ∞ ¹   21.68Mi ± ∞ ¹  +4.54% (p=0.029 n=4)
+ReapDeadNode/rtt=0s/sessions=10000-10           2.024Gi ± ∞ ¹   2.099Gi ± ∞ ¹  +3.68% (p=0.029 n=4)
+ReapDeadNode/rtt=0s/sessions=50000-10           10.12Gi ± ∞ ¹   10.49Gi ± ∞ ¹  +3.64% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=100-10          20.74Mi ± ∞ ¹   21.69Mi ± ∞ ¹  +4.54% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=10000-10        2.024Gi ± ∞ ¹   2.098Gi ± ∞ ¹  +3.66% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=50000-10        10.12Gi ± ∞ ¹   10.49Gi ± ∞ ¹  +3.64% (p=0.029 n=4)
+ReassertAll/rtt=0s/sessions=100-10              21.11Mi ± ∞ ¹   21.06Mi ± ∞ ¹  -0.22% (p=0.029 n=4)
+ReassertAll/rtt=0s/sessions=10000-10            2.046Gi ± ∞ ¹   2.040Gi ± ∞ ¹  -0.31% (p=0.029 n=4)
+ReassertAll/rtt=0s/sessions=50000-10            10.22Gi ± ∞ ¹   10.16Gi ± ∞ ¹  -0.57% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=100-10           21.11Mi ± ∞ ¹   21.06Mi ± ∞ ¹  -0.22% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=10000-10         2.046Gi ± ∞ ¹   2.040Gi ± ∞ ¹  -0.30% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=50000-10         10.22Gi ± ∞ ¹   10.16Gi ± ∞ ¹  -0.57% (p=0.029 n=4)
+geomean                                         768.6Mi         782.2Mi        +1.77%
+¹ need >= 6 samples for confidence interval at level 0.95
+
+                                         │ /tmp/hb_before.txt │         /tmp/hb_after.txt          │
+                                         │     allocs/op      │  allocs/op    vs base              │
+ReapDeadNode/rtt=0s/sessions=100-10              88.93k ± ∞ ¹   91.13k ± ∞ ¹  +2.47% (p=0.029 n=4)
+ReapDeadNode/rtt=0s/sessions=10000-10            8.862M ± ∞ ¹   9.028M ± ∞ ¹  +1.88% (p=0.029 n=4)
+ReapDeadNode/rtt=0s/sessions=50000-10            44.30M ± ∞ ¹   45.06M ± ∞ ¹  +1.71% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=100-10           88.94k ± ∞ ¹   91.14k ± ∞ ¹  +2.47% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=10000-10         8.862M ± ∞ ¹   9.022M ± ∞ ¹  +1.80% (p=0.029 n=4)
+ReapDeadNode/rtt=200µs/sessions=50000-10         44.30M ± ∞ ¹   45.06M ± ∞ ¹  +1.71% (p=0.029 n=4)
+ReassertAll/rtt=0s/sessions=100-10               91.16k ± ∞ ¹   90.32k ± ∞ ¹  -0.92% (p=0.029 n=4)
+ReassertAll/rtt=0s/sessions=10000-10             8.437M ± ∞ ¹   8.692M ± ∞ ¹       ~ (p=0.343 n=4)
+ReassertAll/rtt=0s/sessions=50000-10             42.16M ± ∞ ¹   41.79M ± ∞ ¹  -0.88% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=100-10            91.01k ± ∞ ¹   90.32k ± ∞ ¹  -0.76% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=10000-10          8.436M ± ∞ ¹   8.692M ± ∞ ¹  +3.04% (p=0.029 n=4)
+ReassertAll/rtt=200µs/sessions=50000-10          42.16M ± ∞ ¹   41.79M ± ∞ ¹  -0.88% (p=0.029 n=4)
+geomean                                          3.228M         3.267M        +1.21%
+¹ need >= 6 samples for confidence interval at level 0.95
+
+                                        │ /tmp/hb_before.txt │          /tmp/hb_after.txt           │
+                                        │    sessions/op     │ sessions/op   vs base                │
+ReassertAll/rtt=0s/sessions=100-10               100.0 ± ∞ ¹    100.0 ± ∞ ¹       ~ (p=1.000 n=4) ²
+ReassertAll/rtt=0s/sessions=10000-10            10.00k ± ∞ ¹   10.00k ± ∞ ¹       ~ (p=1.000 n=4) ²
+ReassertAll/rtt=0s/sessions=50000-10            50.00k ± ∞ ¹   50.00k ± ∞ ¹       ~ (p=1.000 n=4) ²
+ReassertAll/rtt=200µs/sessions=100-10            100.0 ± ∞ ¹    100.0 ± ∞ ¹       ~ (p=1.000 n=4) ²
+ReassertAll/rtt=200µs/sessions=10000-10         10.00k ± ∞ ¹   10.00k ± ∞ ¹       ~ (p=1.000 n=4) ²
+ReassertAll/rtt=200µs/sessions=50000-10         50.00k ± ∞ ¹   50.00k ± ∞ ¹       ~ (p=1.000 n=4) ²
+geomean                                         3.684k         3.684k        +0.00%
+¹ need >= 6 samples for confidence interval at level 0.95
+² all samples are equal

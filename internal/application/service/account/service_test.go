@@ -58,7 +58,7 @@ func (noopCache) Eval(context.Context, string, []string, []any) (int64, error) {
 func (noopCache) EvalInt64s(context.Context, string, []string, []any) ([]int64, error) {
 	return nil, nil
 }
-func (noopCache) EvalBatch(context.Context, string, []port.EvalCall) ([]int64, error) {
+func (noopCache) EvalBatch(context.Context, string, []port.EvalCall) ([]port.EvalResult, error) {
 	return nil, nil
 }
 func (noopCache) Exists(context.Context, string) (bool, error) { return false, nil }

@@ -40,19 +40,11 @@ var _ port.ConnectionRegistry = (*Registry)(nil)
 
 // Register runs register.lua (compare-before-write).
 func (r *Registry) Register(ctx context.Context, s routing.Session, ttl time.Duration) (bool, error) {
-	record, err := encodeRecord(s)
+	c, err := registerCall(s, ttl)
 	if err != nil {
 		return false, fmt.Errorf("dragonfly register: encode: %w", err)
 	}
-	keys := []string{sessKey(s.SocketID), userKey(s.UserID), nodeKey(s.NodeID)}
-	args := []any{
-		record,
-		strconv.FormatUint(uint64(s.Epoch), 10),
-		strconv.Itoa(int(ttl.Seconds())),
-		string(s.SocketID),
-		nodeMember(s),
-	}
-	res, err := r.cache.Eval(ctx, registerScript, keys, args)
+	res, err := r.cache.Eval(ctx, registerScript, c.Keys, c.Args)
 	if err != nil {
 		return false, fmt.Errorf("dragonfly register: %w", err)
 	}
@@ -70,15 +62,141 @@ func (r *Registry) Deregister(ctx context.Context, s routing.Session) (bool, err
 	return res == 1, nil
 }
 
-// Reap runs reap.lua for one session (fenced by dead node + member epoch).
+// Reap runs reap.lua for one session (fenced by the dead node's lease, the
+// node, and the member epoch). reaped is true only when the session was
+// removed.
 func (r *Registry) Reap(ctx context.Context, s routing.Session, memberEpoch routing.Epoch) (bool, error) {
-	keys := []string{sessKey(s.SocketID), userKey(s.UserID), nodeKey(s.NodeID)}
-	args := []any{string(s.SocketID), string(s.NodeID), strconv.FormatUint(uint64(memberEpoch), 10)}
-	res, err := r.cache.Eval(ctx, reapScript, keys, args)
+	c := reapCall(s, memberEpoch)
+	res, err := r.cache.Eval(ctx, reapScript, c.Keys, c.Args)
 	if err != nil {
 		return false, fmt.Errorf("dragonfly reap: %w", err)
 	}
 	return res == 1, nil
+}
+
+// batchMax bounds one pipeline; larger inputs are split.
+const batchMax = 500
+
+// RegisterBatch runs register.lua per session, batchMax per pipeline.
+func (r *Registry) RegisterBatch(ctx context.Context, sessions []routing.Session, ttl time.Duration) []port.RegisterResult {
+	out := make([]port.RegisterResult, len(sessions))
+	for lo := 0; lo < len(sessions); lo += batchMax {
+		chunk := sessions[lo:min(lo+batchMax, len(sessions))]
+		calls := make([]appport.EvalCall, 0, len(chunk))
+		idx := make([]int, 0, len(chunk))
+		for i, s := range chunk {
+			c, err := registerCall(s, ttl)
+			if err != nil {
+				out[lo+i] = port.RegisterResult{Err: fmt.Errorf("dragonfly register: encode: %w", err)}
+				continue
+			}
+			calls = append(calls, c)
+			idx = append(idx, lo+i)
+		}
+		res, err := r.cache.EvalBatch(ctx, registerScript, calls)
+		if err == nil {
+			err = checkEvalLen(res, calls)
+		}
+		for j, i := range idx {
+			switch {
+			case err != nil:
+				out[i] = port.RegisterResult{Err: fmt.Errorf("dragonfly register: %w", err)}
+			case res[j].Err != nil:
+				out[i] = port.RegisterResult{Err: fmt.Errorf("dragonfly register: %w", res[j].Err)}
+			default:
+				out[i] = port.RegisterResult{Won: res[j].Value == 1}
+			}
+		}
+	}
+	return out
+}
+
+// ReapBatch runs reap.lua per session, batchMax per pipeline.
+func (r *Registry) ReapBatch(ctx context.Context, sessions []routing.Session) []port.ReapResult {
+	out := make([]port.ReapResult, len(sessions))
+	for lo := 0; lo < len(sessions); lo += batchMax {
+		chunk := sessions[lo:min(lo+batchMax, len(sessions))]
+		calls := make([]appport.EvalCall, len(chunk))
+		for i, s := range chunk {
+			calls[i] = reapCall(s, s.Epoch)
+		}
+		res, err := r.cache.EvalBatch(ctx, reapScript, calls)
+		if err == nil {
+			err = checkEvalLen(res, calls)
+		}
+		for i := range chunk {
+			switch {
+			case err != nil:
+				out[lo+i] = port.ReapResult{Err: fmt.Errorf("dragonfly reap: %w", err)}
+			case res[i].Err != nil:
+				out[lo+i] = port.ReapResult{Err: fmt.Errorf("dragonfly reap: %w", res[i].Err)}
+			default:
+				o, oerr := reapOutcome(res[i].Value)
+				out[lo+i] = port.ReapResult{Outcome: o, Err: oerr}
+			}
+		}
+	}
+	return out
+}
+
+func registerCall(s routing.Session, ttl time.Duration) (appport.EvalCall, error) {
+	record, err := encodeRecord(s)
+	if err != nil {
+		return appport.EvalCall{}, err
+	}
+	return appport.EvalCall{
+		Keys: []string{sessKey(s.SocketID), userKey(s.UserID), nodeKey(s.NodeID)},
+		Args: []any{
+			record,
+			strconv.FormatUint(uint64(s.Epoch), 10),
+			strconv.Itoa(int(ttl.Seconds())),
+			string(s.SocketID),
+			nodeMember(s),
+		},
+	}, nil
+}
+
+func reapCall(s routing.Session, memberEpoch routing.Epoch) appport.EvalCall {
+	return appport.EvalCall{
+		Keys: []string{sessKey(s.SocketID), userKey(s.UserID), nodeKey(s.NodeID), leaseKey(s.NodeID)},
+		Args: []any{string(s.SocketID), string(s.NodeID), strconv.FormatUint(uint64(memberEpoch), 10)},
+	}
+}
+
+func reapOutcome(code int64) (port.ReapOutcome, error) {
+	switch code {
+	case 1:
+		return port.ReapRemoved, nil
+	case 0:
+		return port.ReapAlreadyGone, nil
+	case 2:
+		return port.ReapMovedNode, nil
+	case 3:
+		return port.ReapNewerEpoch, nil
+	case 4:
+		return port.ReapLeaseAlive, nil
+	case 5:
+		return port.ReapUnreadable, nil
+	}
+	return 0, fmt.Errorf("dragonfly reap: unexpected script result %d", code)
+}
+
+// checkEvalLen rejects a reply that breaks EvalBatch's positional contract,
+// so no call's outcome is guessed.
+func checkEvalLen(res []appport.EvalResult, calls []appport.EvalCall) error {
+	if len(res) != len(calls) {
+		return fmt.Errorf("eval batch: %d results for %d calls", len(res), len(calls))
+	}
+	return nil
+}
+
+func firstEvalErr(res []appport.EvalResult) error {
+	for _, r := range res {
+		if r.Err != nil {
+			return r.Err
+		}
+	}
+	return nil
 }
 
 // SessionsOfNode reads the node's HASH index and rebuilds reap-ready sessions.

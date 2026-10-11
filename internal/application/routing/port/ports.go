@@ -28,11 +28,70 @@ type ConnectionRegistry interface {
 	SessionsOfNode(ctx context.Context, n routing.NodeID) ([]routing.Session, error)
 	// Reap applies reap.lua for one session (fenced by node + epoch).
 	Reap(ctx context.Context, s routing.Session, memberEpoch routing.Epoch) (reaped bool, err error)
+	// RegisterBatch applies register.lua to every session in pipelined
+	// round-trips. Each script run is atomic on its own; the batch is not.
+	// out[i] belongs to sessions[i]; a non-nil Err means that session's
+	// outcome is unknown (it may or may not have been written).
+	RegisterBatch(ctx context.Context, sessions []routing.Session, ttl time.Duration) []RegisterResult
+	// ReapBatch applies reap.lua to every session in pipelined round-trips.
+	// Each session's NodeID is the dead node and its Epoch the member epoch
+	// read by SessionsOfNode. out[i] belongs to sessions[i].
+	ReapBatch(ctx context.Context, sessions []routing.Session) []ReapResult
 	// RefreshTTL renews the whole-key TTL on many sessions in one pipeline.
 	RefreshTTL(ctx context.Context, sessions []routing.Session, ttl time.Duration) error
 	// HealthCheck pings the registry backend (readiness).
 	HealthCheck(ctx context.Context) error
 }
+
+// RegisterResult is one RegisterBatch outcome. Won=false with Err==nil means
+// a newer registration of the socket already exists.
+type RegisterResult struct {
+	Won bool
+	Err error
+}
+
+// ReapOutcome is what reap.lua did with one session.
+type ReapOutcome int
+
+const (
+	// ReapRemoved: record, user member and node field deleted.
+	ReapRemoved ReapOutcome = iota + 1
+	// ReapAlreadyGone: no record; the stale user member and node field
+	// were removed.
+	ReapAlreadyGone
+	// ReapMovedNode: the record belongs to another node; only the stale
+	// field of the dead node's hash was removed.
+	ReapMovedNode
+	// ReapNewerEpoch: the dead node holds a newer epoch than the snapshot;
+	// nothing touched (a later scan sees the new epoch).
+	ReapNewerEpoch
+	// ReapLeaseAlive: the node's lease exists; nothing touched.
+	ReapLeaseAlive
+	// ReapUnreadable: the record could not be decoded; nothing touched
+	// (its TTL reclaims it, and a later scan finishes the cleanup).
+	ReapUnreadable
+)
+
+// ReapResult is one ReapBatch outcome. Outcome is meaningful only when Err
+// is nil; a non-nil Err means the session's state is unknown.
+type ReapResult struct {
+	Outcome ReapOutcome
+	Err     error
+}
+
+// FinalizeOutcome is what FinalizeReap decided.
+type FinalizeOutcome int
+
+const (
+	// FinalizeDone: membership, candidate and lock removed.
+	FinalizeDone FinalizeOutcome = iota + 1
+	// FinalizeNodeNotEmpty: the node's session hash still has fields.
+	FinalizeNodeNotEmpty
+	// FinalizeLeaseAlive: the node's lease exists.
+	FinalizeLeaseAlive
+	// FinalizeLockLost: the reap lock is no longer held by this token.
+	FinalizeLockLost
+)
 
 // ResolveResult is the resolver's output: the publish plan (Table), the
 // socket->identity map used to attribute publish/dispatch misses, and the
@@ -129,10 +188,15 @@ type HeartbeatManager interface {
 // The grace logic (a node must be continuously absent for >= grace before it
 // is reap-eligible) lives in the implementation.
 type NodeLeaseStore interface {
-	// RenewLease (re)sets this node's lease with ttl and records membership.
-	RenewLease(ctx context.Context, node routing.NodeID, ttl time.Duration) error
-	// Deregister removes the node's lease + registry membership on graceful
-	// shutdown.
+	// RenewLease (re)sets this node's lease with ttl and records membership,
+	// atomically. continuous is true only if the lease existed right before
+	// and was written by this process; false means it lapsed (or another
+	// process holds the node id) and local sessions must be re-asserted.
+	RenewLease(ctx context.Context, node routing.NodeID, ttl time.Duration) (continuous bool, err error)
+	// Deregister releases this process's lease on graceful shutdown. A lease
+	// held by another incarnation is left alone. Registry membership is
+	// dropped only when the node has no sessions left; otherwise the node
+	// stays visible so the reaper cleans the leftovers after the grace.
 	Deregister(ctx context.Context, node routing.NodeID) error
 	// CandidateDeadNodes returns nodes in the registry whose lease has been
 	// continuously absent for at least grace.
@@ -140,10 +204,17 @@ type NodeLeaseStore interface {
 	// LeaseAlive reports whether a node's lease currently exists (re-check
 	// after acquiring the reap lock).
 	LeaseAlive(ctx context.Context, node routing.NodeID) (bool, error)
-	// AcquireReapLock takes the single-reaper lock for a node.
-	AcquireReapLock(ctx context.Context, node routing.NodeID, ttl time.Duration) (bool, error)
-	// FinalizeReap clears the node's registry membership + reaper markers.
-	FinalizeReap(ctx context.Context, node routing.NodeID) error
+	// AcquireReapLock takes the single-reaper lock for a node and returns
+	// the unique token that proves ownership.
+	AcquireReapLock(ctx context.Context, node routing.NodeID, ttl time.Duration) (token string, acquired bool, err error)
+	// RenewReapLock extends the lock to ttl only if token still owns it.
+	RenewReapLock(ctx context.Context, node routing.NodeID, token string, ttl time.Duration) (owned bool, err error)
+	// ReleaseReapLock deletes the lock only if token still owns it.
+	ReleaseReapLock(ctx context.Context, node routing.NodeID, token string) (released bool, err error)
+	// FinalizeReap atomically removes the node's membership, candidacy and
+	// lock, but only if its session hash is empty, its lease is absent and
+	// token still owns the lock. Any other outcome changes nothing.
+	FinalizeReap(ctx context.Context, node routing.NodeID, token string) (FinalizeOutcome, error)
 }
 
 // MissReporter is the ONLY hand-off to the durable/offline path (out of

@@ -168,7 +168,7 @@ type gatedCache struct {
 	err     error
 }
 
-func (g *gatedCache) EvalBatch(ctx context.Context, script string, calls []appport.EvalCall) ([]int64, error) {
+func (g *gatedCache) EvalBatch(ctx context.Context, script string, calls []appport.EvalCall) ([]appport.EvalResult, error) {
 	g.entered <- struct{}{}
 	<-g.release
 	if g.err != nil {

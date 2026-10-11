@@ -38,11 +38,13 @@ type fakeRegistry struct {
 	deregisterFn     func(routing.Session) (bool, error)
 	sessionsOfNodeFn func(routing.NodeID) ([]routing.Session, error)
 	reapFn           func(routing.Session, routing.Epoch) (bool, error)
+	reapBatchFn      func(context.Context, []routing.Session) []port.ReapResult
 
 	registerCalls   []registerCall
 	deregisterCalls []routing.Session
 	sessionsOfNode  []routing.NodeID
 	reapCalls       []reapCall
+	reapBatches     []int
 }
 
 func (f *fakeRegistry) Register(_ context.Context, s routing.Session, ttl time.Duration) (bool, error) {
@@ -87,6 +89,44 @@ func (f *fakeRegistry) Reap(_ context.Context, s routing.Session, memberEpoch ro
 		return f.reapFn(s, memberEpoch)
 	}
 	return true, nil
+}
+
+func (f *fakeRegistry) RegisterBatch(ctx context.Context, ss []routing.Session, ttl time.Duration) []port.RegisterResult {
+	out := make([]port.RegisterResult, len(ss))
+	for i, s := range ss {
+		won, err := f.Register(ctx, s, ttl)
+		out[i] = port.RegisterResult{Won: won, Err: err}
+	}
+	return out
+}
+
+// ReapBatch maps reapFn per session: true -> removed, false -> newer epoch
+// kept, error -> per-session error. reapBatchFn, if set, replaces it.
+func (f *fakeRegistry) ReapBatch(ctx context.Context, ss []routing.Session) []port.ReapResult {
+	f.mu.Lock()
+	f.reapBatches = append(f.reapBatches, len(ss))
+	f.mu.Unlock()
+	if f.reapBatchFn != nil {
+		for _, s := range ss {
+			f.mu.Lock()
+			f.reapCalls = append(f.reapCalls, reapCall{s, s.Epoch})
+			f.mu.Unlock()
+		}
+		return f.reapBatchFn(ctx, ss)
+	}
+	out := make([]port.ReapResult, len(ss))
+	for i, s := range ss {
+		ok, err := f.Reap(ctx, s, s.Epoch)
+		switch {
+		case err != nil:
+			out[i] = port.ReapResult{Err: err}
+		case ok:
+			out[i] = port.ReapResult{Outcome: port.ReapRemoved}
+		default:
+			out[i] = port.ReapResult{Outcome: port.ReapNewerEpoch}
+		}
+	}
+	return out
 }
 
 func (f *fakeRegistry) RefreshTTL(context.Context, []routing.Session, time.Duration) error {
@@ -240,21 +280,44 @@ func (d *memDedup) Seen(k string) bool {
 	return false
 }
 
-// fakeLeases is a hand-written port.NodeLeaseStore.
+// fakeLeases is a hand-written port.NodeLeaseStore. The reap lock is
+// granted under token "tok-<node>".
 type fakeLeases struct {
 	mu sync.Mutex
 
 	candidatesFn func() ([]routing.NodeID, error)
 	acquireFn    func(routing.NodeID) (bool, error)
 	aliveFn      func(routing.NodeID) (bool, error)
-	finalizeFn   func(routing.NodeID) error
+	finalizeFn   func(routing.NodeID) (port.FinalizeOutcome, error)
+	renewLockFn  func(routing.NodeID, string) (bool, error)
 
-	acquireCalls  []routing.NodeID
-	finalizeCalls []routing.NodeID
+	acquireCalls   []routing.NodeID
+	finalizeCalls  []routing.NodeID
+	renewLockCalls []string
+	releaseCalls   []string
 }
 
-func (f *fakeLeases) RenewLease(context.Context, routing.NodeID, time.Duration) error { return nil }
-func (f *fakeLeases) Deregister(context.Context, routing.NodeID) error                { return nil }
+func (f *fakeLeases) RenewLease(context.Context, routing.NodeID, time.Duration) (bool, error) {
+	return true, nil
+}
+func (f *fakeLeases) Deregister(context.Context, routing.NodeID) error { return nil }
+
+func (f *fakeLeases) RenewReapLock(_ context.Context, n routing.NodeID, token string, _ time.Duration) (bool, error) {
+	f.mu.Lock()
+	f.renewLockCalls = append(f.renewLockCalls, token)
+	f.mu.Unlock()
+	if f.renewLockFn != nil {
+		return f.renewLockFn(n, token)
+	}
+	return token == "tok-"+string(n), nil
+}
+
+func (f *fakeLeases) ReleaseReapLock(_ context.Context, _ routing.NodeID, token string) (bool, error) {
+	f.mu.Lock()
+	f.releaseCalls = append(f.releaseCalls, token)
+	f.mu.Unlock()
+	return true, nil
+}
 
 func (f *fakeLeases) CandidateDeadNodes(context.Context, time.Duration) ([]routing.NodeID, error) {
 	if f.candidatesFn != nil {
@@ -270,24 +333,29 @@ func (f *fakeLeases) LeaseAlive(_ context.Context, n routing.NodeID) (bool, erro
 	return false, nil
 }
 
-func (f *fakeLeases) AcquireReapLock(_ context.Context, n routing.NodeID, _ time.Duration) (bool, error) {
+func (f *fakeLeases) AcquireReapLock(_ context.Context, n routing.NodeID, _ time.Duration) (string, bool, error) {
 	f.mu.Lock()
 	f.acquireCalls = append(f.acquireCalls, n)
 	f.mu.Unlock()
+	got := true
+	var err error
 	if f.acquireFn != nil {
-		return f.acquireFn(n)
+		got, err = f.acquireFn(n)
 	}
-	return true, nil
+	if err != nil || !got {
+		return "", false, err
+	}
+	return "tok-" + string(n), true, nil
 }
 
-func (f *fakeLeases) FinalizeReap(_ context.Context, n routing.NodeID) error {
+func (f *fakeLeases) FinalizeReap(_ context.Context, n routing.NodeID, _ string) (port.FinalizeOutcome, error) {
 	f.mu.Lock()
 	f.finalizeCalls = append(f.finalizeCalls, n)
 	f.mu.Unlock()
 	if f.finalizeFn != nil {
 		return f.finalizeFn(n)
 	}
-	return nil
+	return port.FinalizeDone, nil
 }
 
 type fixedClock struct{ t time.Time }
@@ -840,4 +908,167 @@ func TestReap_ReapFencedOutSessionNotCounted(t *testing.T) {
 	n, err := newReap(leases, reg).Run(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, 1, n, "only the truly-reaped session is counted")
+}
+
+func deadNodeLeases() *fakeLeases {
+	return &fakeLeases{
+		candidatesFn: func() ([]routing.NodeID, error) { return []routing.NodeID{"deadNode"}, nil },
+		aliveFn:      func(routing.NodeID) (bool, error) { return false, nil },
+	}
+}
+
+func deadSessions(t *testing.T, n int) func(routing.NodeID) ([]routing.Session, error) {
+	out := make([]routing.Session, n)
+	for i := range out {
+		id := string(rune('a' + i))
+		out[i] = sess(t, "u"+id, "d", "s"+id, "deadNode")
+	}
+	return func(routing.NodeID) ([]routing.Session, error) { return out, nil }
+}
+
+func TestReap_FailedSessionPreventsFinalizeAndReleasesLock(t *testing.T) {
+	leases := deadNodeLeases()
+	reg := &fakeRegistry{
+		sessionsOfNodeFn: deadSessions(t, 3),
+		reapFn: func(s routing.Session, _ routing.Epoch) (bool, error) {
+			if s.SocketID == "sb" {
+				return false, errors.New("i/o timeout")
+			}
+			return true, nil
+		},
+	}
+	n, err := newReap(leases, reg).Run(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 2, n)
+	assert.Empty(t, leases.finalizeCalls, "never finalize after a failed reap")
+	assert.Equal(t, []string{"tok-deadNode"}, leases.releaseCalls, "own lock released so a later scan retries")
+}
+
+func TestReap_RenewsLockBetweenBatches(t *testing.T) {
+	leases := deadNodeLeases()
+	reg := &fakeRegistry{sessionsOfNodeFn: deadSessions(t, 5)}
+	uc := newReap(leases, reg)
+	uc.batch = 2
+
+	n, err := uc.Run(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 5, n)
+	assert.Equal(t, []int{2, 2, 1}, reg.reapBatches)
+	assert.Equal(t, []string{"tok-deadNode", "tok-deadNode"}, leases.renewLockCalls)
+	assert.Equal(t, []routing.NodeID{"deadNode"}, leases.finalizeCalls)
+	assert.Empty(t, leases.releaseCalls, "finalize removed the lock")
+}
+
+func TestReap_LostLockStopsWithoutFinalizeOrRelease(t *testing.T) {
+	leases := deadNodeLeases()
+	leases.renewLockFn = func(routing.NodeID, string) (bool, error) { return false, nil } // another reaper took over
+	reg := &fakeRegistry{sessionsOfNodeFn: deadSessions(t, 5)}
+	uc := newReap(leases, reg)
+	uc.batch = 2
+
+	n, err := uc.Run(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, 2, n)
+	assert.Equal(t, []int{2}, reg.reapBatches, "no batch after ownership is lost")
+	assert.Empty(t, leases.finalizeCalls)
+	assert.Empty(t, leases.releaseCalls, "never touch a lock we no longer own")
+}
+
+func TestReap_LockRenewErrorStopsAndReleases(t *testing.T) {
+	leases := deadNodeLeases()
+	leases.renewLockFn = func(routing.NodeID, string) (bool, error) { return false, errors.New("timeout") }
+	reg := &fakeRegistry{sessionsOfNodeFn: deadSessions(t, 3)}
+	uc := newReap(leases, reg)
+	uc.batch = 2
+
+	_, err := uc.Run(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, []int{2}, reg.reapBatches)
+	assert.Empty(t, leases.finalizeCalls)
+	assert.Equal(t, []string{"tok-deadNode"}, leases.releaseCalls, "compare-and-delete is safe when ownership is unknown")
+}
+
+func TestReap_LeaseAliveOutcomeStopsNode(t *testing.T) {
+	leases := deadNodeLeases()
+	reg := &fakeRegistry{
+		sessionsOfNodeFn: deadSessions(t, 4),
+		reapBatchFn: func(_ context.Context, ss []routing.Session) []port.ReapResult {
+			out := make([]port.ReapResult, len(ss))
+			for i := range out {
+				out[i] = port.ReapResult{Outcome: port.ReapLeaseAlive}
+			}
+			return out
+		},
+	}
+	uc := newReap(leases, reg)
+	uc.batch = 2
+
+	n, err := uc.Run(context.Background())
+	require.NoError(t, err)
+	assert.Zero(t, n)
+	assert.Equal(t, []int{2}, reg.reapBatches)
+	assert.Empty(t, leases.finalizeCalls)
+	assert.Equal(t, []string{"tok-deadNode"}, leases.releaseCalls)
+}
+
+func TestReap_FinalizeOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		outcome port.FinalizeOutcome
+		release bool
+	}{
+		{port.FinalizeDone, false},
+		{port.FinalizeNodeNotEmpty, true},
+		{port.FinalizeLeaseAlive, true},
+		{port.FinalizeLockLost, false},
+	} {
+		leases := deadNodeLeases()
+		leases.finalizeFn = func(routing.NodeID) (port.FinalizeOutcome, error) { return tc.outcome, nil }
+		reg := &fakeRegistry{sessionsOfNodeFn: deadSessions(t, 1)}
+		_, err := newReap(leases, reg).Run(context.Background())
+		require.NoError(t, err)
+		assert.Len(t, leases.finalizeCalls, 1)
+		assert.Equal(t, tc.release, len(leases.releaseCalls) == 1, "outcome %d", tc.outcome)
+	}
+}
+
+func TestReap_CancelledRunReleasesLockAndSkipsFinalize(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	leases := deadNodeLeases()
+	reg := &fakeRegistry{
+		sessionsOfNodeFn: deadSessions(t, 4),
+		reapBatchFn: func(ctx context.Context, ss []routing.Session) []port.ReapResult {
+			cancel() // shutdown arrives mid-batch
+			out := make([]port.ReapResult, len(ss))
+			for i := range out {
+				out[i] = port.ReapResult{Err: ctx.Err()}
+			}
+			return out
+		},
+	}
+	uc := newReap(leases, reg)
+	uc.batch = 2
+
+	_, err := uc.Run(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []int{2}, reg.reapBatches)
+	assert.Empty(t, leases.finalizeCalls)
+	assert.Equal(t, []string{"tok-deadNode"}, leases.releaseCalls, "lock released despite cancellation")
+}
+
+func TestReap_RunDeadlineShorterThanLockTTL(t *testing.T) {
+	leases := deadNodeLeases()
+	var remaining time.Duration
+	reg := &fakeRegistry{
+		sessionsOfNodeFn: deadSessions(t, 1),
+		reapBatchFn: func(ctx context.Context, ss []routing.Session) []port.ReapResult {
+			dl, ok := ctx.Deadline()
+			require.True(t, ok)
+			remaining = time.Until(dl)
+			return []port.ReapResult{{Outcome: port.ReapRemoved}}
+		},
+	}
+	_, err := newReap(leases, reg).Run(context.Background())
+	require.NoError(t, err)
+	assert.Positive(t, remaining)
+	assert.LessOrEqual(t, remaining, 10*time.Second*3/4, "lock TTL is 10s in newReap")
 }

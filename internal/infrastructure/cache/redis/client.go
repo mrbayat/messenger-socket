@@ -608,35 +608,64 @@ func (c *Client) EvalInt64s(ctx context.Context, script string, keys []string, a
 	return out, nil
 }
 
-// EvalBatch pipelines one EVAL per call into a single round-trip.
-// Per-call nil-bulk replies normalise to 0; the first per-call error is
-// returned with the remaining results still filled in.
-func (c *Client) EvalBatch(ctx context.Context, script string, calls []port.EvalCall) ([]int64, error) {
+// EvalBatch pipelines one EVALSHA per call into a single round-trip. Calls
+// rejected with NOSCRIPT never ran, so only those are re-sent as EVAL (which
+// also loads the script) in one more round-trip. Any other per-call error
+// is reported as is: after a transport failure it is unknown whether the
+// script ran, so it is never retried here. Nil-bulk replies normalise to 0.
+func (c *Client) EvalBatch(ctx context.Context, script string, calls []port.EvalCall) ([]port.EvalResult, error) {
 	if c.closed.Load() {
 		return nil, ErrClientClosed
 	}
 	if len(calls) == 0 {
 		return nil, nil
 	}
+	sha := redis.NewScript(script).Hash()
+	out := make([]port.EvalResult, len(calls))
+	all := make([]int, len(calls))
+	for i := range all {
+		all[i] = i
+	}
+	missing := c.evalPipeline(ctx, calls, all, out, func(p redis.Pipeliner, call port.EvalCall) *redis.Cmd {
+		return p.EvalSha(ctx, sha, call.Keys, call.Args...)
+	})
+	if len(missing) > 0 {
+		c.evalPipeline(ctx, calls, missing, out, func(p redis.Pipeliner, call port.EvalCall) *redis.Cmd {
+			return p.Eval(ctx, script, call.Keys, call.Args...)
+		})
+	}
+	return out, nil
+}
+
+// evalPipeline runs calls[idx] in one pipeline, fills out, and returns the
+// indexes that failed with NOSCRIPT.
+func (c *Client) evalPipeline(
+	ctx context.Context, calls []port.EvalCall, idx []int, out []port.EvalResult,
+	send func(redis.Pipeliner, port.EvalCall) *redis.Cmd,
+) []int {
 	pipe := c.inner.Pipeline()
-	cmds := make([]*redis.Cmd, len(calls))
-	for i, call := range calls {
-		cmds[i] = pipe.Eval(ctx, script, call.Keys, call.Args...)
+	cmds := make([]*redis.Cmd, len(idx))
+	for j, i := range idx {
+		cmds[j] = send(pipe, calls[i])
 	}
 	_, _ = pipe.Exec(ctx) // per-command errors are inspected below
-	out := make([]int64, len(calls))
-	var firstErr error
-	for i, cmd := range cmds {
+	var noScript []int
+	for j, cmd := range cmds {
+		i := idx[j]
 		n, err := cmd.Int64()
 		switch {
 		case err == nil:
-			out[i] = n
+			out[i] = port.EvalResult{Value: n}
 		case errors.Is(err, redis.Nil):
-		case firstErr == nil:
-			firstErr = err
+			out[i] = port.EvalResult{}
+		case redis.HasErrorPrefix(err, "NOSCRIPT"):
+			noScript = append(noScript, i)
+			out[i] = port.EvalResult{Err: err}
+		default:
+			out[i] = port.EvalResult{Err: err}
 		}
 	}
-	return out, firstErr
+	return noScript
 }
 
 // Close releases pooled connections. Safe to call multiple times and

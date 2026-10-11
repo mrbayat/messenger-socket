@@ -50,6 +50,10 @@ func (r *lookupReg) SessionsOfNode(context.Context, routing.NodeID) ([]routing.S
 func (r *lookupReg) Reap(context.Context, routing.Session, routing.Epoch) (bool, error) {
 	return true, nil
 }
+func (r *lookupReg) RegisterBatch(context.Context, []routing.Session, time.Duration) []port.RegisterResult {
+	return nil
+}
+func (r *lookupReg) ReapBatch(context.Context, []routing.Session) []port.ReapResult     { return nil }
 func (r *lookupReg) RefreshTTL(context.Context, []routing.Session, time.Duration) error { return nil }
 func (r *lookupReg) HealthCheck(context.Context) error                                  { return nil }
 

@@ -52,6 +52,53 @@ func (t *SessionTable) Put(s routing.Session) {
 	sh.mu.Unlock()
 }
 
+// Update replaces the session stored under id with fn(current), atomically
+// with respect to Put/Remove. It does nothing and returns false when id is
+// absent or fn declines; fn runs under the shard lock and must not block.
+func (t *SessionTable) Update(id routing.SocketID, fn func(routing.Session) (routing.Session, bool)) (routing.Session, bool) {
+	sh := t.shardFor(id)
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	cur, ok := sh.m[id]
+	if !ok {
+		return routing.Session{}, false
+	}
+	next, ok := fn(cur)
+	if !ok {
+		return routing.Session{}, false
+	}
+	sh.m[id] = next
+	return next, true
+}
+
+// ForEachChunk calls fn with copies of the sessions in chunks of size (the
+// last may be smaller), copying one shard at a time so memory stays bounded
+// by one shard plus one chunk rather than a full snapshot. No lock is held
+// while fn runs, and the slice is reused after fn returns. fn returning
+// false stops the walk. Sessions added or removed during the walk may or
+// may not be visited.
+func (t *SessionTable) ForEachChunk(size int, fn func([]routing.Session) bool) {
+	size = max(size, 1)
+	var buf []routing.Session
+	for _, sh := range t.shards {
+		sh.mu.RLock()
+		for _, s := range sh.m {
+			buf = append(buf, s)
+		}
+		sh.mu.RUnlock()
+		lo := 0
+		for ; len(buf)-lo >= size; lo += size {
+			if !fn(buf[lo : lo+size]) {
+				return
+			}
+		}
+		buf = append(buf[:0], buf[lo:]...)
+	}
+	if len(buf) > 0 {
+		fn(buf)
+	}
+}
+
 // Remove deletes and returns a session by socket id.
 func (t *SessionTable) Remove(id routing.SocketID) (routing.Session, bool) {
 	sh := t.shardFor(id)

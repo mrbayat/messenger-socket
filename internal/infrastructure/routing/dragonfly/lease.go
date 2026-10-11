@@ -2,6 +2,7 @@ package dragonfly
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"strconv"
 	"time"
@@ -19,6 +20,10 @@ type LeaseStore struct {
 	cache        appport.Cache
 	now          func() time.Time
 	candidateTTL time.Duration
+	// incarnation is this process's lease value. RenewLease reports a
+	// lapse when the stored value is anything else, so a lease left by an
+	// earlier process with the same node id never counts as continuity.
+	incarnation string
 }
 
 // NewLeaseStore wires the store. candidateTTL should exceed grace plus a few
@@ -27,30 +32,32 @@ func NewLeaseStore(cache appport.Cache, now func() time.Time, candidateTTL time.
 	if now == nil {
 		now = time.Now
 	}
-	return &LeaseStore{cache: cache, now: now, candidateTTL: candidateTTL}
+	return &LeaseStore{cache: cache, now: now, candidateTTL: candidateTTL, incarnation: rand.Text()}
 }
 
 var _ port.NodeLeaseStore = (*LeaseStore)(nil)
 
-// RenewLease resets the lease and ensures registry membership.
-func (s *LeaseStore) RenewLease(ctx context.Context, node routing.NodeID, ttl time.Duration) error {
-	val := []byte(strconv.FormatInt(s.now().Unix(), 10))
-	if err := s.cache.Set(ctx, leaseKey(node), val, ttl); err != nil {
-		return fmt.Errorf("dragonfly lease renew: %w", err)
+// RenewLease atomically resets the lease, ensures registry membership and
+// clears this node's candidacy (renew_lease.lua). continuous is false when
+// the lease was missing or held another incarnation's value.
+func (s *LeaseStore) RenewLease(ctx context.Context, node routing.NodeID, ttl time.Duration) (bool, error) {
+	res, err := s.cache.Eval(ctx, renewLeaseScript,
+		[]string{leaseKey(node), nodeRegistryKey, candidateKey(node)},
+		[]any{s.incarnation, strconv.FormatInt(millis(ttl), 10), string(node)})
+	if err != nil {
+		return false, fmt.Errorf("dragonfly lease renew: %w", err)
 	}
-	if err := s.cache.SAdd(ctx, nodeRegistryKey, string(node)); err != nil {
-		return fmt.Errorf("dragonfly lease register-member: %w", err)
-	}
-	// A live node clears any stale candidacy of its own id.
-	_ = s.cache.Delete(ctx, candidateKey(node))
-	return nil
+	return res == 1, nil
 }
 
-// Deregister clears lease + membership + candidacy on graceful shutdown.
+func millis(d time.Duration) int64 { return max(d.Milliseconds(), 1) }
+
+// Deregister runs deregister_node.lua: it deletes only this incarnation's
+// lease, and drops membership + candidacy only when the node hash is empty.
 func (s *LeaseStore) Deregister(ctx context.Context, node routing.NodeID) error {
-	_ = s.cache.Delete(ctx, leaseKey(node))
-	_ = s.cache.Delete(ctx, candidateKey(node))
-	if err := s.cache.SRem(ctx, nodeRegistryKey, string(node)); err != nil {
+	if _, err := s.cache.Eval(ctx, deregisterNodeScript,
+		[]string{leaseKey(node), candidateKey(node), nodeRegistryKey, nodeKey(node)},
+		[]any{s.incarnation, string(node)}); err != nil {
 		return fmt.Errorf("dragonfly lease deregister: %w", err)
 	}
 	return nil
@@ -102,17 +109,55 @@ func (s *LeaseStore) LeaseAlive(ctx context.Context, node routing.NodeID) (bool,
 	return s.cache.Exists(ctx, leaseKey(node))
 }
 
-// AcquireReapLock takes the single-reaper lock for a node.
-func (s *LeaseStore) AcquireReapLock(ctx context.Context, node routing.NodeID, ttl time.Duration) (bool, error) {
-	return s.cache.SetNX(ctx, reapLockKey(node), []byte("1"), ttl)
+// AcquireReapLock takes the single-reaper lock for a node under a fresh
+// random token.
+func (s *LeaseStore) AcquireReapLock(ctx context.Context, node routing.NodeID, ttl time.Duration) (string, bool, error) {
+	token := rand.Text()
+	ok, err := s.cache.SetNX(ctx, reapLockKey(node), []byte(token), ttl)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	return token, true, nil
 }
 
-// FinalizeReap clears membership + reaper markers.
-func (s *LeaseStore) FinalizeReap(ctx context.Context, node routing.NodeID) error {
-	_ = s.cache.Delete(ctx, candidateKey(node))
-	_ = s.cache.Delete(ctx, reapLockKey(node))
-	if err := s.cache.SRem(ctx, nodeRegistryKey, string(node)); err != nil {
-		return fmt.Errorf("dragonfly finalize reap: %w", err)
+// RenewReapLock extends the lock only while token owns it (compare-and-expire).
+func (s *LeaseStore) RenewReapLock(ctx context.Context, node routing.NodeID, token string, ttl time.Duration) (bool, error) {
+	res, err := s.cache.Eval(ctx, renewLockScript, []string{reapLockKey(node)},
+		[]any{token, strconv.FormatInt(millis(ttl), 10)})
+	if err != nil {
+		return false, fmt.Errorf("dragonfly renew reap lock: %w", err)
 	}
-	return nil
+	return res == 1, nil
+}
+
+// ReleaseReapLock deletes the lock only while token owns it (compare-and-delete).
+func (s *LeaseStore) ReleaseReapLock(ctx context.Context, node routing.NodeID, token string) (bool, error) {
+	res, err := s.cache.Eval(ctx, releaseLockScript, []string{reapLockKey(node)}, []any{token})
+	if err != nil {
+		return false, fmt.Errorf("dragonfly release reap lock: %w", err)
+	}
+	return res == 1, nil
+}
+
+// FinalizeReap runs finalize_reap.lua: membership, candidacy and the lock
+// are removed only if the node hash is empty, the lease is absent and token
+// still owns the lock; otherwise nothing changes.
+func (s *LeaseStore) FinalizeReap(ctx context.Context, node routing.NodeID, token string) (port.FinalizeOutcome, error) {
+	res, err := s.cache.Eval(ctx, finalizeReapScript,
+		[]string{nodeKey(node), leaseKey(node), reapLockKey(node), candidateKey(node), nodeRegistryKey},
+		[]any{token, string(node)})
+	if err != nil {
+		return 0, fmt.Errorf("dragonfly finalize reap: %w", err)
+	}
+	switch res {
+	case 1:
+		return port.FinalizeDone, nil
+	case 2:
+		return port.FinalizeNodeNotEmpty, nil
+	case 3:
+		return port.FinalizeLeaseAlive, nil
+	case 4:
+		return port.FinalizeLockLost, nil
+	}
+	return 0, fmt.Errorf("dragonfly finalize reap: unexpected script result %d", res)
 }

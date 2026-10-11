@@ -217,3 +217,52 @@ func TestSessionTable_ConcurrentPutSameKey(t *testing.T) {
 	_, ok := tbl.Get("hot-socket")
 	assert.True(t, ok)
 }
+
+func TestUpdate_ReplacesOnlyPresentSessions(t *testing.T) {
+	tbl := NewSessionTable(4)
+	tbl.Put(mkSession(t, "u", "d", "s1", "n"))
+
+	got, ok := tbl.Update("s1", func(cur routing.Session) (routing.Session, bool) {
+		return cur.WithEpoch(cur.Epoch + 1), true
+	})
+	require.True(t, ok)
+	assert.Equal(t, routing.Epoch(2), got.Epoch)
+	cur, _ := tbl.Get("s1")
+	assert.Equal(t, routing.Epoch(2), cur.Epoch)
+
+	_, ok = tbl.Update("s1", func(cur routing.Session) (routing.Session, bool) { return cur.WithEpoch(9), false })
+	assert.False(t, ok, "declined")
+	cur, _ = tbl.Get("s1")
+	assert.Equal(t, routing.Epoch(2), cur.Epoch)
+
+	called := false
+	_, ok = tbl.Update("missing", func(cur routing.Session) (routing.Session, bool) { called = true; return cur, true })
+	assert.False(t, ok)
+	assert.False(t, called, "absent ids are never created")
+	assert.Equal(t, 1, tbl.Len())
+}
+
+func TestForEachChunk_VisitsAllInBoundedChunks(t *testing.T) {
+	tbl := NewSessionTable(8)
+	for i := range 1003 {
+		tbl.Put(mkSession(t, "u", "d", fmt.Sprintf("s%d", i), "n"))
+	}
+	seen := map[routing.SocketID]bool{}
+	var sizes []int
+	tbl.ForEachChunk(100, func(c []routing.Session) bool {
+		sizes = append(sizes, len(c))
+		for _, s := range c {
+			seen[s.SocketID] = true
+		}
+		return true
+	})
+	assert.Len(t, seen, 1003)
+	for _, n := range sizes[:len(sizes)-1] {
+		assert.Equal(t, 100, n, "full chunks across shard boundaries")
+	}
+	assert.Equal(t, 3, sizes[len(sizes)-1])
+
+	calls := 0
+	tbl.ForEachChunk(100, func([]routing.Session) bool { calls++; return false })
+	assert.Equal(t, 1, calls, "false stops the walk")
+}

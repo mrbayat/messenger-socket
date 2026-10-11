@@ -72,24 +72,53 @@ func TestMGet_PositionalAcrossChunksInOneRoundTrip(t *testing.T) {
 	}
 }
 
-func TestEvalBatch_PositionalResultsInOneRoundTrip(t *testing.T) {
+func TestEvalBatch_PositionalResultsUsingCachedScript(t *testing.T) {
 	mr, c, hook := newMiniClient(t)
 	require.NoError(t, mr.Set("present", "x"))
 	const script = `if redis.call('GET', KEYS[1]) then return tonumber(ARGV[1]) end return nil`
-
-	out, err := c.EvalBatch(context.Background(), script, []port.EvalCall{
+	calls := []port.EvalCall{
 		{Keys: []string{"present"}, Args: []any{"7"}},
 		{Keys: []string{"missing"}, Args: []any{"8"}},
 		{Keys: []string{"present"}, Args: []any{"9"}},
-	})
+	}
+	want := []port.EvalResult{{Value: 7}, {Value: 0}, {Value: 9}}
+
+	out, err := c.EvalBatch(context.Background(), script, calls)
 	require.NoError(t, err)
-	require.Equal(t, []int64{7, 0, 9}, out)
-	require.EqualValues(t, 1, hook.n.Load())
+	require.Equal(t, want, out)
+	require.EqualValues(t, 2, hook.n.Load(), "EVALSHA got NOSCRIPT; one EVAL pipeline loaded it")
+
+	out, err = c.EvalBatch(context.Background(), script, calls)
+	require.NoError(t, err)
+	require.Equal(t, want, out)
+	require.EqualValues(t, 3, hook.n.Load(), "cached: one EVALSHA pipeline")
 
 	out, err = c.EvalBatch(context.Background(), script, nil)
 	require.NoError(t, err)
 	require.Nil(t, out)
-	require.EqualValues(t, 1, hook.n.Load(), "empty batch does no I/O")
+	require.EqualValues(t, 3, hook.n.Load(), "empty batch does no I/O")
+}
+
+func TestEvalBatch_NoScriptRetryRunsEachCallExactlyOnce(t *testing.T) {
+	mr, c, _ := newMiniClient(t)
+	const script = `redis.call('INCR', KEYS[1]) return 1`
+	calls := make([]port.EvalCall, 5)
+	for i := range calls {
+		calls[i] = port.EvalCall{Keys: []string{"counter"}}
+	}
+	ctx := context.Background()
+
+	_, err := c.EvalBatch(ctx, script, calls) // NOSCRIPT, then EVAL
+	require.NoError(t, err)
+	require.NoError(t, c.inner.ScriptFlush(ctx).Err())
+	_, err = c.EvalBatch(ctx, script, calls) // NOSCRIPT again after a flush
+	require.NoError(t, err)
+	_, err = c.EvalBatch(ctx, script, calls) // cached
+	require.NoError(t, err)
+
+	v, err := mr.Get("counter")
+	require.NoError(t, err)
+	require.Equal(t, "15", v, "a NOSCRIPT reply means the call never ran, so it is retried once")
 }
 
 func TestClose_ConcurrentWithCommands(t *testing.T) {
@@ -123,13 +152,20 @@ func TestClose_ConcurrentWithCommands(t *testing.T) {
 	require.ErrorIs(t, err, ErrClientClosed)
 }
 
-func TestEvalBatch_ReturnsFirstErrorKeepsOtherResults(t *testing.T) {
-	_, c, _ := newMiniClient(t)
-	const script = `if ARGV[1] == 'bad' then return redis.error_reply('nope') end return 1`
+func TestEvalBatch_PerCallErrorsAreNotRetriedOrHidden(t *testing.T) {
+	mr, c, _ := newMiniClient(t)
+	const script = `redis.call('INCR', KEYS[1]) if ARGV[1] == 'bad' then return redis.error_reply('nope') end return 1`
+	calls := []port.EvalCall{
+		{Keys: []string{"n"}, Args: []any{"ok"}}, {Keys: []string{"n"}, Args: []any{"bad"}}, {Keys: []string{"n"}, Args: []any{"ok"}},
+	}
 
-	out, err := c.EvalBatch(context.Background(), script, []port.EvalCall{
-		{Args: []any{"ok"}}, {Args: []any{"bad"}}, {Args: []any{"ok"}},
-	})
-	require.ErrorContains(t, err, "nope")
-	require.Equal(t, []int64{1, 0, 1}, out)
+	out, err := c.EvalBatch(context.Background(), script, calls)
+	require.NoError(t, err)
+	require.Len(t, out, 3)
+	require.Equal(t, port.EvalResult{Value: 1}, out[0])
+	require.ErrorContains(t, out[1].Err, "nope")
+	require.Equal(t, port.EvalResult{Value: 1}, out[2])
+	v, err := mr.Get("n")
+	require.NoError(t, err)
+	require.Equal(t, "3", v, "the failed call was not re-run")
 }
