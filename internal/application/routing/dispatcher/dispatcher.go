@@ -16,6 +16,7 @@
 package dispatcher
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -23,6 +24,7 @@ import (
 	"time"
 
 	"socket-gateway-service/internal/application/routing/port"
+	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/routing"
 )
 
@@ -72,11 +74,11 @@ func (f *Facade) EmitLocal(ctx context.Context, socketID string, payload any) er
 	if socketID == "" {
 		return fmt.Errorf("dispatcher: empty socket id")
 	}
-	raw, err := marshalPayload(payload)
+	raw, name, err := marshalPayload(payload)
 	if err != nil {
 		return fmt.Errorf("dispatcher: marshal local payload: %w", err)
 	}
-	_, err = f.local.EmitLocal(ctx, routing.SocketID(socketID), raw)
+	_, err = f.local.EmitLocal(ctx, routing.SocketID(socketID), name, raw)
 	if err != nil {
 		return fmt.Errorf("dispatcher: emit local %s: %w", socketID, err)
 	}
@@ -148,7 +150,7 @@ func (f *Facade) Route(ctx context.Context, msg routing.OutboundMessage) (routin
 }
 
 func (f *Facade) routeRecipients(ctx context.Context, payload any, recipients []routing.Recipient) (routing.DeliveryOutcome, error) {
-	raw, err := marshalPayload(payload)
+	raw, name, err := marshalPayload(payload)
 	if err != nil {
 		return routing.DeliveryOutcome{}, fmt.Errorf("dispatcher: marshal route payload: %w", err)
 	}
@@ -158,6 +160,7 @@ func (f *Facade) routeRecipients(ctx context.Context, payload any, recipients []
 		Recipients: recipients,
 		CreatedAt:  f.clock.Now(),
 		TraceID:    f.ids.NewTraceID(),
+		Event:      name,
 	})
 	if err != nil {
 		return outcome, err
@@ -165,20 +168,49 @@ func (f *Facade) routeRecipients(ctx context.Context, payload any, recipients []
 	return outcome, nil
 }
 
-// marshalPayload encodes any → []byte. []byte and json.RawMessage pass
-// through unchanged so callers that already serialized stay zero-copy.
-func marshalPayload(payload any) ([]byte, error) {
+// eventNamer is implemented by envelopes that know their own event name
+// (response.ResponsePayload), so it need not be parsed back out of the
+// encoded bytes.
+type eventNamer interface {
+	EventName() string
+}
+
+// marshalPayload encodes any → []byte and resolves the event name that
+// labels delivery telemetry. []byte and json.RawMessage pass through
+// unchanged so callers that already serialized stay zero-copy. Payloads
+// that cannot name themselves are decoded once here, per message, instead
+// of once per target socket at the destination.
+func marshalPayload(payload any) ([]byte, string, error) {
 	switch v := payload.(type) {
 	case nil:
-		return nil, fmt.Errorf("nil payload")
+		return nil, "", fmt.Errorf("nil payload")
 	case []byte:
-		return v, nil
+		return v, event.NameFromPayload(v), nil
 	case json.RawMessage:
-		return []byte(v), nil
+		return []byte(v), event.NameFromPayload(v), nil
+	case eventNamer:
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, "", err
+		}
+		// A nil *ResponsePayload encodes as null and cannot be asked its name.
+		if bytes.Equal(raw, nullJSON) {
+			return raw, event.MessageChannel, nil
+		}
+		if name := v.EventName(); name != "" {
+			return raw, name, nil
+		}
+		return raw, event.MessageChannel, nil
 	default:
-		return json.Marshal(v)
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, "", err
+		}
+		return raw, event.NameFromPayload(raw), nil
 	}
 }
+
+var nullJSON = []byte("null")
 
 // systemClock is the production Clock when callers do not inject one.
 type systemClock struct{}

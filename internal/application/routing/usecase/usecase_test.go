@@ -201,12 +201,14 @@ type fakeLocalDispatcher struct {
 	err     error
 	// capture the user id propagated via delivery context.
 	seenUserIDs []string
+	seenEvents  []string
 }
 
-func (f *fakeLocalDispatcher) EmitLocal(ctx context.Context, id routing.SocketID, _ []byte) (bool, error) {
+func (f *fakeLocalDispatcher) EmitLocal(ctx context.Context, id routing.SocketID, eventName string, _ []byte) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seenUserIDs = append(f.seenUserIDs, port.DeliveryUserIDFromContext(ctx))
+	f.seenEvents = append(f.seenEvents, eventName)
 	if f.err != nil {
 		return false, f.err
 	}
@@ -491,6 +493,32 @@ func TestRoute_OnePublishPerDestinationNode(t *testing.T) {
 	assert.Empty(t, out.Misses)
 }
 
+func TestRoute_CopiesEventNameIntoEveryEnvelope(t *testing.T) {
+	s1 := sess(t, "U1", "D1", "s1", "A")
+	s2 := sess(t, "U2", "D2", "s2", "B")
+	res := port.ResolveResult{
+		Table: routing.BuildRoutingTable([]routing.Session{s1, s2}, 4),
+		Identity: map[routing.SocketID]routing.Recipient{
+			"s1": {UserID: "U1", DeviceID: "D1"},
+			"s2": {UserID: "U2", DeviceID: "D2"},
+		},
+	}
+	pub := &fakePublisher{receivers: 1}
+	uc := newDeliver(res, nil, pub, &fakeMiss{})
+
+	payload := []byte(`{"event":"DIRECT_MESSAGE_SENT"}`)
+	_, err := uc.Route(context.Background(), routing.OutboundMessage{
+		MessageID: "m1", Payload: payload, Event: "DIRECT_MESSAGE_SENT",
+		Recipients: []routing.Recipient{{UserID: "U1"}, {UserID: "U2"}},
+	})
+	require.NoError(t, err)
+	require.Len(t, pub.calls, 2)
+	for _, c := range pub.calls {
+		assert.Equal(t, "DIRECT_MESSAGE_SENT", c.env.Event)
+		assert.Equal(t, payload, c.env.Payload, "payload bytes unchanged")
+	}
+}
+
 func TestRoute_ReportsResolveMissesAndContinues(t *testing.T) {
 	s1 := sess(t, "U1", "D1", "s1", "A")
 	res := port.ResolveResult{
@@ -621,6 +649,28 @@ func TestDispatch_EmitsToLocalSocket(t *testing.T) {
 	assert.Equal(t, 0, miss.count(routing.MissSocketGone))
 	// The recipient user id is propagated to the emit context.
 	assert.Contains(t, local.seenUserIDs, "U1")
+}
+
+func TestDispatch_ForwardsEnvelopeEventToEveryTarget(t *testing.T) {
+	local := &fakeLocalDispatcher{present: map[routing.SocketID]bool{"s1": true, "s2": true}}
+	uc := newDispatch(local, newMemDedup(), &fakeMiss{})
+
+	uc.Handle(context.Background(), port.InboxEnvelope{
+		MessageID: "m1", Payload: []byte("x"), Event: "CHAT_JOIN_ACK",
+		Targets: []port.InboxTarget{{SocketID: "s1", UserID: "U1"}, {SocketID: "s2", UserID: "U2"}},
+	})
+	assert.Equal(t, []string{"CHAT_JOIN_ACK", "CHAT_JOIN_ACK"}, local.seenEvents)
+}
+
+func TestDispatch_LegacyEnvelopeForwardsEmptyEvent(t *testing.T) {
+	local := &fakeLocalDispatcher{present: map[routing.SocketID]bool{"s1": true}}
+	uc := newDispatch(local, newMemDedup(), &fakeMiss{})
+
+	uc.Handle(context.Background(), port.InboxEnvelope{
+		MessageID: "m1", Payload: []byte("x"),
+		Targets: []port.InboxTarget{{SocketID: "s1", UserID: "U1"}},
+	})
+	assert.Equal(t, []string{""}, local.seenEvents, "empty name lets the local dispatcher fall back")
 }
 
 func TestDispatch_DedupPreventsDoubleEmit(t *testing.T) {

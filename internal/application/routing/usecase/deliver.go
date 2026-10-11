@@ -62,6 +62,7 @@ func (uc *DeliverMessage) Route(ctx context.Context, m routing.OutboundMessage) 
 			Targets:   targets,
 			Payload:   m.Payload,
 			TraceID:   m.TraceID,
+			Event:     m.Event,
 		}
 		receivers, perr := uc.publisher.PublishToNode(ctx, b.NodeID, b.Shard, env)
 		if perr != nil || receivers == 0 {

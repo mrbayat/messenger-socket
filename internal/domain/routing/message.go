@@ -24,6 +24,10 @@ type OutboundMessage struct {
 	Recipients []Recipient
 	CreatedAt  time.Time
 	TraceID    string
+	// Event is the logical event name inside Payload, used only to label
+	// delivery telemetry. Empty means unknown: the destination derives it
+	// from Payload.
+	Event string
 }
 
 // Validate enforces the minimum contract for routing.

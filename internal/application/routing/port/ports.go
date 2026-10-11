@@ -75,6 +75,9 @@ type InboxEnvelope struct {
 	Targets   []InboxTarget
 	Payload   []byte
 	TraceID   string
+	// Event is the logical event name inside Payload (telemetry only).
+	// Empty when the sender did not know it, e.g. an older node.
+	Event string
 }
 
 // RoutingPublisher publishes one envelope to a single destination node inbox
@@ -108,8 +111,9 @@ type NodeDispatcher interface {
 
 // LocalSocketDispatcher emits to a LOCAL socket by id (never cross-node).
 // found=false means the socket is not on this node (report SocketGone).
+// eventName labels delivery telemetry; empty means derive it from payload.
 type LocalSocketDispatcher interface {
-	EmitLocal(ctx context.Context, socketID routing.SocketID, payload []byte) (found bool, err error)
+	EmitLocal(ctx context.Context, socketID routing.SocketID, eventName string, payload []byte) (found bool, err error)
 }
 
 // HeartbeatManager renews the node lease and refreshes per-session TTLs in

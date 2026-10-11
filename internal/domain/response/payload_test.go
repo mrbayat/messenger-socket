@@ -56,6 +56,13 @@ func TestResponsePayloadNilPointerDataOmitted(t *testing.T) {
 	assert.NotContains(t, string(raw), `"data"`)
 }
 
+func TestResponsePayloadEventName(t *testing.T) {
+	p := ResponsePayload[int]{Event: "CALL_RINGING", Status: StatusSuccess, Data: 1}
+	assert.Equal(t, "CALL_RINGING", p.EventName())
+	assert.Equal(t, "CALL_RINGING", (&p).EventName())
+	assert.Equal(t, "", ResponsePayload[int]{}.EventName())
+}
+
 func TestResponsePayloadEmptyStructData(t *testing.T) {
 	p := ResponsePayload[struct{}]{
 		Event:  "HEARTBEAT_ACK",

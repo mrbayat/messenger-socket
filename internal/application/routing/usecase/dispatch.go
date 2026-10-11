@@ -43,7 +43,7 @@ func (uc *DispatchInbound) Handle(ctx context.Context, env port.InboxEnvelope) {
 		}
 		start := uc.clock.Now()
 		emitCtx := port.ContextWithDeliveryUserID(ctx, tg.UserID.String())
-		found, err := uc.local.EmitLocal(emitCtx, tg.SocketID, env.Payload)
+		found, err := uc.local.EmitLocal(emitCtx, tg.SocketID, env.Event, env.Payload)
 		uc.metrics.ObserveLocalEmitLatency(uc.clock.Now().Sub(start))
 		if err != nil {
 			uc.log.Warn("routing: local emit error", "socket_id", tg.SocketID.String(), "err", err)

@@ -12,3 +12,7 @@ type ResponsePayload[T any] struct {
 	Status StatusType `json:"status"`
 	Data   T          `json:"data,omitempty"`
 }
+
+// EventName returns the logical event name carried in the envelope, so
+// delivery code can label telemetry without re-parsing the encoded frame.
+func (p ResponsePayload[T]) EventName() string { return p.Event }

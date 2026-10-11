@@ -12,6 +12,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	appresponse "socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/response"
 	"socket-gateway-service/internal/domain/routing"
 )
 
@@ -34,8 +37,9 @@ func (f *fakeRouter) Route(_ context.Context, m routing.OutboundMessage) (routin
 }
 
 type recordedLocal struct {
-	socketID routing.SocketID
-	payload  []byte
+	socketID  routing.SocketID
+	eventName string
+	payload   []byte
 }
 
 type fakeLocal struct {
@@ -45,9 +49,9 @@ type fakeLocal struct {
 	err   error
 }
 
-func (f *fakeLocal) EmitLocal(_ context.Context, socketID routing.SocketID, payload []byte) (bool, error) {
+func (f *fakeLocal) EmitLocal(_ context.Context, socketID routing.SocketID, eventName string, payload []byte) (bool, error) {
 	f.mu.Lock()
-	f.calls = append(f.calls, recordedLocal{socketID, append([]byte(nil), payload...)})
+	f.calls = append(f.calls, recordedLocal{socketID, eventName, append([]byte(nil), payload...)})
 	f.mu.Unlock()
 	return f.found, f.err
 }
@@ -261,6 +265,106 @@ func TestRoute_MessageIDsAreUniquePerCall(t *testing.T) {
 	require.NoError(t, f.RouteToUser(context.Background(), "U2", "b"))
 	require.Len(t, router.calls, 2)
 	assert.NotEqual(t, router.calls[0].MessageID, router.calls[1].MessageID)
+}
+
+// ---------------------------------------------------------------------------
+// Event name propagation
+// ---------------------------------------------------------------------------
+
+type ackEnvelope struct {
+	Event string `json:"event"`
+	Data  any    `json:"data"`
+}
+
+type namedEnvelope struct {
+	Event string `json:"event"`
+	Note  string `json:"note"`
+}
+
+func (n namedEnvelope) EventName() string { return n.Event }
+
+func TestMarshalPayload_EventName(t *testing.T) {
+	typed := appresponse.Success("CHAT_JOIN_ACK", map[string]int{"n": 1})
+	typedJSON, err := json.Marshal(typed)
+	require.NoError(t, err)
+
+	cases := []struct {
+		name      string
+		payload   any
+		wantBytes string
+		wantEvent string
+	}{
+		{"typed ResponsePayload", typed, string(typedJSON), "CHAT_JOIN_ACK"},
+		{"typed pointer", &typed, string(typedJSON), "CHAT_JOIN_ACK"},
+		{"typed empty event falls back to channel", response.ResponsePayload[struct{}]{Status: response.StatusSuccess},
+			`{"event":"","status":"success","data":{}}`, event.MessageChannel},
+		{"nil typed pointer", (*response.ResponsePayload[int])(nil), `null`, event.MessageChannel},
+		{"custom EventName struct", namedEnvelope{Event: "CUSTOM", Note: "x"}, `{"event":"CUSTOM","note":"x"}`, "CUSTOM"},
+		{"bytes", []byte(`{"event":"RAW_BYTES","x":1}`), `{"event":"RAW_BYTES","x":1}`, "RAW_BYTES"},
+		{"raw message", json.RawMessage(`{"event":"RAW_MSG"}`), `{"event":"RAW_MSG"}`, "RAW_MSG"},
+		{"custom struct without EventName", ackEnvelope{Event: "SEEN_ACK", Data: 1}, `{"event":"SEEN_ACK","data":1}`, "SEEN_ACK"},
+		{"malformed bytes", []byte(`{"event":`), `{"event":`, event.MessageChannel},
+		{"missing event", map[string]int{"n": 1}, `{"n":1}`, event.MessageChannel},
+		{"empty event", []byte(`{"event":""}`), `{"event":""}`, event.MessageChannel},
+		{"non-object", "plain", `"plain"`, event.MessageChannel},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, name, err := marshalPayload(tc.payload)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantBytes, string(raw))
+			assert.Equal(t, tc.wantEvent, name)
+		})
+	}
+}
+
+func TestMarshalPayload_TypedBytesMatchPlainMarshal(t *testing.T) {
+	p := appresponse.Success("X", map[string]string{"k": "v"})
+	want, err := json.Marshal(p)
+	require.NoError(t, err)
+	raw, _, err := marshalPayload(p)
+	require.NoError(t, err)
+	assert.Equal(t, want, raw, "EventName must not change the encoded frame")
+}
+
+func TestMarshalPayload_BytesStayZeroCopy(t *testing.T) {
+	in := []byte(`{"event":"A"}`)
+	raw, _, err := marshalPayload(in)
+	require.NoError(t, err)
+	assert.Same(t, &in[0], &raw[0])
+}
+
+func TestEmitLocal_ForwardsEventName(t *testing.T) {
+	local := &fakeLocal{found: true}
+	f := newFacade(&fakeRouter{}, local)
+
+	require.NoError(t, f.EmitLocal(context.Background(), "s", appresponse.SuccessEmpty("HEARTBEAT_ACK")))
+	require.NoError(t, f.EmitLocal(context.Background(), "s", ackEnvelope{Event: "SEEN_ACK"}))
+	require.Len(t, local.calls, 2)
+	assert.Equal(t, "HEARTBEAT_ACK", local.calls[0].eventName)
+	assert.Equal(t, "SEEN_ACK", local.calls[1].eventName)
+}
+
+func TestRouteToUser_SetsEventName(t *testing.T) {
+	router := &fakeRouter{}
+	f := newFacade(router, &fakeLocal{})
+
+	require.NoError(t, f.RouteToUser(context.Background(), "U1", appresponse.Success("DIRECT_MESSAGE_SENT", 1)))
+	require.NoError(t, f.RouteToUser(context.Background(), "U1", map[string]int{"n": 1}))
+	require.Len(t, router.calls, 2)
+	assert.Equal(t, "DIRECT_MESSAGE_SENT", router.calls[0].Event)
+	assert.Equal(t, event.MessageChannel, router.calls[1].Event)
+}
+
+func TestRoute_PassthroughKeepsCallerEvent(t *testing.T) {
+	router := &fakeRouter{}
+	f := newFacade(router, &fakeLocal{})
+
+	_, err := f.Route(context.Background(), routing.OutboundMessage{
+		MessageID: "m", Payload: []byte("raw"), Recipients: []routing.Recipient{{UserID: "U"}},
+	})
+	require.NoError(t, err)
+	assert.Empty(t, router.calls[0].Event, "escape hatch leaves the name to the destination fallback")
 }
 
 func TestNewWithSystemClock_StampsCreatedAt(t *testing.T) {
