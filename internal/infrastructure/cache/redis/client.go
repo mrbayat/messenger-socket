@@ -60,6 +60,10 @@ func New(ctx context.Context, cfg config.RedisConfig) (*Client, func(), error) {
 	return c, func() { _ = c.Close() }, nil
 }
 
+// Wrap adapts an already-configured go-redis client (for example one
+// carrying test hooks). The caller owns its options and instrumentation.
+func Wrap(inner *redis.Client) *Client { return &Client{inner: inner} }
+
 // HealthCheck pings the server, honouring ctx for cancellation.
 func (c *Client) HealthCheck(ctx context.Context) error {
 	if c.inner == nil {
@@ -251,11 +255,35 @@ func (c *Client) MGet(ctx context.Context, keys []string) ([][]byte, error) {
 	if len(keys) == 0 {
 		return nil, nil
 	}
-	vals, err := c.inner.MGet(ctx, keys...).Result()
-	if err != nil {
+	if len(keys) <= mgetChunk {
+		vals, err := c.inner.MGet(ctx, keys...).Result()
+		if err != nil {
+			return nil, err
+		}
+		out := make([][]byte, len(keys))
+		fillMGet(out, vals)
+		return out, nil
+	}
+	pipe := c.inner.Pipeline()
+	cmds := make([]*redis.SliceCmd, 0, (len(keys)+mgetChunk-1)/mgetChunk)
+	for lo := 0; lo < len(keys); lo += mgetChunk {
+		cmds = append(cmds, pipe.MGet(ctx, keys[lo:min(lo+mgetChunk, len(keys))]...))
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
 		return nil, err
 	}
-	out := make([][]byte, len(vals))
+	out := make([][]byte, len(keys))
+	for i, cmd := range cmds {
+		fillMGet(out[i*mgetChunk:], cmd.Val())
+	}
+	return out, nil
+}
+
+// mgetChunk caps the keys per MGET command so one huge reply cannot
+// monopolise the server; larger lookups pipeline several MGETs.
+const mgetChunk = 512
+
+func fillMGet(out [][]byte, vals []any) {
 	for i, v := range vals {
 		switch typed := v.(type) {
 		case nil:
@@ -266,7 +294,6 @@ func (c *Client) MGet(ctx context.Context, keys []string) ([][]byte, error) {
 			out[i] = typed
 		}
 	}
-	return out, nil
 }
 
 // SMembersBatch reads every set in keys via a single pipelined
@@ -577,6 +604,37 @@ func (c *Client) EvalInt64s(ctx context.Context, script string, keys []string, a
 		out[i] = n
 	}
 	return out, nil
+}
+
+// EvalBatch pipelines one EVAL per call into a single round-trip.
+// Per-call nil-bulk replies normalise to 0; the first per-call error is
+// returned with the remaining results still filled in.
+func (c *Client) EvalBatch(ctx context.Context, script string, calls []port.EvalCall) ([]int64, error) {
+	if c.inner == nil {
+		return nil, ErrClientClosed
+	}
+	if len(calls) == 0 {
+		return nil, nil
+	}
+	pipe := c.inner.Pipeline()
+	cmds := make([]*redis.Cmd, len(calls))
+	for i, call := range calls {
+		cmds[i] = pipe.Eval(ctx, script, call.Keys, call.Args...)
+	}
+	_, _ = pipe.Exec(ctx) // per-command errors are inspected below
+	out := make([]int64, len(calls))
+	var firstErr error
+	for i, cmd := range cmds {
+		n, err := cmd.Int64()
+		switch {
+		case err == nil:
+			out[i] = n
+		case errors.Is(err, redis.Nil):
+		case firstErr == nil:
+			firstErr = err
+		}
+	}
+	return out, firstErr
 }
 
 // Close releases pooled connections. Safe to call multiple times.

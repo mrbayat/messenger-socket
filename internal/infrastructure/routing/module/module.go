@@ -73,7 +73,7 @@ func New(
 		return nil, nil, err
 	}
 
-	registry := dragonfly.NewRegistry(cache)
+	registry := dragonfly.NewRegistry(cache, log)
 	candidateTTL := rcfg.ReapGrace + 5*rcfg.ReapScan
 	leaseStore := dragonfly.NewLeaseStore(cache, time.Now, candidateTTL)
 
@@ -113,7 +113,7 @@ func New(
 		Heartbeat:  hb,
 		Metrics:    metrics,
 		dispatcher: nodeDispatcher,
-		closeFns:   []func(){closeTransport},
+		closeFns:   []func(){closeTransport, registry.Close},
 	}
 	cleanup := func() {
 		for _, fn := range m.closeFns {

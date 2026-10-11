@@ -110,7 +110,8 @@ type Cache interface {
 	// MGet reads multiple keys in a single network round-trip
 	// (Redis MGET). The result is positional: out[i] is the value at
 	// keys[i], or nil for a missing key. Empty keys input returns
-	// nil, nil.
+	// nil, nil. Large key lists may be split into several MGETs, all
+	// sent in that same round-trip.
 	//
 	// Use this over SMembersBatch when the values are scalar bytes
 	// (JSON blobs, counters, etc.) rather than SETs.
@@ -216,6 +217,16 @@ type Cache interface {
 	// A non-array reply, or a non-integer element, is a typed error.
 	EvalInt64s(ctx context.Context, script string, keys []string, args []any) ([]int64, error)
 
+	// EvalBatch runs the same Lua script once per call in a single
+	// pipelined round-trip. Each script run is atomic on its own; the
+	// batch as a whole is NOT a transaction. The result is positional:
+	// out[i] is calls[i]'s numeric reply (nil-bulk normalised to 0).
+	// If any call fails, the first error is returned alongside the
+	// results of the calls that succeeded. Empty calls returns nil, nil.
+	//
+	// Implementations must NOT issue one round-trip per call.
+	EvalBatch(ctx context.Context, script string, calls []EvalCall) ([]int64, error)
+
 	// Exists reports whether key is present in the cache, agnostic to
 	// the value's underlying type (STRING, SET, HASH, …). Maps to the
 	// Redis EXISTS command. Returns (false, nil) on a clean miss;
@@ -255,4 +266,10 @@ type Cache interface {
 type SAddItem struct {
 	Key     string
 	Members []string
+}
+
+// EvalCall binds one EvalBatch script run: Keys to KEYS[], Args to ARGV[].
+type EvalCall struct {
+	Keys []string
+	Args []any
 }

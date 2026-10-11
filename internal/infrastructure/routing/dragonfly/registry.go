@@ -18,11 +18,23 @@ import (
 // Registry implements port.ConnectionRegistry. Safe for concurrent use (the
 // underlying Cache client is).
 type Registry struct {
-	cache appport.Cache
+	cache  appport.Cache
+	pruner *pruner
 }
 
-// NewRegistry wires the registry over the shared Cache client.
-func NewRegistry(cache appport.Cache) *Registry { return &Registry{cache: cache} }
+// NewRegistry wires the registry over the shared Cache client and starts
+// its background pruner; call Close on shutdown.
+func NewRegistry(cache appport.Cache, log port.Logger) *Registry {
+	return newRegistryWith(cache, log, defaultPruneConfig)
+}
+
+func newRegistryWith(cache appport.Cache, log port.Logger, cfg pruneConfig) *Registry {
+	return &Registry{cache: cache, pruner: newPruner(cache, log, cfg)}
+}
+
+// Close flushes pending prunes and stops the pruner. Call it before the
+// Cache client is closed.
+func (r *Registry) Close() { r.pruner.Close() }
 
 var _ port.ConnectionRegistry = (*Registry)(nil)
 
@@ -86,8 +98,11 @@ func (r *Registry) SessionsOfNode(ctx context.Context, n routing.NodeID) ([]rout
 	return out, nil
 }
 
-// LookupByUsers resolves live sessions for many users and MANDATORY-prunes
-// dead index members (atomic prune_member.lua). This is the routing hot path.
+// LookupByUsers resolves live sessions for many users in two round-trips
+// (pipelined SMEMBERS, then one MGET over every member) regardless of how
+// many users are asked for. Dead index members are skipped and handed to
+// the background pruner (prune_member.lua); the user SETs carry no TTL, so
+// that prune is what keeps them bounded. This is the routing hot path.
 func (r *Registry) LookupByUsers(ctx context.Context, users []routing.UserID) (map[routing.UserID][]routing.Session, error) {
 	out := make(map[routing.UserID][]routing.Session, len(users))
 	if len(users) == 0 {
@@ -113,38 +128,43 @@ func (r *Registry) LookupByUsers(ctx context.Context, users []routing.UserID) (m
 		return nil, fmt.Errorf("dragonfly lookup: smembers: %w", err)
 	}
 
-	for i, u := range uniq {
-		socketIDs := memberSets[i]
-		if len(socketIDs) == 0 {
-			continue
+	total := 0
+	for _, members := range memberSets {
+		total += len(members)
+	}
+	if total == 0 {
+		return out, nil
+	}
+	sessKeys := make([]string, 0, total)
+	for _, members := range memberSets {
+		for _, sid := range members {
+			sessKeys = append(sessKeys, sessKey(routing.SocketID(sid)))
 		}
-		sessKeys := make([]string, len(socketIDs))
-		for j, sid := range socketIDs {
-			sessKeys[j] = sessKey(routing.SocketID(sid))
-		}
-		vals, err := r.cache.MGet(ctx, sessKeys)
-		if err != nil {
-			return nil, fmt.Errorf("dragonfly lookup: mget: %w", err)
-		}
-		live := make([]routing.Session, 0, len(vals))
-		for j, v := range vals {
+	}
+	vals, err := r.cache.MGet(ctx, sessKeys)
+	if err != nil {
+		return nil, fmt.Errorf("dragonfly lookup: mget: %w", err)
+	}
+
+	var dead []pruneTarget
+	k := 0
+	for i, members := range memberSets {
+		u := uniq[i]
+		for _, sid := range members {
+			v := vals[k]
+			k++
 			if v == nil {
-				// MANDATORY atomic prune of the dead member.
-				sid := routing.SocketID(socketIDs[j])
-				_, _ = r.cache.Eval(ctx, pruneMemberScript,
-					[]string{sessKey(sid), userKey(u)}, []any{string(sid)})
+				dead = append(dead, pruneTarget{user: u, socket: routing.SocketID(sid)})
 				continue
 			}
 			s, derr := decodeRecord(v)
 			if derr != nil {
 				continue // skip corrupt record; TTL reclaims
 			}
-			live = append(live, s)
-		}
-		if len(live) > 0 {
-			out[u] = live
+			out[u] = append(out[u], s)
 		}
 	}
+	r.pruner.enqueue(dead)
 	return out, nil
 }
 
