@@ -84,6 +84,35 @@ func TestEmitLocal_ClientFrameUnchangedAndSpanNamed(t *testing.T) {
 	}
 }
 
+func TestEmitLocal_ForwardsAnyJSONValueVerbatim(t *testing.T) {
+	for _, p := range []string{
+		`{"event":"DIRECT_MESSAGE_SENT","data":{"text":"سلام دنیا ✓ 👋","q":"a\"b\\n"}}`,
+		`[1,"دو",{"x":[true,null]}]`,
+		`"پیام"`,
+		`-12.5`,
+		`true`,
+		`null`,
+	} {
+		t.Run(p, func(t *testing.T) {
+			h := newHarness(t)
+			c := h.connect(t)
+			found, err := New(h.io).EmitLocal(context.Background(), c.sid, "", []byte(p))
+			require.NoError(t, err)
+			require.True(t, found)
+
+			var got string
+			require.True(t, c.await(func(f string) bool {
+				if strings.HasPrefix(f, "42") {
+					got = f
+					return true
+				}
+				return false
+			}), "client never received the frame")
+			assert.Equal(t, `42["`+event.MessageChannel+`",`+p+`]`, got, "raw JSON, not a quoted or base64 string")
+		})
+	}
+}
+
 func TestEmitLocal_UnknownSocketNotFound(t *testing.T) {
 	rec := recordSpans(t)
 	d := New(newHarness(t).io)

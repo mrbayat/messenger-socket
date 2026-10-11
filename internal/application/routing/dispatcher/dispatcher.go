@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -144,8 +145,12 @@ func (f *Facade) RouteToDevice(ctx context.Context, userID, deviceID string, pay
 	return nil
 }
 
-// Route delegates to the underlying MessageRouter unchanged.
+// Route delegates to the underlying MessageRouter unchanged. msg.Payload
+// must be valid JSON.
 func (f *Facade) Route(ctx context.Context, msg routing.OutboundMessage) (routing.DeliveryOutcome, error) {
+	if !json.Valid(msg.Payload) {
+		return routing.DeliveryOutcome{}, fmt.Errorf("dispatcher: route: %w", errInvalidJSON)
+	}
 	return f.router.Route(ctx, msg)
 }
 
@@ -175,9 +180,12 @@ type eventNamer interface {
 	EventName() string
 }
 
+var errInvalidJSON = errors.New("payload is not valid JSON")
+
 // marshalPayload encodes any → []byte and resolves the event name that
 // labels delivery telemetry. []byte and json.RawMessage pass through
-// unchanged so callers that already serialized stay zero-copy. Payloads
+// unchanged so callers that already serialized stay zero-copy; they must be
+// valid JSON because the inter-node envelope embeds them verbatim. Payloads
 // that cannot name themselves are decoded once here, per message, instead
 // of once per target socket at the destination.
 func marshalPayload(payload any) ([]byte, string, error) {
@@ -185,8 +193,14 @@ func marshalPayload(payload any) ([]byte, string, error) {
 	case nil:
 		return nil, "", fmt.Errorf("nil payload")
 	case []byte:
+		if !json.Valid(v) {
+			return nil, "", errInvalidJSON
+		}
 		return v, event.NameFromPayload(v), nil
 	case json.RawMessage:
+		if !json.Valid(v) {
+			return nil, "", errInvalidJSON
+		}
 		return []byte(v), event.NameFromPayload(v), nil
 	case eventNamer:
 		raw, err := json.Marshal(v)

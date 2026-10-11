@@ -247,7 +247,7 @@ func TestRoute_PassthroughDoesNotMutate(t *testing.T) {
 
 	msg := routing.OutboundMessage{
 		MessageID:  "caller-id",
-		Payload:    []byte("raw"),
+		Payload:    []byte(`"raw"`),
 		Recipients: []routing.Recipient{{UserID: "U"}},
 	}
 	out, err := f.Route(context.Background(), msg)
@@ -303,7 +303,11 @@ func TestMarshalPayload_EventName(t *testing.T) {
 		{"bytes", []byte(`{"event":"RAW_BYTES","x":1}`), `{"event":"RAW_BYTES","x":1}`, "RAW_BYTES"},
 		{"raw message", json.RawMessage(`{"event":"RAW_MSG"}`), `{"event":"RAW_MSG"}`, "RAW_MSG"},
 		{"custom struct without EventName", ackEnvelope{Event: "SEEN_ACK", Data: 1}, `{"event":"SEEN_ACK","data":1}`, "SEEN_ACK"},
-		{"malformed bytes", []byte(`{"event":`), `{"event":`, event.MessageChannel},
+		{"array bytes", []byte(`[1,{"event":"X"}]`), `[1,{"event":"X"}]`, event.MessageChannel},
+		{"string bytes", []byte(`"سلام"`), `"سلام"`, event.MessageChannel},
+		{"number bytes", json.RawMessage(`-1.5e3`), `-1.5e3`, event.MessageChannel},
+		{"bool bytes", []byte(`true`), `true`, event.MessageChannel},
+		{"null bytes", json.RawMessage(`null`), `null`, event.MessageChannel},
 		{"missing event", map[string]int{"n": 1}, `{"n":1}`, event.MessageChannel},
 		{"empty event", []byte(`{"event":""}`), `{"event":""}`, event.MessageChannel},
 		{"non-object", "plain", `"plain"`, event.MessageChannel},
@@ -361,7 +365,7 @@ func TestRoute_PassthroughKeepsCallerEvent(t *testing.T) {
 	f := newFacade(router, &fakeLocal{})
 
 	_, err := f.Route(context.Background(), routing.OutboundMessage{
-		MessageID: "m", Payload: []byte("raw"), Recipients: []routing.Recipient{{UserID: "U"}},
+		MessageID: "m", Payload: []byte(`"raw"`), Recipients: []routing.Recipient{{UserID: "U"}},
 	})
 	require.NoError(t, err)
 	assert.Empty(t, router.calls[0].Event, "escape hatch leaves the name to the destination fallback")
@@ -374,4 +378,32 @@ func TestNewWithSystemClock_StampsCreatedAt(t *testing.T) {
 	require.NoError(t, f.RouteToUser(context.Background(), "U1", "x"))
 	require.Len(t, router.calls, 1)
 	assert.False(t, router.calls[0].CreatedAt.Before(before))
+}
+
+func TestMarshalPayload_RejectsInvalidPreSerializedJSON(t *testing.T) {
+	for _, p := range []any{
+		[]byte(`{"event":`), []byte("raw"), []byte{}, json.RawMessage(`{"a":1}x`), json.RawMessage(nil),
+	} {
+		_, _, err := marshalPayload(p)
+		require.ErrorIs(t, err, errInvalidJSON, "%q", p)
+	}
+}
+
+func TestInvalidPreSerializedPayloadIsRejectedAtTheSender(t *testing.T) {
+	router := &fakeRouter{}
+	local := &fakeLocal{found: true}
+	f := newFacade(router, local)
+	ctx := context.Background()
+	bad := []byte(`{"event":"X"`)
+
+	require.ErrorIs(t, f.RouteToUser(ctx, "U1", bad), errInvalidJSON)
+	require.ErrorIs(t, f.RouteToUsers(ctx, []string{"U1"}, json.RawMessage(bad)), errInvalidJSON)
+	require.ErrorIs(t, f.RouteToDevice(ctx, "U1", "D1", bad), errInvalidJSON)
+	require.ErrorIs(t, f.EmitLocal(ctx, "s", bad), errInvalidJSON)
+	_, err := f.Route(ctx, routing.OutboundMessage{
+		MessageID: "m", Payload: bad, Recipients: []routing.Recipient{{UserID: "U"}},
+	})
+	require.ErrorIs(t, err, errInvalidJSON)
+	assert.Empty(t, router.calls, "nothing routed")
+	assert.Empty(t, local.calls, "nothing emitted")
 }
