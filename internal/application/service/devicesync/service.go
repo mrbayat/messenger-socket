@@ -70,6 +70,10 @@ func NewService(
 //     up-to-date device never receives an empty DEVICE_EVENT_BATCH
 //     at IDENTIFY).
 //
+//   - page whose rows were all skipped (Events empty, Skipped > 0)
+//     → still a replay: emit the empty batch so the client gets the
+//     advanced nextSeq and, on hasMore, keeps paging.
+//
 //   - non-empty page → emit it as the first DEVICE_EVENT_BATCH.
 //     The client drives later pages via DEVICE_SYNC_NEXT. Realtime
 //     dispatches during replay are delivered directly (not buffered).
@@ -84,7 +88,7 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 		return nil
 	}
 
-	if len(batch.Events) == 0 {
+	if len(batch.Events) == 0 && batch.Skipped == 0 {
 		slog.Info("devicesync: no replay required",
 			"category", "DEVICE_SYNC",
 			"deviceId", deviceID,
@@ -98,6 +102,7 @@ func (s *Service) OnIdentify(ctx context.Context, socketID, deviceID string, las
 		"deviceId", deviceID,
 		"lastDeviceEventSeq", lastDeviceEventSeq,
 		"count", len(batch.Events),
+		"skipped", batch.Skipped,
 	)
 	s.emitBatch(ctx, socketID, deviceID, lastDeviceEventSeq, batch)
 	return nil

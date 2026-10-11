@@ -137,6 +137,73 @@ func TestOnIdentify_PageWithEvents_EmitsOneBatch(t *testing.T) {
 	assert.Equal(t, want, disp.emits[0].payload)
 }
 
+func TestOnIdentify_AllRowsSkipped_EmitsEmptyBatchToKeepPaging(t *testing.T) {
+	bad := storedRow(8)
+	bad.EventType = "NOT_REGISTERED"
+	worse := storedRow(9)
+	worse.EventType = "NOT_REGISTERED"
+	store := &fakeStore{result: port.LoadBatchResult{
+		Events:  []deviceeventstore.Entity{bad, worse},
+		NextSeq: 9,
+		HasMore: true,
+	}}
+	svc, disp := newService(t, store)
+
+	require.NoError(t, svc.OnIdentify(context.Background(), testSocketID, testDeviceID, 7))
+
+	require.Len(t, disp.emits, 1, "a page of only skipped rows is still a replay")
+	want := response.Success(event.DeviceEventBatch, devicesync.DeviceEventBatchData{
+		Events:  []any{},
+		NextSeq: 9,
+		HasMore: true,
+	})
+	assert.Equal(t, want, disp.emits[0].payload)
+}
+
+func TestOnIdentify_AllRowsSkippedLastPage_EmitsEmptyBatch(t *testing.T) {
+	bad := storedRow(8)
+	bad.EventType = "NOT_REGISTERED"
+	store := &fakeStore{result: port.LoadBatchResult{
+		Events:  []deviceeventstore.Entity{bad},
+		NextSeq: 8,
+	}}
+	svc, disp := newService(t, store)
+
+	require.NoError(t, svc.OnIdentify(context.Background(), testSocketID, testDeviceID, 7))
+
+	require.Len(t, disp.emits, 1, "client must still learn the advanced cursor")
+	want := response.Success(event.DeviceEventBatch, devicesync.DeviceEventBatchData{
+		Events:  []any{},
+		NextSeq: 8,
+		HasMore: false,
+	})
+	assert.Equal(t, want, disp.emits[0].payload)
+}
+
+func TestOnIdentify_BadRowAmongValid_EmitsValidOnly(t *testing.T) {
+	bad := storedRow(9)
+	bad.EventType = "NOT_REGISTERED"
+	store := &fakeStore{result: port.LoadBatchResult{
+		Events:  []deviceeventstore.Entity{storedRow(8), bad, storedRow(10)},
+		NextSeq: 10,
+		HasMore: true,
+	}}
+	svc, disp := newService(t, store)
+
+	require.NoError(t, svc.OnIdentify(context.Background(), testSocketID, testDeviceID, 7))
+
+	require.Len(t, disp.emits, 1)
+	want := response.Success(event.DeviceEventBatch, devicesync.DeviceEventBatchData{
+		Events: []any{
+			map[string]any{"seq": int64(8), "payload": "p"},
+			map[string]any{"seq": int64(10), "payload": "p"},
+		},
+		NextSeq: 10,
+		HasMore: true,
+	})
+	assert.Equal(t, want, disp.emits[0].payload)
+}
+
 func TestOnIdentify_StoreError_EmitsInternalServerError(t *testing.T) {
 	store := &fakeStore{err: errors.New("store down")}
 	svc, disp := newService(t, store)

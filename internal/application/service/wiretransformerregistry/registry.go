@@ -26,9 +26,8 @@
 //   - One Mapping per EventType. Duplicate registrations are a
 //     programmer error and fail-fast at bootstrap.
 //   - Every event_type that the dispatcher could persist MUST be
-//     registered. Replay throws on lookup miss (correctness >
-//     silent skip — a missed event would create a gap the client
-//     can never reconcile).
+//     registered. Replay logs and skips a row on lookup miss, so
+//     an unregistered type is a delivery gap the client never sees.
 //   - The Transformer MUST be the SAME function realtime uses
 //     (identity, not equivalent). This is how replay events look
 //     indistinguishable from realtime to client code.
@@ -119,10 +118,8 @@ func (r *Registry) Register(m Mapping) error {
 }
 
 // Get returns the Mapping for an EventType. ok=false when the
-// event_type is unknown to the registry — callers (replay)
-// translate this to a fail-fast error to preserve replay
-// correctness (silent skip would create a gap the client can't
-// reconcile).
+// event_type is unknown to the registry — replay logs the row as a
+// registry_miss and skips it.
 func (r *Registry) Get(eventType deviceevent.EventType) (Mapping, bool) {
 	m, ok := r.byEventType[eventType]
 	return m, ok

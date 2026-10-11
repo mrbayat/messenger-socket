@@ -665,6 +665,9 @@ with the same three fields `{ deviceEventSeq, senderDeviceId, ciphertext }`
 - Each `events[]` item is a **full envelope**. Route it like realtime.
 - Next request: `lastDeviceEventSeq = nextSeq`.
 - Stop when `hasMore: false`.
+- `events` can be `[]` while `hasMore: true` (also as the batch right
+  after `IDENTIFY`): the server skipped stored events it could not
+  replay. Keep paging with `nextSeq`.
 - Realtime may arrive **in parallel** during sync — apply both; use
   `deviceEventSeq` to ignore duplicates.
 

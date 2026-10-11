@@ -11,9 +11,7 @@
 // Per-row pipeline:
 //
 //  1. Look up the row's event_type in the wire-transformer
-//     registry. Miss → fail-fast error (replay correctness
-//     requires completeness; silent skip would create a gap the
-//     client cannot reconcile).
+//     registry.
 //  2. Deserialize the BLOB payload via the registry's decoder into
 //     the concrete internal payload struct (the SAME struct
 //     realtime dispatch puts in the substrate envelope).
@@ -21,6 +19,13 @@
 //     fields + deserialized payload.
 //  4. Invoke the registry's transformer (the SAME function
 //     realtime uses) to produce the public wire payload.
+//
+// ERRORS: a row that fails steps 1, 2 or 4 (registry miss, decode
+// error, nil transformer output) is logged and skipped; the cursor
+// still advances past it. Such a row fails identically on every
+// retry, so failing the page would pin the device on it forever and
+// withhold every later event. A store / transport error fails the
+// whole batch, since it may be transient.
 //
 // PAGINATION: clients drive pagination by sending DEVICE_SYNC_NEXT
 // with their lastDeviceEventSeq. The server is stateless on
@@ -32,6 +37,7 @@ package devicereplay
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/wiretransformerregistry"
@@ -62,7 +68,19 @@ type Batch struct {
 	// sync completion — the caller flushes the buffer and
 	// transitions to NORMAL.
 	HasMore bool
+
+	// Skipped counts rows of this page dropped by a row-level
+	// conversion error. Internal only — never sent to the client.
+	// Events empty with Skipped > 0 means the page was not empty.
+	Skipped int
 }
+
+// Skip reasons logged for rows dropped from a replay page.
+const (
+	reasonRegistryMiss         = "registry_miss"
+	reasonDecodeError          = "decode_error"
+	reasonNilTransformerOutput = "nil_transformer_output"
+)
 
 // Service loads + projects replay batches.
 type Service struct {
@@ -88,12 +106,10 @@ func NewService(
 // SYNCING). Retry + circuit-breaker run on the connection
 // interceptors installed by the gRPC manager.
 //
-// Registry miss for any row: surfaced as a fail-fast error. This
-// is a programmer / deploy error (a code-vs-data mismatch where
-// an event_type lives in storage without a matching wire
-// transformer in the deployed binary). Replaying past such a row
-// would silently drop a delivery; better to surface and let the
-// operator triage.
+// Row-level conversion error (registry miss, decode error, nil
+// transformer output): the row is logged with its reason and
+// counted in Batch.Skipped; the rest of the page is still returned
+// and NextSeq still covers the skipped row.
 func (s *Service) LoadBatch(ctx context.Context, deviceID string, afterSeq int64) (Batch, error) {
 	result, err := s.store.LoadBatch(ctx, deviceID, afterSeq)
 	if err != nil {
@@ -101,15 +117,23 @@ func (s *Service) LoadBatch(ctx context.Context, deviceID string, afterSeq int64
 	}
 
 	events := make([]any, 0, len(result.Events))
+	skipped := 0
+	var maxRowSeq int64
 	for _, row := range result.Events {
-		wire, err := s.rowToWireEvent(row)
+		maxRowSeq = max(maxRowSeq, row.DeviceSeq)
+		wire, reason, err := s.rowToWireEvent(row)
 		if err != nil {
-			// Wrap with deviceID + the offending row's seq for
-			// triage; bubble up. The caller stays in SYNCING.
-			return Batch{}, fmt.Errorf(
-				"devicereplay: row %d for device %q: %w",
-				row.DeviceSeq, deviceID, err,
+			// Never log row.Payload: it carries message content.
+			slog.Error("devicereplay: skipping unreplayable row",
+				"category", "DEVICE_SYNC",
+				"deviceId", deviceID,
+				"deviceSeq", row.DeviceSeq,
+				"eventType", row.EventType,
+				"reason", reason,
+				"error", err.Error(),
 			)
+			skipped++
+			continue
 		}
 		events = append(events, wire)
 	}
@@ -122,28 +146,33 @@ func (s *Service) LoadBatch(ctx context.Context, deviceID string, afterSeq int64
 		// empty-tail contract).
 		nextSeq = afterSeq
 	}
+	if nextSeq < maxRowSeq {
+		// Upstream contract: NextSeq is the page's highest
+		// device_seq. A lower value would hand the client a cursor
+		// that re-reads rows already served (or skipped) here.
+		nextSeq = maxRowSeq
+	}
 
-	return Batch{Events: events, NextSeq: nextSeq, HasMore: result.HasMore}, nil
+	return Batch{Events: events, NextSeq: nextSeq, HasMore: result.HasMore, Skipped: skipped}, nil
 }
 
 // rowToWireEvent projects one stored row onto the realtime wire
 // shape using the registry-bound decoder + transformer for the
 // row's event_type.
 //
-// Returns an error on unknown event_type (programmer / deploy
-// error — registry was not populated for this type at bootstrap)
-// or on payload-deserialization failure (data corruption / format
-// drift). Both bubble up as fail-fast — replay correctness
-// requires completeness.
-func (s *Service) rowToWireEvent(row deviceeventstore.Entity) (any, error) {
+// On failure it also returns the skip reason: registry miss
+// (code-vs-data drift — the deployed binary has no transformer for
+// this event_type), decode error (data corruption / format drift),
+// or nil transformer output.
+func (s *Service) rowToWireEvent(row deviceeventstore.Entity) (any, string, error) {
 	mapping, ok := s.registry.Get(deviceevent.EventType(row.EventType))
 	if !ok {
-		return nil, fmt.Errorf("unknown event_type %q (registry miss; code-vs-data drift)", row.EventType)
+		return nil, reasonRegistryMiss, fmt.Errorf("unknown event_type %q (registry miss; code-vs-data drift)", row.EventType)
 	}
 
 	payload, err := mapping.DecodePayload(row.Payload)
 	if err != nil {
-		return nil, fmt.Errorf("payload decode for event_type %q: %w", row.EventType, err)
+		return nil, reasonDecodeError, fmt.Errorf("payload decode for event_type %q: %w", row.EventType, err)
 	}
 
 	// Reconstruct the substrate envelope from row fields + the
@@ -172,7 +201,7 @@ func (s *Service) rowToWireEvent(row deviceeventstore.Entity) (any, error) {
 		// fed it a freshly-decoded typed payload of the SAME
 		// shape realtime uses. Surface as an error so the
 		// operator can see the regression.
-		return nil, fmt.Errorf("transformer returned nil for event_type %q (type-assert mismatch?)", row.EventType)
+		return nil, reasonNilTransformerOutput, fmt.Errorf("transformer returned nil for event_type %q (type-assert mismatch?)", row.EventType)
 	}
-	return wire, nil
+	return wire, "", nil
 }
