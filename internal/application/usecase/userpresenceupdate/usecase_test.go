@@ -180,6 +180,22 @@ func TestPresenceUpdate_SuccessEmitsResolvedView(t *testing.T) {
 	assert.Equal(t, float64(2), pres["onlineDevices"])
 }
 
+func TestPresenceUpdate_SelfIsOnlineWithoutResolving(t *testing.T) {
+	h := newHarness(t)
+	h.resolver.resolveErr = errors.New("must not be asked") // would emit INTERNAL_SERVER_ERROR
+	h.withSession()
+
+	err := h.svc.Handle(context.Background(), testSocketID, Request{UserID: testUserID})
+	require.NoError(t, err)
+
+	assert.Empty(t, h.resolver.resolveCalls, "no resolver call for oneself")
+	assert.Equal(t, 0, h.errs.internal)
+	require.Len(t, h.dispatch.emitCalls, 1)
+	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
+	assert.Equal(t, testUserID, data["userId"])
+	assert.Equal(t, "ONLINE", data["presence"].(map[string]any)["status"])
+}
+
 func marshalJSON(t *testing.T, v any) map[string]any {
 	t.Helper()
 	raw, err := json.Marshal(v)

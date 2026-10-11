@@ -141,17 +141,36 @@ func (p *stubPresence) Subscribers(context.Context, string) ([]presencesubscribe
 	return nil, nil
 }
 
-// stubDevices provides a configurable device-list result.
+// stubDevices provides a configurable device-list result. When calls is
+// set, each query is recorded as "all:<user>" or "others:<user>:<excluded>".
 type stubDevices struct {
-	ids []string
-	err error
+	ids   []string
+	err   error
+	calls *[]string
 }
 
-func (s stubDevices) GetUserDeviceIDs(context.Context, string) ([]string, error) {
+func (s stubDevices) record(call string) {
+	if s.calls != nil {
+		*s.calls = append(*s.calls, call)
+	}
+}
+
+func (s stubDevices) GetUserDeviceIDs(_ context.Context, userID string) ([]string, error) {
+	s.record("all:" + userID)
 	return s.ids, s.err
 }
-func (s stubDevices) GetOtherUserDeviceIDs(context.Context, string, string) ([]string, error) {
-	return nil, nil
+func (s stubDevices) GetOtherUserDeviceIDs(_ context.Context, userID, excludedDeviceID string) ([]string, error) {
+	s.record("others:" + userID + ":" + excludedDeviceID)
+	if s.err != nil {
+		return nil, s.err
+	}
+	var out []string
+	for _, id := range s.ids {
+		if id != excludedDeviceID {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 func (s stubDevices) GetUserDevices(context.Context, string) ([]userdevice.UserDeviceInfo, error) {
 	return nil, nil
@@ -214,9 +233,11 @@ func newHarness(t *testing.T, devices stubDevices) *harness {
 	return &harness{svc, sessions, dispatch, async, errs, presence, privacy}
 }
 
-func (h *harness) withSession() {
+func (h *harness) withSession() { h.withSessionOf(testUserID) }
+
+func (h *harness) withSessionOf(userID string) {
 	h.sessions.Set(testSocketID, socketsession.UserSessionData{
-		UserID: testUserID, DeviceID: testDeviceID, Role: socketsession.RoleUserMobile,
+		UserID: userID, DeviceID: testDeviceID, Role: socketsession.RoleUserMobile,
 		Platform: socketsession.PlatformAndroid,
 	})
 }
@@ -279,6 +300,59 @@ func TestChatJoin_SuccessEmitsAckWithDevices(t *testing.T) {
 	assert.Equal(t, testReceiver, data["userId"])
 	assert.Equal(t, "DIRECT", data["chatType"])
 	assert.ElementsMatch(t, []any{"da", "db"}, data["devices"])
+}
+
+func TestChatJoin_OtherUserListsAllReceiverDevices(t *testing.T) {
+	var calls []string
+	h := newHarness(t, stubDevices{ids: []string{"da", testDeviceID}, calls: &calls})
+	h.withSession()
+
+	require.NoError(t, h.svc.Handle(context.Background(), testSocketID, validReq()))
+	assert.Equal(t, []string{"all:" + testReceiver}, calls)
+	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
+	assert.ElementsMatch(t, []any{"da", testDeviceID}, data["devices"])
+}
+
+func TestChatJoin_SelfChatExcludesRequestingDevice(t *testing.T) {
+	var calls []string
+	h := newHarness(t, stubDevices{ids: []string{testDeviceID, "tablet", "web"}, calls: &calls})
+	h.withSessionOf(testReceiver) // joins their own chat
+
+	require.NoError(t, h.svc.Handle(context.Background(), testSocketID, validReq()))
+	assert.Equal(t, []string{"others:" + testReceiver + ":" + testDeviceID}, calls, "never the unfiltered query")
+	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
+	assert.Equal(t, testReceiver, data["userId"])
+	assert.ElementsMatch(t, []any{"tablet", "web"}, data["devices"])
+}
+
+func TestChatJoin_SelfChatCanAlwaysViewLastSeen(t *testing.T) {
+	h := newHarness(t, stubDevices{ids: []string{"tablet"}})
+	h.privacy.err = errors.New("must not be asked") // would degrade to false
+	h.withSessionOf(testReceiver)                   // joins their own chat
+
+	require.NoError(t, h.svc.Handle(context.Background(), testSocketID, validReq()))
+	assert.Empty(t, h.privacy.calls, "no privacy lookup for oneself")
+	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
+	assert.Equal(t, true, data["canViewLastSeen"])
+}
+
+func TestChatJoin_SelfChatOnlyDeviceAcksEmptyList(t *testing.T) {
+	h := newHarness(t, stubDevices{ids: []string{testDeviceID}})
+	h.withSessionOf(testReceiver) // joins their own chat
+
+	require.NoError(t, h.svc.Handle(context.Background(), testSocketID, validReq()))
+	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
+	assert.Equal(t, []any{}, data["devices"])
+}
+
+func TestChatJoin_SelfChatDeviceFetchErrorDegradesToEmpty(t *testing.T) {
+	h := newHarness(t, stubDevices{ids: []string{"tablet"}, err: errors.New("redis down")})
+	h.withSessionOf(testReceiver) // joins their own chat
+
+	require.NoError(t, h.svc.Handle(context.Background(), testSocketID, validReq()))
+	require.Len(t, h.dispatch.emitCalls, 1)
+	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
+	assert.Equal(t, []any{}, data["devices"])
 }
 
 func TestChatJoin_SchedulesPresenceSubscribe(t *testing.T) {

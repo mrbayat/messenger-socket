@@ -146,7 +146,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// payload; the request can't return without it being resolved
 	// (or degraded to empty).
 	//
-	// GetUserDeviceIDs internally tolerates gRPC failure / zero-
+	// The device queries internally tolerate gRPC failure / zero-
 	// device user (resolves to []), so the only error path here is
 	// a Redis-transport failure. Treat that as best-effort —
 	// degrade to an empty list + log warn rather than failing the
@@ -163,11 +163,11 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		canViewLastSeen, privacyErr = s.privacy.CanViewLastSeen(ctx, session.UserID, req.ReceiverID)
+		canViewLastSeen, privacyErr = s.canViewLastSeen(ctx, session, req.ReceiverID)
 	}()
 	go func() {
 		defer wg.Done()
-		devices, devErr = s.userDevices.GetUserDeviceIDs(ctx, req.ReceiverID)
+		devices, devErr = s.receiverDeviceIDs(ctx, session, req.ReceiverID)
 	}()
 	wg.Wait()
 
@@ -227,4 +227,29 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	})
 
 	return nil
+}
+
+// isSelfChat reports whether the requester joined their own chat.
+func isSelfChat(session socketsession.UserSessionData, receiverID string) bool {
+	return receiverID == session.UserID
+}
+
+// canViewLastSeen resolves the requester's last-seen access to the
+// receiver. A user can always see their own last seen, so a self chat
+// skips the privacy lookup.
+func (s *Service) canViewLastSeen(ctx context.Context, session socketsession.UserSessionData, receiverID string) (bool, error) {
+	if isSelfChat(session, receiverID) {
+		return true, nil
+	}
+	return s.privacy.CanViewLastSeen(ctx, session.UserID, receiverID)
+}
+
+// receiverDeviceIDs resolves the receiver's devices for the ack. In a self
+// chat the requesting device is excluded, so the list holds only the
+// user's other devices.
+func (s *Service) receiverDeviceIDs(ctx context.Context, session socketsession.UserSessionData, receiverID string) ([]string, error) {
+	if isSelfChat(session, receiverID) {
+		return s.userDevices.GetOtherUserDeviceIDs(ctx, receiverID, session.DeviceID)
+	}
+	return s.userDevices.GetUserDeviceIDs(ctx, receiverID)
 }

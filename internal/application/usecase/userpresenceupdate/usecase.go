@@ -65,7 +65,6 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	if !ok {
 		return nil
 	}
-	requesterID := session.UserID
 
 	if err := s.validator.Validate(userpresenceupdatevalidatorsvc.Payload{UserID: req.UserID}); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
@@ -81,7 +80,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// the hidden shape with err == nil. A non-nil err here means an
 	// internal failure (gRPC, resolver-internal) →
 	// INTERNAL_SERVER_ERROR.
-	resolved, err := s.resolver.Resolve(ctx, requesterID, req.UserID)
+	resolved, err := s.resolve(ctx, session, req.UserID)
 	if err != nil {
 		// TODO(observability): log err here.
 		_ = err
@@ -93,4 +92,20 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		Presence: resolved,
 	}
 	return s.dispatch.EmitLocal(ctx, socketID, response.Success(event.UserPresenceUpdate, data))
+}
+
+// isSelfChat reports whether the requester asked about their own presence.
+func isSelfChat(session socketsession.UserSessionData, userID string) bool {
+	return userID == session.UserID
+}
+
+// resolve returns the requester's view of userID's presence. A user asking
+// about themselves is online by definition (this socket is connected), so
+// the resolver is skipped.
+func (s *Service) resolve(ctx context.Context, session socketsession.UserSessionData, userID string) (presence.ResolvedPresence, error) {
+	if isSelfChat(session, userID) {
+		online := presence.PresenceStatusOnline
+		return presence.ResolvedPresence{Status: &online}, nil
+	}
+	return s.resolver.Resolve(ctx, session.UserID, userID)
 }
