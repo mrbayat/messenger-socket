@@ -18,6 +18,7 @@ package userpresence
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"socket-gateway-service/internal/application/cache/keys"
@@ -154,6 +155,7 @@ func (s *Service) GetUsersPresenceMany(ctx context.Context, userIDs []string) (m
 	now := nowUnixMs()
 
 	for i, uid := range unique {
+		fmt.Println("GetUsersPresenceMany>>>>", counts[scardKeys[i]], scardKeys[i])
 		count := counts[scardKeys[i]]
 		if count > 0 {
 			result[uid] = presence.UserPresence{
