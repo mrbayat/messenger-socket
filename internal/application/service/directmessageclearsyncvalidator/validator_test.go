@@ -13,18 +13,25 @@ import (
 	domainciphertext "socket-gateway-service/internal/domain/ciphertext"
 )
 
-const validDeviceID = "018f1234-5678-7890-abcd-ef1234567890"
+const (
+	validDeviceID = "018f1234-5678-7890-abcd-ef1234567890"
+	validChatID   = "chat-0123456789abcdef"
+)
 
 func item() directmessage.DirectMessageClearSyncDeviceCiphertext {
 	return directmessage.DirectMessageClearSyncDeviceCiphertext{DeviceID: validDeviceID, Ciphertext: "YWJj"}
 }
 
-func payload(n int) directmessage.DirectMessageClearSyncPayload {
-	out := make(directmessage.DirectMessageClearSyncPayload, 0, n)
+func messages(n int) []directmessage.DirectMessageClearSyncDeviceCiphertext {
+	out := make([]directmessage.DirectMessageClearSyncDeviceCiphertext, 0, n)
 	for i := 0; i < n; i++ {
 		out = append(out, item())
 	}
 	return out
+}
+
+func payload(msgs ...directmessage.DirectMessageClearSyncDeviceCiphertext) directmessage.DirectMessageClearSyncPayload {
+	return directmessage.DirectMessageClearSyncPayload{ChatID: validChatID, Messages: msgs}
 }
 
 func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
@@ -38,32 +45,16 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 		name    string
 		payload directmessage.DirectMessageClearSyncPayload
 	}{
-		{"single_item_min_boundary", payload(directmessage.MinClearSyncCiphertextsPerEvent)},
-		{"max_items_boundary", payload(directmessage.MaxClearSyncCiphertextsPerEvent)},
-		{"ciphertext_at_max_length", directmessage.DirectMessageClearSyncPayload{{DeviceID: validDeviceID, Ciphertext: maxCiphertext}}},
+		{"nil_messages", directmessage.DirectMessageClearSyncPayload{ChatID: validChatID}},
+		{"empty_min_boundary", payload(messages(directmessage.MinClearSyncCiphertextsPerEvent)...)},
+		{"single_item", payload(item())},
+		{"max_items_boundary", payload(messages(directmessage.MaxClearSyncCiphertextsPerEvent)...)},
+		{"ciphertext_at_max_length", payload(directmessage.DirectMessageClearSyncDeviceCiphertext{DeviceID: validDeviceID, Ciphertext: maxCiphertext})},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.NoError(t, svc.Validate(tc.payload))
-		})
-	}
-}
-
-func TestUnit_EmptyOrNilPayload_ReturnError(t *testing.T) {
-	svc := directmessageclearsyncvalidator.NewService()
-
-	for _, tc := range []struct {
-		name string
-		p    directmessage.DirectMessageClearSyncPayload
-	}{
-		{"nil", nil},
-		{"empty", directmessage.DirectMessageClearSyncPayload{}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			err := svc.Validate(tc.p)
-			require.Error(t, err)
-			assert.ErrorContains(t, err, "payload: required and must be a non-empty array")
 		})
 	}
 }
@@ -78,21 +69,24 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 		payload  directmessage.DirectMessageClearSyncPayload
 		contains []string
 	}{
-		{"over_max_items", payload(directmessage.MaxClearSyncCiphertextsPerEvent + 1), []string{"payload: count exceeds maximum of 2"}},
-		{"missing_device_id", directmessage.DirectMessageClearSyncPayload{{Ciphertext: "YWJj"}}, []string{"[0].deviceId: required"}},
-		{"invalid_device_id", directmessage.DirectMessageClearSyncPayload{{DeviceID: "not-uuid", Ciphertext: "YWJj"}}, []string{"[0].deviceId: must be a valid uuidv7"}},
-		{"missing_ciphertext", directmessage.DirectMessageClearSyncPayload{{DeviceID: validDeviceID}}, []string{"[0].ciphertext: required"}},
-		{"invalid_ciphertext_base64", directmessage.DirectMessageClearSyncPayload{{DeviceID: validDeviceID, Ciphertext: "@@@not-base64@@@"}}, []string{"[0].ciphertext: invalid-base64"}},
-		{"ciphertext_over_max_length", directmessage.DirectMessageClearSyncPayload{{DeviceID: validDeviceID, Ciphertext: overMaxCiphertext}}, []string{"[0].ciphertext: exceeds maximum length of 65536"}},
-		{"both_missing", directmessage.DirectMessageClearSyncPayload{{}}, []string{"[0].deviceId: required", "[0].ciphertext: required"}},
+		{"missing_chat_id", directmessage.DirectMessageClearSyncPayload{Messages: messages(1)}, []string{"chatId:"}},
+		{"missing_chat_id_empty_messages", directmessage.DirectMessageClearSyncPayload{}, []string{"chatId:"}},
+		{"short_chat_id", directmessage.DirectMessageClearSyncPayload{ChatID: "c1"}, []string{"chatId: below minimum length"}},
+		{"over_max_items", payload(messages(directmessage.MaxClearSyncCiphertextsPerEvent + 1)...), []string{"messages: count exceeds maximum of 2"}},
+		{"missing_device_id", payload(directmessage.DirectMessageClearSyncDeviceCiphertext{Ciphertext: "YWJj"}), []string{"messages[0].deviceId: required"}},
+		{"invalid_device_id", payload(directmessage.DirectMessageClearSyncDeviceCiphertext{DeviceID: "not-uuid", Ciphertext: "YWJj"}), []string{"messages[0].deviceId: must be a valid uuidv7"}},
+		{"missing_ciphertext", payload(directmessage.DirectMessageClearSyncDeviceCiphertext{DeviceID: validDeviceID}), []string{"messages[0].ciphertext: required"}},
+		{"invalid_ciphertext_base64", payload(directmessage.DirectMessageClearSyncDeviceCiphertext{DeviceID: validDeviceID, Ciphertext: "@@@not-base64@@@"}), []string{"messages[0].ciphertext: invalid-base64"}},
+		{"ciphertext_over_max_length", payload(directmessage.DirectMessageClearSyncDeviceCiphertext{DeviceID: validDeviceID, Ciphertext: overMaxCiphertext}), []string{"messages[0].ciphertext: exceeds maximum length of 65536"}},
+		{"both_missing", payload(directmessage.DirectMessageClearSyncDeviceCiphertext{}), []string{"messages[0].deviceId: required", "messages[0].ciphertext: required"}},
 		{
 			name: "over_cap_and_structural_together",
 			payload: func() directmessage.DirectMessageClearSyncPayload {
-				p := payload(directmessage.MaxClearSyncCiphertextsPerEvent + 1)
-				p[1] = directmessage.DirectMessageClearSyncDeviceCiphertext{}
+				p := payload(messages(directmessage.MaxClearSyncCiphertextsPerEvent + 1)...)
+				p.Messages[1] = directmessage.DirectMessageClearSyncDeviceCiphertext{}
 				return p
 			}(),
-			contains: []string{"payload: count exceeds maximum of 2", "[1].deviceId: required", "[1].ciphertext: required"},
+			contains: []string{"messages: count exceeds maximum of 2", "messages[1].deviceId: required", "messages[1].ciphertext: required"},
 		},
 	}
 

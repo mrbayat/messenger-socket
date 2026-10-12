@@ -20,6 +20,7 @@ import (
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/deviceeventstore"
 	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/messagestate"
 	"socket-gateway-service/internal/domain/routing"
 )
 
@@ -103,6 +104,26 @@ func (s *fakeStore) AppendBatch(_ context.Context, entries []deviceeventstore.Ap
 	return out, nil
 }
 
+type fakeChatStates struct {
+	rec            *recorder
+	err            error
+	userID, chatID string
+}
+
+func (f *fakeChatStates) GetChatStates(context.Context, string, int64) (messagestate.ChatStatesPage, error) {
+	panic("unexpected GetChatStates")
+}
+
+func (f *fakeChatStates) GetChatState(context.Context, string, string) (messagestate.ChatState, error) {
+	panic("unexpected GetChatState")
+}
+
+func (f *fakeChatStates) DeleteChatState(_ context.Context, userID, chatID string) error {
+	f.rec.add("delete_chat_state")
+	f.userID, f.chatID = userID, chatID
+	return f.err
+}
+
 type fakeErrors struct{ rec *recorder }
 
 func (f fakeErrors) EmitBadRequest(context.Context, string) error {
@@ -126,18 +147,25 @@ var (
 	compDev2  = uuid.Must(uuid.NewV7()).String()
 	originDev = uuid.Must(uuid.NewV7()).String()
 	userID    = "user-1"
+	chatID    = "chat-0123456789abcdef"
 )
 
 type fixture struct {
-	h     *Handler
-	rec   *recorder
-	store *fakeStore
+	h          *Handler
+	rec        *recorder
+	store      *fakeStore
+	chatStates *fakeChatStates
 }
 
 func newFixture(storeErr error) fixture {
+	return newFixtureWith(nil, storeErr)
+}
+
+func newFixtureWith(chatStateErr, storeErr error) fixture {
 	rec := &recorder{emits: map[string]map[string]any{}}
 	router := &fakeRouter{rec: rec}
 	store := &fakeStore{rec: rec, err: storeErr}
+	chatStates := &fakeChatStates{rec: rec, err: chatStateErr}
 	ed := eventdispatcher.NewService(router)
 	persist := directmessagedeletechatpersist.NewService(store,
 		directmessagedeletechatsync.NewService(ed),
@@ -147,56 +175,62 @@ func newFixture(storeErr error) fixture {
 
 	h := NewHandler(
 		directmessagedeletechatsyncvalidator.NewService(),
+		chatStates,
 		persist,
 		router,
 		fakeErrors{rec: rec},
 		sessions,
 	)
-	return fixture{h: h, rec: rec, store: store}
+	return fixture{h: h, rec: rec, store: store, chatStates: chatStates}
 }
 
 func ct(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
 
-// deletePayload builds the TOP-LEVEL array inbound shape.
-func deletePayload(deviceIDs ...string) []any {
+// deletePayload builds the { chatId, messages } inbound shape.
+func deletePayload(deviceIDs ...string) map[string]any {
 	items := make([]any, 0, len(deviceIDs))
 	for _, d := range deviceIDs {
 		items = append(items, map[string]any{"deviceId": d, "ciphertext": ct("ct-" + d)})
 	}
-	return items
+	return map[string]any{"chatId": chatID, "messages": items}
 }
 
-func TestDecode_TopLevelArray(t *testing.T) {
-	raw := `[{"deviceId":"d1","ciphertext":"c1"},{"deviceId":"d2","ciphertext":"c2"}]`
+func TestDecode_Object(t *testing.T) {
+	raw := `{"chatId":"c","messages":[{"deviceId":"d1","ciphertext":"c1"},{"deviceId":"d2","ciphertext":"c2"}]}`
+	decoded := deletePayload("d1", "d2")
+	decoded["chatId"] = "c"
 	for name, arg := range map[string]any{
 		"string":  raw,
 		"bytes":   []byte(raw),
-		"decoded": deletePayload("d1", "d2"),
+		"decoded": decoded,
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, ok := decode([]any{arg})
 			require.True(t, ok)
-			require.Len(t, p, 2)
-			assert.Equal(t, "d1", p[0].DeviceID)
-			assert.Equal(t, "d2", p[1].DeviceID)
+			assert.Equal(t, "c", p.ChatID)
+			require.Len(t, p.Messages, 2)
+			assert.Equal(t, "d1", p.Messages[0].DeviceID)
+			assert.Equal(t, "d2", p.Messages[1].DeviceID)
 		})
 	}
 
-	_, ok := decode([]any{map[string]any{"deviceId": "d1", "ciphertext": "c1"}})
-	assert.False(t, ok, "an object is not the array inbound shape")
+	_, ok := decode([]any{[]any{map[string]any{"deviceId": "d1", "ciphertext": "c1"}}})
+	assert.False(t, ok, "the old top-level array shape is rejected")
 }
 
-func TestHandle_Success_AppendThenAckThenEmit(t *testing.T) {
+func TestHandle_Success_DeleteStateThenAppendThenAckThenEmit(t *testing.T) {
 	f := newFixture(nil)
 
 	require.NoError(t, f.h.handle(context.Background(), socketID, []any{deletePayload(compDev1, compDev2)}))
 
 	log := f.rec.log()
-	require.Equal(t, []string{"append", "ack"}, log[:2], "one AppendBatch, then the ack")
+	require.Equal(t, []string{"delete_chat_state", "append", "ack"}, log[:3], "chat state first, one AppendBatch, then the ack")
 	assert.ElementsMatch(t, []string{
 		"emit:" + userID + ":" + compDev1,
 		"emit:" + userID + ":" + compDev2,
-	}, log[2:])
+	}, log[3:])
+	assert.Equal(t, userID, f.chatStates.userID)
+	assert.Equal(t, chatID, f.chatStates.chatID)
 
 	require.Len(t, f.store.entries, 2)
 	for _, e := range f.store.entries {
@@ -225,9 +259,29 @@ func TestHandle_AppendFailure_NoAckNoEmit(t *testing.T) {
 	require.Error(t, err, "returned error becomes INTERNAL_SERVER_ERROR in WithErrorRecovery")
 	assert.ErrorIs(t, err, port.ErrGRPCUnavailable)
 
-	assert.Equal(t, []string{"append"}, f.rec.log())
+	assert.Equal(t, []string{"delete_chat_state", "append"}, f.rec.log())
 	assert.Empty(t, f.rec.acks)
 	assert.Empty(t, f.rec.emits)
+}
+
+func TestHandle_DeleteChatStateFailure_NoPersistNoAckNoEmit(t *testing.T) {
+	for name, payload := range map[string]map[string]any{
+		"with messages": deletePayload(compDev1, compDev2),
+		"empty":         deletePayload(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixtureWith(port.ErrGRPCUnavailable, nil)
+
+			err := f.h.handle(context.Background(), socketID, []any{payload})
+			require.Error(t, err, "returned error becomes INTERNAL_SERVER_ERROR in WithErrorRecovery")
+			assert.ErrorIs(t, err, port.ErrGRPCUnavailable)
+
+			assert.Equal(t, []string{"delete_chat_state"}, f.rec.log())
+			assert.Empty(t, f.store.entries)
+			assert.Empty(t, f.rec.acks)
+			assert.Empty(t, f.rec.emits)
+		})
+	}
 }
 
 func TestHandle_OriginatingDeviceExcluded(t *testing.T) {
@@ -235,7 +289,7 @@ func TestHandle_OriginatingDeviceExcluded(t *testing.T) {
 
 	require.NoError(t, f.h.handle(context.Background(), socketID, []any{deletePayload(originDev, compDev1)}))
 
-	assert.Equal(t, []string{"append", "ack", "emit:" + userID + ":" + compDev1}, f.rec.log())
+	assert.Equal(t, []string{"delete_chat_state", "append", "ack", "emit:" + userID + ":" + compDev1}, f.rec.log())
 	require.Len(t, f.store.entries, 1)
 	assert.Equal(t, compDev1, f.store.entries[0].DeviceID)
 }
@@ -245,15 +299,48 @@ func TestHandle_OnlyOriginatingDevice_AckWithoutRPC(t *testing.T) {
 
 	require.NoError(t, f.h.handle(context.Background(), socketID, []any{deletePayload(originDev)}))
 
-	assert.Equal(t, []string{"ack"}, f.rec.log())
+	assert.Equal(t, []string{"delete_chat_state", "ack"}, f.rec.log())
 	assert.Empty(t, f.store.entries)
 	assert.Equal(t, map[string]any{}, f.rec.acks[0]["data"])
 }
 
+func TestHandle_EmptyMessages_DeleteStateThenAckWithoutPersist(t *testing.T) {
+	for name, arg := range map[string]any{
+		"decoded":          deletePayload(),
+		"string empty":     `{"chatId":"` + chatID + `","messages":[]}`,
+		"string null":      `{"chatId":"` + chatID + `","messages":null}`,
+		"string no fields": `{"chatId":"` + chatID + `"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(port.ErrGRPCUnavailable)
+
+			require.NoError(t, f.h.handle(context.Background(), socketID, []any{arg}))
+
+			assert.Equal(t, []string{"delete_chat_state", "ack"}, f.rec.log(), "no AppendBatch and no emit")
+			assert.Equal(t, chatID, f.chatStates.chatID)
+			assert.Empty(t, f.store.entries)
+			assert.Empty(t, f.rec.emits)
+			require.Len(t, f.rec.acks, 1)
+			assert.Equal(t, event.DirectMessageDeleteChatSyncAck, f.rec.acks[0]["event"])
+			assert.Equal(t, map[string]any{}, f.rec.acks[0]["data"])
+		})
+	}
+}
+
 func TestHandle_InvalidPayload_BadRequestOnly(t *testing.T) {
-	f := newFixture(nil)
+	noChatID := deletePayload(compDev1)
+	delete(noChatID, "chatId")
+	for name, arg := range map[string]any{
+		"over max items":  deletePayload(compDev1, compDev2, originDev),
+		"missing chatId":  noChatID,
+		"old array shape": []any{},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture(nil)
 
-	require.NoError(t, f.h.handle(context.Background(), socketID, []any{[]any{}}))
+			require.NoError(t, f.h.handle(context.Background(), socketID, []any{arg}))
 
-	assert.Equal(t, []string{"bad_request"}, f.rec.log())
+			assert.Equal(t, []string{"bad_request"}, f.rec.log(), "no chat-state delete on a rejected request")
+		})
+	}
 }

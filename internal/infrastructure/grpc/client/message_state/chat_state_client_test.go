@@ -26,6 +26,7 @@ import (
 type fakeChatStateStub struct {
 	gotStates *grpcpb.GetChatStatesRequest
 	gotState  *grpcpb.GetChatStateRequest
+	gotDelete *grpcpb.DeleteChatStateRequest
 	calls     int
 
 	hadDeadline bool
@@ -51,6 +52,15 @@ func (f *fakeChatStateStub) GetChatState(ctx context.Context, in *grpcpb.GetChat
 	f.record(ctx)
 	f.gotState = in
 	return f.stateResp, f.err
+}
+
+func (f *fakeChatStateStub) DeleteChatState(ctx context.Context, in *grpcpb.DeleteChatStateRequest, _ ...grpc.CallOption) (*grpcpb.DeleteChatStateResponse, error) {
+	f.record(ctx)
+	f.gotDelete = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &grpcpb.DeleteChatStateResponse{}, nil
 }
 
 func newChatStateTestClient(stub grpcpb.ChatStateServiceClient) *ChatStateClient {
@@ -177,6 +187,17 @@ func TestGetChatState_MismatchedChatIDIsInternalError(t *testing.T) {
 	assert.Equal(t, domain.ChatState{}, got)
 }
 
+func TestDeleteChatState_MapsRequest(t *testing.T) {
+	stub := &fakeChatStateStub{}
+	c := newChatStateTestClient(stub)
+
+	require.NoError(t, c.DeleteChatState(context.Background(), "u1", "c1"))
+
+	assert.Equal(t, 1, stub.calls)
+	assert.Equal(t, "u1", stub.gotDelete.GetUserId())
+	assert.Equal(t, "c1", stub.gotDelete.GetChatId())
+}
+
 func TestChatStateClient_InvalidInputFailsWithoutCallingStub(t *testing.T) {
 	cases := []struct {
 		name string
@@ -197,6 +218,12 @@ func TestChatStateClient_InvalidInputFailsWithoutCallingStub(t *testing.T) {
 		{"GetChatState empty chatID", func(c *ChatStateClient) error {
 			_, err := c.GetChatState(context.Background(), "u1", "")
 			return err
+		}},
+		{"DeleteChatState empty userID", func(c *ChatStateClient) error {
+			return c.DeleteChatState(context.Background(), "", "c1")
+		}},
+		{"DeleteChatState empty chatID", func(c *ChatStateClient) error {
+			return c.DeleteChatState(context.Background(), "u1", "")
 		}},
 	}
 	for _, tc := range cases {
@@ -232,6 +259,9 @@ func TestChatStateClient_GRPCErrorsMapToPortSentinels(t *testing.T) {
 			_, err := c.GetChatState(context.Background(), "u1", "c1")
 			return err
 		}},
+		{"DeleteChatState", func(c *ChatStateClient) error {
+			return c.DeleteChatState(context.Background(), "u1", "c1")
+		}},
 	}
 	for _, m := range methods {
 		for _, tc := range codesToSentinel {
@@ -262,6 +292,10 @@ func TestChatStateClient_DefaultDeadlineWhenCallerHasNone(t *testing.T) {
 	_, err = c.GetChatState(context.Background(), "u1", "c1")
 	require.NoError(t, err)
 	assert.True(t, stub.hadDeadline, "GetChatState: default timeout applied")
+
+	stub.hadDeadline = false
+	require.NoError(t, c.DeleteChatState(context.Background(), "u1", "c1"))
+	assert.True(t, stub.hadDeadline, "DeleteChatState: default timeout applied")
 }
 
 func TestChatStateClient_CallerDeadlineIsKept(t *testing.T) {
@@ -284,6 +318,10 @@ func TestChatStateClient_CallerDeadlineIsKept(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, stub.hadDeadline)
 	assert.True(t, stub.deadline.Equal(want), "GetChatState: deadline %v, want the caller's %v", stub.deadline, want)
+
+	require.NoError(t, c.DeleteChatState(ctx, "u1", "c1"))
+	require.True(t, stub.hadDeadline)
+	assert.True(t, stub.deadline.Equal(want), "DeleteChatState: deadline %v, want the caller's %v", stub.deadline, want)
 }
 
 // --- end to end over bufconn -------------------------------------------
@@ -306,6 +344,13 @@ func (s *chatStateServer) GetChatState(_ context.Context, in *grpcpb.GetChatStat
 		return nil, s.err
 	}
 	return &grpcpb.GetChatStateResponse{State: s.state}, nil
+}
+
+func (s *chatStateServer) DeleteChatState(context.Context, *grpcpb.DeleteChatStateRequest) (*grpcpb.DeleteChatStateResponse, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &grpcpb.DeleteChatStateResponse{}, nil
 }
 
 // startBufconn serves impl in memory and returns a client on the real
@@ -352,10 +397,12 @@ func TestChatStateClient_Bufconn_WireMethodNames(t *testing.T) {
 	require.NoError(t, err)
 	_, err = c.GetChatState(context.Background(), "u1", "c1")
 	require.NoError(t, err)
+	require.NoError(t, c.DeleteChatState(context.Background(), "u1", "c1"))
 
 	assert.Equal(t, []string{
 		"/messagestate.v1.ChatStateService/GetChatStates",
 		"/messagestate.v1.ChatStateService/GetChatState",
+		"/messagestate.v1.ChatStateService/DeleteChatState",
 	}, seen())
 }
 
@@ -380,4 +427,6 @@ func TestChatStateClient_Bufconn_ServerErrorIsMapped(t *testing.T) {
 
 	_, err = c.GetChatState(context.Background(), "u1", "c1")
 	assert.ErrorIs(t, err, port.ErrGRPCInvalidArgument)
+
+	assert.ErrorIs(t, c.DeleteChatState(context.Background(), "u1", "c1"), port.ErrGRPCInvalidArgument)
 }

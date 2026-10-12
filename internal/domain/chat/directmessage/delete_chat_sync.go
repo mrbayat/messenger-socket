@@ -1,29 +1,32 @@
 package directmessage
 
 // Per-device ciphertext count bounds for one
-// DIRECT_MESSAGE_DELETE_CHAT_SYNC request.
+// DIRECT_MESSAGE_DELETE_CHAT_SYNC request. An empty messages list is
+// valid: the user has no companion device to sync, so the chat state is
+// still deleted but nothing is persisted or emitted.
 const (
-	MinDeleteChatSyncCiphertextsPerEvent = 1
+	MinDeleteChatSyncCiphertextsPerEvent = 0
 	MaxDeleteChatSyncCiphertextsPerEvent = 2
 )
 
 // DirectMessageDeleteChatSyncDeviceCiphertext is one per-device
-// ciphertext in the DIRECT_MESSAGE_DELETE_CHAT_SYNC payload. The
-// payload itself is a flat TOP-LEVEL JSON ARRAY of these items —
-// there is no wrapping object and no chatId at the wire level.
+// ciphertext in the DIRECT_MESSAGE_DELETE_CHAT_SYNC payload.
 //
-// The chat being deleted is encoded INSIDE the ciphertext (which the
-// client decrypts to learn which chat to remove). The gateway routes
-// the ciphertexts and does not need to know which chat is affected.
+// The companion devices learn which chat to remove by decrypting the
+// ciphertext; the outbound DIRECT_MESSAGE_CHAT_DELETED event carries
+// no chatId.
 type DirectMessageDeleteChatSyncDeviceCiphertext struct {
 	DeviceID   string `json:"deviceId"`
 	Ciphertext string `json:"ciphertext"`
 }
 
-// DirectMessageDeleteChatSyncPayload is the INBOUND DTO — a named
-// alias for the top-level JSON array. Go's encoding/json handles
-// top-level arrays natively when the target is a slice type.
-type DirectMessageDeleteChatSyncPayload []DirectMessageDeleteChatSyncDeviceCiphertext
+// DirectMessageDeleteChatSyncPayload is the INBOUND DTO. ChatID is
+// required: the gateway deletes the user's chat state for it in
+// message-state-service before anything else. Messages may be empty.
+type DirectMessageDeleteChatSyncPayload struct {
+	ChatID   string                                        `json:"chatId"`
+	Messages []DirectMessageDeleteChatSyncDeviceCiphertext `json:"messages"`
+}
 
 // MIGRATION NOTE: the legacy DirectMessageChatDeletedEvent type
 // (previously the fanout payload built by this flow's dispatcher
@@ -63,8 +66,7 @@ type DirectMessageDeleteChatSyncValidator interface {
 // DeleteChatSyncDispatchInput is what the handler hands to the
 // directmessagedeletechatpersist orchestrator. Same shape as the
 // clear-sync sibling's input (UserID + OriginatingDeviceID +
-// Ciphertexts) — chat-level companion-fanout events have no chatId at
-// any layer.
+// Ciphertexts) — the persisted and emitted events carry no chatId.
 //
 // UserID owns every persisted row (companion-only fanout).
 // OriginatingDeviceID has two roles:

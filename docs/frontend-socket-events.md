@@ -303,8 +303,8 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `DIRECT_MESSAGE_SEEN_ACK` | `{ chatId, senderId, lastSeenMsgId }` | echo + maybe `DIRECT_MESSAGE_SEEN` |
 | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | `{ chatId, messages[] }` | `…_ACK` + companion fan-out |
 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | `{ chatId, receiverId, messages[] }` | `…_ACK` + dual fan-out |
-| `DIRECT_MESSAGE_CLEAR_SYNC` | **top-level array** | `…_ACK` + companion fan-out |
-| `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | **top-level array** | `…_ACK` + companion fan-out |
+| `DIRECT_MESSAGE_CLEAR_SYNC` | `{ chatId, messages[] }` | `…_ACK` + companion fan-out |
+| `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | `{ chatId, messages[] }` | `…_ACK` + companion fan-out |
 | `PIN_CHAT_SYNC` | **top-level array** | `PIN_CHAT_SYNC_ACK` + fan-out |
 | `ARCHIVE_CHAT_SYNC` | **top-level array** | `ARCHIVE_CHAT_SYNC_ACK` + fan-out |
 | `sync:device:request_bootstrap` | none | `…:started` + mobile `…:requested` |
@@ -591,8 +591,8 @@ devices.
 | --- | --- | --- | --- |
 | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | `{ chatId, messages: [{ deviceId, ciphertext }] }` (1–2) | `{ chatId }` | `DIRECT_MESSAGE_DELETED_FOR_ME` `{ chatId, ciphertext, senderDeviceId, deviceEventSeq }` |
 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | `{ chatId, receiverId, messages: [{ deviceId, isSenderCompanion, ciphertext }] }` (1–5) | `{ chatId }` | `DIRECT_MESSAGE_DELETED_FOR_EVERYONE` `{ chatId, ciphertext, senderId, senderDeviceId, deviceEventSeq }` |
-| `DIRECT_MESSAGE_CLEAR_SYNC` | **`[{ deviceId, ciphertext }, …]`** | `{}` | `DIRECT_MESSAGE_CLEAR_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
-| `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | **top-level array** | `{}` | `DIRECT_MESSAGE_CHAT_DELETED` `{ ciphertext, senderDeviceId, deviceEventSeq }` |
+| `DIRECT_MESSAGE_CLEAR_SYNC` | `{ chatId, messages[] }` | `{}` | `DIRECT_MESSAGE_CLEAR_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
+| `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | `{ chatId, messages[] }` | `{}` | `DIRECT_MESSAGE_CHAT_DELETED` `{ ciphertext, senderDeviceId, deviceEventSeq }` |
 | `PIN_CHAT_SYNC` | **top-level array** | `{}` | `PIN_CHAT_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
 | `ARCHIVE_CHAT_SYNC` | **top-level array** | `{}` | `ARCHIVE_CHAT_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
 
@@ -613,18 +613,31 @@ retry stores and delivers `DIRECT_MESSAGE_DELETED_FOR_ME` again with a
 new `deviceEventSeq`. Only your own other devices receive it — the chat
 peer never does.
 
-`DIRECT_MESSAGE_DELETE_CHAT_SYNC`: same rules. The `{}` ACK is sent only
-after the server has stored the companion events; on
-`INTERNAL_SERVER_ERROR` nothing was accepted. There is no dedupe: every
-retry stores and delivers `DIRECT_MESSAGE_CHAT_DELETED` again with a new
-`deviceEventSeq`. The inbound stays a top-level array and there is still
-no `chatId` on the inbound, the ACK, or the outbound event — the chat is
-inside the ciphertext.
+`DIRECT_MESSAGE_DELETE_CHAT_SYNC`: the inbound is an object
+`{ chatId, messages: [{ deviceId, ciphertext }] }` (no longer a
+top-level array). `chatId` is **required**; the server first deletes
+your chat state for that chat in message-state-service. If that fails
+you get `INTERNAL_SERVER_ERROR` and nothing else happens; retrying is
+safe because deleting an already-deleted chat state succeeds. Then the
+same rules as delete-for-me apply: the `{}` ACK is sent only after the
+server has stored the companion events; on `INTERNAL_SERVER_ERROR`
+nothing was stored. There is no dedupe: every retry stores and delivers
+`DIRECT_MESSAGE_CHAT_DELETED` again with a new `deviceEventSeq`. The ACK
+and the outbound event still carry no `chatId` — companion devices learn
+the chat from the ciphertext. An empty `messages` list (no other device
+to sync) is valid: the chat state is deleted, you get the `{}` ACK, and
+nothing is stored or delivered, so no `deviceEventSeq` is assigned.
 
-`DIRECT_MESSAGE_CLEAR_SYNC`: same rules as delete-chat. The `{}` ACK is
-sent only after the server has stored the companion events; on
-`INTERNAL_SERVER_ERROR` nothing was accepted. No dedupe: every retry is
-delivered again with a new `deviceEventSeq`. Your other devices still
+`DIRECT_MESSAGE_CLEAR_SYNC`: same rules as delete-chat, including the
+input shape `{ chatId, messages: [{ deviceId, ciphertext }] }` with a
+**required** `chatId` (no longer a top-level array). The server first
+deletes your chat state for `chatId`; if that fails you get
+`INTERNAL_SERVER_ERROR` and nothing else happens. An empty `messages`
+list is valid: chat state is deleted, you get the `{}` ACK, and nothing
+is stored or delivered. Otherwise the `{}` ACK is sent only after the
+server has stored the companion events; on `INTERNAL_SERVER_ERROR`
+nothing was stored. No dedupe: every retry is delivered again with a new
+`deviceEventSeq`. Your other devices still
 receive it as `event: "DIRECT_MESSAGE_CLEAR_SYNC"` with the same three
 fields `{ deviceEventSeq, senderDeviceId, ciphertext }` — no `chatId`,
 no timestamp.

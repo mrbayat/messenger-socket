@@ -211,8 +211,8 @@ All 45 registered events. "Self" = the authenticated session; identity is never 
 | `DIRECT_MESSAGE_SEEN_ACK` | `{ chatId, senderId, lastSeenMsgId }` | echo; `DIRECT_MESSAGE_SEEN` to sender and `DIRECT_MESSAGE_SEEN_SYNC` to own sessions if the cursor advanced |
 | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | `{ chatId, messages[1..2]{deviceId, ciphertext} }` | `…_ACK`; `DIRECT_MESSAGE_DELETED_FOR_ME` to own devices |
 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | `{ chatId, receiverId, messages[1..5]{deviceId, isSenderCompanion, ciphertext} }` | `…_ACK`; `DIRECT_MESSAGE_DELETED_FOR_EVERYONE` |
-| `DIRECT_MESSAGE_CLEAR_SYNC` | top-level array `[1..2]{deviceId, ciphertext}` | `…_ACK`; fan-out to own devices |
-| `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | top-level array `[1..2]` | `…_ACK`; `DIRECT_MESSAGE_CHAT_DELETED` |
+| `DIRECT_MESSAGE_CLEAR_SYNC` | `{ chatId, messages[0..2] }`; `DeleteChatState` first; empty ⇒ ACK only | `…_ACK`; fan-out to own devices |
+| `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | `{ chatId, messages[0..2] }`; `DeleteChatState` first; empty ⇒ ACK only | `…_ACK`; `DIRECT_MESSAGE_CHAT_DELETED` |
 | `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` | top-level array `[1..2]` | `…_ACK`; same event to own devices |
 
 Device-event fan-out (send, edit, delete, clear, pin, archive) is persisted first via `AppendBatch` and each emitted frame carries its `deviceEventSeq` (§7.1).

@@ -3,15 +3,21 @@
 // originating-device endpoint for cross-device chat-delete
 // synchronisation:
 //
-//  1. Decodes a TOP-LEVEL JSON ARRAY of per-device {deviceId,
-//     ciphertext} entries → BAD_REQUEST on failure. NO wrapping
-//     object and NO chatId at the wire level.
+//  1. Decodes { chatId, messages: [{deviceId, ciphertext}] } →
+//     BAD_REQUEST on failure.
 //
-//  2. Validates → BAD_REQUEST on failure.
+//  2. Validates → BAD_REQUEST on failure. chatId is required;
+//     messages may be empty.
 //
 //  3. Captures the authenticated session (UserID + DeviceID).
 //
-//  4. Persist: ONE DeviceEventStore AppendBatch with one
+//  4. DeleteChatState(session user, chatId) on message-state-service.
+//     Failure → INTERNAL_SERVER_ERROR: no ack, no persist, no emit.
+//     An already-deleted chat is success, so a client retry is safe.
+//     An EMPTY messages list then skips steps 5 and 7 (no Persist, no
+//     AppendBatch, no emit, so no deviceEventSeq) and only ACKs with {}.
+//
+//  5. Persist: ONE DeviceEventStore AppendBatch with one
 //     DIRECT_MESSAGE_CHAT_DELETED row per companion device of the
 //     user (user_id = session user), the originating device excluded.
 //     No idempotency keys. Failure → return an error, which the
@@ -19,10 +25,10 @@
 //     success ack and no emit; a client retry appends fresh rows. No
 //     target left → no RPC.
 //
-//  5. ACKs the originating socket with an EMPTY payload ({}) — the
+//  6. ACKs the originating socket with an EMPTY payload ({}) — the
 //     events are durable at this point.
 //
-//  6. Emits every event with its store-assigned deviceEventSeq.
+//  7. Emits every event with its store-assigned deviceEventSeq.
 //     SenderDeviceID on the wire is session.DeviceID. Best-effort:
 //     replay recovers a failed emit.
 //
@@ -30,11 +36,11 @@
 //
 // Distinct from DIRECT_MESSAGE_DELETE_FOR_ME_SYNC and
 // DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC, which delete specific
-// MESSAGES (have chatId + per-message wrapping payload).
+// MESSAGES.
 //
 // Handler-recovery contract: handle() returns nil for every HANDLED
-// outcome (success, validation rejection). Non-nil — a persist or ack
-// failure — is translated by WithErrorRecovery into
+// outcome (success, validation rejection). Non-nil — a chat-state
+// delete, persist or ack failure — is translated by WithErrorRecovery into
 // INTERNAL_SERVER_ERROR without exposing the cause to the client.
 package directmessagedeletechatsync
 
@@ -48,6 +54,7 @@ import (
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/directmessagedeletechatpersist"
@@ -62,38 +69,42 @@ import (
 // DIRECT_MESSAGE_DELETE_CHAT_SYNC. Stateless beyond its injected
 // dependencies:
 //
-//   - validator — structural validation of the inbound DTO.
-//   - persist   — one AppendBatch for all companion devices, then the
+//   - validator  — structural validation of the inbound DTO.
+//   - chatStates — DeleteChatState on message-state-service.
+//   - persist    — one AppendBatch for all companion devices, then the
 //     emit with the store-assigned seqs.
-//   - dispatch  — EmitLocal for the ACK back to the originating
+//   - dispatch   — EmitLocal for the ACK back to the originating
 //     socket.
-//   - errors    — centralised SocketErrorResponder for the
+//   - errors     — centralised SocketErrorResponder for the
 //     BAD_REQUEST path (and indirectly, via the
 //     WithErrorRecovery wrapper, for INTERNAL_SERVER_ERROR).
-//   - sessions  — per-socket session store; provides the
+//   - sessions   — per-socket session store; provides the
 //     authenticated UserID + DeviceID.
 type Handler struct {
-	validator directmessage.DirectMessageDeleteChatSyncValidator
-	persist   *directmessagedeletechatpersist.Service
-	dispatch  dispatcher.Dispatcher
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
+	validator  directmessage.DirectMessageDeleteChatSyncValidator
+	chatStates port.ChatStateClient
+	persist    *directmessagedeletechatpersist.Service
+	dispatch   dispatcher.Dispatcher
+	errors     domainsocketio.SocketErrorResponder
+	sessions   socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
 	validator directmessage.DirectMessageDeleteChatSyncValidator,
+	chatStates port.ChatStateClient,
 	persist *directmessagedeletechatpersist.Service,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator: validator,
-		persist:   persist,
-		dispatch:  dispatch,
-		errors:    errors,
-		sessions:  sessions,
+		validator:  validator,
+		chatStates: chatStates,
+		persist:    persist,
+		dispatch:   dispatch,
+		errors:     errors,
+		sessions:   sessions,
 	}
 }
 
@@ -120,9 +131,9 @@ func (h *Handler) Bind(s *socket.Socket) {
 }
 
 // handle is the inner handler body. Returns nil for every HANDLED
-// outcome (success, validation rejection); non-nil only for a persist
-// or ack failure (the wrapper translates it into
-// INTERNAL_SERVER_ERROR).
+// outcome (success, validation rejection); non-nil only for a
+// chat-state delete, persist or ack failure (the wrapper translates it
+// into INTERNAL_SERVER_ERROR).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, decodeOK := decode(args)
 	if !decodeOK {
@@ -151,23 +162,29 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
+	if err := h.chatStates.DeleteChatState(ctx, session.UserID, payload.ChatID); err != nil {
+		return fmt.Errorf("direct-message-delete-chat-sync: delete chat state: %w", err)
+	}
+
+	if len(payload.Messages) == 0 {
+		if err := h.emitAck(ctx, socketID); err != nil {
+			return fmt.Errorf("direct-message-delete-chat-sync: emit ack: %w", err)
+		}
+		return nil
+	}
+
 	persisted, err := h.persist.Persist(ctx, directmessage.DeleteChatSyncDispatchInput{
 		UserID:              session.UserID,
 		OriginatingDeviceID: session.DeviceID,
-		Ciphertexts:         payload,
+		Ciphertexts:         payload.Messages,
 	})
 	if err != nil {
 		return fmt.Errorf("direct-message-delete-chat-sync: persist: %w", err)
 	}
 
 	// The events are durable now, so they are emitted even if the ack
-	// emit fails; replay would deliver them anyway. The ack payload is
-	// the zero-field struct; marshals to {}.
-	ackErr := h.dispatch.EmitLocal(
-		ctx,
-		socketID,
-		response.Success(event.DirectMessageDeleteChatSyncAck, directmessage.DirectMessageDeleteChatSyncAckPayload{}),
-	)
+	// emit fails; replay would deliver them anyway.
+	ackErr := h.emitAck(ctx, socketID)
 	h.persist.Emit(ctx, persisted)
 
 	if ackErr != nil {
@@ -176,12 +193,21 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	return nil
 }
 
+// emitAck sends the ACK to the originating socket. The payload is the
+// zero-field struct; marshals to {}.
+func (h *Handler) emitAck(ctx context.Context, socketID string) error {
+	return h.dispatch.EmitLocal(
+		ctx,
+		socketID,
+		response.Success(event.DirectMessageDeleteChatSyncAck, directmessage.DirectMessageDeleteChatSyncAckPayload{}),
+	)
+}
+
 // decode pulls the first event argument out of Socket.IO's variadic
-// args and unmarshals it into the DTO. Supports JSON arrays as
-// top-level payloads (Go's encoding/json handles a slice target
-// natively), JSON.stringify (string / []byte), or decoded []any
-// (default branch round-trips via Marshal+Unmarshal). Returns false
-// on any decode failure so the caller surfaces a single BAD_REQUEST.
+// args and unmarshals it into the DTO. Supports JSON.stringify
+// (string / []byte) or a decoded map (default branch round-trips via
+// Marshal+Unmarshal). Returns false on any decode failure so the caller
+// surfaces a single BAD_REQUEST.
 func decode(args []any) (directmessage.DirectMessageDeleteChatSyncPayload, bool) {
 	var p directmessage.DirectMessageDeleteChatSyncPayload
 	if len(args) == 0 {

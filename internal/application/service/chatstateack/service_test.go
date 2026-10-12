@@ -57,6 +57,10 @@ func (f *fakeStates) GetChatStates(context.Context, string, int64) (messagestate
 	panic("unexpected GetChatStates")
 }
 
+func (f *fakeStates) DeleteChatState(context.Context, string, string) error {
+	panic("unexpected DeleteChatState")
+}
+
 func (f *fakeStates) GetChatState(ctx context.Context, userID, chatID string) (messagestate.ChatState, error) {
 	dl, ok := ctx.Deadline()
 	f.mu.Lock()

@@ -353,15 +353,18 @@ validate → session → یک AppendBatch → اگر موفق بود: ack {chatI
 
 ### ۶.۸ `DIRECT_MESSAGE_DELETE_CHAT_SYNC` (فاز ۵)
 
-همان الگوی delete-for-me، با orchestrator جدای `directmessagedeletechatpersist`. سه تفاوت دارد: inbound یک **آرایه‌ی سطح‌بالا** است (`[{deviceId, ciphertext}, ...]`، بدون object و بدون `chatId`)، ack خالی است (`{}`)، و payload هم `chatId` ندارد چون chat داخل ciphertext است:
+همان الگوی delete-for-me، با orchestrator جدای `directmessagedeletechatpersist`. inbound یک object است: `{ chatId, messages: [{deviceId, ciphertext}, ...] }` و `chatId` اجباری است. ack خالی است (`{}`) و payload ذخیره‌شده/emit‌شده `chatId` ندارد چون chat داخل ciphertext است:
 
 ```text
-validate → session → یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
+validate → session → DeleteChatState(user, chatId) → اگر messages خالی: فقط ack {}
+                                                  → وگرنه یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
 ```
 
+- **اول `DeleteChatState`.** state این chat برای کاربر از cache و storage در `message-state-service` پاک می‌شود. شکست ⇒ `INTERNAL_SERVER_ERROR`، بدون ack، بدون persist، بدون emit. chat از قبل پاک‌شده موفقیت است، پس retry امن است (در retry interceptor هم idempotent ثبت شده).
 - **persist قبل از ack.** ack (`DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` با `{}`) فقط بعد از `AppendBatch` موفق می‌رود. شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (قبلاً فقط warn بود).
+- **`messages` خالی معتبر است.** `[]` یا `null` ⇒ بعد از `DeleteChatState` نه `Persist`، نه `AppendBatch`، نه emit (پس seq هم ست نمی‌شود)؛ فقط ack `{}` می‌رود.
 - **بدون idempotency key.** retry یعنی ردیف تازه با seq تازه (dedupe نداریم).
-- **بدون `chatId`** روی inbound، ack، wire و store. قرارداد کلاینت عوض نشده.
+- **`chatId` فقط روی inbound** است؛ ack، wire و store آن را ندارند. قرارداد کلاینت عوض شده (قبلاً آرایه‌ی سطح‌بالا بود).
 - **block check ندارد** (مثل قبل).
 - نه Redis INCR، نه Kafka.
 
@@ -378,11 +381,15 @@ validate → session → یک AppendBatch → اگر موفق بود: ack {} →
 
 ### ۶.۹ `DIRECT_MESSAGE_CLEAR_SYNC` (فاز ۶)
 
-همان الگوی delete-chat (inbound آرایه‌ی سطح‌بالا بدون `chatId`، ack خالی `{}`) با orchestrator جدای `directmessageclearpersist`:
+همان الگوی delete-chat (inbound object `{ chatId, messages: [{deviceId, ciphertext}, ...] }` با `chatId` اجباری، ack خالی `{}`) با orchestrator جدای `directmessageclearpersist`:
 
 ```text
-validate → session → یک clearedAt برای کل batch → یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
+validate → session → DeleteChatState(user, chatId) → اگر messages خالی: فقط ack {}
+                                                  → وگرنه یک clearedAt برای کل batch → یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
 ```
+
+- **اول `DeleteChatState`** (مثل delete-chat). شکست ⇒ `INTERNAL_SERVER_ERROR`، بدون ack، بدون persist، بدون emit. retry امن است.
+- **`messages` خالی معتبر است.** `[]` یا `null` ⇒ بعد از `DeleteChatState` نه `Persist`، نه `AppendBatch`، نه emit (پس seq ست نمی‌شود)؛ فقط ack `{}`.
 
 **دو اسم متفاوت، عمداً:**
 
@@ -393,7 +400,7 @@ validate → session → یک clearedAt برای کل batch → یک AppendBatch
 
 - **persist قبل از ack.** ack (`DIRECT_MESSAGE_CLEAR_SYNC_ACK` با `{}`) فقط بعد از `AppendBatch` موفق می‌رود. شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (قبلاً فقط warn بود).
 - **بدون idempotency key.** retry یعنی ردیف تازه با seq تازه (و `clearedAt` تازه).
-- **بدون `chatId`** روی inbound، ack، wire و store. **block check ندارد.** نه Redis INCR، نه Kafka.
+- **`chatId` فقط روی inbound** است؛ ack، wire و store آن را ندارند (قبلاً inbound آرایه‌ی سطح‌بالا بود). **block check ندارد.** نه Redis INCR، نه Kafka.
 - payload ذخیره‌شده JSON همان `DirectMessageClearedPayload` است: `{senderDeviceId, ciphertext, clearedAt}`. `clearedAt` یک `UnixMilli` واحد برای همه‌ی ردیف‌های یک درخواست است و **فقط در store** می‌ماند. transformer آن را روی wire نمی‌فرستد، پس wire همان سه فیلد قبلی است: `{deviceEventSeq, senderDeviceId, ciphertext}` (در realtime و replay یکسان).
 - `user_id` همیشه کاربر session است. اگر session user خالی باشد هیچ مقصدی ساخته نمی‌شود.
 - آیتم originating و آیتم با deviceId یا ciphertext خالی رد می‌شود. اگر مقصدی نماند، RPC زده نمی‌شود و فقط ack `{}` می‌رود.

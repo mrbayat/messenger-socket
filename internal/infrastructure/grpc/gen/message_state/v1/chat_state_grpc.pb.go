@@ -27,8 +27,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ChatStateService_GetChatStates_FullMethodName = "/messagestate.v1.ChatStateService/GetChatStates"
-	ChatStateService_GetChatState_FullMethodName  = "/messagestate.v1.ChatStateService/GetChatState"
+	ChatStateService_GetChatStates_FullMethodName   = "/messagestate.v1.ChatStateService/GetChatStates"
+	ChatStateService_GetChatState_FullMethodName    = "/messagestate.v1.ChatStateService/GetChatState"
+	ChatStateService_DeleteChatState_FullMethodName = "/messagestate.v1.ChatStateService/DeleteChatState"
 )
 
 // ChatStateServiceClient is the client API for ChatStateService service.
@@ -43,6 +44,9 @@ type ChatStateServiceClient interface {
 	// GetChatState returns one chat. A chat with no recorded state is not
 	// an error: every field comes back empty or zero.
 	GetChatState(ctx context.Context, in *GetChatStateRequest, opts ...grpc.CallOption) (*GetChatStateResponse, error)
+	// DeleteChatState removes one chat's state for one user from the cache
+	// and from durable storage. A chat that was already gone is success.
+	DeleteChatState(ctx context.Context, in *DeleteChatStateRequest, opts ...grpc.CallOption) (*DeleteChatStateResponse, error)
 }
 
 type chatStateServiceClient struct {
@@ -73,6 +77,16 @@ func (c *chatStateServiceClient) GetChatState(ctx context.Context, in *GetChatSt
 	return out, nil
 }
 
+func (c *chatStateServiceClient) DeleteChatState(ctx context.Context, in *DeleteChatStateRequest, opts ...grpc.CallOption) (*DeleteChatStateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteChatStateResponse)
+	err := c.cc.Invoke(ctx, ChatStateService_DeleteChatState_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ChatStateServiceServer is the server API for ChatStateService service.
 // All implementations must embed UnimplementedChatStateServiceServer
 // for forward compatibility.
@@ -85,6 +99,9 @@ type ChatStateServiceServer interface {
 	// GetChatState returns one chat. A chat with no recorded state is not
 	// an error: every field comes back empty or zero.
 	GetChatState(context.Context, *GetChatStateRequest) (*GetChatStateResponse, error)
+	// DeleteChatState removes one chat's state for one user from the cache
+	// and from durable storage. A chat that was already gone is success.
+	DeleteChatState(context.Context, *DeleteChatStateRequest) (*DeleteChatStateResponse, error)
 	mustEmbedUnimplementedChatStateServiceServer()
 }
 
@@ -100,6 +117,9 @@ func (UnimplementedChatStateServiceServer) GetChatStates(context.Context, *GetCh
 }
 func (UnimplementedChatStateServiceServer) GetChatState(context.Context, *GetChatStateRequest) (*GetChatStateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetChatState not implemented")
+}
+func (UnimplementedChatStateServiceServer) DeleteChatState(context.Context, *DeleteChatStateRequest) (*DeleteChatStateResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteChatState not implemented")
 }
 func (UnimplementedChatStateServiceServer) mustEmbedUnimplementedChatStateServiceServer() {}
 func (UnimplementedChatStateServiceServer) testEmbeddedByValue()                          {}
@@ -158,6 +178,24 @@ func _ChatStateService_GetChatState_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ChatStateService_DeleteChatState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteChatStateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatStateServiceServer).DeleteChatState(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatStateService_DeleteChatState_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatStateServiceServer).DeleteChatState(ctx, req.(*DeleteChatStateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ChatStateService_ServiceDesc is the grpc.ServiceDesc for ChatStateService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -172,6 +210,10 @@ var ChatStateService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetChatState",
 			Handler:    _ChatStateService_GetChatState_Handler,
+		},
+		{
+			MethodName: "DeleteChatState",
+			Handler:    _ChatStateService_DeleteChatState_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

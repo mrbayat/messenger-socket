@@ -232,6 +232,94 @@ func (x *GetChatStateResponse) GetState() *ChatState {
 	return nil
 }
 
+type DeleteChatStateRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	ChatId        string                 `protobuf:"bytes,2,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteChatStateRequest) Reset() {
+	*x = DeleteChatStateRequest{}
+	mi := &file_message_state_v1_chat_state_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteChatStateRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteChatStateRequest) ProtoMessage() {}
+
+func (x *DeleteChatStateRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_message_state_v1_chat_state_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteChatStateRequest.ProtoReflect.Descriptor instead.
+func (*DeleteChatStateRequest) Descriptor() ([]byte, []int) {
+	return file_message_state_v1_chat_state_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *DeleteChatStateRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *DeleteChatStateRequest) GetChatId() string {
+	if x != nil {
+		return x.ChatId
+	}
+	return ""
+}
+
+type DeleteChatStateResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteChatStateResponse) Reset() {
+	*x = DeleteChatStateResponse{}
+	mi := &file_message_state_v1_chat_state_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteChatStateResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteChatStateResponse) ProtoMessage() {}
+
+func (x *DeleteChatStateResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_message_state_v1_chat_state_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteChatStateResponse.ProtoReflect.Descriptor instead.
+func (*DeleteChatStateResponse) Descriptor() ([]byte, []int) {
+	return file_message_state_v1_chat_state_proto_rawDescGZIP(), []int{5}
+}
+
 type ChatState struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	ChatId             string                 `protobuf:"bytes,1,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
@@ -246,7 +334,7 @@ type ChatState struct {
 
 func (x *ChatState) Reset() {
 	*x = ChatState{}
-	mi := &file_message_state_v1_chat_state_proto_msgTypes[4]
+	mi := &file_message_state_v1_chat_state_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -258,7 +346,7 @@ func (x *ChatState) String() string {
 func (*ChatState) ProtoMessage() {}
 
 func (x *ChatState) ProtoReflect() protoreflect.Message {
-	mi := &file_message_state_v1_chat_state_proto_msgTypes[4]
+	mi := &file_message_state_v1_chat_state_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -271,7 +359,7 @@ func (x *ChatState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatState.ProtoReflect.Descriptor instead.
 func (*ChatState) Descriptor() ([]byte, []int) {
-	return file_message_state_v1_chat_state_proto_rawDescGZIP(), []int{4}
+	return file_message_state_v1_chat_state_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ChatState) GetChatId() string {
@@ -331,17 +419,22 @@ const file_message_state_v1_chat_state_proto_rawDesc = "" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\"H\n" +
 	"\x14GetChatStateResponse\x120\n" +
-	"\x05state\x18\x01 \x01(\v2\x1a.messagestate.v1.ChatStateR\x05state\"\xf7\x01\n" +
+	"\x05state\x18\x01 \x01(\v2\x1a.messagestate.v1.ChatStateR\x05state\"J\n" +
+	"\x16DeleteChatStateRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x17\n" +
+	"\achat_id\x18\x02 \x01(\tR\x06chatId\"\x19\n" +
+	"\x17DeleteChatStateResponse\"\xf7\x01\n" +
 	"\tChatState\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12'\n" +
 	"\x10peer_seen_msg_id\x18\x02 \x01(\tR\rpeerSeenMsgId\x121\n" +
 	"\x15peer_delivered_msg_id\x18\x03 \x01(\tR\x12peerDeliveredMsgId\x12#\n" +
 	"\x0emy_seen_msg_id\x18\x04 \x01(\tR\vmySeenMsgId\x12-\n" +
 	"\x13my_delivered_msg_id\x18\x05 \x01(\tR\x10myDeliveredMsgId\x12!\n" +
-	"\funread_count\x18\x06 \x01(\x03R\vunreadCount2\xcf\x01\n" +
+	"\funread_count\x18\x06 \x01(\x03R\vunreadCount2\xb5\x02\n" +
 	"\x10ChatStateService\x12^\n" +
 	"\rGetChatStates\x12%.messagestate.v1.GetChatStatesRequest\x1a&.messagestate.v1.GetChatStatesResponse\x12[\n" +
-	"\fGetChatState\x12$.messagestate.v1.GetChatStateRequest\x1a%.messagestate.v1.GetChatStateResponseBYZWsocket-gateway-service/internal/infrastructure/grpc/gen/message_state/v1;messagestatev1b\x06proto3"
+	"\fGetChatState\x12$.messagestate.v1.GetChatStateRequest\x1a%.messagestate.v1.GetChatStateResponse\x12d\n" +
+	"\x0fDeleteChatState\x12'.messagestate.v1.DeleteChatStateRequest\x1a(.messagestate.v1.DeleteChatStateResponseBYZWsocket-gateway-service/internal/infrastructure/grpc/gen/message_state/v1;messagestatev1b\x06proto3"
 
 var (
 	file_message_state_v1_chat_state_proto_rawDescOnce sync.Once
@@ -355,23 +448,27 @@ func file_message_state_v1_chat_state_proto_rawDescGZIP() []byte {
 	return file_message_state_v1_chat_state_proto_rawDescData
 }
 
-var file_message_state_v1_chat_state_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_message_state_v1_chat_state_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_message_state_v1_chat_state_proto_goTypes = []any{
-	(*GetChatStatesRequest)(nil),  // 0: messagestate.v1.GetChatStatesRequest
-	(*GetChatStatesResponse)(nil), // 1: messagestate.v1.GetChatStatesResponse
-	(*GetChatStateRequest)(nil),   // 2: messagestate.v1.GetChatStateRequest
-	(*GetChatStateResponse)(nil),  // 3: messagestate.v1.GetChatStateResponse
-	(*ChatState)(nil),             // 4: messagestate.v1.ChatState
+	(*GetChatStatesRequest)(nil),    // 0: messagestate.v1.GetChatStatesRequest
+	(*GetChatStatesResponse)(nil),   // 1: messagestate.v1.GetChatStatesResponse
+	(*GetChatStateRequest)(nil),     // 2: messagestate.v1.GetChatStateRequest
+	(*GetChatStateResponse)(nil),    // 3: messagestate.v1.GetChatStateResponse
+	(*DeleteChatStateRequest)(nil),  // 4: messagestate.v1.DeleteChatStateRequest
+	(*DeleteChatStateResponse)(nil), // 5: messagestate.v1.DeleteChatStateResponse
+	(*ChatState)(nil),               // 6: messagestate.v1.ChatState
 }
 var file_message_state_v1_chat_state_proto_depIdxs = []int32{
-	4, // 0: messagestate.v1.GetChatStatesResponse.states:type_name -> messagestate.v1.ChatState
-	4, // 1: messagestate.v1.GetChatStateResponse.state:type_name -> messagestate.v1.ChatState
+	6, // 0: messagestate.v1.GetChatStatesResponse.states:type_name -> messagestate.v1.ChatState
+	6, // 1: messagestate.v1.GetChatStateResponse.state:type_name -> messagestate.v1.ChatState
 	0, // 2: messagestate.v1.ChatStateService.GetChatStates:input_type -> messagestate.v1.GetChatStatesRequest
 	2, // 3: messagestate.v1.ChatStateService.GetChatState:input_type -> messagestate.v1.GetChatStateRequest
-	1, // 4: messagestate.v1.ChatStateService.GetChatStates:output_type -> messagestate.v1.GetChatStatesResponse
-	3, // 5: messagestate.v1.ChatStateService.GetChatState:output_type -> messagestate.v1.GetChatStateResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
+	4, // 4: messagestate.v1.ChatStateService.DeleteChatState:input_type -> messagestate.v1.DeleteChatStateRequest
+	1, // 5: messagestate.v1.ChatStateService.GetChatStates:output_type -> messagestate.v1.GetChatStatesResponse
+	3, // 6: messagestate.v1.ChatStateService.GetChatState:output_type -> messagestate.v1.GetChatStateResponse
+	5, // 7: messagestate.v1.ChatStateService.DeleteChatState:output_type -> messagestate.v1.DeleteChatStateResponse
+	5, // [5:8] is the sub-list for method output_type
+	2, // [2:5] is the sub-list for method input_type
 	2, // [2:2] is the sub-list for extension type_name
 	2, // [2:2] is the sub-list for extension extendee
 	0, // [0:2] is the sub-list for field type_name
@@ -388,7 +485,7 @@ func file_message_state_v1_chat_state_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_message_state_v1_chat_state_proto_rawDesc), len(file_message_state_v1_chat_state_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

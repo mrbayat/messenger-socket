@@ -41,6 +41,10 @@ func (f *fakeChatStateClient) GetChatState(context.Context, string, string) (mes
 	panic("identify must not call GetChatState")
 }
 
+func (f *fakeChatStateClient) DeleteChatState(context.Context, string, string) error {
+	panic("identify must not call DeleteChatState")
+}
+
 const (
 	userID      = "user-1"
 	clientToken = int64(1_760_000_000_000)

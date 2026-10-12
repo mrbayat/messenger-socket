@@ -20,4 +20,9 @@ type ChatStateClient interface {
 	// not an error: the result carries only ChatID, every other field
 	// empty or zero.
 	GetChatState(ctx context.Context, userID, chatID string) (messagestate.ChatState, error)
+
+	// DeleteChatState removes one chat's state for one user from the
+	// server's cache and durable storage. A chat that was already gone is
+	// success, so a retry after an unknown outcome is safe.
+	DeleteChatState(ctx context.Context, userID, chatID string) error
 }

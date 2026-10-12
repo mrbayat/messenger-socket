@@ -20,6 +20,10 @@ service ChatStateService {
   // GetChatState returns one chat. A chat with no recorded state is not
   // an error: every field comes back empty or zero.
   rpc GetChatState(GetChatStateRequest) returns (GetChatStateResponse);
+
+  // DeleteChatState removes one chat's state for one user from the cache
+  // and from durable storage. A chat that was already gone is success.
+  rpc DeleteChatState(DeleteChatStateRequest) returns (DeleteChatStateResponse);
 }
 
 message GetChatStatesRequest {
@@ -43,6 +47,13 @@ message GetChatStateRequest {
 message GetChatStateResponse {
   ChatState state = 1;
 }
+
+message DeleteChatStateRequest {
+  string user_id = 1;
+  string chat_id = 2;
+}
+
+message DeleteChatStateResponse {}
 
 message ChatState {
   string chat_id               = 1;

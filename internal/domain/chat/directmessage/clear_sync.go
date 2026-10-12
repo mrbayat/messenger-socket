@@ -1,35 +1,32 @@
 package directmessage
 
 // Per-device ciphertext count bounds for one
-// DIRECT_MESSAGE_CLEAR_SYNC request.
+// DIRECT_MESSAGE_CLEAR_SYNC request. An empty messages list is valid:
+// the user has no companion device to sync, so the chat state is still
+// deleted but nothing is persisted or emitted.
 const (
-	MinClearSyncCiphertextsPerEvent = 1
+	MinClearSyncCiphertextsPerEvent = 0
 	MaxClearSyncCiphertextsPerEvent = 2
 )
 
 // DirectMessageClearSyncDeviceCiphertext is one per-device ciphertext
-// in the DIRECT_MESSAGE_CLEAR_SYNC payload. The payload itself is a
-// flat TOP-LEVEL JSON ARRAY of these items — there is no wrapping
-// object and no chatId at the wire level.
+// in the DIRECT_MESSAGE_CLEAR_SYNC payload.
 //
-// The chat being cleared is encoded INSIDE the ciphertext (which the
-// client decrypts to learn which chat to clear). The gateway routes
-// the ciphertexts and does not need to know which chat is affected.
+// The companion devices learn which chat to clear by decrypting the
+// ciphertext; the outbound DIRECT_MESSAGE_CLEAR_SYNC event carries no
+// chatId.
 type DirectMessageClearSyncDeviceCiphertext struct {
 	DeviceID   string `json:"deviceId"`
 	Ciphertext string `json:"ciphertext"`
 }
 
-// DirectMessageClearSyncPayload is the INBOUND DTO — a named alias
-// for the top-level JSON array. Naming it explicitly (vs. inlining
-// []DirectMessageClearSyncDeviceCiphertext) keeps the validator and
-// dispatcher signatures self-documenting and matches the project's
-// other DTO conventions.
-//
-// Go's encoding/json handles top-level arrays natively when the
-// target is a slice type — `json.Unmarshal(raw, &payload)` works on
-// this alias the same as on a struct.
-type DirectMessageClearSyncPayload []DirectMessageClearSyncDeviceCiphertext
+// DirectMessageClearSyncPayload is the INBOUND DTO. ChatID is
+// required: the gateway deletes the user's chat state for it in
+// message-state-service before anything else. Messages may be empty.
+type DirectMessageClearSyncPayload struct {
+	ChatID   string                                   `json:"chatId"`
+	Messages []DirectMessageClearSyncDeviceCiphertext `json:"messages"`
+}
 
 // MIGRATION NOTE: the legacy DirectMessageClearedEvent type
 // (previously the fanout payload on the legacy "message" Socket.IO
@@ -63,8 +60,8 @@ type DirectMessageClearSyncValidator interface {
 
 // ClearSyncDispatchInput is what the handler hands to the
 // directmessageclearpersist orchestrator. Mirrors the delete-for-me
-// sibling's input shape but narrower (no ChatID — the clear-chat event
-// has no chatId anywhere).
+// sibling's input shape but narrower (no ChatID — the persisted and
+// emitted events carry no chatId).
 //
 // UserID owns every persisted row (companion-only fanout).
 // OriginatingDeviceID is the device that submitted the request (the

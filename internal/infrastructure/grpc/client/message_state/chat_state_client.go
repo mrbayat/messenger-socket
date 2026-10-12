@@ -110,6 +110,24 @@ func (c *ChatStateClient) GetChatState(ctx context.Context, userID, chatID strin
 	return toDomainChatState(s), nil
 }
 
+// DeleteChatState implements port.ChatStateClient.
+func (c *ChatStateClient) DeleteChatState(ctx context.Context, userID, chatID string) error {
+	if userID == "" {
+		return fmt.Errorf("%w: DeleteChatState: userID is required", port.ErrGRPCInvalidArgument)
+	}
+	if chatID == "" {
+		return fmt.Errorf("%w: DeleteChatState: chatID is required", port.ErrGRPCInvalidArgument)
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	if _, err := c.stub.DeleteChatState(ctx, &grpcpb.DeleteChatStateRequest{UserId: userID, ChatId: chatID}); err != nil {
+		return grpcinfra.MapError(err)
+	}
+	return nil
+}
+
 func toDomainChatState(s *grpcpb.ChatState) domain.ChatState {
 	return domain.ChatState{
 		ChatID:             s.GetChatId(),
