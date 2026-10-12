@@ -82,7 +82,8 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// internal failure (gRPC, resolver-internal) →
 	// INTERNAL_SERVER_ERROR.
 	resolved, err := s.resolve(ctx, session, req.UserID)
-	fmt.Println("aaaaaaaaaaaaaaaa 2222", resolved)
+	fmt.Println("aaaaaaaaaaaaaaaa 2222 Status:", resolved.Status)
+	fmt.Println("aaaaaaaaaaaaaaaa 2222 LastSeenAt:", resolved.LastSeenAt)
 	if err != nil {
 		// TODO(observability): log err here.
 		_ = err
