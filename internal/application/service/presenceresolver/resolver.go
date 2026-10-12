@@ -150,7 +150,7 @@ func (s *Service) ResolveMany(ctx context.Context, viewerUserID string, targetUs
 
 	results := make(map[string]presence.ResolvedPresence, len(targetUserIDs))
 	for _, tid := range targetUserIDs {
-		fmt.Println("aaaaaaaaaaaaaaaa allowed[tid]:", allowed[tid])
+		fmt.Println("aaaaaaaaaaaaaaaa allowed[tid]:", allowed[tid], tid)
 		fmt.Println("aaaaaaaaaaaaaaaa presenceMap[tid]:", presenceMap[tid])
 
 		if !allowed[tid] {
