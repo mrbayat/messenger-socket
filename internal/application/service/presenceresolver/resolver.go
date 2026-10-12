@@ -22,11 +22,11 @@
 //
 //   - Validation errors (empty IDs)              → returned via error.
 //   - CanViewLastSeen / GetUserPresence errors   → folded into
-//                                                  ResolvedPresence{}
-//                                                  (hidden shape),
-//                                                  error == nil.
+//     ResolvedPresence{}
+//     (hidden shape),
+//     error == nil.
 //   - Visibility denied                          → same hidden shape,
-//                                                  error == nil.
+//     error == nil.
 //
 // ResolveMany is the exception's exception: batch callers may want
 // different degradation policy, so it propagates downstream errors.
@@ -43,6 +43,7 @@ package presenceresolver
 
 import (
 	"context"
+	"fmt"
 
 	"golang.org/x/sync/errgroup"
 
@@ -149,6 +150,9 @@ func (s *Service) ResolveMany(ctx context.Context, viewerUserID string, targetUs
 
 	results := make(map[string]presence.ResolvedPresence, len(targetUserIDs))
 	for _, tid := range targetUserIDs {
+		fmt.Println("aaaaaaaaaaaaaaaa allowed[tid]:", allowed[tid])
+		fmt.Println("aaaaaaaaaaaaaaaa presenceMap[tid]:", presenceMap[tid])
+
 		if !allowed[tid] {
 			results[tid] = presence.ResolvedPresence{} // hidden shape
 			continue

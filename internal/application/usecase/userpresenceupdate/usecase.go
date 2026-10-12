@@ -9,7 +9,6 @@ package userpresenceupdate
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 
 	"github.com/matfagroup/otelkit/logkit"
@@ -82,8 +81,6 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// internal failure (gRPC, resolver-internal) →
 	// INTERNAL_SERVER_ERROR.
 	resolved, err := s.resolve(ctx, session, req.UserID)
-	fmt.Println("aaaaaaaaaaaaaaaa 2222 Status:", *resolved.Status)
-	fmt.Println("aaaaaaaaaaaaaaaa 2222 LastSeenAt:", resolved.LastSeenAt)
 	if err != nil {
 		// TODO(observability): log err here.
 		_ = err
@@ -106,7 +103,6 @@ func isSelfChat(session socketsession.UserSessionData, userID string) bool {
 // about themselves is online by definition (this socket is connected), so
 // the resolver is skipped.
 func (s *Service) resolve(ctx context.Context, session socketsession.UserSessionData, userID string) (presence.ResolvedPresence, error) {
-	fmt.Println("aaaaaaaaaaaaaaaa 1111", session.UserID, userID)
 	if isSelfChat(session, userID) {
 		online := presence.PresenceStatusOnline
 		return presence.ResolvedPresence{Status: &online}, nil
