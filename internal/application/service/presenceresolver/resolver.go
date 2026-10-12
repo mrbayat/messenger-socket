@@ -43,7 +43,6 @@ package presenceresolver
 
 import (
 	"context"
-	"fmt"
 
 	"golang.org/x/sync/errgroup"
 
@@ -150,9 +149,6 @@ func (s *Service) ResolveMany(ctx context.Context, viewerUserID string, targetUs
 
 	results := make(map[string]presence.ResolvedPresence, len(targetUserIDs))
 	for _, tid := range targetUserIDs {
-		fmt.Println("aaaaaaaaaaaaaaaa allowed[tid]:", allowed[tid], tid)
-		fmt.Println("aaaaaaaaaaaaaaaa presenceMap[tid]:", presenceMap[tid])
-
 		if !allowed[tid] {
 			results[tid] = presence.ResolvedPresence{} // hidden shape
 			continue
