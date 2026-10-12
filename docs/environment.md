@@ -245,6 +245,7 @@ MEDIA_GRPC_RESILIENCE_BREAKER_OPEN_TIMEOUT=5s
 | `IDENTIFY_MAX_ATTEMPTS` | `0` | سقف تلاش reconnect. **`0` = نامحدود** (این یکی نرم‌اصلاح نمی‌شود). |
 | `IDENTIFY_CONTACTS_MAX_PHONE_NUMBERS` | `300` | سقف شماره در یک درخواست sync contacts (`config.contacts.maxPhoneNumbers`). |
 | `IDENTIFY_DIRECT_MESSAGE_EDIT_WINDOW_MINUTES` | `30` | تا چند دقیقه بعد از ارسال، پیام چت direct قابل ادیت است (`config.chat.directMessageEditWindowMinutes`). مقدار `0` یا نبودن کلید = `30`. |
+| `IDENTIFY_USER_PRESENCE_UPDATE_INTERVAL_SECONDS` (yaml: `identify.user_presence_update_interval_seconds`) | `40` | هر چند ثانیه یک‌بار کلاینت برای چت باز ایونت `user:presence:update` بفرستد (`config.chat.userPresenceUpdateIntervalSeconds`). مقدار `0` یا نبودن کلید = `40`. |
 | `IDENTIFY_CALL_INCOMING_MISSED_AFTER_SECONDS` (yaml: `identify.call_incoming_missed_after_seconds`) | `120` | چند ثانیه بعد از شروع تماس (`timestamp` در `call:incoming`)، کلاینت `call:incoming:offline` دریافتی در `DEVICE_EVENT_BATCH` را بدون پرسیدن `call:status` مستقیم missed نشان دهد (`config.call.incomingMissedAfterSeconds`). مقدار `0` یا نبودن کلید = `120`. |
 
 برای retry حدود ۱ ثانیه و سقف ۲ ثانیه: `IDENTIFY_INITIAL_DELAY_MS=1000` و `IDENTIFY_MAX_DELAY_MS=2000`.

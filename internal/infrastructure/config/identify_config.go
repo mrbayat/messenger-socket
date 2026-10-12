@@ -47,6 +47,12 @@ type IdentifyConfig struct {
 	// 30. A non-positive value is soft-corrected to 30 by the provider.
 	DirectMessageEditWindowMinutes int `mapstructure:"IDENTIFY_DIRECT_MESSAGE_EDIT_WINDOW_MINUTES"`
 
+	// UserPresenceUpdateIntervalSeconds is how often, in seconds, the
+	// client sends user:presence:update for an open chat. Advertised on
+	// IDENTIFY_ACK.config.chat.userPresenceUpdateIntervalSeconds. Default
+	// 40. A non-positive value is soft-corrected to 40 by the provider.
+	UserPresenceUpdateIntervalSeconds int `mapstructure:"IDENTIFY_USER_PRESENCE_UPDATE_INTERVAL_SECONDS"`
+
 	// CallIncomingMissedAfterSeconds is how many seconds after a call
 	// started (call:incoming timestamp) the client shows a replayed
 	// call:incoming as missed without asking call:status. Advertised on

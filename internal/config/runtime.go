@@ -162,7 +162,8 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			MaxAttempts:             c.Identify.MaxAttempts,
 			ContactsMaxPhoneNumbers: c.Identify.ContactsMaxPhoneNumbers,
 
-			DirectMessageEditWindowMinutes: c.Identify.DirectMessageEditWindowMinutes,
+			DirectMessageEditWindowMinutes:    c.Identify.DirectMessageEditWindowMinutes,
+			UserPresenceUpdateIntervalSeconds: c.Identify.UserPresenceUpdateIntervalSeconds,
 
 			CallIncomingMissedAfterSeconds: c.Identify.CallIncomingMissedAfterSeconds,
 		},

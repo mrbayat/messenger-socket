@@ -249,7 +249,7 @@ Sent once after connecting to bootstrap the client.
       "socket": { "timestamp": 0, "heartbeatIntervalMilliSeconds": 0, "initialDelayMilliseconds": 0,
                   "maxDelayMilliseconds": 0, "backoffMultiplier": 0.0, "jitterPercentage": 0, "maxAttempts": 0 },
       "contacts": { "maxPhoneNumbers": 0 },
-      "chat": { "directMessageEditWindowMinutes": 0 },
+      "chat": { "directMessageEditWindowMinutes": 0, "userPresenceUpdateIntervalSeconds": 0 },
       "call": { "incomingMissedAfterSeconds": 0 }
     },
     "devices": ["<own other deviceIds>"],

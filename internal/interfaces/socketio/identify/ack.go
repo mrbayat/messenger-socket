@@ -37,7 +37,8 @@ type AckConfig struct {
 	MaxAttempts             int
 	ContactsMaxPhoneNumbers int
 
-	DirectMessageEditWindowMinutes int
+	DirectMessageEditWindowMinutes    int
+	UserPresenceUpdateIntervalSeconds int
 
 	CallIncomingMissedAfterSeconds int
 }
@@ -73,8 +74,11 @@ type IdentifyAckContactsConfig struct {
 // IdentifyAckChatConfig is the chat-feature config advertised on
 // IDENTIFY_ACK.config.chat. DirectMessageEditWindowMinutes is how many
 // minutes after sending a DIRECT message its sender may still edit it.
+// UserPresenceUpdateIntervalSeconds is how often, in seconds, the client
+// sends user:presence:update for an open chat.
 type IdentifyAckChatConfig struct {
-	DirectMessageEditWindowMinutes int `json:"directMessageEditWindowMinutes"`
+	DirectMessageEditWindowMinutes    int `json:"directMessageEditWindowMinutes"`
+	UserPresenceUpdateIntervalSeconds int `json:"userPresenceUpdateIntervalSeconds"`
 }
 
 // IdentifyAckCallConfig is the call-feature config advertised on
@@ -121,7 +125,7 @@ type IdentifyAckChatState struct {
 //	    config: {
 //	      socket: { ... },
 //	      contacts: { maxPhoneNumbers },
-//	      chat: { directMessageEditWindowMinutes },
+//	      chat: { directMessageEditWindowMinutes, userPresenceUpdateIntervalSeconds },
 //	      call: { incomingMissedAfterSeconds },
 //	    },
 //	    devices: [...],
@@ -191,7 +195,8 @@ func (h *Handler) buildAck(userID string, devices []string, chats []IdentifyAckC
 				MaxPhoneNumbers: h.ackCfg.ContactsMaxPhoneNumbers,
 			},
 			Chat: IdentifyAckChatConfig{
-				DirectMessageEditWindowMinutes: h.ackCfg.DirectMessageEditWindowMinutes,
+				DirectMessageEditWindowMinutes:    h.ackCfg.DirectMessageEditWindowMinutes,
+				UserPresenceUpdateIntervalSeconds: h.ackCfg.UserPresenceUpdateIntervalSeconds,
 			},
 			Call: IdentifyAckCallConfig{
 				IncomingMissedAfterSeconds: h.ackCfg.CallIncomingMissedAfterSeconds,
