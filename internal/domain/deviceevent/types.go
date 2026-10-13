@@ -326,18 +326,11 @@ type DirectMessageChatDeletedPayload struct {
 // recipient device belongs to the same user who initiated the
 // clear), so SenderUserID is omitted — implied by routing.
 //
-// DEVIATION from the other chat-* payloads: there is NO chat_id
-// field. The chat identifier is encoded inside Ciphertext and
-// decrypted client-side. This preserves the contract established
-// by the legacy DIRECT_MESSAGE_CLEARED event when this flow was
-// migrated to the substrate — the inbound DIRECT_MESSAGE_CLEAR_SYNC
-// payload also has no chat_id (it's a top-level array of per-device
-// ciphertexts), so the dispatcher has none to forward. Future
-// clients can extract the chat_id from Ciphertext after decryption.
+// Every companion device gets the same payload. ClearedAt is stored
+// but kept off the wire; only chatId reaches the client.
 type DirectMessageClearedPayload struct {
-	SenderDeviceID string `json:"senderDeviceId"`
-	Ciphertext     string `json:"ciphertext"`
-	ClearedAt      int64  `json:"clearedAt"`
+	ChatID    string `json:"chatId"`
+	ClearedAt int64  `json:"clearedAt"`
 }
 
 // ChatPinnedPayload — INTERNAL per-device body for

@@ -105,22 +105,20 @@ func newService(store *fakeStore) (*directmessageclearpersist.Service, *fakeRout
 const (
 	userID    = "user-1"
 	originDev = "dev-origin"
+	chatID    = "chat-0123456789abcdef"
 )
 
-func input(items ...directmessage.DirectMessageClearSyncDeviceCiphertext) directmessage.ClearSyncDispatchInput {
+func input(deviceIDs ...string) directmessage.ClearSyncDispatchInput {
 	return directmessage.ClearSyncDispatchInput{
 		UserID:              userID,
 		OriginatingDeviceID: originDev,
-		Ciphertexts:         items,
+		ChatID:              chatID,
+		DeviceIDs:           deviceIDs,
 	}
 }
 
-func item(deviceID, ct string) directmessage.DirectMessageClearSyncDeviceCiphertext {
-	return directmessage.DirectMessageClearSyncDeviceCiphertext{DeviceID: deviceID, Ciphertext: ct}
-}
-
 func fullInput() directmessage.ClearSyncDispatchInput {
-	return input(item("dev-1", "ct-1"), item(originDev, "ct-origin"), item("dev-2", "ct-2"), item("", "ct-blank"))
+	return input("dev-1", originDev, "dev-2", "")
 }
 
 func storedPayload(t *testing.T, e deviceeventstore.AppendEntry) deviceevent.DirectMessageClearedPayload {
@@ -160,13 +158,12 @@ func TestPersist_StoredPayloadKeepsOneClearedAtForTheBatch(t *testing.T) {
 	require.Len(t, store.entries, 2)
 	var raw map[string]any
 	require.NoError(t, json.Unmarshal(store.entries[0].Payload, &raw))
-	assert.ElementsMatch(t, []string{"senderDeviceId", "ciphertext", "clearedAt"}, keys(raw))
+	assert.ElementsMatch(t, []string{"chatId", "clearedAt"}, keys(raw))
 
 	first := storedPayload(t, store.entries[0])
 	second := storedPayload(t, store.entries[1])
-	assert.Equal(t, originDev, first.SenderDeviceID)
-	assert.Equal(t, "ct-1", first.Ciphertext)
-	assert.Equal(t, "ct-2", second.Ciphertext)
+	assert.Equal(t, chatID, first.ChatID)
+	assert.Equal(t, chatID, second.ChatID)
 	assert.Equal(t, first.ClearedAt, second.ClearedAt, "one clearedAt for every row of the batch")
 	assert.GreaterOrEqual(t, first.ClearedAt, before)
 	assert.LessOrEqual(t, first.ClearedAt, after)
@@ -223,10 +220,8 @@ func TestPersistThenEmit_UsesStoreSeqWireNameAndReplayDecodesSamePayload(t *test
 		assert.Equal(t, userID, r.userID)
 		assert.Equal(t, "DIRECT_MESSAGE_CLEAR_SYNC", r.wire["event"], "wire event is the socket name, not the store type")
 		data := r.wire["data"].(map[string]any)
-		assert.ElementsMatch(t, []string{"deviceEventSeq", "senderDeviceId", "ciphertext"}, keys(data),
-			"wire keeps its three fields; clearedAt stays internal")
-		assert.Equal(t, float64(100+i), data["deviceEventSeq"], "deviceEventSeq is the store-assigned seq")
-		assert.Equal(t, originDev, data["senderDeviceId"])
+		assert.Equal(t, map[string]any{"deviceEventSeq": float64(100 + i), "chatId": chatID}, data,
+			"deviceEventSeq is the store-assigned seq; chatId is the only other field, clearedAt stays internal")
 
 		// The stored payload is the INTERNAL struct JSON: decoding it the
 		// way replay does must reproduce the realtime wire exactly.
@@ -241,28 +236,31 @@ func TestPersistThenEmit_UsesStoreSeqWireNameAndReplayDecodesSamePayload(t *test
 		assert.NotContains(t, raw, "event", "store payload is not the wire envelope")
 		assert.NotContains(t, raw, "deviceEventSeq")
 	}
-
-	assert.Equal(t, "ct-1", routes["dev-1"].wire["data"].(map[string]any)["ciphertext"])
-	assert.Equal(t, "ct-2", routes["dev-2"].wire["data"].(map[string]any)["ciphertext"])
 }
 
 func TestPersist_DuplicateDevice_PersistedOnce(t *testing.T) {
 	store := &fakeStore{}
 	svc, _ := newService(store)
 
-	_, err := svc.Persist(context.Background(), input(item("dev-1", "first"), item("dev-1", "second")))
+	_, err := svc.Persist(context.Background(), input("dev-1", "dev-1"))
 	require.NoError(t, err)
 	require.Len(t, store.entries, 1)
-	assert.Equal(t, "first", storedPayload(t, store.entries[0]).Ciphertext)
+	assert.Equal(t, chatID, storedPayload(t, store.entries[0]).ChatID)
 }
 
 func TestPersist_NoValidTargets_SkipsRPC(t *testing.T) {
 	for name, in := range map[string]directmessage.ClearSyncDispatchInput{
-		"only originating device": input(item(originDev, "ct")),
-		"blank entries":           input(item("dev-1", ""), item("", "ct")),
+		"no devices":              input(),
+		"only originating device": input(originDev),
+		"blank entries":           input("", ""),
 		"no user": func() directmessage.ClearSyncDispatchInput {
-			in := input(item("dev-1", "ct"))
+			in := input("dev-1")
 			in.UserID = ""
+			return in
+		}(),
+		"no chat": func() directmessage.ClearSyncDispatchInput {
+			in := input("dev-1")
+			in.ChatID = ""
 			return in
 		}(),
 	} {

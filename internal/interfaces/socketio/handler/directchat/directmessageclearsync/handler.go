@@ -3,12 +3,10 @@
 // originating-device endpoint for cross-device clear-chat
 // synchronisation:
 //
-//  1. Decodes { chatId, messages: [{deviceId, ciphertext}] } →
-//     BAD_REQUEST on failure.
+//  1. Decodes { chatId } → BAD_REQUEST on failure.
 //
 //  2. Validates → BAD_REQUEST on failure (no detail leaks; the
-//     validator's error is observability-only). chatId is required;
-//     messages may be empty.
+//     validator's error is observability-only). chatId is required.
 //
 //  3. Captures the authenticated session (UserID + DeviceID). The
 //     registry-wide auth middleware guarantees the session is
@@ -18,30 +16,33 @@
 //  4. DeleteChatState(session user, chatId) on message-state-service.
 //     Failure → INTERNAL_SERVER_ERROR: no ack, no persist, no emit.
 //     An already-deleted chat is success, so a client retry is safe.
-//     An EMPTY messages list then skips steps 5 and 7 (no Persist, no
-//     AppendBatch, no emit, so no deviceEventSeq) and only ACKs with {}.
 //
-//  5. Persist: ONE DeviceEventStore AppendBatch with one
-//     DIRECT_MESSAGE_CLEARED row per companion device of the user
-//     (user_id = session user), the originating device excluded, all
-//     sharing one clearedAt. No idempotency keys. Failure → return an
-//     error, which the WithErrorRecovery wrapper turns into
-//     INTERNAL_SERVER_ERROR: no success ack and no emit; a client
-//     retry appends fresh rows. No target left → no RPC.
+//  5. GetOtherUserDeviceIDs(session user, session device). Failure →
+//     INTERNAL_SERVER_ERROR. No other device → skips steps 6 and 8
+//     (no AppendBatch, no emit, so no deviceEventSeq) and only ACKs
+//     with {}.
 //
-//  6. ACKs the originating socket with an EMPTY payload ({}) — the
-//     events are durable at this point. No chatId, no metadata.
+//  6. Persist: ONE DeviceEventStore AppendBatch with one
+//     DIRECT_MESSAGE_CLEARED row ({chatId, clearedAt}) per other
+//     device (user_id = session user), all sharing one clearedAt. No
+//     idempotency keys. Failure → return an error, which the
+//     WithErrorRecovery wrapper turns into INTERNAL_SERVER_ERROR: no
+//     success ack and no emit; a client retry appends fresh rows.
 //
-//  7. Emits every event with its store-assigned deviceEventSeq under
-//     the wire event DIRECT_MESSAGE_CLEAR_SYNC. Best-effort: replay
-//     recovers a failed emit.
+//  7. ACKs the originating socket with an EMPTY payload ({}) — the
+//     events are durable at this point.
+//
+//  8. Emits every event ({chatId}) with its store-assigned
+//     deviceEventSeq under the wire event DIRECT_MESSAGE_CLEAR_SYNC.
+//     Best-effort: replay recovers a failed emit.
 //
 // Only the user's OWN devices are targets; the chat partner is not.
 //
 // Handler-recovery contract: handle() returns nil for every HANDLED
 // outcome (success, validation rejection). Non-nil — a chat-state
-// delete, persist or ack failure — is translated by WithErrorRecovery into
-// INTERNAL_SERVER_ERROR without exposing the cause to the client.
+// delete, device lookup, persist or ack failure — is translated by
+// WithErrorRecovery into INTERNAL_SERVER_ERROR without exposing the
+// cause to the client.
 package directmessageclearsync
 
 import (
@@ -58,6 +59,7 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/directmessageclearpersist"
+	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/event"
@@ -71,6 +73,7 @@ import (
 //
 //   - validator  — structural validation of the inbound DTO.
 //   - chatStates — DeleteChatState on message-state-service.
+//   - devices    — the user's other devices (GetOtherUserDeviceIDs).
 //   - persist    — one AppendBatch for all companion devices, then the
 //     emit with the store-assigned seqs.
 //   - dispatch   — EmitLocal for the ACK back to the originating
@@ -83,6 +86,7 @@ import (
 type Handler struct {
 	validator  directmessage.DirectMessageClearSyncValidator
 	chatStates port.ChatStateClient
+	devices    userdevicequery.UserDeviceQueryService
 	persist    *directmessageclearpersist.Service
 	dispatch   dispatcher.Dispatcher
 	errors     domainsocketio.SocketErrorResponder
@@ -93,6 +97,7 @@ type Handler struct {
 func NewHandler(
 	validator directmessage.DirectMessageClearSyncValidator,
 	chatStates port.ChatStateClient,
+	devices userdevicequery.UserDeviceQueryService,
 	persist *directmessageclearpersist.Service,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
@@ -101,6 +106,7 @@ func NewHandler(
 	return &Handler{
 		validator:  validator,
 		chatStates: chatStates,
+		devices:    devices,
 		persist:    persist,
 		dispatch:   dispatch,
 		errors:     errors,
@@ -132,8 +138,8 @@ func (h *Handler) Bind(s *socket.Socket) {
 
 // handle is the inner handler body. Returns nil for every HANDLED
 // outcome (success, validation rejection); non-nil only for a
-// chat-state delete, persist or ack failure (the wrapper translates it
-// into INTERNAL_SERVER_ERROR).
+// chat-state delete, device lookup, persist or ack failure (the
+// wrapper translates it into INTERNAL_SERVER_ERROR).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, decodeOK := decode(args)
 	if !decodeOK {
@@ -166,7 +172,12 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return fmt.Errorf("direct-message-clear-sync: delete chat state: %w", err)
 	}
 
-	if len(payload.Messages) == 0 {
+	deviceIDs, err := h.devices.GetOtherUserDeviceIDs(ctx, session.UserID, session.DeviceID)
+	if err != nil {
+		return fmt.Errorf("direct-message-clear-sync: resolve other devices: %w", err)
+	}
+
+	if len(deviceIDs) == 0 {
 		if err := h.emitAck(ctx, socketID); err != nil {
 			return fmt.Errorf("direct-message-clear-sync: emit ack: %w", err)
 		}
@@ -176,7 +187,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	persisted, err := h.persist.Persist(ctx, directmessage.ClearSyncDispatchInput{
 		UserID:              session.UserID,
 		OriginatingDeviceID: session.DeviceID,
-		Ciphertexts:         payload.Messages,
+		ChatID:              payload.ChatID,
+		DeviceIDs:           deviceIDs,
 	})
 	if err != nil {
 		return fmt.Errorf("direct-message-clear-sync: persist: %w", err)

@@ -3,8 +3,7 @@
 // wire transformer (wire.go), and the emit to the originating user's
 // COMPANION devices — every device the same user has connected EXCEPT
 // the one that submitted the request. The chat partner is never a
-// target, and no chatId exists at any layer (the chat is encoded
-// inside each ciphertext).
+// target. Every target gets the same payload: the cleared chatId.
 //
 // Two names on purpose: the store / substrate event_type is
 // DIRECT_MESSAGE_CLEARED (deviceevent.EventTypeDirectMessageCleared);
@@ -22,8 +21,7 @@
 //   - Originating-device exclusion: the submitting device already
 //     applied the clear locally.
 //
-//   - Defensive blank-field skip: empty deviceId/ciphertext entries
-//     are dropped (validation upstream should catch these).
+//   - Defensive blank skip: empty deviceIds are dropped.
 package directmessageclearsync
 
 import (
@@ -43,36 +41,30 @@ type Target struct {
 	Payload  deviceevent.DirectMessageClearedPayload
 }
 
-// Targets returns one Target per accepted entry of in.Ciphertexts, in
+// Targets returns one Target per accepted entry of in.DeviceIDs, in
 // input order (see the package doc for the filtering rules). A
-// repeated deviceId keeps its first entry so each device maps to
-// exactly one persisted row. Every payload carries the same clearedAt
-// (UnixMilli) so all devices share one view of when the clear
-// happened; only Ciphertext varies. An empty in.UserID yields no
-// Targets: every row needs an owning user.
+// repeated deviceId is kept once so each device maps to exactly one
+// persisted row. Every payload carries the same chatId and clearedAt
+// (UnixMilli). An empty in.UserID or in.ChatID yields no Targets.
 func Targets(in directmessage.ClearSyncDispatchInput, clearedAt int64) []Target {
-	if in.UserID == "" {
+	if in.UserID == "" || in.ChatID == "" {
 		return nil
 	}
-	targets := make([]Target, 0, len(in.Ciphertexts))
-	seen := make(map[string]struct{}, len(in.Ciphertexts))
-	for _, item := range in.Ciphertexts {
-		if in.OriginatingDeviceID != "" && item.DeviceID == in.OriginatingDeviceID {
+	targets := make([]Target, 0, len(in.DeviceIDs))
+	seen := make(map[string]struct{}, len(in.DeviceIDs))
+	for _, deviceID := range in.DeviceIDs {
+		if deviceID == "" || deviceID == in.OriginatingDeviceID {
 			continue
 		}
-		if item.DeviceID == "" || item.Ciphertext == "" {
+		if _, dup := seen[deviceID]; dup {
 			continue
 		}
-		if _, dup := seen[item.DeviceID]; dup {
-			continue
-		}
-		seen[item.DeviceID] = struct{}{}
+		seen[deviceID] = struct{}{}
 		targets = append(targets, Target{
-			DeviceID: item.DeviceID,
+			DeviceID: deviceID,
 			Payload: deviceevent.DirectMessageClearedPayload{
-				SenderDeviceID: in.OriginatingDeviceID,
-				Ciphertext:     item.Ciphertext,
-				ClearedAt:      clearedAt,
+				ChatID:    in.ChatID,
+				ClearedAt: clearedAt,
 			},
 		})
 	}

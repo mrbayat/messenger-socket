@@ -380,15 +380,16 @@ validate → session → DeleteChatState(user, chatId) → GetOtherUserDeviceIDs
 
 ### ۶.۹ `DIRECT_MESSAGE_CLEAR_SYNC` (فاز ۶)
 
-همان الگوی delete-chat (inbound object `{ chatId, messages: [{deviceId, ciphertext}, ...] }` با `chatId` اجباری، ack خالی `{}`) با orchestrator جدای `directmessageclearpersist`:
+همان الگوی delete-chat (inbound فقط `{ chatId }` با `chatId` اجباری، ack خالی `{}`) با orchestrator جدای `directmessageclearpersist`:
 
 ```text
-validate → session → DeleteChatState(user, chatId) → اگر messages خالی: فقط ack {}
-                                                  → وگرنه یک clearedAt برای کل batch → یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
+validate → session → DeleteChatState(user, chatId) → GetOtherUserDeviceIDs(user, session.DeviceID)
+         → اگر دستگاهی نبود: فقط ack {}
+         → وگرنه یک clearedAt برای کل batch → یک AppendBatch → اگر موفق بود: ack {} → emit {chatId} با seq برگشتی از store
 ```
 
 - **اول `DeleteChatState`** (مثل delete-chat). شکست ⇒ `INTERNAL_SERVER_ERROR`، بدون ack، بدون persist، بدون emit. retry امن است.
-- **`messages` خالی معتبر است.** `[]` یا `null` ⇒ بعد از `DeleteChatState` نه `Persist`، نه `AppendBatch`، نه emit (پس seq ست نمی‌شود)؛ فقط ack `{}`.
+- **لیست دستگاه‌ها از سرور.** `GetOtherUserDeviceIDs(session.UserID, session.DeviceID)`؛ شکست ⇒ `INTERNAL_SERVER_ERROR`. اگر دستگاه دیگری نبود ⇒ نه `Persist`، نه `AppendBatch`، نه emit؛ فقط ack `{}`.
 
 **دو اسم متفاوت، عمداً:**
 
@@ -399,11 +400,10 @@ validate → session → DeleteChatState(user, chatId) → اگر messages خا�
 
 - **persist قبل از ack.** ack (`DIRECT_MESSAGE_CLEAR_SYNC_ACK` با `{}`) فقط بعد از `AppendBatch` موفق می‌رود. شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (قبلاً فقط warn بود).
 - **بدون idempotency key.** retry یعنی ردیف تازه با seq تازه (و `clearedAt` تازه).
-- **`chatId` فقط روی inbound** است؛ ack، wire و store آن را ندارند (قبلاً inbound آرایه‌ی سطح‌بالا بود). **block check ندارد.** نه Redis INCR، نه Kafka.
-- payload ذخیره‌شده JSON همان `DirectMessageClearedPayload` است: `{senderDeviceId, ciphertext, clearedAt}`. `clearedAt` یک `UnixMilli` واحد برای همه‌ی ردیف‌های یک درخواست است و **فقط در store** می‌ماند. transformer آن را روی wire نمی‌فرستد، پس wire همان سه فیلد قبلی است: `{deviceEventSeq, senderDeviceId, ciphertext}` (در realtime و replay یکسان).
-- `user_id` همیشه کاربر session است. اگر session user خالی باشد هیچ مقصدی ساخته نمی‌شود.
-- آیتم originating و آیتم با deviceId یا ciphertext خالی رد می‌شود. اگر مقصدی نماند، RPC زده نمی‌شود و فقط ack `{}` می‌رود.
-- تکرار deviceId ⇒ فقط اولی persist می‌شود. پاسخ با ایندکس تطبیق داده می‌شود و ناجوری خطاست.
+- **block check ندارد.** نه Redis INCR، نه Kafka.
+- payload ذخیره‌شده JSON همان `DirectMessageClearedPayload` است: `{chatId, clearedAt}`. `clearedAt` یک `UnixMilli` واحد برای همه‌ی ردیف‌های یک درخواست است و **فقط در store** می‌ماند. wire فقط `{deviceEventSeq, chatId}` است (در realtime و replay یکسان).
+- `user_id` همیشه کاربر session است. اگر session user یا `chatId` خالی باشد هیچ مقصدی ساخته نمی‌شود.
+- deviceId خالی یا برابر originating رد می‌شود (دفاعی) و تکرار ⇒ فقط یک ردیف. پاسخ با ایندکس تطبیق داده می‌شود و ناجوری خطاست.
 - emit با `UniformDeviceUserIDs(..., session.UserID)` انجام می‌شود.
 
 ### ۶.۱۰ `PIN_CHAT_SYNC` (فاز ۷)
