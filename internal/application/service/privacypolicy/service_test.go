@@ -23,7 +23,9 @@ func (s *stubAccount) GetUserPrivacySettings(context.Context, string) (account.U
 func (s *stubAccount) GetUserNotificationSettings(context.Context, string) (account.UserNotificationSettings, error) {
 	return account.UserNotificationSettings{}, nil
 }
-func (s *stubAccount) LastSeenVisibility(context.Context, string) (bool, error) { return false, nil }
+func (s *stubAccount) LastSeenVisibleForBoth(context.Context, string, string) (bool, error) {
+	return false, nil
+}
 func (s *stubAccount) PushNotificationsDisabled(context.Context, string) (bool, error) {
 	return false, nil
 }

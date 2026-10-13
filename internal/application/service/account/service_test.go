@@ -307,44 +307,147 @@ func TestGetUsersPrivacySettingsMany_GRPCError_Propagates(t *testing.T) {
 	assert.ErrorIs(t, err, boom)
 }
 
-func TestLastSeenVisibility_EmptySetting_DefaultsVisible(t *testing.T) {
-	client := &stubAccountClient{
-		privacyFn: func(context.Context, string) (domainaccount.UserPrivacySettings, error) {
-			return domainaccount.UserPrivacySettings{}, nil
-		},
-	}
-	svc := account.NewService(&stubCache{}, client)
-
-	visible, err := svc.LastSeenVisibility(context.Background(), "u1")
-	require.NoError(t, err)
-	assert.True(t, visible)
+func privacyWith(v domainaccount.Visibility) domainaccount.UserPrivacySettings {
+	return domainaccount.UserPrivacySettings{LastSeenVisibility: v}
 }
 
-func TestLastSeenVisibility_ExplicitNobody_NotVisible(t *testing.T) {
-	client := &stubAccountClient{
-		privacyFn: func(context.Context, string) (domainaccount.UserPrivacySettings, error) {
-			return domainaccount.UserPrivacySettings{LastSeenVisibility: domainaccount.VisibilityNobody}, nil
-		},
+func TestLastSeenVisibleForBoth(t *testing.T) {
+	cases := []struct {
+		name             string
+		sender, receiver domainaccount.Visibility
+		want             bool
+	}{
+		{"both everyone", domainaccount.VisibilityEveryone, domainaccount.VisibilityEveryone, true},
+		{"both contacts", domainaccount.VisibilityContacts, domainaccount.VisibilityContacts, true},
+		{"both unset default visible", "", "", true},
+		{"sender nobody", domainaccount.VisibilityNobody, domainaccount.VisibilityEveryone, false},
+		{"receiver nobody", domainaccount.VisibilityEveryone, domainaccount.VisibilityNobody, false},
+		{"both nobody", domainaccount.VisibilityNobody, domainaccount.VisibilityNobody, false},
+		{"receiver unknown value", domainaccount.VisibilityEveryone, domainaccount.Visibility("custom"), false},
 	}
-	svc := account.NewService(&stubCache{}, client)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &stubAccountClient{
+				privacyManyFn: func(context.Context, []string) (map[string]domainaccount.UserPrivacySettings, error) {
+					return map[string]domainaccount.UserPrivacySettings{
+						"sender":   privacyWith(tc.sender),
+						"receiver": privacyWith(tc.receiver),
+					}, nil
+				},
+			}
+			svc := account.NewService(&stubCache{}, client)
 
-	visible, err := svc.LastSeenVisibility(context.Background(), "u1")
-	require.NoError(t, err)
-	assert.False(t, visible)
+			got, err := svc.LastSeenVisibleForBoth(context.Background(), "sender", "receiver")
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }
 
-func TestLastSeenVisibility_UpstreamError_Propagates(t *testing.T) {
-	boom := errors.New("upstream")
+func TestLastSeenVisibleForBoth_OneBatchedCacheReadThenGRPCForMissesOnly(t *testing.T) {
+	hitRaw, err := json.Marshal(privacyWith(domainaccount.VisibilityEveryone))
+	require.NoError(t, err)
+
+	var getManyCalls int
+	cache := &stubCache{getManyFn: func(_ context.Context, ks []string) (map[string][]byte, error) {
+		getManyCalls++
+		assert.Equal(t, []string{keys.AccountPrivacy("sender"), keys.AccountPrivacy("receiver")}, ks)
+		return map[string][]byte{keys.AccountPrivacy("sender"): hitRaw}, nil
+	}}
 	client := &stubAccountClient{
-		privacyFn: func(context.Context, string) (domainaccount.UserPrivacySettings, error) {
-			return domainaccount.UserPrivacySettings{}, boom
+		privacyManyFn: func(_ context.Context, userIDs []string) (map[string]domainaccount.UserPrivacySettings, error) {
+			assert.Equal(t, []string{"receiver"}, userIDs)
+			return map[string]domainaccount.UserPrivacySettings{"receiver": privacyWith(domainaccount.VisibilityNobody)}, nil
+		},
+	}
+	svc := account.NewService(cache, client)
+
+	got, err := svc.LastSeenVisibleForBoth(context.Background(), "sender", "receiver")
+	require.NoError(t, err)
+	assert.False(t, got)
+	assert.Equal(t, 1, getManyCalls, "both users in one pipelined read")
+	assert.Equal(t, 1, client.manyCalls)
+	assert.Zero(t, client.privacyCalls, "never the per-user read")
+}
+
+func TestLastSeenVisibleForBoth_AllCacheHits_SkipsGRPC(t *testing.T) {
+	raw, err := json.Marshal(privacyWith(domainaccount.VisibilityContacts))
+	require.NoError(t, err)
+	cache := &stubCache{getManyFn: func(_ context.Context, ks []string) (map[string][]byte, error) {
+		out := make(map[string][]byte, len(ks))
+		for _, k := range ks {
+			out[k] = raw
+		}
+		return out, nil
+	}}
+	client := &stubAccountClient{}
+	svc := account.NewService(cache, client)
+
+	got, err := svc.LastSeenVisibleForBoth(context.Background(), "sender", "receiver")
+	require.NoError(t, err)
+	assert.True(t, got)
+	assert.Zero(t, client.manyCalls)
+}
+
+func TestLastSeenVisibleForBoth_SelfChatReadsUserOnce(t *testing.T) {
+	cache := &stubCache{getManyFn: func(_ context.Context, ks []string) (map[string][]byte, error) {
+		assert.Equal(t, []string{keys.AccountPrivacy("me")}, ks)
+		return map[string][]byte{}, nil
+	}}
+	client := &stubAccountClient{
+		privacyManyFn: func(_ context.Context, userIDs []string) (map[string]domainaccount.UserPrivacySettings, error) {
+			assert.Equal(t, []string{"me"}, userIDs)
+			return map[string]domainaccount.UserPrivacySettings{"me": privacyWith(domainaccount.VisibilityNobody)}, nil
+		},
+	}
+	svc := account.NewService(cache, client)
+
+	got, err := svc.LastSeenVisibleForBoth(context.Background(), "me", "me")
+	require.NoError(t, err)
+	assert.False(t, got)
+}
+
+func TestLastSeenVisibleForBoth_MissingFromAnswerDefaultsVisible(t *testing.T) {
+	client := &stubAccountClient{
+		privacyManyFn: func(context.Context, []string) (map[string]domainaccount.UserPrivacySettings, error) {
+			return map[string]domainaccount.UserPrivacySettings{"sender": privacyWith(domainaccount.VisibilityEveryone)}, nil
 		},
 	}
 	svc := account.NewService(&stubCache{}, client)
 
-	visible, err := svc.LastSeenVisibility(context.Background(), "u1")
+	got, err := svc.LastSeenVisibleForBoth(context.Background(), "sender", "receiver")
+	require.NoError(t, err)
+	assert.True(t, got)
+}
+
+func TestLastSeenVisibleForBoth_EmptyIDs_NoIO(t *testing.T) {
+	cache := &stubCache{getManyFn: func(context.Context, []string) (map[string][]byte, error) {
+		t.Fatal("GetMany should not be called")
+		return nil, nil
+	}}
+	client := &stubAccountClient{}
+	svc := account.NewService(cache, client)
+
+	for _, ids := range [][2]string{{"", "receiver"}, {"sender", ""}, {"", ""}} {
+		got, err := svc.LastSeenVisibleForBoth(context.Background(), ids[0], ids[1])
+		assert.ErrorIs(t, err, account.ErrEmptyUserID)
+		assert.False(t, got)
+	}
+	assert.Zero(t, client.manyCalls)
+}
+
+func TestLastSeenVisibleForBoth_GRPCError_Propagates(t *testing.T) {
+	boom := errors.New("grpc unavailable")
+	client := &stubAccountClient{
+		privacyManyFn: func(context.Context, []string) (map[string]domainaccount.UserPrivacySettings, error) {
+			return nil, boom
+		},
+	}
+	svc := account.NewService(&stubCache{}, client)
+
+	got, err := svc.LastSeenVisibleForBoth(context.Background(), "sender", "receiver")
 	assert.ErrorIs(t, err, boom)
-	assert.False(t, visible)
+	assert.False(t, got)
 }
 
 func TestPushNotificationsDisabled_FromGRPC(t *testing.T) {

@@ -338,6 +338,7 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(directmessage.DirectMessageSeenAckValidator), new(*directmessageseenackvalidatorsvc.Service)),
 
 	directmessageseenackhandler.NewHandler,
+	wire.Bind(new(directmessageseenackhandler.LastSeenPrivacy), new(*accountsvc.Service)),
 
 	directmessagedeleteformesyncvalidatorsvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageDeleteForMeSyncValidator), new(*directmessagedeleteformesyncvalidatorsvc.Service)),

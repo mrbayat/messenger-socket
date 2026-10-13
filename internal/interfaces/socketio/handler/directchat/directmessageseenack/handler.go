@@ -21,10 +21,17 @@ import (
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
 
+// LastSeenPrivacy is the slice of the account service this handler
+// needs: whether both users of a direct chat have last seen visible.
+type LastSeenPrivacy interface {
+	LastSeenVisibleForBoth(ctx context.Context, senderID, receiverID string) (bool, error)
+}
+
 type Handler struct {
 	validator directmessage.DirectMessageSeenAckValidator
 	dispatch  dispatcher.Dispatcher
 	acks      chatstateack.Recorder
+	privacy   LastSeenPrivacy
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
 }
@@ -33,6 +40,7 @@ func NewHandler(
 	validator directmessage.DirectMessageSeenAckValidator,
 	dispatch dispatcher.Dispatcher,
 	acks chatstateack.Recorder,
+	privacy LastSeenPrivacy,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
@@ -40,6 +48,7 @@ func NewHandler(
 		validator: validator,
 		dispatch:  dispatch,
 		acks:      acks,
+		privacy:   privacy,
 		errors:    errors,
 		sessions:  sessions,
 	}
@@ -115,19 +124,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	metrickit.MessageRead(ctx, "direct_message", "direct")
 
-	if err := h.dispatch.RouteToUser(ctx, payload.SenderID, response.Success(
-		event.DirectMessageSeen,
-		directmessage.DirectMessageSeenEvent{
-			ChatID:        payload.ChatID,
-			LastSeenMsgID: payload.LastSeenMsgID,
-		},
-	)); err != nil {
-		slog.Error("direct-message-seen-ack: seen fanout failed (best-effort; ack flow continues)",
-			"sender_id", payload.SenderID,
-			"last_seen_msg_id", payload.LastSeenMsgID,
-			"err", err,
-		)
-	}
+	h.routeSeenToSender(ctx, session.UserID, payload)
 
 	// Companion notify: every live session of the acking user,
 	// including the originator (that device ignores when deviceId
@@ -148,6 +145,40 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	return nil
+}
+
+// routeSeenToSender sends DIRECT_MESSAGE_SEEN to the message sender, but
+// only when both the sender and the reader have last seen visible. A
+// privacy lookup failure fails closed: nothing is sent. Best-effort: a
+// route failure is logged and the ack flow continues.
+func (h *Handler) routeSeenToSender(ctx context.Context, readerID string, payload directmessage.DirectChatSeenAckPayload) {
+	visible, err := h.privacy.LastSeenVisibleForBoth(ctx, payload.SenderID, readerID)
+	if err != nil {
+		slog.Warn("direct-message-seen-ack: last-seen privacy check failed; not sending seen to sender",
+			"sender_id", payload.SenderID,
+			"reader_id", readerID,
+			"chat_id", payload.ChatID,
+			"err", err,
+		)
+		return
+	}
+	if !visible {
+		return
+	}
+
+	if err := h.dispatch.RouteToUser(ctx, payload.SenderID, response.Success(
+		event.DirectMessageSeen,
+		directmessage.DirectMessageSeenEvent{
+			ChatID:        payload.ChatID,
+			LastSeenMsgID: payload.LastSeenMsgID,
+		},
+	)); err != nil {
+		slog.Error("direct-message-seen-ack: seen fanout failed (best-effort; ack flow continues)",
+			"sender_id", payload.SenderID,
+			"last_seen_msg_id", payload.LastSeenMsgID,
+			"err", err,
+		)
+	}
 }
 
 type ackEnvelope struct {

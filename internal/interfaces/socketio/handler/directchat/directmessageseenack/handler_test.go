@@ -2,6 +2,7 @@ package directmessageseenack
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -76,6 +77,45 @@ func TestSeenAck_Advanced_EchoSeenAndSync(t *testing.T) {
 	}, syncEv.Data)
 }
 
+func TestSeenAck_PrivacyCheckedWithSenderAndReader(t *testing.T) {
+	h, _, _, _ := newTestHandler(true, true)
+
+	require.NoError(t, h.handle(context.Background(), testSocketID, validArgs()))
+
+	privacy := h.privacy.(*fakePrivacy)
+	require.Len(t, privacy.calls, 1)
+	assert.Equal(t, [2]string{testSenderID, testUserID}, privacy.calls[0], "senderID is the message sender, receiverID is the reader")
+}
+
+func TestSeenAck_LastSeenHidden_NoSeenToSenderButSyncStillSent(t *testing.T) {
+	for name, privacy := range map[string]*fakePrivacy{
+		"not visible":               {visible: false},
+		"lookup error fails closed": {visible: true, err: errors.New("grpc down")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, dispatch, acks, _ := newTestHandler(true, true)
+			h.privacy = privacy
+
+			require.NoError(t, h.handle(context.Background(), testSocketID, validArgs()))
+
+			require.Len(t, acks.calls, 1)
+			assertEcho(t, dispatch)
+			require.Len(t, dispatch.routeCalls, 1, "only the companion seen-sync")
+			assert.Equal(t, testUserID, dispatch.routeCalls[0].userID)
+			_, ok := dispatch.routeCalls[0].payload.(domainresponse.ResponsePayload[directmessage.DirectMessageSeenSyncEvent])
+			assert.True(t, ok, "remaining route is the seen-sync, got %T", dispatch.routeCalls[0].payload)
+		})
+	}
+}
+
+func TestSeenAck_NotAdvanced_SkipsPrivacyCheck(t *testing.T) {
+	h, _, _, _ := newTestHandler(false, true)
+
+	require.NoError(t, h.handle(context.Background(), testSocketID, validArgs()))
+
+	assert.Empty(t, h.privacy.(*fakePrivacy).calls)
+}
+
 func TestSeenAck_NotAdvanced_EchoOnly(t *testing.T) {
 	h, dispatch, acks, _ := newTestHandler(false, true)
 
@@ -135,8 +175,19 @@ func newTestHandler(advanced, withSession bool) (*Handler, *stubDispatcher, *fak
 	dispatch := &stubDispatcher{}
 	acks := &fakeRecorder{advanced: advanced}
 	errs := &stubErrors{}
-	h := NewHandler(directmessageseenackvalidator.NewService(), dispatch, acks, errs, sessions)
+	h := NewHandler(directmessageseenackvalidator.NewService(), dispatch, acks, &fakePrivacy{visible: true}, errs, sessions)
 	return h, dispatch, acks, errs
+}
+
+type fakePrivacy struct {
+	visible bool
+	err     error
+	calls   [][2]string
+}
+
+func (p *fakePrivacy) LastSeenVisibleForBoth(_ context.Context, senderID, receiverID string) (bool, error) {
+	p.calls = append(p.calls, [2]string{senderID, receiverID})
+	return p.visible, p.err
 }
 
 type recordCall struct {

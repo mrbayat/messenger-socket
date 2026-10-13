@@ -1,6 +1,6 @@
 // Package account is the application-layer orchestration for the
 // user-account data set. Cache-first reads, gRPC fallback, business
-// rules that compose those reads (e.g. LastSeenVisibility).
+// rules that compose those reads (e.g. LastSeenVisibleForBoth).
 //
 // Onion: this package depends only on application ports
 // (Cache, UserAccountClient) and on domain types. It does not import
@@ -25,7 +25,11 @@ import (
 type UserAccountService interface {
 	GetUserPrivacySettings(ctx context.Context, userID string) (account.UserPrivacySettings, error)
 	GetUserNotificationSettings(ctx context.Context, userID string) (account.UserNotificationSettings, error)
-	LastSeenVisibility(ctx context.Context, userID string) (bool, error)
+	// LastSeenVisibleForBoth reports whether BOTH senderID and
+	// receiverID have their last seen visible; false as soon as either
+	// one has it closed. Both settings are read in one batch (one
+	// pipelined Redis round-trip, one gRPC call for cache misses).
+	LastSeenVisibleForBoth(ctx context.Context, senderID, receiverID string) (bool, error)
 
 	// PushNotificationsDisabled reports whether userID has turned push
 	// notifications off (PushNotificationsEnabled == false).
@@ -144,25 +148,46 @@ func (s *Service) GetUserNotificationSettings(ctx context.Context, userID string
 	return s.client.GetUserNotificationSettings(ctx, userID)
 }
 
-// LastSeenVisibility composes the privacy read into a boolean answer.
-// Errors propagate verbatim — callers decide their own degradation
-// policy. The "default to visible" rule applies only when the upstream
-// service has not yet recorded a value (the Visibility zero value);
-// any explicit value (including unknown ones) is honoured by
-// Visibility.IsVisible.
-func (s *Service) LastSeenVisibility(ctx context.Context, userID string) (bool, error) {
-	settings, err := s.GetUserPrivacySettings(ctx, userID)
+// LastSeenVisibleForBoth applies the lastSeenVisible rule to both
+// users. Both IDs are required (ErrEmptyUserID otherwise); a self chat
+// (senderID == receiverID) reads the one user once. Errors propagate
+// verbatim — callers decide their own degradation policy.
+func (s *Service) LastSeenVisibleForBoth(ctx context.Context, senderID, receiverID string) (bool, error) {
+	if senderID == "" || receiverID == "" {
+		return false, ErrEmptyUserID
+	}
+	userIDs := []string{senderID}
+	if receiverID != senderID {
+		userIDs = append(userIDs, receiverID)
+	}
+
+	settings, err := s.GetUsersPrivacySettingsMany(ctx, userIDs)
 	if err != nil {
 		return false, err
 	}
+	for _, uid := range userIDs {
+		// A user missing from the answer has no recorded settings:
+		// the zero value, which lastSeenVisible treats as visible.
+		if !lastSeenVisible(settings[uid]) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// lastSeenVisible maps privacy settings to the last-seen answer. The
+// "default to visible" rule applies only when the upstream service has
+// not yet recorded a value (the Visibility zero value); any explicit
+// value (including unknown ones) is honoured by Visibility.IsVisible.
+func lastSeenVisible(settings account.UserPrivacySettings) bool {
 	if settings.LastSeenVisibility == "" {
 		// Documented policy: when the upstream service has not yet
 		// written a value for this user, treat it as visible. This
 		// matches the legacy behaviour and is a deliberate product
 		// decision, not a swallowed error.
-		return true, nil
+		return true
 	}
-	return settings.LastSeenVisibility.IsVisible(), nil
+	return settings.LastSeenVisibility.IsVisible()
 }
 
 // PushNotificationsDisabled composes the notification-settings read into

@@ -380,7 +380,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	// HAND-EDIT (cutover step 3a): ACK EmitToSocket → routingDispatcher.EmitLocal
 	socketerrorService := socketerror.NewService(routingDispatcher)
-	chatjoinService := chatjoin.NewService(presencesubscriberService, routingDispatcher, runner, socketerrorService, socketSessionStore, userdevicequeryService)
+	chatjoinService := chatjoin.NewService(presencesubscriberService, routingDispatcher, runner, socketerrorService, socketSessionStore, userdevicequeryService, privacypolicyService)
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(presencesubscriberService, runner, socketSessionStore)
 	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
@@ -449,7 +449,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	chatstateackService := chatstateack.NewService(chatStateClient, chatstatepublisherService)
 	directmessagedeliveredackHandler := directmessagedeliveredack.NewHandler(directmessagedeliveredackvalidatorService, routingDispatcher, chatstateackService, socketerrorService, socketSessionStore)
 	directmessageseenackvalidatorService := directmessageseenackvalidator.NewService()
-	directmessageseenackHandler := directmessageseenack.NewHandler(directmessageseenackvalidatorService, routingDispatcher, chatstateackService, socketerrorService, socketSessionStore)
+	directmessageseenackHandler := directmessageseenack.NewHandler(directmessageseenackvalidatorService, routingDispatcher, chatstateackService, accountService, socketerrorService, socketSessionStore)
 	directmessagedeleteformesyncvalidatorService := directmessagedeleteformesyncvalidator.NewService()
 	directmessagedeleteformesyncService := directmessagedeleteformesync.NewService(eventdispatcherService)
 	directmessagedeleteformepersistService := directmessagedeleteformepersist.NewService(deviceeventstoreClient, directmessagedeleteformesyncService)

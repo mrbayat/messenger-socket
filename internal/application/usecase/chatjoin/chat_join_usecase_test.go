@@ -180,6 +180,25 @@ func (s stubDevices) GetOtherUserDevices(context.Context, string, string) ([]use
 }
 func (s stubDevices) EnsureUserDevicesCached(context.Context, string) {}
 
+// stubPrivacy provides a configurable CanViewLastSeen result and records
+// the (viewer, target) pairs it was asked about.
+type stubPrivacy struct {
+	mu      sync.Mutex
+	allowed bool
+	err     error
+	calls   [][2]string
+}
+
+func (p *stubPrivacy) CanViewLastSeen(_ context.Context, viewerUserID, targetUserID string) (bool, error) {
+	p.mu.Lock()
+	p.calls = append(p.calls, [2]string{viewerUserID, targetUserID})
+	p.mu.Unlock()
+	return p.allowed, p.err
+}
+func (p *stubPrivacy) CanViewLastSeenMany(context.Context, string, []string) (map[string]bool, error) {
+	return nil, errors.New("chatjoin must use CanViewLastSeen, not CanViewLastSeenMany")
+}
+
 // ---------------------------------------------------------------------------
 // Test harness.
 // ---------------------------------------------------------------------------
@@ -199,6 +218,7 @@ type harness struct {
 	async    *stubAsync
 	errs     *stubErrors
 	presence *stubPresence
+	privacy  *stubPrivacy
 }
 
 func newHarness(t *testing.T, devices stubDevices) *harness {
@@ -208,8 +228,9 @@ func newHarness(t *testing.T, devices stubDevices) *harness {
 	async := &stubAsync{}
 	errs := &stubErrors{}
 	presence := &stubPresence{}
-	svc := NewService(presence, dispatch, async, errs, sessions, devices)
-	return &harness{svc, sessions, dispatch, async, errs, presence}
+	privacy := &stubPrivacy{}
+	svc := NewService(presence, dispatch, async, errs, sessions, devices, privacy)
+	return &harness{svc, sessions, dispatch, async, errs, presence, privacy}
 }
 
 func (h *harness) withSession() { h.withSessionOf(testUserID) }
@@ -279,7 +300,6 @@ func TestChatJoin_SuccessEmitsAckWithDevices(t *testing.T) {
 	assert.Equal(t, testReceiver, data["userId"])
 	assert.Equal(t, "DIRECT", data["chatType"])
 	assert.ElementsMatch(t, []any{"da", "db"}, data["devices"])
-	assert.NotContains(t, data, "canViewLastSeen")
 }
 
 func TestChatJoin_OtherUserListsAllReceiverDevices(t *testing.T) {
@@ -303,6 +323,17 @@ func TestChatJoin_SelfChatExcludesRequestingDevice(t *testing.T) {
 	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
 	assert.Equal(t, testReceiver, data["userId"])
 	assert.ElementsMatch(t, []any{"tablet", "web"}, data["devices"])
+}
+
+func TestChatJoin_SelfChatCanAlwaysViewLastSeen(t *testing.T) {
+	h := newHarness(t, stubDevices{ids: []string{"tablet"}})
+	h.privacy.err = errors.New("must not be asked") // would degrade to false
+	h.withSessionOf(testReceiver)                   // joins their own chat
+
+	require.NoError(t, h.svc.Handle(context.Background(), testSocketID, validReq()))
+	assert.Empty(t, h.privacy.calls, "no privacy lookup for oneself")
+	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
+	assert.Equal(t, true, data["canViewLastSeen"])
 }
 
 func TestChatJoin_SelfChatOnlyDeviceAcksEmptyList(t *testing.T) {
@@ -357,6 +388,49 @@ func TestChatJoin_NilDevicesNormalisedToEmptyArray(t *testing.T) {
 	require.NoError(t, h.svc.Handle(context.Background(), testSocketID, validReq()))
 	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
 	assert.Equal(t, []any{}, data["devices"])
+}
+
+func TestChatJoin_CanViewLastSeenAllowed(t *testing.T) {
+	h := newHarness(t, stubDevices{ids: []string{"da"}})
+	h.privacy.allowed = true
+	h.withSession()
+
+	require.NoError(t, h.svc.Handle(context.Background(), testSocketID, validReq()))
+
+	require.Len(t, h.privacy.calls, 1)
+	assert.Equal(t, [2]string{testUserID, testReceiver}, h.privacy.calls[0], "viewer is the requester, target is the receiver")
+	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
+	assert.Equal(t, true, data["canViewLastSeen"])
+}
+
+func TestChatJoin_CanViewLastSeenDenied(t *testing.T) {
+	h := newHarness(t, stubDevices{ids: []string{"da"}})
+	h.withSession()
+
+	require.NoError(t, h.svc.Handle(context.Background(), testSocketID, validReq()))
+	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
+	assert.Equal(t, false, data["canViewLastSeen"])
+}
+
+func TestChatJoin_PrivacyErrorDegradesToFalse(t *testing.T) {
+	h := newHarness(t, stubDevices{ids: []string{"da"}})
+	h.privacy.allowed = true
+	h.privacy.err = errors.New("grpc down")
+	h.withSession()
+
+	require.NoError(t, h.svc.Handle(context.Background(), testSocketID, validReq()))
+	require.Len(t, h.dispatch.emitCalls, 1, "privacy failure must not fail the ack")
+	data := marshalJSON(t, h.dispatch.emitCalls[0].payload)["data"].(map[string]any)
+	assert.Equal(t, false, data["canViewLastSeen"], "privacy lookup failure fails closed")
+	assert.ElementsMatch(t, []any{"da"}, data["devices"])
+}
+
+func TestChatJoin_InvalidRequestSkipsPrivacyCheck(t *testing.T) {
+	h := newHarness(t, stubDevices{})
+	h.withSession()
+
+	require.NoError(t, h.svc.Handle(context.Background(), testSocketID, Request{ChatID: "", ChatType: chat.ChatTypeDirect, ReceiverID: testReceiver}))
+	assert.Empty(t, h.privacy.calls)
 }
 
 func TestChatJoin_EmitErrorPropagatesAndSkipsAsync(t *testing.T) {
