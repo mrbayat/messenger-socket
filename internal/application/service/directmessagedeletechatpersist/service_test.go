@@ -104,22 +104,20 @@ func newService(store *fakeStore) (*directmessagedeletechatpersist.Service, *fak
 const (
 	userID    = "user-1"
 	originDev = "dev-origin"
+	chatID    = "chat-0123456789abcdef"
 )
 
-func input(items ...directmessage.DirectMessageDeleteChatSyncDeviceCiphertext) directmessage.DeleteChatSyncDispatchInput {
+func input(deviceIDs ...string) directmessage.DeleteChatSyncDispatchInput {
 	return directmessage.DeleteChatSyncDispatchInput{
 		UserID:              userID,
 		OriginatingDeviceID: originDev,
-		Ciphertexts:         items,
+		ChatID:              chatID,
+		DeviceIDs:           deviceIDs,
 	}
 }
 
-func item(deviceID, ct string) directmessage.DirectMessageDeleteChatSyncDeviceCiphertext {
-	return directmessage.DirectMessageDeleteChatSyncDeviceCiphertext{DeviceID: deviceID, Ciphertext: ct}
-}
-
 func fullInput() directmessage.DeleteChatSyncDispatchInput {
-	return input(item("dev-1", "ct-1"), item(originDev, "ct-origin"), item("dev-2", "ct-2"), item("", "ct-blank"))
+	return input("dev-1", originDev, "dev-2", "")
 }
 
 func TestPersist_OneAppendBatch_EmptyKeysAndSessionUser(t *testing.T) {
@@ -140,17 +138,17 @@ func TestPersist_OneAppendBatch_EmptyKeysAndSessionUser(t *testing.T) {
 	}
 }
 
-func TestPersist_PayloadHasNoChatID(t *testing.T) {
+func TestPersist_PayloadIsChatIDOnly(t *testing.T) {
 	store := &fakeStore{}
 	svc, _ := newService(store)
 
-	_, err := svc.Persist(context.Background(), input(item("dev-1", "ct-1")))
+	_, err := svc.Persist(context.Background(), input("dev-1"))
 	require.NoError(t, err)
 	require.Len(t, store.entries, 1)
 
 	var raw map[string]any
 	require.NoError(t, json.Unmarshal(store.entries[0].Payload, &raw))
-	assert.Equal(t, map[string]any{"senderDeviceId": originDev, "ciphertext": "ct-1"}, raw)
+	assert.Equal(t, map[string]any{"chatId": chatID}, raw)
 }
 
 func TestPersist_RepeatedRequest_AppendsFreshRows(t *testing.T) {
@@ -192,9 +190,7 @@ func TestPersistThenEmit_UsesStoreSeqAndReplayDecodesSamePayload(t *testing.T) {
 		assert.Equal(t, userID, r.userID)
 		assert.Equal(t, "DIRECT_MESSAGE_CHAT_DELETED", r.wire["event"])
 		data := r.wire["data"].(map[string]any)
-		assert.Equal(t, float64(100+i), data["deviceEventSeq"], "deviceEventSeq is the store-assigned seq")
-		assert.Equal(t, originDev, data["senderDeviceId"])
-		assert.NotContains(t, data, "chatId")
+		assert.Equal(t, map[string]any{"deviceEventSeq": float64(100 + i), "chatId": chatID}, data, "deviceEventSeq is the store-assigned seq; chatId is the only other field")
 
 		// The stored payload is the INTERNAL struct JSON: decoding it the
 		// way replay does must reproduce the realtime wire exactly.
@@ -208,30 +204,33 @@ func TestPersistThenEmit_UsesStoreSeqAndReplayDecodesSamePayload(t *testing.T) {
 		assert.NotContains(t, raw, "event", "store payload is not the wire envelope")
 		assert.NotContains(t, raw, "deviceEventSeq")
 	}
-
-	assert.Equal(t, "ct-1", routes["dev-1"].wire["data"].(map[string]any)["ciphertext"])
-	assert.Equal(t, "ct-2", routes["dev-2"].wire["data"].(map[string]any)["ciphertext"])
 }
 
 func TestPersist_DuplicateDevice_PersistedOnce(t *testing.T) {
 	store := &fakeStore{}
 	svc, _ := newService(store)
 
-	_, err := svc.Persist(context.Background(), input(item("dev-1", "first"), item("dev-1", "second")))
+	_, err := svc.Persist(context.Background(), input("dev-1", "dev-1"))
 	require.NoError(t, err)
 	require.Len(t, store.entries, 1)
 	var payload deviceevent.DirectMessageChatDeletedPayload
 	require.NoError(t, json.Unmarshal(store.entries[0].Payload, &payload))
-	assert.Equal(t, "first", payload.Ciphertext)
+	assert.Equal(t, chatID, payload.ChatID)
 }
 
 func TestPersist_NoValidTargets_SkipsRPC(t *testing.T) {
 	for name, in := range map[string]directmessage.DeleteChatSyncDispatchInput{
-		"only originating device": input(item(originDev, "ct")),
-		"blank entries":           input(item("dev-1", ""), item("", "ct")),
+		"no devices":              input(),
+		"only originating device": input(originDev),
+		"blank entries":           input("", ""),
 		"no user": func() directmessage.DeleteChatSyncDispatchInput {
-			in := input(item("dev-1", "ct"))
+			in := input("dev-1")
 			in.UserID = ""
+			return in
+		}(),
+		"no chat": func() directmessage.DeleteChatSyncDispatchInput {
+			in := input("dev-1")
+			in.ChatID = ""
 			return in
 		}(),
 	} {

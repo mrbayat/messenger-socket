@@ -3,8 +3,8 @@
 // payload, its wire transformer (wire.go), and the emit to the
 // originating user's COMPANION devices — every device the same user
 // has connected EXCEPT the one that submitted the request. The chat
-// partner is never a target, and no chatId exists at any layer (the
-// chat is encoded inside each ciphertext).
+// partner is never a target. Every target gets the same payload: the
+// deleted chatId.
 //
 // PERSISTENCE + SEQ are NOT done here. The
 // directmessagedeletechatpersist orchestrator collects Targets from
@@ -18,8 +18,7 @@
 //   - Originating-device exclusion: the submitting device already
 //     applied the chat-delete locally.
 //
-//   - Defensive blank-field skip: empty deviceId/ciphertext entries
-//     are dropped (validation upstream should catch these).
+//   - Defensive blank skip: empty deviceIds are dropped.
 package directmessagedeletechatsync
 
 import (
@@ -39,34 +38,27 @@ type Target struct {
 	Payload  deviceevent.DirectMessageChatDeletedPayload
 }
 
-// Targets returns one Target per accepted entry of in.Ciphertexts, in
+// Targets returns one Target per accepted entry of in.DeviceIDs, in
 // input order (see the package doc for the filtering rules). A
-// repeated deviceId keeps its first entry so each device maps to
-// exactly one persisted row. Only Ciphertext varies between payloads.
-// An empty in.UserID yields no Targets: every row needs an owning user.
+// repeated deviceId is kept once so each device maps to exactly one
+// persisted row. An empty in.UserID or in.ChatID yields no Targets.
 func Targets(in directmessage.DeleteChatSyncDispatchInput) []Target {
-	if in.UserID == "" {
+	if in.UserID == "" || in.ChatID == "" {
 		return nil
 	}
-	targets := make([]Target, 0, len(in.Ciphertexts))
-	seen := make(map[string]struct{}, len(in.Ciphertexts))
-	for _, item := range in.Ciphertexts {
-		if in.OriginatingDeviceID != "" && item.DeviceID == in.OriginatingDeviceID {
+	targets := make([]Target, 0, len(in.DeviceIDs))
+	seen := make(map[string]struct{}, len(in.DeviceIDs))
+	for _, deviceID := range in.DeviceIDs {
+		if deviceID == "" || deviceID == in.OriginatingDeviceID {
 			continue
 		}
-		if item.DeviceID == "" || item.Ciphertext == "" {
+		if _, dup := seen[deviceID]; dup {
 			continue
 		}
-		if _, dup := seen[item.DeviceID]; dup {
-			continue
-		}
-		seen[item.DeviceID] = struct{}{}
+		seen[deviceID] = struct{}{}
 		targets = append(targets, Target{
-			DeviceID: item.DeviceID,
-			Payload: deviceevent.DirectMessageChatDeletedPayload{
-				SenderDeviceID: in.OriginatingDeviceID,
-				Ciphertext:     item.Ciphertext,
-			},
+			DeviceID: deviceID,
+			Payload:  deviceevent.DirectMessageChatDeletedPayload{ChatID: in.ChatID},
 		})
 	}
 	return targets

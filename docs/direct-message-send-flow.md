@@ -353,29 +353,28 @@ validate → session → یک AppendBatch → اگر موفق بود: ack {chatI
 
 ### ۶.۸ `DIRECT_MESSAGE_DELETE_CHAT_SYNC` (فاز ۵)
 
-همان الگوی delete-for-me، با orchestrator جدای `directmessagedeletechatpersist`. inbound یک object است: `{ chatId, messages: [{deviceId, ciphertext}, ...] }` و `chatId` اجباری است. ack خالی است (`{}`) و payload ذخیره‌شده/emit‌شده `chatId` ندارد چون chat داخل ciphertext است:
+همان الگوی delete-for-me، با orchestrator جدای `directmessagedeletechatpersist`. inbound فقط `{ chatId }` است و `chatId` اجباری است؛ `messages` و ciphertext دیگر وجود ندارند. ack خالی است (`{}`) و payload ذخیره‌شده/emit‌شده فقط `chatId` است:
 
 ```text
-validate → session → DeleteChatState(user, chatId) → اگر messages خالی: فقط ack {}
-                                                  → وگرنه یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
+validate → session → DeleteChatState(user, chatId) → GetOtherUserDeviceIDs(user, session.DeviceID)
+         → اگر دستگاهی نبود: فقط ack {}
+         → وگرنه یک AppendBatch → اگر موفق بود: ack {} → emit {chatId} با seq برگشتی از store
 ```
 
 - **اول `DeleteChatState`.** state این chat برای کاربر از cache و storage در `message-state-service` پاک می‌شود. شکست ⇒ `INTERNAL_SERVER_ERROR`، بدون ack، بدون persist، بدون emit. chat از قبل پاک‌شده موفقیت است، پس retry امن است (در retry interceptor هم idempotent ثبت شده).
-- **persist قبل از ack.** ack (`DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` با `{}`) فقط بعد از `AppendBatch` موفق می‌رود. شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (قبلاً فقط warn بود).
-- **`messages` خالی معتبر است.** `[]` یا `null` ⇒ بعد از `DeleteChatState` نه `Persist`، نه `AppendBatch`، نه emit (پس seq هم ست نمی‌شود)؛ فقط ack `{}` می‌رود.
+- **لیست دستگاه‌ها از سرور.** `GetOtherUserDeviceIDs(session.UserID, session.DeviceID)`؛ شکست ⇒ `INTERNAL_SERVER_ERROR`. اگر دستگاه دیگری نبود ⇒ نه `Persist`، نه `AppendBatch`، نه emit؛ فقط ack `{}`.
+- **persist قبل از ack.** ack (`DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` با `{}`) فقط بعد از `AppendBatch` موفق می‌رود. شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit.
 - **بدون idempotency key.** retry یعنی ردیف تازه با seq تازه (dedupe نداریم).
-- **`chatId` فقط روی inbound** است؛ ack، wire و store آن را ندارند. قرارداد کلاینت عوض شده (قبلاً آرایه‌ی سطح‌بالا بود).
 - **block check ندارد** (مثل قبل).
 - نه Redis INCR، نه Kafka.
 
 | نقش | شرط | `user_id` | `event_type` (store) |
 |---|---|---|---|
-| companion | هر آیتم آرایه، به‌جز originating | کاربر session | `DIRECT_MESSAGE_CHAT_DELETED` |
+| companion | هر دستگاه دیگر کاربر، به‌جز originating | کاربر session | `DIRECT_MESSAGE_CHAT_DELETED` |
 
-- `user_id` همیشه کاربر session است. اگر session user خالی باشد هیچ مقصدی ساخته نمی‌شود.
-- payload ذخیره‌شده JSON همان `DirectMessageChatDeletedPayload` است (`SenderDeviceID` = دستگاه originating، `Ciphertext`). wire تغییری نکرده: `DIRECT_MESSAGE_CHAT_DELETED` با `{deviceEventSeq, ciphertext, senderDeviceId}`.
-- آیتم با `deviceId == session.DeviceID` (originating)، یا deviceId یا ciphertext خالی، رد می‌شود. اگر مقصدی نماند، RPC زده نمی‌شود و فقط ack `{}` می‌رود.
-- تکرار deviceId ⇒ فقط اولی persist می‌شود.
+- `user_id` همیشه کاربر session است. اگر session user یا `chatId` خالی باشد هیچ مقصدی ساخته نمی‌شود.
+- payload ذخیره‌شده JSON همان `DirectMessageChatDeletedPayload` است (`{chatId}`). wire: `DIRECT_MESSAGE_CHAT_DELETED` با `{deviceEventSeq, chatId}`.
+- deviceId خالی یا برابر originating رد می‌شود (دفاعی) و تکرار ⇒ فقط یک ردیف.
 - پاسخ با ایندکس تطبیق داده می‌شود و طول یا `device_id` ناجور خطاست.
 - emit با `UniformDeviceUserIDs(..., session.UserID)` انجام می‌شود.
 

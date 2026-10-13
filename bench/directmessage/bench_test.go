@@ -742,6 +742,12 @@ func TestDirectMessageMatrix(t *testing.T) {
 
 // fakeRecorder stands in for the duplicate check and publish: always
 // advanced, after latency.
+type readReceiptsOn struct{}
+
+func (readReceiptsOn) ReadReceiptsEnabledForBoth(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+
 type fakeRecorder struct{ latency time.Duration }
 
 func (r fakeRecorder) Record(context.Context, chatstateack.Kind, messagestate.CursorAck) bool {
@@ -820,7 +826,7 @@ func runReceiptScenario(t *testing.T, sc receiptScenario, receiptsInChat bool, d
 	}
 	seenAck := func(d dispatcher.Dispatcher, s socketsession.SocketSessionStore) handler.Registrar {
 		return directmessageseenack.NewHandler(directmessageseenackvalidator.NewService(), d,
-			fakeRecorder{latency: sc.seenLatency}, noopResponder{}, s)
+			fakeRecorder{latency: sc.seenLatency}, readReceiptsOn{}, noopResponder{}, s)
 	}
 	url, stop := startServer(laneCfg, sc.sendLatency, &durations{}, seenAck)
 	defer stop()

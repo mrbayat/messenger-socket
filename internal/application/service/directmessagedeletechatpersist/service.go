@@ -14,7 +14,7 @@
 // Persisted rows: one DIRECT_MESSAGE_CHAT_DELETED per companion device
 // of the requesting user (the originating device excluded), all with
 // user_id = that user. Payload is the JSON of the INTERNAL
-// deviceevent.DirectMessageChatDeletedPayload (no chatId) — the same
+// deviceevent.DirectMessageChatDeletedPayload ({chatId}) — the same
 // bytes the replay decoder in directmessagedeletechatsync/wire.go
 // unmarshals.
 //

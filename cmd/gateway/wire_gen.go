@@ -465,7 +465,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	directmessagedeletechatsyncvalidatorService := directmessagedeletechatsyncvalidator.NewService()
 	directmessagedeletechatsyncService := directmessagedeletechatsync.NewService(eventdispatcherService)
 	directmessagedeletechatpersistService := directmessagedeletechatpersist.NewService(deviceeventstoreClient, directmessagedeletechatsyncService)
-	directmessagedeletechatsyncHandler := directmessagedeletechatsync2.NewHandler(directmessagedeletechatsyncvalidatorService, chatStateClient, directmessagedeletechatpersistService, routingDispatcher, socketerrorService, socketSessionStore)
+	directmessagedeletechatsyncHandler := directmessagedeletechatsync2.NewHandler(directmessagedeletechatsyncvalidatorService, chatStateClient, userdevicequeryService, directmessagedeletechatpersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	editdirectmessagevalidatorService := editdirectmessagevalidator.NewService()
 	editdirectmessagedeliveryService := editdirectmessagedelivery.NewService(eventdispatcherService)
 	editdirectmessagesendersyncService := editdirectmessagesendersync.NewService(eventdispatcherService)

@@ -1,31 +1,11 @@
 package directmessage
 
-// Per-device ciphertext count bounds for one
-// DIRECT_MESSAGE_DELETE_CHAT_SYNC request. An empty messages list is
-// valid: the user has no companion device to sync, so the chat state is
-// still deleted but nothing is persisted or emitted.
-const (
-	MinDeleteChatSyncCiphertextsPerEvent = 0
-	MaxDeleteChatSyncCiphertextsPerEvent = 2
-)
-
-// DirectMessageDeleteChatSyncDeviceCiphertext is one per-device
-// ciphertext in the DIRECT_MESSAGE_DELETE_CHAT_SYNC payload.
-//
-// The companion devices learn which chat to remove by decrypting the
-// ciphertext; the outbound DIRECT_MESSAGE_CHAT_DELETED event carries
-// no chatId.
-type DirectMessageDeleteChatSyncDeviceCiphertext struct {
-	DeviceID   string `json:"deviceId"`
-	Ciphertext string `json:"ciphertext"`
-}
-
 // DirectMessageDeleteChatSyncPayload is the INBOUND DTO. ChatID is
 // required: the gateway deletes the user's chat state for it in
-// message-state-service before anything else. Messages may be empty.
+// message-state-service, then tells the user's other devices which
+// chat was deleted.
 type DirectMessageDeleteChatSyncPayload struct {
-	ChatID   string                                        `json:"chatId"`
-	Messages []DirectMessageDeleteChatSyncDeviceCiphertext `json:"messages"`
+	ChatID string `json:"chatId"`
 }
 
 // MIGRATION NOTE: the legacy DirectMessageChatDeletedEvent type
@@ -44,10 +24,6 @@ type DirectMessageDeleteChatSyncPayload struct {
 // ephemeral protocol confirmations, not persistent client state
 // transitions — only the latter belong on the substrate's
 // device_seq-allocated path.
-//
-// Wire event name + existing wire fields (ciphertext +
-// senderDeviceId) are UNCHANGED from the pre-migration contract;
-// the migration adds a deviceEventSeq field via the transformer.
 
 // DirectMessageDeleteChatSyncAckPayload is the ACK payload sent back
 // to the originating socket. EMPTY by spec — marshals to {} via the
@@ -64,19 +40,16 @@ type DirectMessageDeleteChatSyncValidator interface {
 }
 
 // DeleteChatSyncDispatchInput is what the handler hands to the
-// directmessagedeletechatpersist orchestrator. Same shape as the
-// clear-sync sibling's input (UserID + OriginatingDeviceID +
-// Ciphertexts) — the persisted and emitted events carry no chatId.
+// directmessagedeletechatpersist orchestrator.
 //
-// UserID owns every persisted row (companion-only fanout).
-// OriginatingDeviceID has two roles:
-//
-//   - Drives the originating-device exclusion (the submitting device
-//     already applied the delete locally; echoing it back would be a
-//     duplicate).
-//   - Populates the payload's SenderDeviceID field.
+// UserID owns every persisted row (companion-only fanout). DeviceIDs
+// are the user's other devices (from GetOtherUserDeviceIDs); every
+// one gets the same ChatID. OriginatingDeviceID is excluded again
+// defensively: the submitting device already applied the delete
+// locally.
 type DeleteChatSyncDispatchInput struct {
 	UserID              string
 	OriginatingDeviceID string
-	Ciphertexts         []DirectMessageDeleteChatSyncDeviceCiphertext
+	ChatID              string
+	DeviceIDs           []string
 }

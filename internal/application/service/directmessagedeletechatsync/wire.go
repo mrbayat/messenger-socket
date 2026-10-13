@@ -39,16 +39,10 @@ func decodeChatDeletedPayload(b []byte) (any, error) {
 const WireEventDirectMessageChatDeleted = "DIRECT_MESSAGE_CHAT_DELETED"
 
 // DirectMessageChatDeletedWirePayload is the PUBLIC, client-facing
-// `data` shape for the DIRECT_MESSAGE_CHAT_DELETED event.
-//
-// PRESERVED from the pre-substrate wire contract: ciphertext +
-// senderDeviceId — same fields, same camelCase names, same
-// semantics.
-//
-// ADDED by the substrate migration: deviceEventSeq — the per-device
-// sequence the DeviceEventStore assigned to this row in AppendBatch
-// (the same seq replay returns). Additive and inert for clients that
-// haven't upgraded.
+// `data` shape for the DIRECT_MESSAGE_CHAT_DELETED event: the deleted
+// chatId plus deviceEventSeq — the per-device sequence the
+// DeviceEventStore assigned to this row in AppendBatch (the same seq
+// replay returns).
 //
 // On the wire, this struct lives inside the project-standard
 // {event, status, data} outer:
@@ -58,14 +52,12 @@ const WireEventDirectMessageChatDeleted = "DIRECT_MESSAGE_CHAT_DELETED"
 //	  "status": "success",
 //	  "data": {
 //	    "deviceEventSeq": 42,
-//	    "ciphertext":     "U2FsdGVkX1+...",
-//	    "senderDeviceId": "device_ios_001"
+//	    "chatId":         "<chatId>"
 //	  }
 //	}
 type DirectMessageChatDeletedWirePayload struct {
 	DeviceEventSeq int64  `json:"deviceEventSeq"`
-	Ciphertext     string `json:"ciphertext"`
-	SenderDeviceID string `json:"senderDeviceId"`
+	ChatID         string `json:"chatId"`
 }
 
 // toDirectMessageChatDeletedWirePayload is the substrate-to-wire
@@ -73,14 +65,13 @@ type DirectMessageChatDeletedWirePayload struct {
 // envelope to the public {event, status, data} wire shape.
 //
 // FIELD MAPPINGS:
-//   - envelope.DeviceSeq                  → data.deviceEventSeq (rename)
-//   - envelope.Payload.Ciphertext         → data.ciphertext      (verbatim)
-//   - envelope.Payload.SenderDeviceID     → data.senderDeviceId  (verbatim)
+//   - envelope.DeviceSeq       → data.deviceEventSeq (rename)
+//   - envelope.Payload.ChatID  → data.chatId         (verbatim)
 //
 // DROPPED (internal-only, never leak to clients):
 //   - envelope.EventType   (substrate's internal discriminator)
 //   - envelope.CreatedAt   (server-side substrate timestamp; not part
-//                          of the pre-migration wire contract)
+//     of the pre-migration wire contract)
 //   - envelope.Metadata    (substrate plumbing)
 //
 // Defensive: if the envelope's payload isn't the expected type
@@ -95,8 +86,7 @@ func toDirectMessageChatDeletedWirePayload(envelope deviceevent.DeviceEvent) any
 		WireEventDirectMessageChatDeleted,
 		DirectMessageChatDeletedWirePayload{
 			DeviceEventSeq: envelope.DeviceSeq,
-			Ciphertext:     payload.Ciphertext,
-			SenderDeviceID: payload.SenderDeviceID,
+			ChatID:         payload.ChatID,
 		},
 	)
 }

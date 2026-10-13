@@ -315,17 +315,10 @@ type DirectMessageDeletedForMePayload struct {
 // This is the substrate's internal T (what builders return). The
 // transformer in directmessagedeletechatsync/wire.go maps this
 // into the public wire payload (adding deviceEventSeq from the
-// envelope; preserving the existing wire field names ciphertext +
-// senderDeviceId verbatim).
-//
-// DEVIATION from the other chat-* substrate payloads: no chat_id
-// field — the chat being deleted is encoded inside Ciphertext.
-// Same legacy contract as DirectMessageClearedPayload (the
-// chat-delete-sync flow had no chat_id on the wire before
-// migration; preserved here).
+// envelope). ChatID is the only field: every companion device gets
+// the same payload.
 type DirectMessageChatDeletedPayload struct {
-	SenderDeviceID string `json:"senderDeviceId"`
-	Ciphertext     string `json:"ciphertext"`
+	ChatID string `json:"chatId"`
 }
 
 // DirectMessageClearedPayload — per-device body for
