@@ -30,15 +30,6 @@ type DirectMessageDeleteChatSyncPayload struct {
 // zero-field struct, same as the clear-sync ACK.
 type DirectMessageDeleteChatSyncAckPayload struct{}
 
-// DirectMessageDeleteChatSyncValidator is the application-side
-// validation contract. Mirrors the sibling per-event validators:
-// pure function (no context, no I/O), errors.Join-composed
-// multi-violation, returned error is observability-only — the wire
-// response is the categorical BAD_REQUEST via SocketErrorResponder.
-type DirectMessageDeleteChatSyncValidator interface {
-	Validate(p DirectMessageDeleteChatSyncPayload) error
-}
-
 // DeleteChatSyncDispatchInput is what the handler hands to the
 // directmessagedeletechatpersist orchestrator.
 //

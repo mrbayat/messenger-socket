@@ -43,9 +43,9 @@ func (noopCache) HGetAll(context.Context, string) (map[string]string, error) {
 func (noopCache) HSetWithExpire(context.Context, string, string, string, time.Duration) error {
 	return nil
 }
-func (noopCache) HDel(context.Context, string, ...string) error                { return nil }
-func (noopCache) HExists(context.Context, string, string) (bool, error)        { return false, nil }
-func (noopCache) SIsMember(context.Context, string, string) (bool, error)      { return false, nil }
+func (noopCache) HDel(context.Context, string, ...string) error           { return nil }
+func (noopCache) HExists(context.Context, string, string) (bool, error)   { return false, nil }
+func (noopCache) SIsMember(context.Context, string, string) (bool, error) { return false, nil }
 func (noopCache) SAddWithExpireBatch(context.Context, []port.SAddItem, time.Duration) error {
 	return nil
 }

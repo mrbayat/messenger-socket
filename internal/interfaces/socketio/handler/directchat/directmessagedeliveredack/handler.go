@@ -22,26 +22,23 @@ import (
 )
 
 type Handler struct {
-	validator directmessage.DirectMessageDeliveredAckValidator
-	dispatch  dispatcher.Dispatcher
-	acks      chatstateack.Recorder
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
+	dispatch dispatcher.Dispatcher
+	acks     chatstateack.Recorder
+	errors   domainsocketio.SocketErrorResponder
+	sessions socketsession.SocketSessionStore
 }
 
 func NewHandler(
-	validator directmessage.DirectMessageDeliveredAckValidator,
 	dispatch dispatcher.Dispatcher,
 	acks chatstateack.Recorder,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator: validator,
-		dispatch:  dispatch,
-		acks:      acks,
-		errors:    errors,
-		sessions:  sessions,
+		dispatch: dispatch,
+		acks:     acks,
+		errors:   errors,
+		sessions: sessions,
 	}
 }
 
@@ -70,7 +67,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	if err := h.validator.Validate(payload); err != nil {
+	if err := payload.Validate(); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),

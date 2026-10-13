@@ -55,15 +55,6 @@ type ArchiveChatSyncPayload []ArchiveChatSyncDeviceCiphertext
 // exactly.
 type ArchiveChatSyncAckPayload struct{}
 
-// ArchiveChatSyncValidator is the application-side validation
-// contract. Pure function (no context, no I/O), errors.Join-
-// composed multi-violation, returned error is observability-only
-// — the wire response is the categorical BAD_REQUEST via
-// SocketErrorResponder.
-type ArchiveChatSyncValidator interface {
-	Validate(p ArchiveChatSyncPayload) error
-}
-
 // ArchiveChatSyncDispatchInput is what the handler hands to the
 // archivechatsyncpersist orchestrator.
 //

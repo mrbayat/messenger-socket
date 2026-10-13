@@ -14,7 +14,6 @@ import (
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/directmessageclearpersist"
 	"socket-gateway-service/internal/application/service/directmessageclearsync"
-	"socket-gateway-service/internal/application/service/directmessageclearsyncvalidator"
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
@@ -199,7 +198,6 @@ func newFixtureWith(o fixtureOpts) fixture {
 	sessions.Set(socketID, socketsession.UserSessionData{UserID: userID, DeviceID: originDev})
 
 	h := NewHandler(
-		directmessageclearsyncvalidator.NewService(),
 		chatStates,
 		devices,
 		persist,

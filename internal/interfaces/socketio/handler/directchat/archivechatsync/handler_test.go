@@ -15,7 +15,6 @@ import (
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/archivechatsync"
 	"socket-gateway-service/internal/application/service/archivechatsyncpersist"
-	"socket-gateway-service/internal/application/service/archivechatsyncvalidator"
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/deviceeventstore"
@@ -144,7 +143,6 @@ func newFixture(storeErr error) fixture {
 	sessions.Set(socketID, socketsession.UserSessionData{UserID: userID, DeviceID: originDev})
 
 	h := NewHandler(
-		archivechatsyncvalidator.NewService(),
 		persist,
 		router,
 		fakeErrors{rec: rec},

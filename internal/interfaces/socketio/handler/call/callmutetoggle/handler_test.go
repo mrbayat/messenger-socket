@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/internal/application/service/callmutetogglevalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
 	"socket-gateway-service/internal/domain/event"
@@ -238,7 +237,6 @@ func TestMuteToggle_FanOutExcludesSender(t *testing.T) {
 
 func newTestHandler(state *stubCallState, media *stubMedia, dispatch *stubDispatcher) *Handler {
 	return NewHandler(
-		callmutetogglevalidator.NewService(),
 		&stubSessions{session: socketsession.UserSessionData{UserID: testUserID, DeviceID: testDeviceID}},
 		state,
 		media,

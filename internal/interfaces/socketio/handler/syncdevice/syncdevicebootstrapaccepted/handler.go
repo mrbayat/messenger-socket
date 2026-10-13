@@ -39,7 +39,6 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
-	syncdevicebootstrapacceptedvalidatorsvc "socket-gateway-service/internal/application/service/syncdevicebootstrapacceptedvalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -121,7 +120,6 @@ type Handler struct {
 	lastMessageCount     syncdevicerequestbootstrap.ScopeLastMessageCount
 	secondsPerBatch      EstimatedSecondsPerBatch
 	estimatedDurationMax EstimatedDurationMax
-	validator            *syncdevicebootstrapacceptedvalidatorsvc.Service
 }
 
 // NewHandler wires the handler. errors is used by the WithErrorRecovery
@@ -147,7 +145,6 @@ func NewHandler(
 		lastMessageCount:     lastMessageCount,
 		secondsPerBatch:      secondsPerBatch,
 		estimatedDurationMax: estimatedDurationMax,
-		validator:            syncdevicebootstrapacceptedvalidatorsvc.NewService(),
 	}
 }
 
@@ -184,11 +181,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 			"socket_id", socketID)
 		return nil
 	}
-	if err := h.validator.Validate(syncdevicebootstrapacceptedvalidatorsvc.Payload{
-		SessionID:      payload.SessionID,
-		TargetDeviceID: payload.TargetDeviceID,
-		ChatsCount:     payload.ChatsCount,
-	}); err != nil {
+	if err := payload.validate(); err != nil {
 		slog.Warn("sync bootstrap:accepted: invalid payload; ignoring",
 			"socket_id", socketID,
 			"err", err)

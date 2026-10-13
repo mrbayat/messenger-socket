@@ -23,58 +23,36 @@ import (
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
 	archivechatsyncpersistsvc "socket-gateway-service/internal/application/service/archivechatsyncpersist"
-	archivechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/archivechatsyncvalidator"
-	callacceptvalidatorsvc "socket-gateway-service/internal/application/service/callacceptvalidator"
-	callconnectwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/callconnectwebrtcvalidator"
-	callconsumevalidatorsvc "socket-gateway-service/internal/application/service/callconsumevalidator"
 	callendednotificationsvc "socket-gateway-service/internal/application/service/callendednotification"
-	callgetproducersvalidatorsvc "socket-gateway-service/internal/application/service/callgetproducersvalidator"
 	callincomingnotificationsvc "socket-gateway-service/internal/application/service/callincomingnotification"
 	callincomingpersistsvc "socket-gateway-service/internal/application/service/callincomingpersist"
-	calljoinwithwebrtcvalidatorsvc "socket-gateway-service/internal/application/service/calljoinwithwebrtcvalidator"
-	callleavedvalidatorsvc "socket-gateway-service/internal/application/service/callleavedvalidator"
-	callmutetogglevalidatorsvc "socket-gateway-service/internal/application/service/callmutetogglevalidator"
 	callpeerconnectionqualitysvc "socket-gateway-service/internal/application/service/callpeerconnectionquality"
 	callpermissionsvc "socket-gateway-service/internal/application/service/callpermission"
-	callproducevalidatorsvc "socket-gateway-service/internal/application/service/callproducevalidator"
-	callreconnectedvalidatorsvc "socket-gateway-service/internal/application/service/callreconnectedvalidator"
-	callrejectvalidatorsvc "socket-gateway-service/internal/application/service/callrejectvalidator"
-	callrestarticevalidatorsvc "socket-gateway-service/internal/application/service/callrestarticevalidator"
-	callringingacceptedvalidatorsvc "socket-gateway-service/internal/application/service/callringingacceptedvalidator"
-	callsetpreferredlayersvalidatorsvc "socket-gateway-service/internal/application/service/callsetpreferredlayersvalidator"
-	callstartvalidatorsvc "socket-gateway-service/internal/application/service/callstartvalidator"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
-	callstatusvalidatorsvc "socket-gateway-service/internal/application/service/callstatusvalidator"
 	chatstateacksvc "socket-gateway-service/internal/application/service/chatstateack"
 	chatstatepublishersvc "socket-gateway-service/internal/application/service/chatstatepublisher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
+	devicelastactivitysvc "socket-gateway-service/internal/application/service/devicelastactivity"
 	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
 	directmessageclearpersistsvc "socket-gateway-service/internal/application/service/directmessageclearpersist"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
-	directmessageclearsyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessageclearsyncvalidator"
 	directmessagedeletechatpersistsvc "socket-gateway-service/internal/application/service/directmessagedeletechatpersist"
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
-	directmessagedeletechatsyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsyncvalidator"
 	directmessagedeleteforeveryonepersistsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonepersist"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
-	directmessagedeleteforeveryonesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
 	directmessagedeleteformepersistsvc "socket-gateway-service/internal/application/service/directmessagedeleteformepersist"
 	directmessagedeleteformesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesync"
-	directmessagedeleteformesyncvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
-	directmessagedeliveredackvalidatorsvc "socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
 	directmessageidsvc "socket-gateway-service/internal/application/service/directmessageid"
 	directmessagenotificationsvc "socket-gateway-service/internal/application/service/directmessagenotification"
 	directmessageresponsesvc "socket-gateway-service/internal/application/service/directmessageresponse"
-	directmessageseenackvalidatorsvc "socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
 	directmessagesendpersistsvc "socket-gateway-service/internal/application/service/directmessagesendpersist"
 	directmessagevalidatorsvc "socket-gateway-service/internal/application/service/directmessagevalidator"
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	editdirectmessagepersistsvc "socket-gateway-service/internal/application/service/editdirectmessagepersist"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
-	editdirectmessagevalidatorsvc "socket-gateway-service/internal/application/service/editdirectmessagevalidator"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	groupinfosvc "socket-gateway-service/internal/application/service/groupinfo"
 	groupstatechangedsvc "socket-gateway-service/internal/application/service/groupstatechanged"
@@ -83,7 +61,6 @@ import (
 	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	pinchatsyncpersistsvc "socket-gateway-service/internal/application/service/pinchatsyncpersist"
-	pinchatsyncvalidatorsvc "socket-gateway-service/internal/application/service/pinchatsyncvalidator"
 	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
@@ -92,16 +69,13 @@ import (
 	userblocksvc "socket-gateway-service/internal/application/service/userblock"
 	usercachebootstrapsvc "socket-gateway-service/internal/application/service/usercachebootstrap"
 	usercontactsvc "socket-gateway-service/internal/application/service/usercontact"
-	devicelastactivitysvc "socket-gateway-service/internal/application/service/devicelastactivity"
 	userdevicequerysvc "socket-gateway-service/internal/application/service/userdevicequery"
 	userpresencesvc "socket-gateway-service/internal/application/service/userpresence"
-	userupdatedevicessvc "socket-gateway-service/internal/application/service/userupdatedevices"
 	usersynccontactssvc "socket-gateway-service/internal/application/service/usersynccontacts"
+	userupdatedevicessvc "socket-gateway-service/internal/application/service/userupdatedevices"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
-	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/chat/directmessage"
-	"socket-gateway-service/internal/domain/chat/pinchat"
 	domaincontact "socket-gateway-service/internal/domain/contact"
 	domaingroup "socket-gateway-service/internal/domain/group"
 	domainnotification "socket-gateway-service/internal/domain/notification"
@@ -110,12 +84,12 @@ import (
 	"socket-gateway-service/internal/domain/userdevice"
 	pushprovider "socket-gateway-service/internal/infrastructure/notification/push"
 
+	appstateuc "socket-gateway-service/internal/application/usecase/appstate"
 	chatjoinuc "socket-gateway-service/internal/application/usecase/chatjoin"
 	chatleaveuc "socket-gateway-service/internal/application/usecase/chatleave"
 	chattypingenduc "socket-gateway-service/internal/application/usecase/chattypingend"
 	chattypingstartuc "socket-gateway-service/internal/application/usecase/chattypingstart"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
-	appstateuc "socket-gateway-service/internal/application/usecase/appstate"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	userpresencecontactsuc "socket-gateway-service/internal/application/usecase/userpresencecontacts"
@@ -172,9 +146,9 @@ import (
 	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagesend"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/editdirectmessage"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
+	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
-	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	devicesyncnexthandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
 	syncdevicebootstrapacceptedhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapaccepted"
 	syncdevicebootstrapbatchhandler "socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapbatch"
@@ -323,9 +297,6 @@ var handlersSet = wire.NewSet(
 
 	directmessagesendhandler.NewHandler,
 
-	directmessagedeliveredackvalidatorsvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageDeliveredAckValidator), new(*directmessagedeliveredackvalidatorsvc.Service)),
-
 	chatstatepublishersvc.NewService,
 	wire.Bind(new(port.ChatStatePublisher), new(*chatstatepublishersvc.Service)),
 
@@ -334,14 +305,8 @@ var handlersSet = wire.NewSet(
 
 	directmessagedeliveredackhandler.NewHandler,
 
-	directmessageseenackvalidatorsvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageSeenAckValidator), new(*directmessageseenackvalidatorsvc.Service)),
-
 	directmessageseenackhandler.NewHandler,
 	wire.Bind(new(directmessageseenackhandler.ReadReceiptsPrivacy), new(*accountsvc.Service)),
-
-	directmessagedeleteformesyncvalidatorsvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageDeleteForMeSyncValidator), new(*directmessagedeleteformesyncvalidatorsvc.Service)),
 
 	// DIRECT_MESSAGE_DELETE_FOR_ME_SYNC persists through
 	// DeviceEventStore AppendBatch (directmessagedeleteformepersist, no
@@ -352,9 +317,6 @@ var handlersSet = wire.NewSet(
 
 	directmessagedeleteformesynchandler.NewHandler,
 
-	directmessagedeleteforeveryonesyncvalidatorsvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageDeleteForEveryoneSyncValidator), new(*directmessagedeleteforeveryonesyncvalidatorsvc.Service)),
-
 	// DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC persists through
 	// DeviceEventStore AppendBatch (directmessagedeleteforeveryonepersist,
 	// no idempotency keys) and emits with the store-assigned seqs — no
@@ -363,9 +325,6 @@ var handlersSet = wire.NewSet(
 	directmessagedeleteforeveryonepersistsvc.NewService,
 
 	directmessagedeleteforeveryonesynchandler.NewHandler,
-
-	directmessageclearsyncvalidatorsvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageClearSyncValidator), new(*directmessageclearsyncvalidatorsvc.Service)),
 
 	// DIRECT_MESSAGE_CLEAR_SYNC persists through DeviceEventStore
 	// AppendBatch (directmessageclearpersist, store event_type
@@ -380,8 +339,6 @@ var handlersSet = wire.NewSet(
 	// Top-level array DTO, companion-only fanout via the substrate,
 	// originating-device exclusion handler-side, per-event wire
 	// transformer.
-	pinchatsyncvalidatorsvc.NewService,
-	wire.Bind(new(pinchat.PinChatSyncValidator), new(*pinchatsyncvalidatorsvc.Service)),
 
 	// PIN_CHAT_SYNC persists through DeviceEventStore AppendBatch
 	// (pinchatsyncpersist, no idempotency keys) and emits with the
@@ -395,8 +352,6 @@ var handlersSet = wire.NewSet(
 	// Same flow, same substrate integration, same wire shape —
 	// only the semantic intent (archive vs pin) and the
 	// internal/external identifiers differ.
-	archivechatsyncvalidatorsvc.NewService,
-	wire.Bind(new(archivechat.ArchiveChatSyncValidator), new(*archivechatsyncvalidatorsvc.Service)),
 
 	// ARCHIVE_CHAT_SYNC persists through DeviceEventStore AppendBatch
 	// (archivechatsyncpersist, no idempotency keys) and emits with the
@@ -405,9 +360,6 @@ var handlersSet = wire.NewSet(
 	archivechatsyncpersistsvc.NewService,
 
 	archivechatsynchandler.NewHandler,
-
-	directmessagedeletechatsyncvalidatorsvc.NewService,
-	wire.Bind(new(directmessage.DirectMessageDeleteChatSyncValidator), new(*directmessagedeletechatsyncvalidatorsvc.Service)),
 
 	// DIRECT_MESSAGE_DELETE_CHAT_SYNC persists through
 	// DeviceEventStore AppendBatch (directmessagedeletechatpersist, no
@@ -424,8 +376,6 @@ var handlersSet = wire.NewSet(
 	// the store-assigned seqs via the two emitters below — no Redis
 	// INCR / Kafka on this path. Receiver rows are skipped when the
 	// receiver has blocked the sender; companion rows always exist.
-	editdirectmessagevalidatorsvc.NewService,
-	wire.Bind(new(directmessage.EditDirectMessageValidator), new(*editdirectmessagevalidatorsvc.Service)),
 
 	editdirectmessagedeliverysvc.NewService,
 	editdirectmessagesendersyncsvc.NewService,
@@ -471,8 +421,6 @@ var handlersSet = wire.NewSet(
 	// call-room id interface); callpermission composes block +
 	// account + contact services for the caller→callee guard;
 	// callstate owns the Redis room state + TTL.
-	callstartvalidatorsvc.NewService,
-	wire.Bind(new(call.StartCallValidator), new(*callstartvalidatorsvc.Service)),
 
 	callpermissionsvc.NewService,
 	wire.Bind(new(callpermissionsvc.CallPermissionService), new(*callpermissionsvc.Service)),
@@ -504,94 +452,70 @@ var handlersSet = wire.NewSet(
 
 	// CALL_REJECTED (inbound) — the callee declines an incoming call.
 	// Reuses the callstate store (GetCall) and the standardized emitter.
-	callrejectvalidatorsvc.NewService,
-	wire.Bind(new(call.RejectCallValidator), new(*callrejectvalidatorsvc.Service)),
 
 	callrejecthandler.NewHandler,
 
 	// CALL_RINGING_ACCEPTED (inbound) — the callee accepts the ringing
 	// invite (pre-media). Reuses the callstate store (RequireCall) and
 	// routes the same event name to the caller's initiating device.
-	callringingacceptedvalidatorsvc.NewService,
-	wire.Bind(new(call.RingingAcceptedCallValidator), new(*callringingacceptedvalidatorsvc.Service)),
 
 	callringingacceptedhandler.NewHandler,
 
 	// CALL_ACCEPT (inbound) — the callee accepts an incoming call.
 	// Reuses callstate (GetCall/AddCallMember) and the
 	// media gRPC client (CoturnConfig for TURN credentials).
-	callacceptvalidatorsvc.NewService,
-	wire.Bind(new(call.AcceptCallValidator), new(*callacceptvalidatorsvc.Service)),
 
 	callaccepthandler.NewHandler,
 
 	// CALL_JOIN_WITH_WEBRTC (inbound) — combined join + send/recv
 	// transport create. Replaces CALL_JOIN and CALL_CREATE_WEBRTC.
-	calljoinwithwebrtcvalidatorsvc.NewService,
-	wire.Bind(new(call.JoinWithWebRTCValidator), new(*calljoinwithwebrtcvalidatorsvc.Service)),
 
 	calljoinwithwebrtchandler.NewHandler,
 
 	// CALL_CONNECT_WEBRTC (inbound) — second WebRTC handshake step;
 	// forwards client DTLS params to the media service
 	// (ConnectWebRtcTransport). Reuses callstate.GetCall + media client.
-	callconnectwebrtcvalidatorsvc.NewService,
-	wire.Bind(new(call.ConnectWebRtcValidator), new(*callconnectwebrtcvalidatorsvc.Service)),
 
 	callconnectwebrtchandler.NewHandler,
 
 	// CALL_RESTART_ICE (inbound) — short ICE blip on a live PC.
 	// RequireCallMember + media.RestartIce; no Redis writes, no fan-out.
-	callrestarticevalidatorsvc.NewService,
-	wire.Bind(new(call.RestartIceValidator), new(*callrestarticevalidatorsvc.Service)),
 
 	callrestarticehandler.NewHandler,
 
 	// CALL_PRODUCE (inbound) — a participant publishes a media stream.
 	// First dual-emit call event: ack to the producer + a
 	// CALL_NEW_PRODUCER broadcast to the rest of the call room.
-	callproducevalidatorsvc.NewService,
-	wire.Bind(new(call.ProduceValidator), new(*callproducevalidatorsvc.Service)),
 
 	callproducehandler.NewHandler,
 
 	// CALL_CONSUME (inbound) — a participant subscribes to another's
 	// producer. Single-emit (no broadcast); forwards the full Consume
 	// response to the requesting socket.
-	callconsumevalidatorsvc.NewService,
-	wire.Bind(new(call.ConsumeValidator), new(*callconsumevalidatorsvc.Service)),
 
 	callconsumehandler.NewHandler,
 
 	// CALL_SET_PREFERRED_LAYERS (inbound) — cap preferred spatial /
 	// optional temporal layer on an existing consumer. Thin forwarder
 	// to MediaService.SetConsumerPreferredLayers; single-socket ack.
-	callsetpreferredlayersvalidatorsvc.NewService,
-	wire.Bind(new(call.SetPreferredLayersValidator), new(*callsetpreferredlayersvalidatorsvc.Service)),
 
 	callsetpreferredlayershandler.NewHandler,
 
 	// CALL_GET_PRODUCERS (inbound) — poll the room's existing producers
 	// (mid-call joiners). Simplest call event: lookup + forward, no
 	// broadcast, empty list is a valid success.
-	callgetproducersvalidatorsvc.NewService,
-	wire.Bind(new(call.GetProducersValidator), new(*callgetproducersvalidatorsvc.Service)),
 
 	callgetproducershandler.NewHandler,
 
 	// CALL_MUTE_TOGGLE (inbound) — mute OR unmute via muted bool.
 	// Success: CALL_MUTE_TOGGLE_ACK to the sender; other members get
 	// CALL_MUTED / CALL_UNMUTED.
-	callmutetogglevalidatorsvc.NewService,
-	wire.Bind(new(call.MuteToggleValidator), new(*callmutetogglevalidatorsvc.Service)),
 
 	callmutetogglehandler.NewHandler,
 
 	// CALL_STATUS (inbound) — read a call room's current state. Pure
 	// gateway read (no media RPC): RequireCall + caller-OR-callee, then
 	// a projection of the stored record back to the asking socket.
-	callstatusvalidatorsvc.NewService,
-	wire.Bind(new(call.CallStatusValidator), new(*callstatusvalidatorsvc.Service)),
 
 	callstatushandler.NewHandler,
 
@@ -599,8 +523,6 @@ var handlersSet = wire.NewSet(
 	// reconnection. RequireCall + AllowsAccept, then fan-out
 	// call:reconnected { callRoomId } to other call members
 	// (sender device excluded via ListCallMembers).
-	callreconnectedvalidatorsvc.NewService,
-	wire.Bind(new(call.ReconnectedCallValidator), new(*callreconnectedvalidatorsvc.Service)),
 
 	callreconnectedhandler.NewHandler,
 
@@ -608,8 +530,6 @@ var handlersSet = wire.NewSet(
 	// conditional: DIRECT ends the call (evict all sockets); GROUP
 	// drops only the leaver. Parallel LeaveRoom gRPC + members SREM,
 	// then broadcasts call:ended to the room.
-	callleavedvalidatorsvc.NewService,
-	wire.Bind(new(call.EndCallValidator), new(*callleavedvalidatorsvc.Service)),
 
 	// CallEndedNotificationProcessor — triggers a call:ended push
 	// in CALL_LEAVED after the CALL_ENDED realtime fan-out when the

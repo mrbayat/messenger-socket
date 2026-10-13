@@ -12,7 +12,6 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
-	syncdevicebootstrapgetconversionsvalidatorsvc "socket-gateway-service/internal/application/service/syncdevicebootstrapgetconversionsvalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -44,7 +43,6 @@ type Handler struct {
 	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
-	validator *syncdevicebootstrapgetconversionsvalidatorsvc.Service
 }
 
 func NewHandler(
@@ -58,7 +56,6 @@ func NewHandler(
 		dispatch:  dispatch,
 		errors:    errors,
 		sessions:  sessions,
-		validator: syncdevicebootstrapgetconversionsvalidatorsvc.NewService(),
 	}
 }
 
@@ -91,10 +88,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		h.emitError(ctx, socketID, codeInvalidPayload)
 		return nil
 	}
-	if err := h.validator.Validate(syncdevicebootstrapgetconversionsvalidatorsvc.Payload{
-		SessionID:  payload.SessionID,
-		BatchIndex: payload.BatchIndex,
-	}); err != nil {
+	if err := payload.validate(); err != nil {
 		slog.Warn("sync bootstrap:get:conversions: invalid payload",
 			"socket_id", socketID, "err", err)
 		h.emitError(ctx, socketID, codeInvalidPayload)

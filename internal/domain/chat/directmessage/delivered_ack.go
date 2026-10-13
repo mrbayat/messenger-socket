@@ -15,7 +15,3 @@ type DirectMessageDeliveredConfirmEvent struct {
 	ChatID             string `json:"chatId"`
 	LastDeliveredMsgID string `json:"lastDeliveredMsgId"`
 }
-
-type DirectMessageDeliveredAckValidator interface {
-	Validate(p DirectChatDeliveredAckPayload) error
-}

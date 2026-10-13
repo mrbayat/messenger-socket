@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
@@ -28,10 +29,10 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
-	syncdevicebootstrapsessioninfovalidatorsvc "socket-gateway-service/internal/application/service/syncdevicebootstrapsessioninfovalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	"socket-gateway-service/internal/domain/validate"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
 
@@ -66,7 +67,6 @@ type Handler struct {
 	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
-	validator *syncdevicebootstrapsessioninfovalidatorsvc.Service
 }
 
 // NewHandler wires the handler.
@@ -81,7 +81,6 @@ func NewHandler(
 		dispatch:  dispatch,
 		errors:    errors,
 		sessions:  sessions,
-		validator: syncdevicebootstrapsessioninfovalidatorsvc.NewService(),
 	}
 }
 
@@ -121,9 +120,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		h.emitError(ctx, socketID, codeInvalidPayload1)
 		return nil
 	}
-	if err := h.validator.Validate(syncdevicebootstrapsessioninfovalidatorsvc.Payload{
-		DeviceID: payload.DeviceID,
-	}); err != nil {
+	if err := validate.UUIDv7("deviceId", strings.TrimSpace(payload.DeviceID)); err != nil {
 		slog.Warn("sync bootstrap:session:info: invalid payload",
 			"socket_id", socketID, "err", err)
 		h.emitError(ctx, socketID, codeInvalidPayload1)

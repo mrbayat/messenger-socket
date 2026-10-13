@@ -86,16 +86,6 @@ type DirectMessageDeleteForEveryoneSyncAckPayload struct {
 	ChatID string `json:"chatId"`
 }
 
-// DirectMessageDeleteForEveryoneSyncValidator is the application-side
-// validation contract. Mirrors the other per-event validator
-// interfaces in this package: pure function (no context, no I/O),
-// errors.Join-composed multi-violation, returned error is
-// observability-only — the wire response is the categorical
-// BAD_REQUEST via SocketErrorResponder.
-type DirectMessageDeleteForEveryoneSyncValidator interface {
-	Validate(p DirectMessageDeleteForEveryoneSyncPayload) error
-}
-
 // DeleteForEveryoneSyncDispatchInput is what the handler hands to
 // the persist orchestrator (directmessagedeleteforeveryonesync.Targets
 // builds the per-device rows from it):

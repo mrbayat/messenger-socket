@@ -4,7 +4,7 @@
 //
 //  1. Decode → BAD_REQUEST on failure.
 //
-//  2. Validate → BAD_REQUEST on failure (validator's err is
+//  2. Validate → BAD_REQUEST on failure (validation err is
 //     observability-only; never reaches the wire).
 //
 //  3. Session capture (auth middleware guarantees an entry; the
@@ -76,7 +76,6 @@ import (
 // UUIDv7 — edits reference the client's existing messageId) and
 // without a push notification:
 //
-//   - validator  — fails fast on malformed payloads
 //   - dispatch   — EmitLocal for the ack
 //   - userBlocks — block-list lookup (has the receiver blocked the
 //     sender?)
@@ -85,7 +84,6 @@ import (
 //   - errors     — SocketErrorResponder for BAD_REQUEST, and via
 //     WithErrorRecovery for INTERNAL_SERVER_ERROR
 type Handler struct {
-	validator  directmessage.EditDirectMessageValidator
 	dispatch   dispatcher.Dispatcher
 	userBlocks userblocksvc.UserBlockService
 	persist    *editdirectmessagepersist.Service
@@ -95,7 +93,6 @@ type Handler struct {
 
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
-	validator directmessage.EditDirectMessageValidator,
 	dispatch dispatcher.Dispatcher,
 	userBlocks userblocksvc.UserBlockService,
 	persist *editdirectmessagepersist.Service,
@@ -103,7 +100,6 @@ func NewHandler(
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator:  validator,
 		dispatch:   dispatch,
 		userBlocks: userBlocks,
 		persist:    persist,
@@ -145,7 +141,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-	if err := h.validator.Validate(payload); err != nil {
+	if err := payload.Validate(); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),

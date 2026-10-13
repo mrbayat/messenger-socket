@@ -3,7 +3,7 @@
 //
 //  1. Decode → BAD_REQUEST on failure.
 //
-//  2. Validate → BAD_REQUEST on failure (validator's err is
+//  2. Validate → BAD_REQUEST on failure (validation err is
 //     observability-only; never reaches the wire).
 //
 //  3. Build the ack envelope (canSeen=true) with the server messageId

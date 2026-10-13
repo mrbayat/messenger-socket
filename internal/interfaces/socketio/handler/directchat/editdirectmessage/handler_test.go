@@ -17,7 +17,6 @@ import (
 	"socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	"socket-gateway-service/internal/application/service/editdirectmessagepersist"
 	"socket-gateway-service/internal/application/service/editdirectmessagesendersync"
-	"socket-gateway-service/internal/application/service/editdirectmessagevalidator"
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/deviceeventstore"
@@ -169,7 +168,6 @@ func newFixture(blocked bool, storeErr error) fixture {
 	sessions.Set(socketID, socketsession.UserSessionData{UserID: senderID, DeviceID: originDev})
 
 	h := NewHandler(
-		editdirectmessagevalidator.NewService(),
 		router,
 		fakeBlocks{blocked: blocked},
 		persist,

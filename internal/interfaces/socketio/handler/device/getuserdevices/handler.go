@@ -33,11 +33,11 @@ import (
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	getuserdevicesvalidatorsvc "socket-gateway-service/internal/application/service/getuserdevicesvalidator"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	"socket-gateway-service/internal/domain/validate"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
 
@@ -61,11 +61,10 @@ type AckData struct {
 
 // Handler implements socketiohandler.Registrar for GET_USER_DEVICES.
 type Handler struct {
-	query     userdevicequery.UserDeviceQueryService
-	dispatch  dispatcher.Dispatcher
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
-	validator *getuserdevicesvalidatorsvc.Service
+	query    userdevicequery.UserDeviceQueryService
+	dispatch dispatcher.Dispatcher
+	errors   domainsocketio.SocketErrorResponder
+	sessions socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler.
@@ -76,11 +75,10 @@ func NewHandler(
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		query:     query,
-		dispatch:  dispatch,
-		errors:    errors,
-		sessions:  sessions,
-		validator: getuserdevicesvalidatorsvc.NewService(),
+		query:    query,
+		dispatch: dispatch,
+		errors:   errors,
+		sessions: sessions,
 	}
 }
 
@@ -147,7 +145,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-	if err := h.validator.Validate(dto.UserID); err != nil {
+	if err := validate.UUIDv7("userId", strings.TrimSpace(dto.UserID)); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),

@@ -25,7 +25,7 @@ const (
 	testCallerDevice = "a-device"
 	testMobileDevice = "b-mobile"
 	testWebDevice    = "b-web"
-	testCallRoomID   = "room-1"
+	testCallRoomID   = "018f1234-5678-7890-abcd-ef1234567890"
 )
 
 func TestAccept_DirectFirstDevice_NotifiesOtherEnvelopeDevices(t *testing.T) {
@@ -274,7 +274,6 @@ func newDirectCallState() *stubCallState {
 
 func newTestHandler(state *stubCallState, media *stubMedia, dispatch *stubDispatcher, deviceID string) *Handler {
 	return NewHandler(
-		&stubValidator{},
 		&stubSessions{session: socketsession.UserSessionData{UserID: testCalleeID, DeviceID: deviceID}},
 		state,
 		media,
@@ -308,10 +307,6 @@ func mustRoomRef(t *testing.T, payload any) domainresponse.ResponsePayload[call.
 	require.True(t, ok)
 	return got
 }
-
-type stubValidator struct{}
-
-func (*stubValidator) Validate(call.AcceptCallPayload) error { return nil }
 
 type stubSessions struct {
 	session socketsession.UserSessionData

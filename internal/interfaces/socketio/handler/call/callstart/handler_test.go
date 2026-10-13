@@ -26,8 +26,8 @@ const (
 	testCallerID     = "01920c6a-8b2e-7c3d-9e4f-0a1b2c3d4e5f"
 	testCalleeID     = "01920c6a-8b2f-7000-8000-000000000001"
 	testCallerDevice = "caller-device"
-	testCalleeMobile = "callee-mobile"
-	testCalleeWeb    = "callee-web"
+	testCalleeMobile = "01920c6a-8b31-7000-8000-000000000003"
+	testCalleeWeb    = "01920c6a-8b32-7000-8000-000000000004"
 	testCallRoomID   = "01920c6a-8b30-7000-8000-000000000002"
 )
 
@@ -68,7 +68,6 @@ func newHarness() *harness {
 		notify:   &stubNotification{},
 	}
 	h.handler = NewHandler(
-		stubValidator{},
 		stubSessions{session: socketsession.UserSessionData{UserID: testCallerID, DeviceID: testCallerDevice, DisplayName: "Alice"}},
 		stubPermission{},
 		stubIDGen{},
@@ -87,8 +86,8 @@ func startArgs() []any {
 		"callType": string(call.CallTypeVoice),
 		"chatType": string(call.ChatTypeDirect),
 		"envelopes": []map[string]any{
-			{"receiverDeviceID": testCalleeMobile, "ciphertext": "c1"},
-			{"receiverDeviceID": testCalleeWeb, "ciphertext": "c2"},
+			{"receiverDeviceID": testCalleeMobile, "ciphertext": "YzE="},
+			{"receiverDeviceID": testCalleeWeb, "ciphertext": "YzI="},
 		},
 	}}
 }
@@ -155,10 +154,6 @@ func indexOf(ops []string, op string) int {
 	}
 	return -1
 }
-
-type stubValidator struct{}
-
-func (stubValidator) Validate(call.StartCallPayload) error { return nil }
 
 type stubSessions struct {
 	session socketsession.UserSessionData

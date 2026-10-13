@@ -69,14 +69,12 @@ import (
 // Handler implements handler.Registrar for the inbound CALL_CONSUME
 // event. Stateless beyond its injected dependencies:
 //
-//   - validator — structural payload validation (fail → BAD_REQUEST)
 //   - sessions  — per-socket authenticated identity (caller OR callee)
 //   - callState — Redis call-room read (GetCall)
 //   - media     — media gRPC client (Consume)
 //   - emit      — single-socket ack (no room broadcast)
 //   - errors    — centralised SocketErrorResponder
 type Handler struct {
-	validator call.ConsumeValidator
 	sessions  socketsession.SocketSessionStore
 	callState call.CallStateStore
 	media     port.MediaClient
@@ -86,7 +84,6 @@ type Handler struct {
 
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
-	validator call.ConsumeValidator,
 	sessions socketsession.SocketSessionStore,
 	callState call.CallStateStore,
 	media port.MediaClient,
@@ -94,7 +91,6 @@ func NewHandler(
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
-		validator: validator,
 		sessions:  sessions,
 		callState: callState,
 		media:     media,
@@ -140,7 +136,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	userID := session.UserID
 
-	if err := h.validator.Validate(payload); err != nil {
+	if err := payload.Validate(); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),

@@ -16,7 +16,6 @@ import (
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/service/pinchatsync"
 	"socket-gateway-service/internal/application/service/pinchatsyncpersist"
-	"socket-gateway-service/internal/application/service/pinchatsyncvalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/deviceeventstore"
 	"socket-gateway-service/internal/domain/event"
@@ -144,7 +143,6 @@ func newFixture(storeErr error) fixture {
 	sessions.Set(socketID, socketsession.UserSessionData{UserID: userID, DeviceID: originDev})
 
 	h := NewHandler(
-		pinchatsyncvalidator.NewService(),
 		persist,
 		router,
 		fakeErrors{rec: rec},

@@ -64,7 +64,6 @@ import (
 // CALL_JOIN_WITH_WEBRTC event. Stateless beyond its injected
 // dependencies.
 type Handler struct {
-	validator call.JoinWithWebRTCValidator
 	sessions  socketsession.SocketSessionStore
 	callState call.CallStateStore
 	media     port.MediaClient
@@ -74,7 +73,6 @@ type Handler struct {
 
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
-	validator call.JoinWithWebRTCValidator,
 	sessions socketsession.SocketSessionStore,
 	callState call.CallStateStore,
 	media port.MediaClient,
@@ -82,7 +80,6 @@ func NewHandler(
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
-		validator: validator,
 		sessions:  sessions,
 		callState: callState,
 		media:     media,
@@ -128,7 +125,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	userID := session.UserID
 
-	if err := h.validator.Validate(payload); err != nil {
+	if err := payload.Validate(); err != nil {
 		_ = err
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil

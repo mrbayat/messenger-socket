@@ -92,7 +92,7 @@ Each capability below is implemented in this repository; the section reference p
 │   ├── config/                   # YAML + Vault secrets loading/validation (confkit) → mapped to infrastructure/config.Config
 │   ├── application/
 │   │   ├── port/                 # Interface "ports" (Cache, gRPC clients, publishers, ...)
-│   │   ├── service/              # Application services (validators, fan-out, device events, notifications, bootstrap sync, ...)
+│   │   ├── service/              # Application services (DIRECT_MESSAGE_SEND validator, fan-out, device events, notifications, bootstrap sync, ...)
 │   │   ├── usecase/              # Socket use cases: appstate, chatjoin, chatleave, chattypingstart/end, disconnect, heartbeat,
 │   │   │                         #   resumeaccesstoken, userpresencecontacts, userpresenceupdate
 │   │   ├── messaging/            # Kafka & NATS consumer handlers (one package per topic/subject)
@@ -130,7 +130,7 @@ Each capability below is implemented in this repository; the section reference p
 ```
 
 **Architectural layering (dependency direction is inward):**
-- **`domain/`** — framework-free types and contracts.
+- **`domain/`** — framework-free types and contracts. Inbound payloads validate themselves (`payload.Validate()`), built from the shared field checks in `domain/validate` (required, UUIDv7, per-device ciphertext lists).
 - **`application/`** — use-case orchestration, services, ports (interfaces).
 - **`infrastructure/`** — concrete adapters (Socket.IO, Redis, Kafka, NATS, gRPC, JWT) implementing application ports.
 - **`interfaces/`** — inbound transport edge (Socket.IO middlewares and handlers) translating wire events into use-case calls.

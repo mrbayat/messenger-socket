@@ -9,7 +9,7 @@
 //     wrapping object and NO chatId at the wire level.
 //
 //  2. Validate → BAD_REQUEST on failure (no detail leaks; the
-//     validator's error is observability-only).
+//     validation error is observability-only).
 //
 //  3. Capture the authenticated session (UserID + DeviceID). The
 //     registry-wide auth middleware guarantees the session is
@@ -61,7 +61,6 @@ import (
 // Handler implements handler.Registrar for PIN_CHAT_SYNC.
 // Stateless beyond its injected dependencies:
 //
-//   - validator — structural validation of the inbound DTO.
 //   - persist   — one AppendBatch for all companion devices, then the
 //     emit with the store-assigned seqs.
 //   - dispatch  — EmitLocal for the ACK back to the originating
@@ -72,27 +71,24 @@ import (
 //   - sessions  — per-socket session store; provides the
 //     authenticated UserID + DeviceID.
 type Handler struct {
-	validator pinchat.PinChatSyncValidator
-	persist   *pinchatsyncpersist.Service
-	dispatch  dispatcher.Dispatcher
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
+	persist  *pinchatsyncpersist.Service
+	dispatch dispatcher.Dispatcher
+	errors   domainsocketio.SocketErrorResponder
+	sessions socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
-	validator pinchat.PinChatSyncValidator,
 	persist *pinchatsyncpersist.Service,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator: validator,
-		persist:   persist,
-		dispatch:  dispatch,
-		errors:    errors,
-		sessions:  sessions,
+		persist:  persist,
+		dispatch: dispatch,
+		errors:   errors,
+		sessions: sessions,
 	}
 }
 
@@ -129,7 +125,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	if err := h.validator.Validate(payload); err != nil {
+	if err := payload.Validate(); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),

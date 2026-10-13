@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/internal/application/service/callrestarticevalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/call"
 	"socket-gateway-service/internal/domain/event"
@@ -173,7 +172,6 @@ func TestRestartIce_MediaUnavailable_InternalError(t *testing.T) {
 
 func newTestHandler(state *stubCallState, media *stubMedia, dispatch *stubDispatcher) *Handler {
 	return NewHandler(
-		callrestarticevalidator.NewService(),
 		&stubSessions{session: socketsession.UserSessionData{UserID: testUserID, DeviceID: testDeviceID}},
 		state,
 		media,

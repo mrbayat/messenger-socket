@@ -4,7 +4,7 @@
 // synchronisation:
 //
 //  1. Decodes + validates → BAD_REQUEST on failure (no detail
-//     leaks; the validator's error is observability-only).
+//     leaks; the validation error is observability-only).
 //
 //  2. Captures the authenticated session (UserID + DeviceID). The
 //     auth middleware (registry-wide via s.Use in the installer)
@@ -57,7 +57,6 @@ import (
 // DIRECT_MESSAGE_DELETE_FOR_ME_SYNC. Stateless beyond its injected
 // dependencies:
 //
-//   - validator — structural validation of the inbound DTO.
 //   - persist   — one AppendBatch for all companion devices, then the
 //     emit with the store-assigned seqs.
 //   - dispatch  — EmitLocal for the ACK back to the originating
@@ -68,27 +67,24 @@ import (
 //   - sessions  — per-socket session store; provides the
 //     authenticated UserID + DeviceID.
 type Handler struct {
-	validator directmessage.DirectMessageDeleteForMeSyncValidator
-	persist   *directmessagedeleteformepersist.Service
-	dispatch  dispatcher.Dispatcher
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
+	persist  *directmessagedeleteformepersist.Service
+	dispatch dispatcher.Dispatcher
+	errors   domainsocketio.SocketErrorResponder
+	sessions socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
-	validator directmessage.DirectMessageDeleteForMeSyncValidator,
 	persist *directmessagedeleteformepersist.Service,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator: validator,
-		persist:   persist,
-		dispatch:  dispatch,
-		errors:    errors,
-		sessions:  sessions,
+		persist:  persist,
+		dispatch: dispatch,
+		errors:   errors,
+		sessions: sessions,
 	}
 }
 
@@ -130,7 +126,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	if err := h.validator.Validate(payload); err != nil {
+	if err := payload.Validate(); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),

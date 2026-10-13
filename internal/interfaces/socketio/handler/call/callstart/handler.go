@@ -10,7 +10,7 @@
 //     silently (no double-emit) — same convention as
 //     DIRECT_MESSAGE_SEND.
 //
-//  3. Validate the payload → BAD_REQUEST on failure (validator's err
+//  3. Validate the payload → BAD_REQUEST on failure (validation err
 //     is observability-only; never reaches the wire).
 //
 //  4. Self-call guard (calleeId == callerUserId) → BAD_REQUEST.
@@ -74,7 +74,6 @@ import (
 // Handler implements handler.Registrar for CALL_START. Stateless
 // beyond its injected dependencies:
 //
-//   - validator  — structural payload validation (fail → BAD_REQUEST)
 //   - sessions   — per-socket authenticated identity (callerUserId)
 //   - permission — caller→callee call permission (block + calls privacy)
 //   - idgen      — UUIDv7 callRoomId generator
@@ -85,7 +84,6 @@ import (
 //     callee's primary (mobile) device is offline
 //   - errors     — centralised SocketErrorResponder (BAD_REQUEST etc.)
 type Handler struct {
-	validator    call.StartCallValidator
 	sessions     socketsession.SocketSessionStore
 	permission   callpermissionsvc.CallPermissionService
 	idgen        call.CallRoomIDGenerator
@@ -103,7 +101,6 @@ type Handler struct {
 // (mobile) device is NOT currently online — same contract as
 // DirectMessageSend's MessageNotificationProcessor.
 func NewHandler(
-	validator call.StartCallValidator,
 	sessions socketsession.SocketSessionStore,
 	permission callpermissionsvc.CallPermissionService,
 	idgen call.CallRoomIDGenerator,
@@ -114,7 +111,6 @@ func NewHandler(
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
-		validator:    validator,
 		sessions:     sessions,
 		permission:   permission,
 		idgen:        idgen,
@@ -168,7 +164,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	callerUserID := session.UserID
 
-	if err := h.validator.Validate(payload); err != nil {
+	if err := payload.Validate(); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),

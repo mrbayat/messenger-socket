@@ -23,7 +23,7 @@ const (
 	testSocketID   = "sock-1"
 	testUserID     = "user-1"
 	testDeviceID   = "device-1"
-	testCallRoomID = "room-1"
+	testCallRoomID = "018f1234-5678-7890-abcd-ef1234567890"
 )
 
 func TestJoinWithWebRTC_Success(t *testing.T) {
@@ -228,7 +228,6 @@ func TestJoinWithWebRTC_MissingSessionSilent(t *testing.T) {
 
 func newTestHandler(media *stubMedia, dispatch *stubDispatcher, requireErr error) *Handler {
 	return NewHandler(
-		&stubValidator{},
 		&stubSessions{session: socketsession.UserSessionData{UserID: testUserID, DeviceID: testDeviceID}},
 		&stubCallState{requireErr: requireErr},
 		media,
@@ -261,10 +260,6 @@ func okTransport(direction string) *mediapb.CreateWebRtcTransportResponse {
 func okCreateTransport(_ context.Context, req *mediapb.CreateWebRtcTransportRequest) (*mediapb.CreateWebRtcTransportResponse, error) {
 	return okTransport(req.Direction), nil
 }
-
-type stubValidator struct{}
-
-func (*stubValidator) Validate(call.JoinWithWebRTCPayload) error { return nil }
 
 type stubSessions struct {
 	session socketsession.UserSessionData

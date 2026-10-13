@@ -24,22 +24,6 @@ type EditDirectChatMessagePayload struct {
 	Envelopes      []MessageEnvelope `json:"envelopes"`
 }
 
-// EditDirectMessageValidator is the application-side abstraction
-// over the structural validator for EDIT_DIRECT_MESSAGE. Same
-// contract semantics as DirectMessageSendValidator:
-//   - returns nil on the happy path
-//   - returns a non-nil error (errors.Join of per-field violations)
-//     on rejection, for SERVER-side observability only
-//   - the wire-level error is the centralised BAD_REQUEST envelope;
-//     the returned error's text NEVER reaches the client
-//
-// Validation is a pure function: no context, no I/O, no business
-// state. Block-state, message-ownership, and rate-limiting are
-// separate concerns layered on top.
-type EditDirectMessageValidator interface {
-	Validate(p EditDirectChatMessagePayload) error
-}
-
 // EditDirectMessageResponseData is the payload nested under `data`
 // in the ACK envelope. Minimal by design: just {chatId, messageId}.
 // The originating client already knows what it asked to edit; the

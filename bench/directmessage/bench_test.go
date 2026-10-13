@@ -55,7 +55,6 @@ import (
 	"socket-gateway-service/internal/application/service/directmessagedelivery"
 	"socket-gateway-service/internal/application/service/directmessageid"
 	"socket-gateway-service/internal/application/service/directmessageresponse"
-	"socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	"socket-gateway-service/internal/application/service/directmessagesendersync"
 	"socket-gateway-service/internal/application/service/directmessagesendpersist"
 	"socket-gateway-service/internal/application/service/directmessagevalidator"
@@ -825,7 +824,7 @@ func runReceiptScenario(t *testing.T, sc receiptScenario, receiptsInChat bool, d
 		Metrics: stats,
 	}
 	seenAck := func(d dispatcher.Dispatcher, s socketsession.SocketSessionStore) handler.Registrar {
-		return directmessageseenack.NewHandler(directmessageseenackvalidator.NewService(), d,
+		return directmessageseenack.NewHandler(d,
 			fakeRecorder{latency: sc.seenLatency}, readReceiptsOn{}, noopResponder{}, s)
 	}
 	url, stop := startServer(laneCfg, sc.sendLatency, &durations{}, seenAck)

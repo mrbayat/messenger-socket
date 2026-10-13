@@ -16,7 +16,6 @@ import (
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/service/directmessagedeleteformepersist"
 	"socket-gateway-service/internal/application/service/directmessagedeleteformesync"
-	"socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/deviceeventstore"
@@ -148,7 +147,6 @@ func newFixture(storeErr error) fixture {
 	sessions.Set(socketID, socketsession.UserSessionData{UserID: userID, DeviceID: originDev})
 
 	h := NewHandler(
-		directmessagedeleteformesyncvalidator.NewService(),
 		persist,
 		router,
 		fakeErrors{rec: rec},

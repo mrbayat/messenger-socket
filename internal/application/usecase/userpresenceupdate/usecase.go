@@ -10,17 +10,18 @@ package userpresenceupdate
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"github.com/matfagroup/otelkit/logkit"
 
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
-	userpresenceupdatevalidatorsvc "socket-gateway-service/internal/application/service/userpresenceupdatevalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/presence"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
+	"socket-gateway-service/internal/domain/validate"
 )
 
 // UseCase is the interface the handler depends on.
@@ -33,11 +34,10 @@ type UseCase interface {
 
 // Service is the canonical implementation.
 type Service struct {
-	resolver  presenceresolversvc.PresenceResolver
-	dispatch  dispatcher.Dispatcher
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
-	validator *userpresenceupdatevalidatorsvc.Service
+	resolver presenceresolversvc.PresenceResolver
+	dispatch dispatcher.Dispatcher
+	errors   domainsocketio.SocketErrorResponder
+	sessions socketsession.SocketSessionStore
 }
 
 // NewService wires the use case from its four ports.
@@ -48,11 +48,10 @@ func NewService(
 	sessions socketsession.SocketSessionStore,
 ) *Service {
 	return &Service{
-		resolver:  resolver,
-		dispatch:  dispatch,
-		errors:    errors,
-		sessions:  sessions,
-		validator: userpresenceupdatevalidatorsvc.NewService(),
+		resolver: resolver,
+		dispatch: dispatch,
+		errors:   errors,
+		sessions: sessions,
 	}
 }
 
@@ -66,7 +65,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 		return nil
 	}
 
-	if err := s.validator.Validate(userpresenceupdatevalidatorsvc.Payload{UserID: req.UserID}); err != nil {
+	if err := validate.UUIDv7("userId", strings.TrimSpace(req.UserID)); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", event.UserPresenceUpdate),
 			slog.String("socket_id", socketID),

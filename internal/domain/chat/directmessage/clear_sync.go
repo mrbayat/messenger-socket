@@ -29,15 +29,6 @@ type DirectMessageClearSyncPayload struct {
 // ever evolves.
 type DirectMessageClearSyncAckPayload struct{}
 
-// DirectMessageClearSyncValidator is the application-side validation
-// contract. Mirrors the other per-event validators: pure function
-// (no context, no I/O), errors.Join-composed multi-violation,
-// returned error is observability-only — the wire response is the
-// categorical BAD_REQUEST via SocketErrorResponder.
-type DirectMessageClearSyncValidator interface {
-	Validate(p DirectMessageClearSyncPayload) error
-}
-
 // ClearSyncDispatchInput is what the handler hands to the
 // directmessageclearpersist orchestrator.
 //

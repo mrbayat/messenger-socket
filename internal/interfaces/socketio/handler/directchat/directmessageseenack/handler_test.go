@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"socket-gateway-service/internal/application/service/chatstateack"
-	"socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	"socket-gateway-service/internal/domain/event"
@@ -185,7 +184,7 @@ func newTestHandler(advanced, withSession bool) (*Handler, *stubDispatcher, *fak
 	dispatch := &stubDispatcher{}
 	acks := &fakeRecorder{advanced: advanced}
 	errs := &stubErrors{}
-	h := NewHandler(directmessageseenackvalidator.NewService(), dispatch, acks, &fakePrivacy{visible: true}, errs, sessions)
+	h := NewHandler(dispatch, acks, &fakePrivacy{visible: true}, errs, sessions)
 	return h, dispatch, acks, errs
 }
 

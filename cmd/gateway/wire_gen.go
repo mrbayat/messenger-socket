@@ -30,56 +30,33 @@ import (
 	"socket-gateway-service/internal/application/service/account"
 	"socket-gateway-service/internal/application/service/archivechatsync"
 	"socket-gateway-service/internal/application/service/archivechatsyncpersist"
-	"socket-gateway-service/internal/application/service/archivechatsyncvalidator"
-	"socket-gateway-service/internal/application/service/callacceptvalidator"
-	"socket-gateway-service/internal/application/service/callconnectwebrtcvalidator"
-	"socket-gateway-service/internal/application/service/callconsumevalidator"
 	"socket-gateway-service/internal/application/service/callendednotification"
-	"socket-gateway-service/internal/application/service/callgetproducersvalidator"
 	"socket-gateway-service/internal/application/service/callincomingnotification"
 	"socket-gateway-service/internal/application/service/callincomingpersist"
-	"socket-gateway-service/internal/application/service/calljoinwithwebrtcvalidator"
-	"socket-gateway-service/internal/application/service/callleavedvalidator"
-	"socket-gateway-service/internal/application/service/callmutetogglevalidator"
 	"socket-gateway-service/internal/application/service/callpeerconnectionquality"
-	"socket-gateway-service/internal/application/service/callproducevalidator"
 	"socket-gateway-service/internal/application/service/callpermission"
-	"socket-gateway-service/internal/application/service/callreconnectedvalidator"
-	"socket-gateway-service/internal/application/service/callrejectvalidator"
-	"socket-gateway-service/internal/application/service/callrestarticevalidator"
-	"socket-gateway-service/internal/application/service/callringingacceptedvalidator"
-	"socket-gateway-service/internal/application/service/callsetpreferredlayersvalidator"
-	"socket-gateway-service/internal/application/service/callstartvalidator"
-	"socket-gateway-service/internal/application/service/callstatusvalidator"
 	"socket-gateway-service/internal/application/service/chatstateack"
 	"socket-gateway-service/internal/application/service/chatstatepublisher"
-	"socket-gateway-service/internal/application/service/devicereplay"
 	"socket-gateway-service/internal/application/service/devicelastactivity"
+	"socket-gateway-service/internal/application/service/devicereplay"
 	"socket-gateway-service/internal/application/service/devicesync"
 	"socket-gateway-service/internal/application/service/directmessageclearpersist"
 	"socket-gateway-service/internal/application/service/directmessageclearsync"
-	"socket-gateway-service/internal/application/service/directmessageclearsyncvalidator"
 	"socket-gateway-service/internal/application/service/directmessagedeletechatpersist"
 	"socket-gateway-service/internal/application/service/directmessagedeletechatsync"
-	"socket-gateway-service/internal/application/service/directmessagedeletechatsyncvalidator"
 	"socket-gateway-service/internal/application/service/directmessagedeleteforeveryonepersist"
 	"socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
-	"socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesyncvalidator"
 	"socket-gateway-service/internal/application/service/directmessagedeleteformepersist"
 	"socket-gateway-service/internal/application/service/directmessagedeleteformesync"
-	"socket-gateway-service/internal/application/service/directmessagedeleteformesyncvalidator"
-	"socket-gateway-service/internal/application/service/directmessagedeliveredackvalidator"
 	"socket-gateway-service/internal/application/service/directmessagedelivery"
 	"socket-gateway-service/internal/application/service/directmessagenotification"
 	"socket-gateway-service/internal/application/service/directmessageresponse"
-	"socket-gateway-service/internal/application/service/directmessageseenackvalidator"
 	"socket-gateway-service/internal/application/service/directmessagesendersync"
 	"socket-gateway-service/internal/application/service/directmessagesendpersist"
 	"socket-gateway-service/internal/application/service/directmessagevalidator"
 	"socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	"socket-gateway-service/internal/application/service/editdirectmessagepersist"
 	"socket-gateway-service/internal/application/service/editdirectmessagesendersync"
-	"socket-gateway-service/internal/application/service/editdirectmessagevalidator"
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/service/groupinfo"
 	"socket-gateway-service/internal/application/service/groupstatechanged"
@@ -88,7 +65,6 @@ import (
 	"socket-gateway-service/internal/application/service/notificationpublisher"
 	"socket-gateway-service/internal/application/service/pinchatsync"
 	"socket-gateway-service/internal/application/service/pinchatsyncpersist"
-	"socket-gateway-service/internal/application/service/pinchatsyncvalidator"
 	"socket-gateway-service/internal/application/service/presenceresolver"
 	"socket-gateway-service/internal/application/service/privacypolicy"
 	"socket-gateway-service/internal/application/service/sessionlogout"
@@ -101,12 +77,12 @@ import (
 	"socket-gateway-service/internal/application/service/usersynccontacts"
 	"socket-gateway-service/internal/application/service/userupdatedevices"
 	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/application/usecase/appstate"
 	"socket-gateway-service/internal/application/usecase/chatjoin"
 	"socket-gateway-service/internal/application/usecase/chatleave"
 	"socket-gateway-service/internal/application/usecase/chattypingend"
 	"socket-gateway-service/internal/application/usecase/chattypingstart"
 	"socket-gateway-service/internal/application/usecase/disconnect"
-	"socket-gateway-service/internal/application/usecase/appstate"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	"socket-gateway-service/internal/application/usecase/userpresencecontacts"
@@ -165,9 +141,9 @@ import (
 	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagesend"
 	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/editdirectmessage"
 	pinchatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
+	appstate2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontacts2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdate2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
-	appstate2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/devicesyncnext"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapaccepted"
 	"socket-gateway-service/internal/interfaces/socketio/handler/syncdevice/syncdevicebootstrapbatch"
@@ -388,42 +364,27 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	chattypingstartHandler := chattypingstart2.NewHandler(chattypingstartService)
 	chattypingendService := chattypingend.NewService(routingDispatcher, socketSessionStore)
 	chattypingendHandler := chattypingend2.NewHandler(chattypingendService)
-	callstartvalidatorService := callstartvalidator.NewService()
 	notificationpublisherService := notificationpublisher.NewService(notificationBuffer)
 	adminonlinedeviceService := provideAdminOnlineDevice(client, redisTTLConfig)
 	callincomingnotificationService := callincomingnotification.NewService(adminonlinedeviceService, accountService, notificationpublisherService, runner)
 	callpermissionService := callpermission.NewService(accountService, userblockService, usercontactService)
 	callincomingpersistService := callincomingpersist.NewService(deviceeventstoreClient, eventdispatcherService)
-	callstartHandler := callstart.NewHandler(callstartvalidatorService, socketSessionStore, callpermissionService, uuiDv7Generator, callstateService, routingDispatcher, callincomingpersistService, callincomingnotificationService, socketerrorService)
-	callrejectvalidatorService := callrejectvalidator.NewService()
-	callrejectHandler := callreject.NewHandler(callrejectvalidatorService, socketSessionStore, callstateService, routingDispatcher, socketerrorService)
-	callringingacceptedvalidatorService := callringingacceptedvalidator.NewService()
-	callringingacceptedHandler := callringingaccepted.NewHandler(callringingacceptedvalidatorService, socketSessionStore, callstateService, routingDispatcher, socketerrorService)
-	callacceptvalidatorService := callacceptvalidator.NewService()
-	callacceptHandler := callaccept.NewHandler(callacceptvalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
-	calljoinwithwebrtcvalidatorService := calljoinwithwebrtcvalidator.NewService()
-	calljoinwithwebrtcHandler := calljoinwithwebrtc.NewHandler(calljoinwithwebrtcvalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
-	callconnectwebrtcvalidatorService := callconnectwebrtcvalidator.NewService()
-	callconnectwebrtcHandler := callconnectwebrtc.NewHandler(callconnectwebrtcvalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
-	callrestarticevalidatorService := callrestarticevalidator.NewService()
-	callrestarticeHandler := callrestartice.NewHandler(callrestarticevalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
-	callproducevalidatorService := callproducevalidator.NewService()
-	callproduceHandler := callproduce.NewHandler(callproducevalidatorService, socketSessionStore, callstateService, mediaClient, deferredNoopEmitter, routingDispatcher, socketerrorService)
-	callconsumevalidatorService := callconsumevalidator.NewService()
-	callconsumeHandler := callconsume.NewHandler(callconsumevalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
-	callsetpreferredlayersvalidatorService := callsetpreferredlayersvalidator.NewService()
-	callsetpreferredlayersHandler := callsetpreferredlayers.NewHandler(callsetpreferredlayersvalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
-	callgetproducersvalidatorService := callgetproducersvalidator.NewService()
-	callgetproducersHandler := callgetproducers.NewHandler(callgetproducersvalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
-	callmutetogglevalidatorService := callmutetogglevalidator.NewService()
-	callmutetoggleHandler := callmutetoggle.NewHandler(callmutetogglevalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
-	callstatusvalidatorService := callstatusvalidator.NewService()
-	callstatusHandler := callstatus.NewHandler(callstatusvalidatorService, socketSessionStore, callstateService, routingDispatcher, socketerrorService)
-	callreconnectedvalidatorService := callreconnectedvalidator.NewService()
-	callreconnectedHandler := callreconnected.NewHandler(callreconnectedvalidatorService, socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
-	callleavedvalidatorService := callleavedvalidator.NewService()
+	callstartHandler := callstart.NewHandler(socketSessionStore, callpermissionService, uuiDv7Generator, callstateService, routingDispatcher, callincomingpersistService, callincomingnotificationService, socketerrorService)
+	callrejectHandler := callreject.NewHandler(socketSessionStore, callstateService, routingDispatcher, socketerrorService)
+	callringingacceptedHandler := callringingaccepted.NewHandler(socketSessionStore, callstateService, routingDispatcher, socketerrorService)
+	callacceptHandler := callaccept.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
+	calljoinwithwebrtcHandler := calljoinwithwebrtc.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
+	callconnectwebrtcHandler := callconnectwebrtc.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
+	callrestarticeHandler := callrestartice.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
+	callproduceHandler := callproduce.NewHandler(socketSessionStore, callstateService, mediaClient, deferredNoopEmitter, routingDispatcher, socketerrorService)
+	callconsumeHandler := callconsume.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
+	callsetpreferredlayersHandler := callsetpreferredlayers.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
+	callgetproducersHandler := callgetproducers.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
+	callmutetoggleHandler := callmutetoggle.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
+	callstatusHandler := callstatus.NewHandler(socketSessionStore, callstateService, routingDispatcher, socketerrorService)
+	callreconnectedHandler := callreconnected.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
 	callendednotificationService := callendednotification.NewService(adminonlinedeviceService, accountService, notificationpublisherService, runner)
-	callleavedHandler := callleaved.NewHandler(callleavedvalidatorService, socketSessionStore, callstateService, mediaClient, deferredNoopRoomJoiner, deferredNoopEmitter, routingDispatcher, callendednotificationService, socketerrorService)
+	callleavedHandler := callleaved.NewHandler(socketSessionStore, callstateService, mediaClient, deferredNoopRoomJoiner, deferredNoopEmitter, routingDispatcher, callendednotificationService, socketerrorService)
 	directmessagevalidatorService := directmessagevalidator.NewService()
 	directmessageresponseService := directmessageresponse.NewService()
 	directmessageidService := provideDirectMessageID(client, uuiDv7Generator, redisTTLConfig)
@@ -433,7 +394,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	directmessagenotificationService := directmessagenotification.NewService(adminonlinedeviceService, accountService, notificationpublisherService, runner)
 	chatstatepublisherService := chatstatepublisher.NewService(syncProducer)
 	directmessagesendHandler := directmessagesend.NewHandler(directmessagevalidatorService, directmessageresponseService, directmessageidService, routingDispatcher, userblockService, directmessagesendpersistService, directmessagenotificationService, chatstatepublisherService, socketerrorService, socketSessionStore)
-	directmessagedeliveredackvalidatorService := directmessagedeliveredackvalidator.NewService()
 	chatStateClient, err := messagestateclient.NewChatStateClient(connectionManager, grpcConfig)
 	if err != nil {
 		cleanup8()
@@ -447,38 +407,30 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		return nil, nil, err
 	}
 	chatstateackService := chatstateack.NewService(chatStateClient, chatstatepublisherService)
-	directmessagedeliveredackHandler := directmessagedeliveredack.NewHandler(directmessagedeliveredackvalidatorService, routingDispatcher, chatstateackService, socketerrorService, socketSessionStore)
-	directmessageseenackvalidatorService := directmessageseenackvalidator.NewService()
-	directmessageseenackHandler := directmessageseenack.NewHandler(directmessageseenackvalidatorService, routingDispatcher, chatstateackService, accountService, socketerrorService, socketSessionStore)
-	directmessagedeleteformesyncvalidatorService := directmessagedeleteformesyncvalidator.NewService()
+	directmessagedeliveredackHandler := directmessagedeliveredack.NewHandler(routingDispatcher, chatstateackService, socketerrorService, socketSessionStore)
+	directmessageseenackHandler := directmessageseenack.NewHandler(routingDispatcher, chatstateackService, accountService, socketerrorService, socketSessionStore)
 	directmessagedeleteformesyncService := directmessagedeleteformesync.NewService(eventdispatcherService)
 	directmessagedeleteformepersistService := directmessagedeleteformepersist.NewService(deviceeventstoreClient, directmessagedeleteformesyncService)
-	directmessagedeleteformesyncHandler := directmessagedeleteformesync2.NewHandler(directmessagedeleteformesyncvalidatorService, directmessagedeleteformepersistService, routingDispatcher, socketerrorService, socketSessionStore)
-	directmessagedeleteforeveryonesyncvalidatorService := directmessagedeleteforeveryonesyncvalidator.NewService()
+	directmessagedeleteformesyncHandler := directmessagedeleteformesync2.NewHandler(directmessagedeleteformepersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	directmessagedeleteforeveryonesyncService := directmessagedeleteforeveryonesync.NewService(eventdispatcherService)
 	directmessagedeleteforeveryonepersistService := directmessagedeleteforeveryonepersist.NewService(deviceeventstoreClient, directmessagedeleteforeveryonesyncService)
-	directmessagedeleteforeveryonesyncHandler := directmessagedeleteforeveryonesync2.NewHandler(directmessagedeleteforeveryonesyncvalidatorService, directmessagedeleteforeveryonepersistService, routingDispatcher, socketerrorService, socketSessionStore)
-	directmessageclearsyncvalidatorService := directmessageclearsyncvalidator.NewService()
+	directmessagedeleteforeveryonesyncHandler := directmessagedeleteforeveryonesync2.NewHandler(directmessagedeleteforeveryonepersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	directmessageclearsyncService := directmessageclearsync.NewService(eventdispatcherService)
 	directmessageclearpersistService := directmessageclearpersist.NewService(deviceeventstoreClient, directmessageclearsyncService)
-	directmessageclearsyncHandler := directmessageclearsync2.NewHandler(directmessageclearsyncvalidatorService, chatStateClient, userdevicequeryService, directmessageclearpersistService, routingDispatcher, socketerrorService, socketSessionStore)
-	directmessagedeletechatsyncvalidatorService := directmessagedeletechatsyncvalidator.NewService()
+	directmessageclearsyncHandler := directmessageclearsync2.NewHandler(chatStateClient, userdevicequeryService, directmessageclearpersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	directmessagedeletechatsyncService := directmessagedeletechatsync.NewService(eventdispatcherService)
 	directmessagedeletechatpersistService := directmessagedeletechatpersist.NewService(deviceeventstoreClient, directmessagedeletechatsyncService)
-	directmessagedeletechatsyncHandler := directmessagedeletechatsync2.NewHandler(directmessagedeletechatsyncvalidatorService, chatStateClient, userdevicequeryService, directmessagedeletechatpersistService, routingDispatcher, socketerrorService, socketSessionStore)
-	editdirectmessagevalidatorService := editdirectmessagevalidator.NewService()
+	directmessagedeletechatsyncHandler := directmessagedeletechatsync2.NewHandler(chatStateClient, userdevicequeryService, directmessagedeletechatpersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	editdirectmessagedeliveryService := editdirectmessagedelivery.NewService(eventdispatcherService)
 	editdirectmessagesendersyncService := editdirectmessagesendersync.NewService(eventdispatcherService)
 	editdirectmessagepersistService := editdirectmessagepersist.NewService(deviceeventstoreClient, editdirectmessagedeliveryService, editdirectmessagesendersyncService)
-	editdirectmessageHandler := editdirectmessage.NewHandler(editdirectmessagevalidatorService, routingDispatcher, userblockService, editdirectmessagepersistService, socketerrorService, socketSessionStore)
-	pinchatsyncvalidatorService := pinchatsyncvalidator.NewService()
+	editdirectmessageHandler := editdirectmessage.NewHandler(routingDispatcher, userblockService, editdirectmessagepersistService, socketerrorService, socketSessionStore)
 	pinchatsyncService := pinchatsync.NewService(eventdispatcherService)
 	pinchatsyncpersistService := pinchatsyncpersist.NewService(deviceeventstoreClient, pinchatsyncService)
-	pinchatsyncHandler := pinchatsync2.NewHandler(pinchatsyncvalidatorService, pinchatsyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)
-	archivechatsyncvalidatorService := archivechatsyncvalidator.NewService()
+	pinchatsyncHandler := pinchatsync2.NewHandler(pinchatsyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	archivechatsyncService := archivechatsync.NewService(eventdispatcherService)
 	archivechatsyncpersistService := archivechatsyncpersist.NewService(deviceeventstoreClient, archivechatsyncService)
-	archivechatsyncHandler := archivechatsync2.NewHandler(archivechatsyncvalidatorService, archivechatsyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)
+	archivechatsyncHandler := archivechatsync2.NewHandler(archivechatsyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	presenceresolverService := presenceresolver.NewService(privacypolicyService, userpresenceService)
 	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, routingDispatcher, socketerrorService, socketSessionStore)
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)

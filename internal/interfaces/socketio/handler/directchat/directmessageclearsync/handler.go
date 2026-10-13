@@ -6,7 +6,7 @@
 //  1. Decodes { chatId } → BAD_REQUEST on failure.
 //
 //  2. Validates → BAD_REQUEST on failure (no detail leaks; the
-//     validator's error is observability-only). chatId is required.
+//     validation error is observability-only). chatId is required.
 //
 //  3. Captures the authenticated session (UserID + DeviceID). The
 //     registry-wide auth middleware guarantees the session is
@@ -71,7 +71,6 @@ import (
 // DIRECT_MESSAGE_CLEAR_SYNC. Stateless beyond its injected
 // dependencies:
 //
-//   - validator  — structural validation of the inbound DTO.
 //   - chatStates — DeleteChatState on message-state-service.
 //   - devices    — the user's other devices (GetOtherUserDeviceIDs).
 //   - persist    — one AppendBatch for all companion devices, then the
@@ -84,7 +83,6 @@ import (
 //   - sessions   — per-socket session store; provides the
 //     authenticated UserID + DeviceID.
 type Handler struct {
-	validator  directmessage.DirectMessageClearSyncValidator
 	chatStates port.ChatStateClient
 	devices    userdevicequery.UserDeviceQueryService
 	persist    *directmessageclearpersist.Service
@@ -95,7 +93,6 @@ type Handler struct {
 
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
-	validator directmessage.DirectMessageClearSyncValidator,
 	chatStates port.ChatStateClient,
 	devices userdevicequery.UserDeviceQueryService,
 	persist *directmessageclearpersist.Service,
@@ -104,7 +101,6 @@ func NewHandler(
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator:  validator,
 		chatStates: chatStates,
 		devices:    devices,
 		persist:    persist,
@@ -149,7 +145,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	if err := h.validator.Validate(payload); err != nil {
+	if err := payload.Validate(); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),

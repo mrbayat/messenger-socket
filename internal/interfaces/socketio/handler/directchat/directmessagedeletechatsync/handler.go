@@ -70,7 +70,6 @@ import (
 // DIRECT_MESSAGE_DELETE_CHAT_SYNC. Stateless beyond its injected
 // dependencies:
 //
-//   - validator  — structural validation of the inbound DTO.
 //   - chatStates — DeleteChatState on message-state-service.
 //   - devices    — the user's other devices (GetOtherUserDeviceIDs).
 //   - persist    — one AppendBatch for all companion devices, then the
@@ -83,7 +82,6 @@ import (
 //   - sessions   — per-socket session store; provides the
 //     authenticated UserID + DeviceID.
 type Handler struct {
-	validator  directmessage.DirectMessageDeleteChatSyncValidator
 	chatStates port.ChatStateClient
 	devices    userdevicequery.UserDeviceQueryService
 	persist    *directmessagedeletechatpersist.Service
@@ -94,7 +92,6 @@ type Handler struct {
 
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
-	validator directmessage.DirectMessageDeleteChatSyncValidator,
 	chatStates port.ChatStateClient,
 	devices userdevicequery.UserDeviceQueryService,
 	persist *directmessagedeletechatpersist.Service,
@@ -103,7 +100,6 @@ func NewHandler(
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		validator:  validator,
 		chatStates: chatStates,
 		devices:    devices,
 		persist:    persist,
@@ -148,7 +144,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	if err := h.validator.Validate(payload); err != nil {
+	if err := payload.Validate(); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),

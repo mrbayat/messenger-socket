@@ -36,7 +36,6 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
-	syncdevicebootstrapbatchvalidatorsvc "socket-gateway-service/internal/application/service/syncdevicebootstrapbatchvalidator"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -131,7 +130,6 @@ type Handler struct {
 	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
-	validator *syncdevicebootstrapbatchvalidatorsvc.Service
 }
 
 // NewHandler wires the handler.
@@ -146,7 +144,6 @@ func NewHandler(
 		dispatch:  dispatch,
 		errors:    errors,
 		sessions:  sessions,
-		validator: syncdevicebootstrapbatchvalidatorsvc.NewService(),
 	}
 }
 
@@ -187,7 +184,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		h.emitError(ctx, socketID, codeInvalidPayload)
 		return nil
 	}
-	if err := h.validator.Validate(toValidatorPayload(payload)); err != nil {
+	if err := payload.validate(); err != nil {
 		slog.Warn("sync bootstrap:batch: invalid payload",
 			"socket_id", socketID, "err", err)
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
@@ -276,39 +273,6 @@ func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
 		slog.Warn("sync bootstrap:batch: error emit failed",
 			"socket_id", socketID, "code", code, "err", err)
-	}
-}
-
-// toValidatorPayload maps the wire DTO into the validator input shape.
-func toValidatorPayload(p batchPayload) syncdevicebootstrapbatchvalidatorsvc.Payload {
-	conversations := make([]syncdevicebootstrapbatchvalidatorsvc.Conversation, 0, len(p.Conversations))
-	for _, c := range p.Conversations {
-		messages := make([]syncdevicebootstrapbatchvalidatorsvc.Message, 0, len(c.Messages))
-		for _, m := range c.Messages {
-			messages = append(messages, syncdevicebootstrapbatchvalidatorsvc.Message{
-				MessageID:        m.MessageID,
-				MessageType:      m.MessageType,
-				MessageStatus:    m.MessageStatus,
-				ReplyToMessageID: m.ReplyToMessageID,
-				IsForward:        m.IsForward,
-				IsOutgoing:       m.IsOutgoing,
-				Ciphertext:       m.Ciphertext,
-				Timestamp:        m.Timestamp,
-			})
-		}
-		conversations = append(conversations, syncdevicebootstrapbatchvalidatorsvc.Conversation{
-			ConversationID:        c.ConversationID,
-			ReceiverUserID:        c.ReceiverUserID,
-			ReceiverDisplayName:   c.ReceiverDisplayName,
-			ReceiverUnreadMessage: c.ReceiverUnreadMessage,
-			Messages:              messages,
-		})
-	}
-	return syncdevicebootstrapbatchvalidatorsvc.Payload{
-		SessionID:      p.SessionID,
-		TargetDeviceID: p.TargetDeviceID,
-		BatchIndex:     p.BatchIndex,
-		Conversations:  conversations,
 	}
 }
 

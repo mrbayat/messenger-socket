@@ -25,7 +25,3 @@ type DirectMessageSeenSyncEvent struct {
 	LastSeenMsgID string `json:"lastSeenMsgId"`
 	DeviceID      string `json:"deviceId"`
 }
-
-type DirectMessageSeenAckValidator interface {
-	Validate(p DirectChatSeenAckPayload) error
-}

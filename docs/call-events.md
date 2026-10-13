@@ -60,7 +60,8 @@ or already issued:**
 only): `transportId`, `producerId`, `consumerId`, and all ICE/DTLS/RTP
 blobs. Empty / whitespace → `BAD_REQUEST`.
 
-Validator error text is observability-only and never reaches the client.
+Validation lives on the payload types (`internal/domain/call/validate.go`);
+its error text is observability-only and never reaches the client.
 
 ### Outbound (server → client)
 
@@ -467,7 +468,7 @@ Bind()  →  WithErrorRecovery + wskit.HandleInbound
 handle():
   1. decode(args)           → BAD_REQUEST, return nil
   2. sessions.Get(socketID) → nil silently (auth already emitted ACCESS_DENIED)
-  3. validator.Validate(p)  → BAD_REQUEST, return nil
+  3. p.Validate()           → BAD_REQUEST, return nil
   4. RequireCall / RequireCallMember (+ optional status / party gate)
                             → call:notfound, return nil
   5. gRPC / Redis
@@ -479,7 +480,7 @@ Packages: `callstart`, `callringingaccepted`, `callreject`, `callaccept`,
 `callconsume`, `callsetpreferredlayers`, `callgetproducers`, `callmutetoggle`,
 `callstatus`, `callreconnected`, `callleaved`.
 
-- Validator error text never reaches the wire (categorical `BAD_REQUEST`).
+- Validation error text never reaches the wire (categorical `BAD_REQUEST`).
 - `handle()` returns `nil` for every handled outcome. Non-nil is only
   unexpected I/O (Redis/gRPC), which becomes `INTERNAL_SERVER_ERROR`.
 - Panics are caught by the same wrapper.
