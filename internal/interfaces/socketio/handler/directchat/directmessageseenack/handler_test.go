@@ -87,9 +87,9 @@ func TestSeenAck_PrivacyCheckedWithSenderAndReader(t *testing.T) {
 	assert.Equal(t, [2]string{testSenderID, testUserID}, privacy.calls[0], "senderID is the message sender, receiverID is the reader")
 }
 
-func TestSeenAck_LastSeenHidden_NoSeenToSenderButSyncStillSent(t *testing.T) {
+func TestSeenAck_ReadReceiptsDisabled_NoSeenToSenderButSyncStillSent(t *testing.T) {
 	for name, privacy := range map[string]*fakePrivacy{
-		"not visible":               {visible: false},
+		"disabled":                  {visible: false},
 		"lookup error fails closed": {visible: true, err: errors.New("grpc down")},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -195,7 +195,7 @@ type fakePrivacy struct {
 	calls   [][2]string
 }
 
-func (p *fakePrivacy) LastSeenVisibleForBoth(_ context.Context, senderID, receiverID string) (bool, error) {
+func (p *fakePrivacy) ReadReceiptsEnabledForBoth(_ context.Context, senderID, receiverID string) (bool, error) {
 	p.calls = append(p.calls, [2]string{senderID, receiverID})
 	return p.visible, p.err
 }

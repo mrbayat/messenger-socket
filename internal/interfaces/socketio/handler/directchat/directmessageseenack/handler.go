@@ -21,17 +21,17 @@ import (
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
 
-// LastSeenPrivacy is the slice of the account service this handler
-// needs: whether both users of a direct chat have last seen visible.
-type LastSeenPrivacy interface {
-	LastSeenVisibleForBoth(ctx context.Context, senderID, receiverID string) (bool, error)
+// ReadReceiptsPrivacy is the slice of the account service this handler
+// needs: whether both users of a direct chat have read receipts enabled.
+type ReadReceiptsPrivacy interface {
+	ReadReceiptsEnabledForBoth(ctx context.Context, senderID, receiverID string) (bool, error)
 }
 
 type Handler struct {
 	validator directmessage.DirectMessageSeenAckValidator
 	dispatch  dispatcher.Dispatcher
 	acks      chatstateack.Recorder
-	privacy   LastSeenPrivacy
+	privacy   ReadReceiptsPrivacy
 	errors    domainsocketio.SocketErrorResponder
 	sessions  socketsession.SocketSessionStore
 }
@@ -40,7 +40,7 @@ func NewHandler(
 	validator directmessage.DirectMessageSeenAckValidator,
 	dispatch dispatcher.Dispatcher,
 	acks chatstateack.Recorder,
-	privacy LastSeenPrivacy,
+	privacy ReadReceiptsPrivacy,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
@@ -111,7 +111,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		)
 	}
 
-	lastSeenVisible := h.lastSeenVisibleForBoth(ctx, session.UserID, payload)
+	readReceipts := h.readReceiptsEnabledForBoth(ctx, session.UserID, payload)
 
 	ack := messagestate.CursorAck{
 		UserID:   session.UserID,
@@ -119,7 +119,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		PeerID:   payload.SenderID,
 		ChatID:   payload.ChatID,
 		MsgID:    payload.LastSeenMsgID,
-		SkipPeer: !lastSeenVisible,
+		SkipPeer: !readReceipts,
 	}
 	if !h.acks.Record(ctx, chatstateack.Seen, ack) {
 		return nil
@@ -127,7 +127,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	metrickit.MessageRead(ctx, "direct_message", "direct")
 
-	if lastSeenVisible {
+	if readReceipts {
 		h.routeSeenToSender(ctx, payload)
 	}
 
@@ -152,12 +152,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	return nil
 }
 
-// lastSeenVisibleForBoth reports whether both the message sender and the
-// reader have last seen visible. A privacy lookup failure fails closed.
-func (h *Handler) lastSeenVisibleForBoth(ctx context.Context, readerID string, payload directmessage.DirectChatSeenAckPayload) bool {
-	visible, err := h.privacy.LastSeenVisibleForBoth(ctx, payload.SenderID, readerID)
+// readReceiptsEnabledForBoth reports whether both the message sender and
+// the reader have read receipts enabled. A privacy lookup failure fails
+// closed.
+func (h *Handler) readReceiptsEnabledForBoth(ctx context.Context, readerID string, payload directmessage.DirectChatSeenAckPayload) bool {
+	enabled, err := h.privacy.ReadReceiptsEnabledForBoth(ctx, payload.SenderID, readerID)
 	if err != nil {
-		slog.Warn("direct-message-seen-ack: last-seen privacy check failed; treating last seen as hidden",
+		slog.Warn("direct-message-seen-ack: read-receipts privacy check failed; treating read receipts as disabled",
 			"sender_id", payload.SenderID,
 			"reader_id", readerID,
 			"chat_id", payload.ChatID,
@@ -165,7 +166,7 @@ func (h *Handler) lastSeenVisibleForBoth(ctx context.Context, readerID string, p
 		)
 		return false
 	}
-	return visible
+	return enabled
 }
 
 // routeSeenToSender sends DIRECT_MESSAGE_SEEN to the message sender.

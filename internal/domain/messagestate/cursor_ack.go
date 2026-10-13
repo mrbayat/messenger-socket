@@ -8,8 +8,8 @@ package messagestate
 // acked message.
 //
 // SkipPeer leaves the peer's cursor untouched: only the user's own
-// my_* cursor moves. Set on a seen ack when either side has last seen
-// hidden, so the sender gets no read tick.
+// my_* cursor moves. Set on a seen ack when either side has read receipts
+// disabled, so the sender gets no read tick.
 type CursorAck struct {
 	UserID   string
 	DeviceID string

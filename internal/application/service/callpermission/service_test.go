@@ -32,7 +32,7 @@ func (s *stubAccount) GetUserPrivacySettings(_ context.Context, userID string) (
 func (s *stubAccount) GetUserNotificationSettings(context.Context, string) (account.UserNotificationSettings, error) {
 	return account.UserNotificationSettings{}, nil
 }
-func (s *stubAccount) LastSeenVisibleForBoth(context.Context, string, string) (bool, error) {
+func (s *stubAccount) ReadReceiptsEnabledForBoth(context.Context, string, string) (bool, error) {
 	return false, nil
 }
 func (s *stubAccount) PushNotificationsDisabled(context.Context, string) (bool, error) {

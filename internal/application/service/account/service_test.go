@@ -307,23 +307,20 @@ func TestGetUsersPrivacySettingsMany_GRPCError_Propagates(t *testing.T) {
 	assert.ErrorIs(t, err, boom)
 }
 
-func privacyWith(v domainaccount.Visibility) domainaccount.UserPrivacySettings {
-	return domainaccount.UserPrivacySettings{LastSeenVisibility: v}
+func privacyWith(readReceipts bool) domainaccount.UserPrivacySettings {
+	return domainaccount.UserPrivacySettings{ReadReceiptsEnabled: readReceipts}
 }
 
-func TestLastSeenVisibleForBoth(t *testing.T) {
+func TestReadReceiptsEnabledForBoth(t *testing.T) {
 	cases := []struct {
 		name             string
-		sender, receiver domainaccount.Visibility
+		sender, receiver bool
 		want             bool
 	}{
-		{"both everyone", domainaccount.VisibilityEveryone, domainaccount.VisibilityEveryone, true},
-		{"both contacts", domainaccount.VisibilityContacts, domainaccount.VisibilityContacts, true},
-		{"both unset default visible", "", "", true},
-		{"sender nobody", domainaccount.VisibilityNobody, domainaccount.VisibilityEveryone, false},
-		{"receiver nobody", domainaccount.VisibilityEveryone, domainaccount.VisibilityNobody, false},
-		{"both nobody", domainaccount.VisibilityNobody, domainaccount.VisibilityNobody, false},
-		{"receiver unknown value", domainaccount.VisibilityEveryone, domainaccount.Visibility("custom"), false},
+		{"both enabled", true, true, true},
+		{"sender disabled", false, true, false},
+		{"receiver disabled", true, false, false},
+		{"both disabled", false, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -337,15 +334,15 @@ func TestLastSeenVisibleForBoth(t *testing.T) {
 			}
 			svc := account.NewService(&stubCache{}, client)
 
-			got, err := svc.LastSeenVisibleForBoth(context.Background(), "sender", "receiver")
+			got, err := svc.ReadReceiptsEnabledForBoth(context.Background(), "sender", "receiver")
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
 	}
 }
 
-func TestLastSeenVisibleForBoth_OneBatchedCacheReadThenGRPCForMissesOnly(t *testing.T) {
-	hitRaw, err := json.Marshal(privacyWith(domainaccount.VisibilityEveryone))
+func TestReadReceiptsEnabledForBoth_OneBatchedCacheReadThenGRPCForMissesOnly(t *testing.T) {
+	hitRaw, err := json.Marshal(privacyWith(true))
 	require.NoError(t, err)
 
 	var getManyCalls int
@@ -357,12 +354,12 @@ func TestLastSeenVisibleForBoth_OneBatchedCacheReadThenGRPCForMissesOnly(t *test
 	client := &stubAccountClient{
 		privacyManyFn: func(_ context.Context, userIDs []string) (map[string]domainaccount.UserPrivacySettings, error) {
 			assert.Equal(t, []string{"receiver"}, userIDs)
-			return map[string]domainaccount.UserPrivacySettings{"receiver": privacyWith(domainaccount.VisibilityNobody)}, nil
+			return map[string]domainaccount.UserPrivacySettings{"receiver": privacyWith(false)}, nil
 		},
 	}
 	svc := account.NewService(cache, client)
 
-	got, err := svc.LastSeenVisibleForBoth(context.Background(), "sender", "receiver")
+	got, err := svc.ReadReceiptsEnabledForBoth(context.Background(), "sender", "receiver")
 	require.NoError(t, err)
 	assert.False(t, got)
 	assert.Equal(t, 1, getManyCalls, "both users in one pipelined read")
@@ -370,8 +367,8 @@ func TestLastSeenVisibleForBoth_OneBatchedCacheReadThenGRPCForMissesOnly(t *test
 	assert.Zero(t, client.privacyCalls, "never the per-user read")
 }
 
-func TestLastSeenVisibleForBoth_AllCacheHits_SkipsGRPC(t *testing.T) {
-	raw, err := json.Marshal(privacyWith(domainaccount.VisibilityContacts))
+func TestReadReceiptsEnabledForBoth_AllCacheHits_SkipsGRPC(t *testing.T) {
+	raw, err := json.Marshal(privacyWith(true))
 	require.NoError(t, err)
 	cache := &stubCache{getManyFn: func(_ context.Context, ks []string) (map[string][]byte, error) {
 		out := make(map[string][]byte, len(ks))
@@ -383,13 +380,13 @@ func TestLastSeenVisibleForBoth_AllCacheHits_SkipsGRPC(t *testing.T) {
 	client := &stubAccountClient{}
 	svc := account.NewService(cache, client)
 
-	got, err := svc.LastSeenVisibleForBoth(context.Background(), "sender", "receiver")
+	got, err := svc.ReadReceiptsEnabledForBoth(context.Background(), "sender", "receiver")
 	require.NoError(t, err)
 	assert.True(t, got)
 	assert.Zero(t, client.manyCalls)
 }
 
-func TestLastSeenVisibleForBoth_SelfChatReadsUserOnce(t *testing.T) {
+func TestReadReceiptsEnabledForBoth_SelfChatReadsUserOnce(t *testing.T) {
 	cache := &stubCache{getManyFn: func(_ context.Context, ks []string) (map[string][]byte, error) {
 		assert.Equal(t, []string{keys.AccountPrivacy("me")}, ks)
 		return map[string][]byte{}, nil
@@ -397,30 +394,30 @@ func TestLastSeenVisibleForBoth_SelfChatReadsUserOnce(t *testing.T) {
 	client := &stubAccountClient{
 		privacyManyFn: func(_ context.Context, userIDs []string) (map[string]domainaccount.UserPrivacySettings, error) {
 			assert.Equal(t, []string{"me"}, userIDs)
-			return map[string]domainaccount.UserPrivacySettings{"me": privacyWith(domainaccount.VisibilityNobody)}, nil
+			return map[string]domainaccount.UserPrivacySettings{"me": privacyWith(false)}, nil
 		},
 	}
 	svc := account.NewService(cache, client)
 
-	got, err := svc.LastSeenVisibleForBoth(context.Background(), "me", "me")
+	got, err := svc.ReadReceiptsEnabledForBoth(context.Background(), "me", "me")
 	require.NoError(t, err)
 	assert.False(t, got)
 }
 
-func TestLastSeenVisibleForBoth_MissingFromAnswerDefaultsVisible(t *testing.T) {
+func TestReadReceiptsEnabledForBoth_MissingFromAnswerDefaultsEnabled(t *testing.T) {
 	client := &stubAccountClient{
 		privacyManyFn: func(context.Context, []string) (map[string]domainaccount.UserPrivacySettings, error) {
-			return map[string]domainaccount.UserPrivacySettings{"sender": privacyWith(domainaccount.VisibilityEveryone)}, nil
+			return map[string]domainaccount.UserPrivacySettings{"sender": privacyWith(true)}, nil
 		},
 	}
 	svc := account.NewService(&stubCache{}, client)
 
-	got, err := svc.LastSeenVisibleForBoth(context.Background(), "sender", "receiver")
+	got, err := svc.ReadReceiptsEnabledForBoth(context.Background(), "sender", "receiver")
 	require.NoError(t, err)
 	assert.True(t, got)
 }
 
-func TestLastSeenVisibleForBoth_EmptyIDs_NoIO(t *testing.T) {
+func TestReadReceiptsEnabledForBoth_EmptyIDs_NoIO(t *testing.T) {
 	cache := &stubCache{getManyFn: func(context.Context, []string) (map[string][]byte, error) {
 		t.Fatal("GetMany should not be called")
 		return nil, nil
@@ -429,14 +426,14 @@ func TestLastSeenVisibleForBoth_EmptyIDs_NoIO(t *testing.T) {
 	svc := account.NewService(cache, client)
 
 	for _, ids := range [][2]string{{"", "receiver"}, {"sender", ""}, {"", ""}} {
-		got, err := svc.LastSeenVisibleForBoth(context.Background(), ids[0], ids[1])
+		got, err := svc.ReadReceiptsEnabledForBoth(context.Background(), ids[0], ids[1])
 		assert.ErrorIs(t, err, account.ErrEmptyUserID)
 		assert.False(t, got)
 	}
 	assert.Zero(t, client.manyCalls)
 }
 
-func TestLastSeenVisibleForBoth_GRPCError_Propagates(t *testing.T) {
+func TestReadReceiptsEnabledForBoth_GRPCError_Propagates(t *testing.T) {
 	boom := errors.New("grpc unavailable")
 	client := &stubAccountClient{
 		privacyManyFn: func(context.Context, []string) (map[string]domainaccount.UserPrivacySettings, error) {
@@ -445,7 +442,7 @@ func TestLastSeenVisibleForBoth_GRPCError_Propagates(t *testing.T) {
 	}
 	svc := account.NewService(&stubCache{}, client)
 
-	got, err := svc.LastSeenVisibleForBoth(context.Background(), "sender", "receiver")
+	got, err := svc.ReadReceiptsEnabledForBoth(context.Background(), "sender", "receiver")
 	assert.ErrorIs(t, err, boom)
 	assert.False(t, got)
 }

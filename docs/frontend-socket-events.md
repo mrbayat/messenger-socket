@@ -577,7 +577,8 @@ acks only echo locally.
 | `DIRECT_MESSAGE_SEEN_ACK` `{ chatId, senderId, lastSeenMsgId }` | same event `{ chatId, lastSeenMsgId }` | `DIRECT_MESSAGE_SEEN` `{ chatId, lastSeenMsgId }` |
 
 `DIRECT_MESSAGE_SEEN` is **not** sent to the sender when either side
-(sender or reader) has closed last-seen (or the privacy lookup fails).
+(sender or reader) has read receipts disabled (or the privacy lookup
+fails). In that case the sender's `peerSeenMsgId` does not move either.
 Your own companions still receive `DIRECT_MESSAGE_SEEN_SYNC`.
 
 Confirm / seen broadcasts are **not** substrate events (no
