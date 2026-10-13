@@ -337,11 +337,10 @@ Opens a direct chat and subscribes the device to the peer's presence.
 - **Validation:** only `DIRECT` is accepted; any other type returns `BAD_REQUEST`.
 - **Reply:** `CHAT_JOIN_ACK`:
   ```json
-  { "chatId": "", "userId": "<receiverId>", "chatType": "DIRECT", "devices": ["<receiver deviceIds>"], "canViewLastSeen": true }
+  { "chatId": "", "userId": "<receiverId>", "chatType": "DIRECT", "devices": ["<receiver deviceIds>"] }
   ```
-  - `canViewLastSeen` follows the receiver's privacy settings; it is `false` if the lookup fails.
   - `devices` lists all receiver devices; it is `[]` if the lookup fails.
-  - **Self chat** (`receiverId` is the caller): `devices` excludes the calling device, and `canViewLastSeen` is always `true`.
+  - **Self chat** (`receiverId` is the caller): `devices` excludes the calling device.
 - **Side effect:** the device receives `PRESENCE_UPDATE` pushes for `receiverId` (§7.2) until `CHAT_LEAVE`.
 
 #### `CHAT_LEAVE`

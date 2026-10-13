@@ -5,7 +5,6 @@
 //   - Dispatcher               — local ACK emit (directed-routing facade)
 //   - AsyncRunner              — fire-and-forget background scheduling
 //   - UserDeviceQueryService   — receiver's device list for the ack
-//   - PrivacyPolicyService     — requester's last-seen access to the receiver
 //
 // REMOVED: RoomJoiner / DirectChat room join — DirectChat rooms were
 // never emitted to (typing uses UserPersonal / Route(user)).
@@ -23,7 +22,6 @@ package chatjoin
 import (
 	"context"
 	"log/slog"
-	"sync"
 
 	"github.com/matfagroup/otelkit/logkit"
 
@@ -31,7 +29,6 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
-	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat"
@@ -59,7 +56,6 @@ type Service struct {
 	errors      domainsocketio.SocketErrorResponder
 	sessions    socketsession.SocketSessionStore
 	userDevices userdevicequery.UserDeviceQueryService
-	privacy     privacypolicysvc.PrivacyPolicyService
 }
 
 // NewService wires the use case from its ports.
@@ -69,9 +65,6 @@ type Service struct {
 // failure degrades to an empty list + log warn rather than failing
 // CHAT_JOIN_ACK (the device list is informational; the chat-join
 // itself is the primary success signal).
-//
-// privacy resolves ChatJoinAckData.CanViewLastSeen. A policy lookup
-// failure degrades to false (fail closed) + log warn.
 func NewService(
 	presence presencesubscribersvc.PresenceSubscriber,
 	dispatch dispatcher.Dispatcher,
@@ -79,7 +72,6 @@ func NewService(
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 	userDevices userdevicequery.UserDeviceQueryService,
-	privacy privacypolicysvc.PrivacyPolicyService,
 ) *Service {
 	return &Service{
 		presence:    presence,
@@ -88,7 +80,6 @@ func NewService(
 		errors:      errors,
 		sessions:    sessions,
 		userDevices: userDevices,
-		privacy:     privacy,
 	}
 }
 
@@ -96,11 +87,9 @@ func NewService(
 //
 //  1. Validate → return Error ACK on failure (no I/O).
 //  2. Reject GROUP/CHANNEL → Error ACK.
-//  3. Concurrently fetch the receiver's device list via
-//     UserDeviceQueryService (best-effort — Redis-transport failure
-//     degrades to []) and the requester's last-seen access via
-//     PrivacyPolicyService.CanViewLastSeen (failure degrades to false).
-//  4. Emit ACK with the device list + canViewLastSeen (Dispatcher.EmitLocal).
+//  3. Fetch the receiver's device list via UserDeviceQueryService
+//     (best-effort — Redis-transport failure degrades to []).
+//  4. Emit ACK with the device list (Dispatcher.EmitLocal).
 //  5. Schedule the presence Subscribe via AsyncRunner (fire-and-forget).
 func (s *Service) Handle(ctx context.Context, socketID string, req Request) error {
 	// Identity comes from the per-socket session store, populated
@@ -153,33 +142,7 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	// chat-join. Same discipline as IDENTIFY_ACK's device list:
 	// the chat-join itself is the primary success signal; the
 	// device list is augmentation.
-	var (
-		canViewLastSeen bool
-		privacyErr      error
-		devices         []string
-		devErr          error
-		wg              sync.WaitGroup
-	)
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		canViewLastSeen, privacyErr = s.canViewLastSeen(ctx, session, req.ReceiverID)
-	}()
-	go func() {
-		defer wg.Done()
-		devices, devErr = s.receiverDeviceIDs(ctx, session, req.ReceiverID)
-	}()
-	wg.Wait()
-
-	if privacyErr != nil {
-		slog.Warn("chat-join: last-seen privacy check failed; degrading canViewLastSeen to false",
-			"viewer_id", session.UserID,
-			"receiver_id", req.ReceiverID,
-			"chat_id", req.ChatID,
-			"err", privacyErr,
-		)
-		canViewLastSeen = false
-	}
+	devices, devErr := s.receiverDeviceIDs(ctx, session, req.ReceiverID)
 	if devErr != nil {
 		slog.Warn("chat-join: receiver device list fetch failed; degrading CHAT_JOIN_ACK to empty devices",
 			"receiver_id", req.ReceiverID,
@@ -195,11 +158,10 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 	}
 
 	ackData := chatevent.ChatJoinAckData{
-		ChatID:          req.ChatID,
-		UserID:          req.ReceiverID,
-		ChatType:        req.ChatType,
-		Devices:         devices,
-		CanViewLastSeen: canViewLastSeen,
+		ChatID:   req.ChatID,
+		UserID:   req.ReceiverID,
+		ChatType: req.ChatType,
+		Devices:  devices,
 	}
 
 	if err := s.dispatch.EmitLocal(ctx, socketID, response.Success(event.ChatJoinAck, ackData)); err != nil {
@@ -232,16 +194,6 @@ func (s *Service) Handle(ctx context.Context, socketID string, req Request) erro
 // isSelfChat reports whether the requester joined their own chat.
 func isSelfChat(session socketsession.UserSessionData, receiverID string) bool {
 	return receiverID == session.UserID
-}
-
-// canViewLastSeen resolves the requester's last-seen access to the
-// receiver. A user can always see their own last seen, so a self chat
-// skips the privacy lookup.
-func (s *Service) canViewLastSeen(ctx context.Context, session socketsession.UserSessionData, receiverID string) (bool, error) {
-	if isSelfChat(session, receiverID) {
-		return true, nil
-	}
-	return s.privacy.CanViewLastSeen(ctx, session.UserID, receiverID)
 }
 
 // receiverDeviceIDs resolves the receiver's devices for the ack. In a self

@@ -201,7 +201,7 @@ All 45 registered events. "Self" = the authenticated session; identity is never 
 #### Chat
 | Event | Input | Output |
 |---|---|---|
-| `CHAT_JOIN` | `{ chatId, chatType: DIRECT\|GROUP\|CHANNEL, receiverId }` (only DIRECT is accepted) | `CHAT_JOIN_ACK` `{ chatId, userId, chatType, devices[], canViewLastSeen }`; subscribes to `presence:subs:{receiverId}`. Self chat: own device excluded from `devices`, `canViewLastSeen=true` |
+| `CHAT_JOIN` | `{ chatId, chatType: DIRECT\|GROUP\|CHANNEL, receiverId }` (only DIRECT is accepted) | `CHAT_JOIN_ACK` `{ chatId, userId, chatType, devices[] }`; subscribes to `presence:subs:{receiverId}`. Self chat: own device excluded from `devices` |
 | `CHAT_LEAVE` | same fields | — (unsubscribes) |
 | `CHAT_TYPING_START` | `{ chatId, chatType, receiverId?, messageType? }` | `CHAT_TYPING_START` `{chatId, senderId, messageType}` to receiver |
 | `CHAT_TYPING_END` | `{ chatId, chatType, receiverId? }` | `CHAT_TYPING_END` `{chatId, senderId}` to receiver |
@@ -477,7 +477,7 @@ Values for the shipped environments live in `config/config.{local,develop,qa}.ya
   - Kafka supports SASL (PLAIN / SCRAM-SHA-256/512) and TLS.
 - **Abuse controls:** per-event rate limiting (user + IP tiers, fail-open), per-socket lane capacity / timeouts, and `max_http_buffer_size`.
 - **Content confidentiality:** message payloads are end-to-end encrypted per device (`envelopes[]` of `{deviceId, ciphertext}`). The gateway routes and persists ciphertext only.
-- **Privacy gating:** `CHAT_JOIN` (`canViewLastSeen`) and presence queries use privacy settings and block status. Call start checks block status and privacy (fail-closed).
+- **Privacy gating:** presence queries use privacy settings and block status. Call start checks block status and privacy (fail-closed).
 
 ---
 
@@ -724,7 +724,7 @@ On `DIRECT_MESSAGE_DELIVERED_ACK` / `DIRECT_MESSAGE_SEEN_ACK`:
 | Duplicate envelope delivery | Per-node dedup on `messageId|socketId` (TTL set). |
 | Routing registration fails at connect | The socket is kept; registration retries in the background with exponential backoff, bounded by `conn_ttl`. |
 | gRPC peer unhealthy | The per-peer circuit breaker opens and fails fast with `UNAVAILABLE`. Retries use backoff with jitter, and non-idempotent RPCs are retried only on `UNAVAILABLE`. |
-| Degradable lookups fail | `IDENTIFY` devices / chat states → `[]`; `CHAT_JOIN` devices → `[]`, `canViewLastSeen` → false; presence resolver → hidden; block check on send → fail-open; push presence gate → treat as online (no push); call permission → fail-closed. |
+| Degradable lookups fail | `IDENTIFY` devices / chat states → `[]`; `CHAT_JOIN` devices → `[]`; presence resolver → hidden; block check on send → fail-open; push presence gate → treat as online (no push); call permission → fail-closed. |
 | Rate-limit store (Redis) error | Fail-open (event allowed); counted and logged with sampling. |
 | Lane full / event stuck | The ack is answered `overloaded`; an abandoned event is timed out. Optional disconnect after N overflows or on the abandon limit. |
 | Panic in a middleware, listener, lane worker, connection setup or disconnect hook | Recovered, logged, and (where a client is waiting) answered with `INTERNAL_SERVER_ERROR`; a panic during connection setup drops the socket. |

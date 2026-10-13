@@ -380,7 +380,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	heartbeatHandler := handler.NewHeartbeatHandler(useCase)
 	// HAND-EDIT (cutover step 3a): ACK EmitToSocket → routingDispatcher.EmitLocal
 	socketerrorService := socketerror.NewService(routingDispatcher)
-	chatjoinService := chatjoin.NewService(presencesubscriberService, routingDispatcher, runner, socketerrorService, socketSessionStore, userdevicequeryService, privacypolicyService)
+	chatjoinService := chatjoin.NewService(presencesubscriberService, routingDispatcher, runner, socketerrorService, socketSessionStore, userdevicequeryService)
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(presencesubscriberService, runner, socketSessionStore)
 	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
