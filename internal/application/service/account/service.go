@@ -12,6 +12,7 @@ package account
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
@@ -153,6 +154,7 @@ func (s *Service) GetUserNotificationSettings(ctx context.Context, userID string
 // (senderID == receiverID) reads the one user once. Errors propagate
 // verbatim — callers decide their own degradation policy.
 func (s *Service) LastSeenVisibleForBoth(ctx context.Context, senderID, receiverID string) (bool, error) {
+	fmt.Println("1111111111", senderID, " ", receiverID)
 	if senderID == "" || receiverID == "" {
 		return false, ErrEmptyUserID
 	}
@@ -162,16 +164,19 @@ func (s *Service) LastSeenVisibleForBoth(ctx context.Context, senderID, receiver
 	}
 
 	settings, err := s.GetUsersPrivacySettingsMany(ctx, userIDs)
+	fmt.Println("1111111111", settings, err)
 	if err != nil {
 		return false, err
 	}
 	for _, uid := range userIDs {
+		fmt.Println("3333333333333", lastSeenVisible(settings[uid]))
 		// A user missing from the answer has no recorded settings:
 		// the zero value, which lastSeenVisible treats as visible.
 		if !lastSeenVisible(settings[uid]) {
 			return false, nil
 		}
 	}
+	fmt.Println("4444444444444444444444444")
 	return true, nil
 }
 
