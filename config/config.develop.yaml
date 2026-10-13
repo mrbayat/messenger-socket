@@ -196,7 +196,6 @@ identify:
   max_attempts: 0
   contacts_max_phone_numbers: 300
   direct_message_edit_window_minutes: 30
-  user_presence_update_interval_seconds: 40
   call_incoming_missed_after_seconds: 120
 
 auth:

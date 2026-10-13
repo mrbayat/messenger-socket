@@ -313,11 +313,6 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 	if editWindow <= 0 {
 		editWindow = defaultDirectMessageEditWindowMinutes
 	}
-	const defaultUserPresenceUpdateIntervalSeconds = 40
-	presenceInterval := cfg.UserPresenceUpdateIntervalSeconds
-	if presenceInterval <= 0 {
-		presenceInterval = defaultUserPresenceUpdateIntervalSeconds
-	}
 	const defaultCallIncomingMissedAfterSeconds = 120
 	callMissedAfter := cfg.CallIncomingMissedAfterSeconds
 	if callMissedAfter <= 0 {
@@ -332,8 +327,7 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 		MaxAttempts:             cfg.MaxAttempts,
 		ContactsMaxPhoneNumbers: maxPhones,
 
-		DirectMessageEditWindowMinutes:    editWindow,
-		UserPresenceUpdateIntervalSeconds: presenceInterval,
+		DirectMessageEditWindowMinutes: editWindow,
 
 		CallIncomingMissedAfterSeconds: callMissedAfter,
 	}

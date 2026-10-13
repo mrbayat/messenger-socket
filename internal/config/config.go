@@ -211,8 +211,7 @@ type IdentifyAckConfig struct {
 	MaxAttempts             int     `yaml:"max_attempts"`
 	ContactsMaxPhoneNumbers int     `yaml:"contacts_max_phone_numbers"`
 
-	DirectMessageEditWindowMinutes    int `yaml:"direct_message_edit_window_minutes"`
-	UserPresenceUpdateIntervalSeconds int `yaml:"user_presence_update_interval_seconds"`
+	DirectMessageEditWindowMinutes int `yaml:"direct_message_edit_window_minutes"`
 
 	CallIncomingMissedAfterSeconds int `yaml:"call_incoming_missed_after_seconds"`
 }

@@ -147,8 +147,7 @@ Roles on the wire:
         "maxPhoneNumbers": 300
       },
       "chat": {
-        "directMessageEditWindowMinutes": 30,
-        "userPresenceUpdateIntervalSeconds": 40
+        "directMessageEditWindowMinutes": 30
       },
       "call": {
         "incomingMissedAfterSeconds": 120
@@ -187,8 +186,6 @@ Roles on the wire:
 - `config.chat.directMessageEditWindowMinutes`: a DIRECT message can be
   edited by its sender only within this many minutes after it was sent.
   Hide the "Edit" action once the window has passed.
-- `config.chat.userPresenceUpdateIntervalSeconds`: while a chat is open,
-  send `user:presence:update` for the peer every this many seconds.
 - `config.call.incomingMissedAfterSeconds`: a `call:incoming:offline`
   received in `DEVICE_EVENT_BATCH` whose `timestamp` is older than this many seconds
   is shown as a missed call directly, without asking `call:status`.

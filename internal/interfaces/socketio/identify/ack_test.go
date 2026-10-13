@@ -11,7 +11,7 @@ import (
 
 // goldenAckJSON locks the IDENTIFY_ACK data block: key names and key
 // order. Any change here is a wire change for every client.
-const goldenAckJSON = `{"profile":{"id":"user-golden"},"config":{"socket":{"timestamp":1760000000,"heartbeatIntervalMilliSeconds":30500,"initialDelayMilliseconds":1000,"maxDelayMilliseconds":30000,"backoffMultiplier":1.5,"jitterPercentage":20,"maxAttempts":10},"contacts":{"maxPhoneNumbers":500},"chat":{"directMessageEditWindowMinutes":15,"userPresenceUpdateIntervalSeconds":25},"call":{"incomingMissedAfterSeconds":45}},"devices":["device-2","device-3"],"messageStates":[],"chatStates":[{"chatId":"chat-a","peerSeenMsgId":"ps-a","peerDeliveredMsgId":"pd-a","mySeenMsgId":"ms-a","myDeliveredMsgId":"md-a","unreadCount":3},{"chatId":"chat-b","peerSeenMsgId":"ps-b","peerDeliveredMsgId":"pd-b","mySeenMsgId":"ms-b","myDeliveredMsgId":"md-b","unreadCount":7}],"chatStatesNextUpdatedAfterMs":1760000060000}`
+const goldenAckJSON = `{"profile":{"id":"user-golden"},"config":{"socket":{"timestamp":1760000000,"heartbeatIntervalMilliSeconds":30500,"initialDelayMilliseconds":1000,"maxDelayMilliseconds":30000,"backoffMultiplier":1.5,"jitterPercentage":20,"maxAttempts":10},"contacts":{"maxPhoneNumbers":500},"chat":{"directMessageEditWindowMinutes":15},"call":{"incomingMissedAfterSeconds":45}},"devices":["device-2","device-3"],"messageStates":[],"chatStates":[{"chatId":"chat-a","peerSeenMsgId":"ps-a","peerDeliveredMsgId":"pd-a","mySeenMsgId":"ms-a","myDeliveredMsgId":"md-a","unreadCount":3},{"chatId":"chat-b","peerSeenMsgId":"ps-b","peerDeliveredMsgId":"pd-b","mySeenMsgId":"ms-b","myDeliveredMsgId":"md-b","unreadCount":7}],"chatStatesNextUpdatedAfterMs":1760000060000}`
 
 func TestIdentifyAckData_GoldenJSON(t *testing.T) {
 	ack := IdentifyAckData{
@@ -27,7 +27,7 @@ func TestIdentifyAckData_GoldenJSON(t *testing.T) {
 				MaxAttempts:                   10,
 			},
 			Contacts: IdentifyAckContactsConfig{MaxPhoneNumbers: 500},
-			Chat:     IdentifyAckChatConfig{DirectMessageEditWindowMinutes: 15, UserPresenceUpdateIntervalSeconds: 25},
+			Chat:     IdentifyAckChatConfig{DirectMessageEditWindowMinutes: 15},
 			Call:     IdentifyAckCallConfig{IncomingMissedAfterSeconds: 45},
 		},
 		Devices:       []string{"device-2", "device-3"},
@@ -47,16 +47,15 @@ func TestIdentifyAckData_GoldenJSON(t *testing.T) {
 // distinctAckCfg gives every field its own value, so a field wired to
 // the wrong slot shows up as a mismatch.
 var distinctAckCfg = AckConfig{
-	HeartbeatIntervalMs:               30000,
-	InitialDelayMs:                    1001,
-	MaxDelayMs:                        30002,
-	BackoffMultiplier:                 1.75,
-	JitterPercentage:                  23,
-	MaxAttempts:                       14,
-	ContactsMaxPhoneNumbers:           505,
-	DirectMessageEditWindowMinutes:    16,
-	UserPresenceUpdateIntervalSeconds: 26,
-	CallIncomingMissedAfterSeconds:    47,
+	HeartbeatIntervalMs:            30000,
+	InitialDelayMs:                 1001,
+	MaxDelayMs:                     30002,
+	BackoffMultiplier:              1.75,
+	JitterPercentage:               23,
+	MaxAttempts:                    14,
+	ContactsMaxPhoneNumbers:        505,
+	DirectMessageEditWindowMinutes: 16,
+	CallIncomingMissedAfterSeconds: 47,
 }
 
 func TestBuildAck_MapsEveryField(t *testing.T) {
@@ -81,7 +80,7 @@ func TestBuildAck_MapsEveryField(t *testing.T) {
 	assert.GreaterOrEqual(t, sock.HeartbeatIntervalMilliSeconds, 30000+heartbeatJitterMinMs)
 	assert.LessOrEqual(t, sock.HeartbeatIntervalMilliSeconds, 30000+heartbeatJitterMaxMs)
 	assert.Equal(t, IdentifyAckContactsConfig{MaxPhoneNumbers: 505}, got.Config.Contacts)
-	assert.Equal(t, IdentifyAckChatConfig{DirectMessageEditWindowMinutes: 16, UserPresenceUpdateIntervalSeconds: 26}, got.Config.Chat)
+	assert.Equal(t, IdentifyAckChatConfig{DirectMessageEditWindowMinutes: 16}, got.Config.Chat)
 	assert.Equal(t, IdentifyAckCallConfig{IncomingMissedAfterSeconds: 47}, got.Config.Call)
 }
 
