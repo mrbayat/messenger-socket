@@ -111,12 +111,15 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		)
 	}
 
+	lastSeenVisible := h.lastSeenVisibleForBoth(ctx, session.UserID, payload)
+
 	ack := messagestate.CursorAck{
 		UserID:   session.UserID,
 		DeviceID: session.DeviceID,
 		PeerID:   payload.SenderID,
 		ChatID:   payload.ChatID,
 		MsgID:    payload.LastSeenMsgID,
+		SkipPeer: !lastSeenVisible,
 	}
 	if !h.acks.Record(ctx, chatstateack.Seen, ack) {
 		return nil
@@ -124,7 +127,9 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	metrickit.MessageRead(ctx, "direct_message", "direct")
 
-	h.routeSeenToSender(ctx, session.UserID, payload)
+	if lastSeenVisible {
+		h.routeSeenToSender(ctx, payload)
+	}
 
 	// Companion notify: every live session of the acking user,
 	// including the originator (that device ignores when deviceId
@@ -147,25 +152,25 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	return nil
 }
 
-// routeSeenToSender sends DIRECT_MESSAGE_SEEN to the message sender, but
-// only when both the sender and the reader have last seen visible. A
-// privacy lookup failure fails closed: nothing is sent. Best-effort: a
-// route failure is logged and the ack flow continues.
-func (h *Handler) routeSeenToSender(ctx context.Context, readerID string, payload directmessage.DirectChatSeenAckPayload) {
+// lastSeenVisibleForBoth reports whether both the message sender and the
+// reader have last seen visible. A privacy lookup failure fails closed.
+func (h *Handler) lastSeenVisibleForBoth(ctx context.Context, readerID string, payload directmessage.DirectChatSeenAckPayload) bool {
 	visible, err := h.privacy.LastSeenVisibleForBoth(ctx, payload.SenderID, readerID)
 	if err != nil {
-		slog.Warn("direct-message-seen-ack: last-seen privacy check failed; not sending seen to sender",
+		slog.Warn("direct-message-seen-ack: last-seen privacy check failed; treating last seen as hidden",
 			"sender_id", payload.SenderID,
 			"reader_id", readerID,
 			"chat_id", payload.ChatID,
 			"err", err,
 		)
-		return
+		return false
 	}
-	if !visible {
-		return
-	}
+	return visible
+}
 
+// routeSeenToSender sends DIRECT_MESSAGE_SEEN to the message sender.
+// Best-effort: a route failure is logged and the ack flow continues.
+func (h *Handler) routeSeenToSender(ctx context.Context, payload directmessage.DirectChatSeenAckPayload) {
 	if err := h.dispatch.RouteToUser(ctx, payload.SenderID, response.Success(
 		event.DirectMessageSeen,
 		directmessage.DirectMessageSeenEvent{

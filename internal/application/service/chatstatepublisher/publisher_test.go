@@ -147,6 +147,26 @@ func TestPublishAck_Shape(t *testing.T) {
 	}
 }
 
+func TestPublishSeen_SkipPeerSendsSelfOnly(t *testing.T) {
+	f := &fakeBatch{}
+	ack := testAck
+	ack.SkipPeer = true
+
+	if err := newTestService(f).PublishSeen(context.Background(), ack); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	if len(f.calls) != 1 || len(f.calls[0]) != 1 {
+		t.Fatalf("want 1 PublishBatch call with 1 message, got %v", f.calls)
+	}
+	self := decode(t, f.calls[0][0])
+	if self.Action != messaging.ActionChatSelfSeen {
+		t.Errorf("action = %q, want %q", self.Action, messaging.ActionChatSelfSeen)
+	}
+	if f.calls[0][0].AggregateID != testAck.UserID {
+		t.Errorf("key = %q, want %q", f.calls[0][0].AggregateID, testAck.UserID)
+	}
+}
+
 func TestPublishMessageNew_Shape(t *testing.T) {
 	f := &fakeBatch{}
 	if err := newTestService(f).PublishMessageNew(context.Background(), testNew); err != nil {

@@ -99,6 +99,7 @@ func TestSeenAck_LastSeenHidden_NoSeenToSenderButSyncStillSent(t *testing.T) {
 			require.NoError(t, h.handle(context.Background(), testSocketID, validArgs()))
 
 			require.Len(t, acks.calls, 1)
+			assert.True(t, acks.calls[0].ack.SkipPeer, "peer cursor must not move")
 			assertEcho(t, dispatch)
 			require.Len(t, dispatch.routeCalls, 1, "only the companion seen-sync")
 			assert.Equal(t, testUserID, dispatch.routeCalls[0].userID)
@@ -108,10 +109,19 @@ func TestSeenAck_LastSeenHidden_NoSeenToSenderButSyncStillSent(t *testing.T) {
 	}
 }
 
-func TestSeenAck_NotAdvanced_SkipsPrivacyCheck(t *testing.T) {
-	h, _, _, _ := newTestHandler(false, true)
+func TestSeenAck_PrivacyCheckedBeforeRecord(t *testing.T) {
+	h, _, acks, _ := newTestHandler(false, true)
 
 	require.NoError(t, h.handle(context.Background(), testSocketID, validArgs()))
+
+	assert.Len(t, h.privacy.(*fakePrivacy).calls, 1)
+	assert.Len(t, acks.calls, 1)
+}
+
+func TestSeenAck_InvalidPayload_SkipsPrivacyCheck(t *testing.T) {
+	h, _, _, _ := newTestHandler(true, true)
+
+	require.NoError(t, h.handle(context.Background(), testSocketID, []any{map[string]any{}}))
 
 	assert.Empty(t, h.privacy.(*fakePrivacy).calls)
 }

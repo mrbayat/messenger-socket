@@ -6,12 +6,17 @@ package messagestate
 // PeerID is the other participant, who sent the acked messages; their
 // peer_* cursor moves (the ticks they see). MsgID is the newest
 // acked message.
+//
+// SkipPeer leaves the peer's cursor untouched: only the user's own
+// my_* cursor moves. Set on a seen ack when either side has last seen
+// hidden, so the sender gets no read tick.
 type CursorAck struct {
 	UserID   string
 	DeviceID string
 	PeerID   string
 	ChatID   string
 	MsgID    string
+	SkipPeer bool
 }
 
 // MessageNew counts one newly arrived message for ReceiverID. MsgID

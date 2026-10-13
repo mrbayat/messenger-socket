@@ -66,7 +66,8 @@ func (s *Service) PublishMessageNew(ctx context.Context, msg messagestate.Messag
 }
 
 // publishAck sends the acking user's self event and the peer's event
-// in one batch: each lands on its owner's row.
+// in one batch: each lands on its owner's row. With ack.SkipPeer only
+// the self event is sent.
 func (s *Service) publishAck(ctx context.Context, kind, selfAction, peerAction string, ack messagestate.CursorAck) error {
 	if err := required(
 		"userId", ack.UserID,
@@ -82,11 +83,15 @@ func (s *Service) publishAck(ctx context.Context, kind, selfAction, peerAction s
 	if err != nil {
 		return err
 	}
-	peer, err := s.message(peerAction, cursorEvent{UserID: ack.PeerID, ChatID: ack.ChatID, MsgID: ack.MsgID})
-	if err != nil {
-		return err
+	msgs := []port.KafkaMessage{self}
+	if !ack.SkipPeer {
+		peer, err := s.message(peerAction, cursorEvent{UserID: ack.PeerID, ChatID: ack.ChatID, MsgID: ack.MsgID})
+		if err != nil {
+			return err
+		}
+		msgs = append(msgs, peer)
 	}
-	if err := s.kafka.PublishBatch(ctx, []port.KafkaMessage{self, peer}); err != nil {
+	if err := s.kafka.PublishBatch(ctx, msgs); err != nil {
 		return fmt.Errorf("chat-state publish %s: %w", kind, err)
 	}
 	return nil
