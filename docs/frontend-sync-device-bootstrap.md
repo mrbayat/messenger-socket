@@ -427,7 +427,8 @@ it as a hard deadline.
           "isForward": false,
           "isOutgoing": true,
           "ciphertext": "…",
-          "timestamp": 1716553200000
+          "timestamp": 1716553200000,
+          "canSeen": true
         }
       ]
     }
@@ -458,6 +459,7 @@ it as a hard deadline.
 | `isOutgoing` | Required boolean (`true` = sent by this user) |
 | `ciphertext` | Required, **standard Base64**, length 1–65536. Opaque — never log |
 | `timestamp` | Required, int64 (unix ms) |
+| `canSeen` | Optional boolean. Omit → `true`. Explicit `false` is stored as-is (same meaning as `DIRECT_MESSAGE_SEND`) |
 
 `messageType` (lowercase):
 
