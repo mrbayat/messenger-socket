@@ -23,21 +23,6 @@ const (
 	codeInvalidPayload  = "INVALID_PAYLOAD"
 )
 
-type getConversionsPayload struct {
-	SessionID  string `json:"sessionId"`
-	BatchIndex *int   `json:"batchIndex"`
-}
-
-type conversionsData struct {
-	SessionID     string          `json:"sessionId"`
-	BatchIndex    int             `json:"batchIndex"`
-	Conversations json.RawMessage `json:"conversations"`
-}
-
-type syncErrorData struct {
-	Code string `json:"code"`
-}
-
 type Handler struct {
 	bootstrap devicebootstrapsvc.BootstrapService
 	dispatch  dispatcher.Dispatcher

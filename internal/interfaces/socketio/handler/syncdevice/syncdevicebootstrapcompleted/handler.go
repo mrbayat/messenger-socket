@@ -26,14 +26,6 @@ const (
 	codeInvalidPayload  = "INVALID_PAYLOAD"
 )
 
-type completedPayload struct {
-	SessionID string `json:"sessionId"`
-}
-
-type syncErrorData struct {
-	Code string `json:"code"`
-}
-
 type Handler struct {
 	bootstrap devicebootstrapsvc.BootstrapService
 	dispatch  dispatcher.Dispatcher
