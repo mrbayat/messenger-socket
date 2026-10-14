@@ -32,6 +32,7 @@ import (
 	"context"
 	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
@@ -191,9 +192,9 @@ func filterWebDevices(devices []userdevice.UserDeviceInfo) []userdevice.UserDevi
 }
 
 // attachLastActivity fills LastActivity on each device from
-// presence:last_activity:{deviceId}. Missing keys stay nil. A
-// cache error degrades to all-nil rather than failing the ACK —
-// the device list is the primary payload.
+// presence:last_activity:{deviceId}. Missing keys (and a cache
+// failure) fall back to the current Unix-millis so the wire field
+// is never null — the device list is still the primary payload.
 func (h *Handler) attachLastActivity(ctx context.Context, devices []userdevice.UserDeviceInfo) []userdevice.UserDeviceInfo {
 	if len(devices) == 0 {
 		return devices
@@ -202,14 +203,24 @@ func (h *Handler) attachLastActivity(ctx context.Context, devices []userdevice.U
 	for i, d := range devices {
 		ids[i] = d.DeviceID
 	}
+	now := time.Now().UnixMilli()
 	activities, err := h.lastActivity.GetLastActivities(ctx, ids)
 	if err != nil {
-		slog.Warn("get-my-full-devices: last-activity lookup failed; leaving lastActivity nil",
+		slog.Warn("get-my-full-devices: last-activity lookup failed; using now for lastActivity",
 			"err", err)
+		for i := range devices {
+			ts := now
+			devices[i].LastActivity = &ts
+		}
 		return devices
 	}
 	for i := range devices {
-		devices[i].LastActivity = activities[devices[i].DeviceID]
+		if ts := activities[devices[i].DeviceID]; ts != nil {
+			devices[i].LastActivity = ts
+			continue
+		}
+		ts := now
+		devices[i].LastActivity = &ts
 	}
 	return devices
 }

@@ -22,13 +22,14 @@ package userdevice
 // HASH metadata is DeviceID plus the fields below. Location is
 // nullable in the HASH JSON. LastActivity is NOT in the HASH —
 // GET_MY_FULL_DEVICES fills it from presence:last_activity:{deviceId}
-// (nil when the key is missing).
+// (current Unix-millis when the key is missing).
 
 // DeviceLocation is the optional geo snapshot on a registered device.
 // A missing or explicit-null HASH `location` stays nil on the wire.
 type DeviceLocation struct {
-	Country string `json:"country"`
-	City    string `json:"city"`
+	Country   string `json:"country"`
+	City      string `json:"city"`
+	IPAddress string `json:"ipAddress"`
 }
 
 // REMOVED: the prior `deviceType` field is gone. If a future
