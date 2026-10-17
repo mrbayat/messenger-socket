@@ -71,3 +71,19 @@ func (p EditDirectChatMessagePayload) Validate() error {
 	return validate.DeviceCiphertexts("envelopes", len(p.Envelopes), MinEnvelopesPerMessage, MaxEnvelopesPerMessage,
 		func(i int) (string, string) { return p.Envelopes[i].DeviceID, p.Envelopes[i].Ciphertext })
 }
+
+func (p PinChatMessagePayload) Validate() error {
+	return errors.Join(
+		validateChatID(p.ChatID),
+		validate.UUIDv7("messageId", p.MessageID),
+		validate.UUIDv7("receiverUserId", p.ReceiverUserID),
+	)
+}
+
+func (p UnpinChatMessagePayload) Validate() error {
+	return errors.Join(
+		validateChatID(p.ChatID),
+		validate.UUIDv7("messageId", p.MessageID),
+		validate.UUIDv7("receiverUserId", p.ReceiverUserID),
+	)
+}

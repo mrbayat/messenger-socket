@@ -42,7 +42,9 @@ import (
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageseenack"
 	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagesend"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/editdirectmessage"
+	pinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatmessage"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
+	unpinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/unpinchatmessage"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -114,6 +116,8 @@ func productionRegistrars() []socketiohandler.Registrar {
 		&directmessageclearsynchandler.Handler{},
 		&directmessagedeletechatsynchandler.Handler{},
 		&editdirectmessagehandler.Handler{},
+		&pinchatmessagehandler.Handler{},
+		&unpinchatmessagehandler.Handler{},
 		&pinchatsynchandler.Handler{},
 		&archivechatsynchandler.Handler{},
 		&userpresenceupdatehandler.Handler{},

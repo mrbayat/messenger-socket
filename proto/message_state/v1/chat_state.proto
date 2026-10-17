@@ -14,7 +14,7 @@ option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/mes
 // ChatStateService answers what one user knows about each of their chats.
 service ChatStateService {
   // GetChatStates returns every chat of a user, or only those changed
-  // strictly after updated_after_ms.
+  // strictly after updated_after_ms. Newer updatedAt comes first.
   rpc GetChatStates(GetChatStatesRequest) returns (GetChatStatesResponse);
 
   // GetChatState returns one chat. A chat with no recorded state is not
@@ -24,6 +24,14 @@ service ChatStateService {
   // DeleteChatState removes one chat's state for one user from the cache
   // and from durable storage. A chat that was already gone is success.
   rpc DeleteChatState(DeleteChatStateRequest) returns (DeleteChatStateResponse);
+
+  // PinChatMessage adds one pinned message on the sender's row and the
+  // receiver's row. Pinning a message that is already pinned is success.
+  rpc PinChatMessage(PinChatMessageRequest) returns (PinChatMessageResponse);
+
+  // UnpinChatMessage removes that one message from both rows. The other
+  // pinned messages stay. A message that was not pinned is success.
+  rpc UnpinChatMessage(UnpinChatMessageRequest) returns (UnpinChatMessageResponse);
 }
 
 message GetChatStatesRequest {
@@ -55,6 +63,24 @@ message DeleteChatStateRequest {
 
 message DeleteChatStateResponse {}
 
+message PinChatMessageRequest {
+  string chat_id          = 1;
+  string message_id       = 2;
+  string sender_user_id   = 3;
+  string receiver_user_id = 4;
+}
+
+message PinChatMessageResponse {}
+
+message UnpinChatMessageRequest {
+  string chat_id          = 1;
+  string message_id       = 2;
+  string sender_user_id   = 3;
+  string receiver_user_id = 4;
+}
+
+message UnpinChatMessageResponse {}
+
 message ChatState {
   string chat_id               = 1;
   string peer_seen_msg_id      = 2;
@@ -62,4 +88,5 @@ message ChatState {
   string my_seen_msg_id        = 4;
   string my_delivered_msg_id   = 5;
   int64  unread_count          = 6;
+  repeated string pinned_msg_ids = 7;
 }

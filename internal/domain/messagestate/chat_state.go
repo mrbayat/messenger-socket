@@ -6,7 +6,8 @@ package messagestate
 //
 // Peer* is how far the other participant got with MY messages (ticks).
 // My* is how far my own devices got with messages sent TO me. An empty
-// id means that cursor has never moved.
+// id means that cursor has never moved. PinnedMsgIDs are the messages
+// currently pinned in the chat; empty / nil means nothing is pinned.
 type ChatState struct {
 	ChatID             string
 	PeerSeenMsgID      string
@@ -14,6 +15,7 @@ type ChatState struct {
 	MySeenMsgID        string
 	MyDeliveredMsgID   string
 	UnreadCount        int64
+	PinnedMsgIDs       []string
 }
 
 // ChatStatesPage is one GetChatStates answer.

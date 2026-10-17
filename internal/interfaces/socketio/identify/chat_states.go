@@ -38,6 +38,10 @@ func fetchChatStates(ctx context.Context, client port.ChatStateClient, userID st
 
 	out := make([]IdentifyAckChatState, 0, len(page.States))
 	for _, st := range page.States {
+		pinned := st.PinnedMsgIDs
+		if pinned == nil {
+			pinned = []string{}
+		}
 		out = append(out, IdentifyAckChatState{
 			ChatID:             st.ChatID,
 			PeerSeenMsgID:      st.PeerSeenMsgID,
@@ -45,6 +49,7 @@ func fetchChatStates(ctx context.Context, client port.ChatStateClient, userID st
 			MySeenMsgID:        st.MySeenMsgID,
 			MyDeliveredMsgID:   st.MyDeliveredMsgID,
 			UnreadCount:        st.UnreadCount,
+			PinnedMsgIDs:       pinned,
 		})
 	}
 	return out, page.NextUpdatedAfterMs

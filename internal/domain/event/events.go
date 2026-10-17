@@ -545,6 +545,42 @@ const (
 	SyncError = "sync:error"
 )
 
+// Pin-message events. Distinct from PIN_CHAT_SYNC (which syncs
+// "this chat is pinned in the chat list" via companion ciphertext).
+// directchat:pin:message pins one message inside a direct chat via
+// message-state ChatStateService.PinChatMessage, then fans out to
+// both participants' live sessions. Wire names follow the colon-
+// segmented style of sync:device:bootstrap:session:info.
+const (
+	// PinChatMessage is the inbound event to pin a message in a
+	// direct chat, and the outbound fanout event that notifies both
+	// users that the message was pinned. Directionality is the
+	// discriminator (client → server for inbound; server → both
+	// users' sessions for the fanout). Inbound payload:
+	// {chatId, messageId, receiverUserId}. Fanout payload:
+	// {chatId, messageId, deviceId} where deviceId is the device
+	// that performed the pin. Offline devices recover pin state from
+	// IDENTIFY chatStates.pinnedMsgIds.
+	PinChatMessage = "directchat:pin:message"
+
+	// PinChatMessageAck acknowledges a successfully-accepted
+	// directchat:pin:message to the originating socket. Payload:
+	// {chatId, messageId}.
+	PinChatMessageAck = "directchat:pin:message:ack"
+
+	// UnpinChatMessage is the structural twin of PinChatMessage —
+	// same inbound/fanout shape and flow, calling
+	// ChatStateService.UnpinChatMessage. Inbound:
+	// {chatId, messageId, receiverUserId}. Fanout:
+	// {chatId, messageId, deviceId}.
+	UnpinChatMessage = "directchat:unpin:message"
+
+	// UnpinChatMessageAck acknowledges a successfully-accepted
+	// directchat:unpin:message to the originating socket. Payload:
+	// {chatId, messageId}.
+	UnpinChatMessageAck = "directchat:unpin:message:ack"
+)
+
 // Chat-pin sync events. Structural twin of the
 // DIRECT_MESSAGE_CLEAR_SYNC pair — top-level array DTO,
 // companion-only fanout, originating-device excluded, substrate-

@@ -123,6 +123,14 @@ func (f *fakeChatStates) DeleteChatState(_ context.Context, userID, chatID strin
 	return f.err
 }
 
+func (f *fakeChatStates) PinChatMessage(context.Context, string, string, string, string) error {
+	panic("unexpected PinChatMessage")
+}
+
+func (f *fakeChatStates) UnpinChatMessage(context.Context, string, string, string, string) error {
+	panic("unexpected UnpinChatMessage")
+}
+
 // fakeDevices implements only GetOtherUserDeviceIDs; the embedded nil
 // interface panics on any other method.
 type fakeDevices struct {

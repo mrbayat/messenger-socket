@@ -25,4 +25,13 @@ type ChatStateClient interface {
 	// server's cache and durable storage. A chat that was already gone is
 	// success, so a retry after an unknown outcome is safe.
 	DeleteChatState(ctx context.Context, userID, chatID string) error
+
+	// PinChatMessage adds one pinned message on the sender's and
+	// receiver's chat-state rows. Pinning a message that is already
+	// pinned is success, so a retry of the same arguments is safe.
+	PinChatMessage(ctx context.Context, chatID, messageID, senderUserID, receiverUserID string) error
+
+	// UnpinChatMessage removes that one message from both rows; other
+	// pins stay. A message that was not pinned is success.
+	UnpinChatMessage(ctx context.Context, chatID, messageID, senderUserID, receiverUserID string) error
 }

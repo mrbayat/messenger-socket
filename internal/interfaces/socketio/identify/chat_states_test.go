@@ -45,6 +45,14 @@ func (f *fakeChatStateClient) DeleteChatState(context.Context, string, string) e
 	panic("identify must not call DeleteChatState")
 }
 
+func (f *fakeChatStateClient) PinChatMessage(context.Context, string, string, string, string) error {
+	panic("identify must not call PinChatMessage")
+}
+
+func (f *fakeChatStateClient) UnpinChatMessage(context.Context, string, string, string, string) error {
+	panic("identify must not call UnpinChatMessage")
+}
+
 const (
 	userID      = "user-1"
 	clientToken = int64(1_760_000_000_000)
@@ -54,7 +62,7 @@ const (
 func TestFetchChatStates_MapsEveryField(t *testing.T) {
 	c := &fakeChatStateClient{page: messagestate.ChatStatesPage{
 		States: []messagestate.ChatState{
-			{ChatID: "chat-b", PeerSeenMsgID: "ps-b", PeerDeliveredMsgID: "pd-b", MySeenMsgID: "ms-b", MyDeliveredMsgID: "md-b", UnreadCount: 7},
+			{ChatID: "chat-b", PeerSeenMsgID: "ps-b", PeerDeliveredMsgID: "pd-b", MySeenMsgID: "ms-b", MyDeliveredMsgID: "md-b", UnreadCount: 7, PinnedMsgIDs: []string{"pin-b"}},
 			{ChatID: "chat-a", PeerSeenMsgID: "ps-a", PeerDeliveredMsgID: "pd-a", MySeenMsgID: "ms-a", MyDeliveredMsgID: "md-a", UnreadCount: 0},
 		},
 		NextUpdatedAfterMs: serverToken,
@@ -63,8 +71,8 @@ func TestFetchChatStates_MapsEveryField(t *testing.T) {
 	got, next := fetchChatStates(context.Background(), c, userID, clientToken)
 
 	assert.Equal(t, []IdentifyAckChatState{
-		{ChatID: "chat-b", PeerSeenMsgID: "ps-b", PeerDeliveredMsgID: "pd-b", MySeenMsgID: "ms-b", MyDeliveredMsgID: "md-b", UnreadCount: 7},
-		{ChatID: "chat-a", PeerSeenMsgID: "ps-a", PeerDeliveredMsgID: "pd-a", MySeenMsgID: "ms-a", MyDeliveredMsgID: "md-a", UnreadCount: 0},
+		{ChatID: "chat-b", PeerSeenMsgID: "ps-b", PeerDeliveredMsgID: "pd-b", MySeenMsgID: "ms-b", MyDeliveredMsgID: "md-b", UnreadCount: 7, PinnedMsgIDs: []string{"pin-b"}},
+		{ChatID: "chat-a", PeerSeenMsgID: "ps-a", PeerDeliveredMsgID: "pd-a", MySeenMsgID: "ms-a", MyDeliveredMsgID: "md-a", UnreadCount: 0, PinnedMsgIDs: []string{}},
 	}, got)
 	assert.Equal(t, serverToken, next)
 }

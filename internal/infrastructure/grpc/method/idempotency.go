@@ -51,11 +51,14 @@ var idempotent = map[string]struct{}{
 	// device_event_store — LoadBatch is a pure read (cursor pagination).
 	deviceeventstorev1.DeviceEventStoreService_LoadBatch_FullMethodName: {},
 
-	// message_state — ChatStateService reads, and a delete where an
-	// already-gone chat is success.
-	messagestatev1.ChatStateService_GetChatStates_FullMethodName:   {},
-	messagestatev1.ChatStateService_GetChatState_FullMethodName:    {},
-	messagestatev1.ChatStateService_DeleteChatState_FullMethodName: {},
+	// message_state — ChatStateService reads, and mutations where a
+	// retry of the same arguments is success (delete already-gone,
+	// pin already-pinned, unpin already-absent).
+	messagestatev1.ChatStateService_GetChatStates_FullMethodName:    {},
+	messagestatev1.ChatStateService_GetChatState_FullMethodName:     {},
+	messagestatev1.ChatStateService_DeleteChatState_FullMethodName:  {},
+	messagestatev1.ChatStateService_PinChatMessage_FullMethodName:   {},
+	messagestatev1.ChatStateService_UnpinChatMessage_FullMethodName: {},
 
 	// media — reads and idempotent mutations.
 	mediav1.MediaService_GetProducers_FullMethodName:               {},

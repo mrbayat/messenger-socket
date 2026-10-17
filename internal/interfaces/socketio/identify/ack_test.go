@@ -11,7 +11,7 @@ import (
 
 // goldenAckJSON locks the IDENTIFY_ACK data block: key names and key
 // order. Any change here is a wire change for every client.
-const goldenAckJSON = `{"profile":{"id":"user-golden"},"config":{"socket":{"timestamp":1760000000,"heartbeatIntervalMilliSeconds":30500,"initialDelayMilliseconds":1000,"maxDelayMilliseconds":30000,"backoffMultiplier":1.5,"jitterPercentage":20,"maxAttempts":10},"contacts":{"maxPhoneNumbers":500},"chat":{"directMessageEditWindowMinutes":15},"call":{"incomingMissedAfterSeconds":45}},"devices":["device-2","device-3"],"messageStates":[],"chatStates":[{"chatId":"chat-a","peerSeenMsgId":"ps-a","peerDeliveredMsgId":"pd-a","mySeenMsgId":"ms-a","myDeliveredMsgId":"md-a","unreadCount":3},{"chatId":"chat-b","peerSeenMsgId":"ps-b","peerDeliveredMsgId":"pd-b","mySeenMsgId":"ms-b","myDeliveredMsgId":"md-b","unreadCount":7}],"chatStatesNextUpdatedAfterMs":1760000060000}`
+const goldenAckJSON = `{"profile":{"id":"user-golden"},"config":{"socket":{"timestamp":1760000000,"heartbeatIntervalMilliSeconds":30500,"initialDelayMilliseconds":1000,"maxDelayMilliseconds":30000,"backoffMultiplier":1.5,"jitterPercentage":20,"maxAttempts":10},"contacts":{"maxPhoneNumbers":500},"chat":{"directMessageEditWindowMinutes":15},"call":{"incomingMissedAfterSeconds":45}},"devices":["device-2","device-3"],"messageStates":[],"chatStates":[{"chatId":"chat-a","peerSeenMsgId":"ps-a","peerDeliveredMsgId":"pd-a","mySeenMsgId":"ms-a","myDeliveredMsgId":"md-a","unreadCount":3,"pinnedMsgIds":[]},{"chatId":"chat-b","peerSeenMsgId":"ps-b","peerDeliveredMsgId":"pd-b","mySeenMsgId":"ms-b","myDeliveredMsgId":"md-b","unreadCount":7,"pinnedMsgIds":[]}],"chatStatesNextUpdatedAfterMs":1760000060000}`
 
 func TestIdentifyAckData_GoldenJSON(t *testing.T) {
 	ack := IdentifyAckData{
@@ -33,8 +33,8 @@ func TestIdentifyAckData_GoldenJSON(t *testing.T) {
 		Devices:       []string{"device-2", "device-3"},
 		MessageStates: []struct{}{},
 		ChatStates: []IdentifyAckChatState{
-			{ChatID: "chat-a", PeerSeenMsgID: "ps-a", PeerDeliveredMsgID: "pd-a", MySeenMsgID: "ms-a", MyDeliveredMsgID: "md-a", UnreadCount: 3},
-			{ChatID: "chat-b", PeerSeenMsgID: "ps-b", PeerDeliveredMsgID: "pd-b", MySeenMsgID: "ms-b", MyDeliveredMsgID: "md-b", UnreadCount: 7},
+			{ChatID: "chat-a", PeerSeenMsgID: "ps-a", PeerDeliveredMsgID: "pd-a", MySeenMsgID: "ms-a", MyDeliveredMsgID: "md-a", UnreadCount: 3, PinnedMsgIDs: []string{}},
+			{ChatID: "chat-b", PeerSeenMsgID: "ps-b", PeerDeliveredMsgID: "pd-b", MySeenMsgID: "ms-b", MyDeliveredMsgID: "md-b", UnreadCount: 7, PinnedMsgIDs: []string{}},
 		},
 		ChatStatesNextUpdatedAfterMs: 1_760_000_060_000,
 	}
@@ -132,7 +132,7 @@ func TestBuildAck_MessageStatesIsEmptyArray(t *testing.T) {
 }
 
 func TestIdentifyAckChatState_JSONKeepsEmptyFields(t *testing.T) {
-	raw, err := json.Marshal(IdentifyAckChatState{ChatID: "chat-1"})
+	raw, err := json.Marshal(IdentifyAckChatState{ChatID: "chat-1", PinnedMsgIDs: []string{}})
 	require.NoError(t, err)
 
 	var got map[string]any
@@ -144,5 +144,6 @@ func TestIdentifyAckChatState_JSONKeepsEmptyFields(t *testing.T) {
 		"mySeenMsgId":        "",
 		"myDeliveredMsgId":   "",
 		"unreadCount":        float64(0),
+		"pinnedMsgIds":       []any{},
 	}, got)
 }

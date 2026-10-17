@@ -88,7 +88,9 @@ import (
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageseenack"
 	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagesend"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/editdirectmessage"
+	pinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatmessage"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
+	unpinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/unpinchatmessage"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -153,6 +155,8 @@ func provideRegistrars(
 	dmcs *directmessageclearsynchandler.Handler,
 	dmdc *directmessagedeletechatsynchandler.Handler,
 	edm *editdirectmessagehandler.Handler,
+	pcm *pinchatmessagehandler.Handler,
+	ucm *unpinchatmessagehandler.Handler,
 	pcs *pinchatsynchandler.Handler,
 	acs *archivechatsynchandler.Handler,
 	upu *userpresenceupdatehandler.Handler,
@@ -173,7 +177,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcs, acs, upu, upc, aps, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, pcs, acs, upu, upc, aps, dsn, gmd, gud, gmfd, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -371,6 +375,8 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.DirectMessageDeleteForEveryoneSync: mutate,
 		event.DirectMessageClearSync:             withCost(mutate, 2), // bulk delete
 		event.DirectMessageDeleteChatSync:        withCost(mutate, 2), // bulk delete
+		event.PinChatMessage:                     mutate,
+		event.UnpinChatMessage:                   mutate,
 		event.PinChatSync:                        mutate,
 		event.ArchiveChatSync:                    mutate,
 
@@ -462,6 +468,8 @@ func socketLaneTable() lanes.Table {
 		event.DirectMessageDeleteForEveryoneSync: lanes.Chat,
 		event.DirectMessageClearSync:             lanes.Chat,
 		event.DirectMessageDeleteChatSync:        lanes.Chat,
+		event.PinChatMessage:                     lanes.Chat,
+		event.UnpinChatMessage:                   lanes.Chat,
 		event.PinChatSync:                        lanes.Chat,
 		event.ArchiveChatSync:                    lanes.Chat,
 		event.ChatJoin:                           lanes.Chat,

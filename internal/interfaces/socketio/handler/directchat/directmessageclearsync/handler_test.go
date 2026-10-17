@@ -123,6 +123,14 @@ func (f *fakeChatStates) DeleteChatState(_ context.Context, userID, chatID strin
 	return f.err
 }
 
+func (f *fakeChatStates) PinChatMessage(context.Context, string, string, string, string) error {
+	panic("unexpected PinChatMessage")
+}
+
+func (f *fakeChatStates) UnpinChatMessage(context.Context, string, string, string, string) error {
+	panic("unexpected UnpinChatMessage")
+}
+
 type fakeErrors struct{ rec *recorder }
 
 func (f fakeErrors) EmitBadRequest(context.Context, string) error {

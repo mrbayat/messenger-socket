@@ -145,7 +145,9 @@ import (
 	directmessageseenackhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageseenack"
 	directmessagesendhandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagesend"
 	editdirectmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/editdirectmessage"
+	pinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatmessage"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
+	unpinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/unpinchatmessage"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -334,6 +336,16 @@ var handlersSet = wire.NewSet(
 	directmessageclearpersistsvc.NewService,
 
 	directmessageclearsynchandler.NewHandler,
+
+	// directchat:pin:message — pins one message in a direct chat via
+	// ChatStateClient.PinChatMessage, ACKs the originator, then
+	// RouteToUsers both participants with {chatId, messageId, deviceId}.
+	// No DeviceEventStore; offline clients recover from IDENTIFY
+	// chatStates.pinnedMsgIds.
+	pinchatmessagehandler.NewHandler,
+
+	// directchat:unpin:message — structural twin of pin:message.
+	unpinchatmessagehandler.NewHandler,
 
 	// PIN_CHAT_SYNC — structural twin of DIRECT_MESSAGE_CLEAR_SYNC.
 	// Top-level array DTO, companion-only fanout via the substrate,

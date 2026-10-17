@@ -560,7 +560,7 @@ table, except that the two direct-chat receipts moved from `chat` to
 | Lane | Events |
 |---|---|
 | `presence` | HEARTBEAT, app:state, user:presence:update, CHAT_TYPING_START, CHAT_TYPING_END |
-| `chat` | DIRECT_MESSAGE_SEND, EDIT_DIRECT_MESSAGE, delete-for-me / delete-for-everyone / clear / delete-chat sync, PIN_CHAT_SYNC, ARCHIVE_CHAT_SYNC, CHAT_JOIN, CHAT_LEAVE (10) |
+| `chat` | DIRECT_MESSAGE_SEND, EDIT_DIRECT_MESSAGE, delete-for-me / delete-for-everyone / clear / delete-chat sync, directchat:pin:message, directchat:unpin:message, PIN_CHAT_SYNC, ARCHIVE_CHAT_SYNC, CHAT_JOIN, CHAT_LEAVE (12) |
 | `receipt` | DIRECT_MESSAGE_DELIVERED_ACK, DIRECT_MESSAGE_SEEN_ACK (2) |
 | `call` | call:start, reject, ringing-accepted, accept, join-with-webrtc, connect-webrtc, restart-ice, produce, consume, set-preferred-layers, get-producers, mute-toggle, status, reconnected, call:leaved (15) |
 | `default` | IDENTIFY, auth:access-token:resume, device sync/next, get-my-devices, get-my-full-devices, get-user-devices, user presence contacts, all sync:device:bootstrap:* events, and any unknown event |

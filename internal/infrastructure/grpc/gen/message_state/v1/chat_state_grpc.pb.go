@@ -27,9 +27,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ChatStateService_GetChatStates_FullMethodName   = "/messagestate.v1.ChatStateService/GetChatStates"
-	ChatStateService_GetChatState_FullMethodName    = "/messagestate.v1.ChatStateService/GetChatState"
-	ChatStateService_DeleteChatState_FullMethodName = "/messagestate.v1.ChatStateService/DeleteChatState"
+	ChatStateService_GetChatStates_FullMethodName    = "/messagestate.v1.ChatStateService/GetChatStates"
+	ChatStateService_GetChatState_FullMethodName     = "/messagestate.v1.ChatStateService/GetChatState"
+	ChatStateService_DeleteChatState_FullMethodName  = "/messagestate.v1.ChatStateService/DeleteChatState"
+	ChatStateService_PinChatMessage_FullMethodName   = "/messagestate.v1.ChatStateService/PinChatMessage"
+	ChatStateService_UnpinChatMessage_FullMethodName = "/messagestate.v1.ChatStateService/UnpinChatMessage"
 )
 
 // ChatStateServiceClient is the client API for ChatStateService service.
@@ -39,7 +41,7 @@ const (
 // ChatStateService answers what one user knows about each of their chats.
 type ChatStateServiceClient interface {
 	// GetChatStates returns every chat of a user, or only those changed
-	// strictly after updated_after_ms.
+	// strictly after updated_after_ms. Newer updatedAt comes first.
 	GetChatStates(ctx context.Context, in *GetChatStatesRequest, opts ...grpc.CallOption) (*GetChatStatesResponse, error)
 	// GetChatState returns one chat. A chat with no recorded state is not
 	// an error: every field comes back empty or zero.
@@ -47,6 +49,12 @@ type ChatStateServiceClient interface {
 	// DeleteChatState removes one chat's state for one user from the cache
 	// and from durable storage. A chat that was already gone is success.
 	DeleteChatState(ctx context.Context, in *DeleteChatStateRequest, opts ...grpc.CallOption) (*DeleteChatStateResponse, error)
+	// PinChatMessage adds one pinned message on the sender's row and the
+	// receiver's row. Pinning a message that is already pinned is success.
+	PinChatMessage(ctx context.Context, in *PinChatMessageRequest, opts ...grpc.CallOption) (*PinChatMessageResponse, error)
+	// UnpinChatMessage removes that one message from both rows. The other
+	// pinned messages stay. A message that was not pinned is success.
+	UnpinChatMessage(ctx context.Context, in *UnpinChatMessageRequest, opts ...grpc.CallOption) (*UnpinChatMessageResponse, error)
 }
 
 type chatStateServiceClient struct {
@@ -87,6 +95,26 @@ func (c *chatStateServiceClient) DeleteChatState(ctx context.Context, in *Delete
 	return out, nil
 }
 
+func (c *chatStateServiceClient) PinChatMessage(ctx context.Context, in *PinChatMessageRequest, opts ...grpc.CallOption) (*PinChatMessageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(PinChatMessageResponse)
+	err := c.cc.Invoke(ctx, ChatStateService_PinChatMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatStateServiceClient) UnpinChatMessage(ctx context.Context, in *UnpinChatMessageRequest, opts ...grpc.CallOption) (*UnpinChatMessageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnpinChatMessageResponse)
+	err := c.cc.Invoke(ctx, ChatStateService_UnpinChatMessage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ChatStateServiceServer is the server API for ChatStateService service.
 // All implementations must embed UnimplementedChatStateServiceServer
 // for forward compatibility.
@@ -94,7 +122,7 @@ func (c *chatStateServiceClient) DeleteChatState(ctx context.Context, in *Delete
 // ChatStateService answers what one user knows about each of their chats.
 type ChatStateServiceServer interface {
 	// GetChatStates returns every chat of a user, or only those changed
-	// strictly after updated_after_ms.
+	// strictly after updated_after_ms. Newer updatedAt comes first.
 	GetChatStates(context.Context, *GetChatStatesRequest) (*GetChatStatesResponse, error)
 	// GetChatState returns one chat. A chat with no recorded state is not
 	// an error: every field comes back empty or zero.
@@ -102,6 +130,12 @@ type ChatStateServiceServer interface {
 	// DeleteChatState removes one chat's state for one user from the cache
 	// and from durable storage. A chat that was already gone is success.
 	DeleteChatState(context.Context, *DeleteChatStateRequest) (*DeleteChatStateResponse, error)
+	// PinChatMessage adds one pinned message on the sender's row and the
+	// receiver's row. Pinning a message that is already pinned is success.
+	PinChatMessage(context.Context, *PinChatMessageRequest) (*PinChatMessageResponse, error)
+	// UnpinChatMessage removes that one message from both rows. The other
+	// pinned messages stay. A message that was not pinned is success.
+	UnpinChatMessage(context.Context, *UnpinChatMessageRequest) (*UnpinChatMessageResponse, error)
 	mustEmbedUnimplementedChatStateServiceServer()
 }
 
@@ -120,6 +154,12 @@ func (UnimplementedChatStateServiceServer) GetChatState(context.Context, *GetCha
 }
 func (UnimplementedChatStateServiceServer) DeleteChatState(context.Context, *DeleteChatStateRequest) (*DeleteChatStateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteChatState not implemented")
+}
+func (UnimplementedChatStateServiceServer) PinChatMessage(context.Context, *PinChatMessageRequest) (*PinChatMessageResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method PinChatMessage not implemented")
+}
+func (UnimplementedChatStateServiceServer) UnpinChatMessage(context.Context, *UnpinChatMessageRequest) (*UnpinChatMessageResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UnpinChatMessage not implemented")
 }
 func (UnimplementedChatStateServiceServer) mustEmbedUnimplementedChatStateServiceServer() {}
 func (UnimplementedChatStateServiceServer) testEmbeddedByValue()                          {}
@@ -196,6 +236,42 @@ func _ChatStateService_DeleteChatState_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ChatStateService_PinChatMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(PinChatMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatStateServiceServer).PinChatMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatStateService_PinChatMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatStateServiceServer).PinChatMessage(ctx, req.(*PinChatMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatStateService_UnpinChatMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnpinChatMessageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatStateServiceServer).UnpinChatMessage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatStateService_UnpinChatMessage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatStateServiceServer).UnpinChatMessage(ctx, req.(*UnpinChatMessageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ChatStateService_ServiceDesc is the grpc.ServiceDesc for ChatStateService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -214,6 +290,14 @@ var ChatStateService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteChatState",
 			Handler:    _ChatStateService_DeleteChatState_Handler,
+		},
+		{
+			MethodName: "PinChatMessage",
+			Handler:    _ChatStateService_PinChatMessage_Handler,
+		},
+		{
+			MethodName: "UnpinChatMessage",
+			Handler:    _ChatStateService_UnpinChatMessage_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

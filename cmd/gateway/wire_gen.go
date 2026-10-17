@@ -140,7 +140,9 @@ import (
 	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageseenack"
 	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagesend"
 	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/editdirectmessage"
+	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatmessage"
 	pinchatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
+	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/unpinchatmessage"
 	appstate2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontacts2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdate2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -425,6 +427,8 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	editdirectmessagesendersyncService := editdirectmessagesendersync.NewService(eventdispatcherService)
 	editdirectmessagepersistService := editdirectmessagepersist.NewService(deviceeventstoreClient, editdirectmessagedeliveryService, editdirectmessagesendersyncService)
 	editdirectmessageHandler := editdirectmessage.NewHandler(routingDispatcher, userblockService, editdirectmessagepersistService, socketerrorService, socketSessionStore)
+	pinchatmessageHandler := pinchatmessage.NewHandler(chatStateClient, routingDispatcher, socketerrorService, socketSessionStore)
+	unpinchatmessageHandler := unpinchatmessage.NewHandler(chatStateClient, routingDispatcher, socketerrorService, socketSessionStore)
 	pinchatsyncService := pinchatsync.NewService(eventdispatcherService)
 	pinchatsyncpersistService := pinchatsyncpersist.NewService(deviceeventstoreClient, pinchatsyncService)
 	pinchatsyncHandler := pinchatsync2.NewHandler(pinchatsyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)
@@ -483,7 +487,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	mobileAccessVerifier := jwtinfra.NewMobileAccessVerifier(jwtConfig.MobileAccessSecret)
 	resumeAccessTokenUseCase := resumeaccesstokenuc.NewUseCase(mobileAccessVerifier, socketSessionStore)
 	resumeAccessTokenHandler := resumeaccesstokenhandler.NewHandler(resumeAccessTokenUseCase, socketerrorService)
-	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinwithwebrtcHandler, callconnectwebrtcHandler, callrestarticeHandler, callproduceHandler, callconsumeHandler, callsetpreferredlayersHandler, callgetproducersHandler, callmutetoggleHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatsyncHandler, archivechatsyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, appstateHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapsessioninfoHandler, syncdevicebootstrapgetconversionsHandler, syncdevicebootstrapcompletedHandler, identifyHandler, resumeAccessTokenHandler)
+	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinwithwebrtcHandler, callconnectwebrtcHandler, callrestarticeHandler, callproduceHandler, callconsumeHandler, callsetpreferredlayersHandler, callgetproducersHandler, callmutetoggleHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatmessageHandler, unpinchatmessageHandler, pinchatsyncHandler, archivechatsyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, appstateHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapsessioninfoHandler, syncdevicebootstrapgetconversionsHandler, syncdevicebootstrapcompletedHandler, identifyHandler, resumeAccessTokenHandler)
 	authConfig := config.AuthCfg(configConfig)
 	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, authConfig.AccessTokenExpiryGracePeriod)
 	// HAND-EDIT (cutover step 2): Deregister replaces RoomJoiner on disconnect.

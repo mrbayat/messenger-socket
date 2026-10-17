@@ -27,6 +27,8 @@ type fakeChatStateStub struct {
 	gotStates *grpcpb.GetChatStatesRequest
 	gotState  *grpcpb.GetChatStateRequest
 	gotDelete *grpcpb.DeleteChatStateRequest
+	gotPin    *grpcpb.PinChatMessageRequest
+	gotUnpin  *grpcpb.UnpinChatMessageRequest
 	calls     int
 
 	hadDeadline bool
@@ -63,6 +65,24 @@ func (f *fakeChatStateStub) DeleteChatState(ctx context.Context, in *grpcpb.Dele
 	return &grpcpb.DeleteChatStateResponse{}, nil
 }
 
+func (f *fakeChatStateStub) PinChatMessage(ctx context.Context, in *grpcpb.PinChatMessageRequest, _ ...grpc.CallOption) (*grpcpb.PinChatMessageResponse, error) {
+	f.record(ctx)
+	f.gotPin = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &grpcpb.PinChatMessageResponse{}, nil
+}
+
+func (f *fakeChatStateStub) UnpinChatMessage(ctx context.Context, in *grpcpb.UnpinChatMessageRequest, _ ...grpc.CallOption) (*grpcpb.UnpinChatMessageResponse, error) {
+	f.record(ctx)
+	f.gotUnpin = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &grpcpb.UnpinChatMessageResponse{}, nil
+}
+
 func newChatStateTestClient(stub grpcpb.ChatStateServiceClient) *ChatStateClient {
 	return &ChatStateClient{stub: stub, timeout: time.Second}
 }
@@ -75,6 +95,7 @@ func fullState(chatID string, n int64) *grpcpb.ChatState {
 		MySeenMsgId:        chatID + "-my-seen",
 		MyDeliveredMsgId:   chatID + "-my-delivered",
 		UnreadCount:        n,
+		PinnedMsgIds:       []string{chatID + "-pinned"},
 	}
 }
 
@@ -86,6 +107,7 @@ func fullDomainState(chatID string, n int64) domain.ChatState {
 		MySeenMsgID:        chatID + "-my-seen",
 		MyDeliveredMsgID:   chatID + "-my-delivered",
 		UnreadCount:        n,
+		PinnedMsgIDs:       []string{chatID + "-pinned"},
 	}
 }
 
@@ -164,7 +186,7 @@ func TestGetChatState_ChatWithoutStateIsNotAnError(t *testing.T) {
 
 	got, err := c.GetChatState(context.Background(), "u1", "c1")
 	require.NoError(t, err)
-	assert.Equal(t, domain.ChatState{ChatID: "c1"}, got)
+	assert.Equal(t, domain.ChatState{ChatID: "c1", PinnedMsgIDs: []string{}}, got)
 }
 
 func TestGetChatState_NilStateIsInternalError(t *testing.T) {
@@ -198,6 +220,32 @@ func TestDeleteChatState_MapsRequest(t *testing.T) {
 	assert.Equal(t, "c1", stub.gotDelete.GetChatId())
 }
 
+func TestPinChatMessage_MapsRequest(t *testing.T) {
+	stub := &fakeChatStateStub{}
+	c := newChatStateTestClient(stub)
+
+	require.NoError(t, c.PinChatMessage(context.Background(), "c1", "m1", "sender", "receiver"))
+
+	assert.Equal(t, 1, stub.calls)
+	assert.Equal(t, "c1", stub.gotPin.GetChatId())
+	assert.Equal(t, "m1", stub.gotPin.GetMessageId())
+	assert.Equal(t, "sender", stub.gotPin.GetSenderUserId())
+	assert.Equal(t, "receiver", stub.gotPin.GetReceiverUserId())
+}
+
+func TestUnpinChatMessage_MapsRequest(t *testing.T) {
+	stub := &fakeChatStateStub{}
+	c := newChatStateTestClient(stub)
+
+	require.NoError(t, c.UnpinChatMessage(context.Background(), "c1", "m1", "sender", "receiver"))
+
+	assert.Equal(t, 1, stub.calls)
+	assert.Equal(t, "c1", stub.gotUnpin.GetChatId())
+	assert.Equal(t, "m1", stub.gotUnpin.GetMessageId())
+	assert.Equal(t, "sender", stub.gotUnpin.GetSenderUserId())
+	assert.Equal(t, "receiver", stub.gotUnpin.GetReceiverUserId())
+}
+
 func TestChatStateClient_InvalidInputFailsWithoutCallingStub(t *testing.T) {
 	cases := []struct {
 		name string
@@ -224,6 +272,30 @@ func TestChatStateClient_InvalidInputFailsWithoutCallingStub(t *testing.T) {
 		}},
 		{"DeleteChatState empty chatID", func(c *ChatStateClient) error {
 			return c.DeleteChatState(context.Background(), "u1", "")
+		}},
+		{"PinChatMessage empty chatID", func(c *ChatStateClient) error {
+			return c.PinChatMessage(context.Background(), "", "m1", "s", "r")
+		}},
+		{"PinChatMessage empty messageID", func(c *ChatStateClient) error {
+			return c.PinChatMessage(context.Background(), "c1", "", "s", "r")
+		}},
+		{"PinChatMessage empty senderUserID", func(c *ChatStateClient) error {
+			return c.PinChatMessage(context.Background(), "c1", "m1", "", "r")
+		}},
+		{"PinChatMessage empty receiverUserID", func(c *ChatStateClient) error {
+			return c.PinChatMessage(context.Background(), "c1", "m1", "s", "")
+		}},
+		{"UnpinChatMessage empty chatID", func(c *ChatStateClient) error {
+			return c.UnpinChatMessage(context.Background(), "", "m1", "s", "r")
+		}},
+		{"UnpinChatMessage empty messageID", func(c *ChatStateClient) error {
+			return c.UnpinChatMessage(context.Background(), "c1", "", "s", "r")
+		}},
+		{"UnpinChatMessage empty senderUserID", func(c *ChatStateClient) error {
+			return c.UnpinChatMessage(context.Background(), "c1", "m1", "", "r")
+		}},
+		{"UnpinChatMessage empty receiverUserID", func(c *ChatStateClient) error {
+			return c.UnpinChatMessage(context.Background(), "c1", "m1", "s", "")
 		}},
 	}
 	for _, tc := range cases {
@@ -262,6 +334,12 @@ func TestChatStateClient_GRPCErrorsMapToPortSentinels(t *testing.T) {
 		{"DeleteChatState", func(c *ChatStateClient) error {
 			return c.DeleteChatState(context.Background(), "u1", "c1")
 		}},
+		{"PinChatMessage", func(c *ChatStateClient) error {
+			return c.PinChatMessage(context.Background(), "c1", "m1", "s", "r")
+		}},
+		{"UnpinChatMessage", func(c *ChatStateClient) error {
+			return c.UnpinChatMessage(context.Background(), "c1", "m1", "s", "r")
+		}},
 	}
 	for _, m := range methods {
 		for _, tc := range codesToSentinel {
@@ -296,6 +374,14 @@ func TestChatStateClient_DefaultDeadlineWhenCallerHasNone(t *testing.T) {
 	stub.hadDeadline = false
 	require.NoError(t, c.DeleteChatState(context.Background(), "u1", "c1"))
 	assert.True(t, stub.hadDeadline, "DeleteChatState: default timeout applied")
+
+	stub.hadDeadline = false
+	require.NoError(t, c.PinChatMessage(context.Background(), "c1", "m1", "s", "r"))
+	assert.True(t, stub.hadDeadline, "PinChatMessage: default timeout applied")
+
+	stub.hadDeadline = false
+	require.NoError(t, c.UnpinChatMessage(context.Background(), "c1", "m1", "s", "r"))
+	assert.True(t, stub.hadDeadline, "UnpinChatMessage: default timeout applied")
 }
 
 func TestChatStateClient_CallerDeadlineIsKept(t *testing.T) {
@@ -322,6 +408,14 @@ func TestChatStateClient_CallerDeadlineIsKept(t *testing.T) {
 	require.NoError(t, c.DeleteChatState(ctx, "u1", "c1"))
 	require.True(t, stub.hadDeadline)
 	assert.True(t, stub.deadline.Equal(want), "DeleteChatState: deadline %v, want the caller's %v", stub.deadline, want)
+
+	require.NoError(t, c.PinChatMessage(ctx, "c1", "m1", "s", "r"))
+	require.True(t, stub.hadDeadline)
+	assert.True(t, stub.deadline.Equal(want), "PinChatMessage: deadline %v, want the caller's %v", stub.deadline, want)
+
+	require.NoError(t, c.UnpinChatMessage(ctx, "c1", "m1", "s", "r"))
+	require.True(t, stub.hadDeadline)
+	assert.True(t, stub.deadline.Equal(want), "UnpinChatMessage: deadline %v, want the caller's %v", stub.deadline, want)
 }
 
 // --- end to end over bufconn -------------------------------------------
@@ -351,6 +445,20 @@ func (s *chatStateServer) DeleteChatState(context.Context, *grpcpb.DeleteChatSta
 		return nil, s.err
 	}
 	return &grpcpb.DeleteChatStateResponse{}, nil
+}
+
+func (s *chatStateServer) PinChatMessage(context.Context, *grpcpb.PinChatMessageRequest) (*grpcpb.PinChatMessageResponse, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &grpcpb.PinChatMessageResponse{}, nil
+}
+
+func (s *chatStateServer) UnpinChatMessage(context.Context, *grpcpb.UnpinChatMessageRequest) (*grpcpb.UnpinChatMessageResponse, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return &grpcpb.UnpinChatMessageResponse{}, nil
 }
 
 // startBufconn serves impl in memory and returns a client on the real
@@ -398,11 +506,15 @@ func TestChatStateClient_Bufconn_WireMethodNames(t *testing.T) {
 	_, err = c.GetChatState(context.Background(), "u1", "c1")
 	require.NoError(t, err)
 	require.NoError(t, c.DeleteChatState(context.Background(), "u1", "c1"))
+	require.NoError(t, c.PinChatMessage(context.Background(), "c1", "m1", "s", "r"))
+	require.NoError(t, c.UnpinChatMessage(context.Background(), "c1", "m1", "s", "r"))
 
 	assert.Equal(t, []string{
 		"/messagestate.v1.ChatStateService/GetChatStates",
 		"/messagestate.v1.ChatStateService/GetChatState",
 		"/messagestate.v1.ChatStateService/DeleteChatState",
+		"/messagestate.v1.ChatStateService/PinChatMessage",
+		"/messagestate.v1.ChatStateService/UnpinChatMessage",
 	}, seen())
 }
 
@@ -429,4 +541,6 @@ func TestChatStateClient_Bufconn_ServerErrorIsMapped(t *testing.T) {
 	assert.ErrorIs(t, err, port.ErrGRPCInvalidArgument)
 
 	assert.ErrorIs(t, c.DeleteChatState(context.Background(), "u1", "c1"), port.ErrGRPCInvalidArgument)
+	assert.ErrorIs(t, c.PinChatMessage(context.Background(), "c1", "m1", "s", "r"), port.ErrGRPCInvalidArgument)
+	assert.ErrorIs(t, c.UnpinChatMessage(context.Background(), "c1", "m1", "s", "r"), port.ErrGRPCInvalidArgument)
 }

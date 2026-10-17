@@ -128,7 +128,69 @@ func (c *ChatStateClient) DeleteChatState(ctx context.Context, userID, chatID st
 	return nil
 }
 
+// PinChatMessage implements port.ChatStateClient.
+func (c *ChatStateClient) PinChatMessage(ctx context.Context, chatID, messageID, senderUserID, receiverUserID string) error {
+	if chatID == "" {
+		return fmt.Errorf("%w: PinChatMessage: chatID is required", port.ErrGRPCInvalidArgument)
+	}
+	if messageID == "" {
+		return fmt.Errorf("%w: PinChatMessage: messageID is required", port.ErrGRPCInvalidArgument)
+	}
+	if senderUserID == "" {
+		return fmt.Errorf("%w: PinChatMessage: senderUserID is required", port.ErrGRPCInvalidArgument)
+	}
+	if receiverUserID == "" {
+		return fmt.Errorf("%w: PinChatMessage: receiverUserID is required", port.ErrGRPCInvalidArgument)
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	if _, err := c.stub.PinChatMessage(ctx, &grpcpb.PinChatMessageRequest{
+		ChatId:         chatID,
+		MessageId:      messageID,
+		SenderUserId:   senderUserID,
+		ReceiverUserId: receiverUserID,
+	}); err != nil {
+		return grpcinfra.MapError(err)
+	}
+	return nil
+}
+
+// UnpinChatMessage implements port.ChatStateClient.
+func (c *ChatStateClient) UnpinChatMessage(ctx context.Context, chatID, messageID, senderUserID, receiverUserID string) error {
+	if chatID == "" {
+		return fmt.Errorf("%w: UnpinChatMessage: chatID is required", port.ErrGRPCInvalidArgument)
+	}
+	if messageID == "" {
+		return fmt.Errorf("%w: UnpinChatMessage: messageID is required", port.ErrGRPCInvalidArgument)
+	}
+	if senderUserID == "" {
+		return fmt.Errorf("%w: UnpinChatMessage: senderUserID is required", port.ErrGRPCInvalidArgument)
+	}
+	if receiverUserID == "" {
+		return fmt.Errorf("%w: UnpinChatMessage: receiverUserID is required", port.ErrGRPCInvalidArgument)
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	if _, err := c.stub.UnpinChatMessage(ctx, &grpcpb.UnpinChatMessageRequest{
+		ChatId:         chatID,
+		MessageId:      messageID,
+		SenderUserId:   senderUserID,
+		ReceiverUserId: receiverUserID,
+	}); err != nil {
+		return grpcinfra.MapError(err)
+	}
+	return nil
+}
+
 func toDomainChatState(s *grpcpb.ChatState) domain.ChatState {
+	pinned := s.GetPinnedMsgIds()
+	if pinned == nil {
+		pinned = []string{}
+	}
 	return domain.ChatState{
 		ChatID:             s.GetChatId(),
 		PeerSeenMsgID:      s.GetPeerSeenMsgId(),
@@ -136,6 +198,7 @@ func toDomainChatState(s *grpcpb.ChatState) domain.ChatState {
 		MySeenMsgID:        s.GetMySeenMsgId(),
 		MyDeliveredMsgID:   s.GetMyDeliveredMsgId(),
 		UnreadCount:        s.GetUnreadCount(),
+		PinnedMsgIDs:       pinned,
 	}
 }
 
