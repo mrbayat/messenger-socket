@@ -43,7 +43,14 @@ type Lane uint8
 
 const (
 	Presence Lane = iota
+	// Chat is send / edit / chat join+leave — message flow and room
+	// membership. Kept apart from deletes and pins so a slow clear
+	// or pin sync cannot stall new sends.
 	Chat
+	// ChatDelete is clear-chat and delete-* sync mutations.
+	ChatDelete
+	// ChatPin is pin/unpin message plus pin-chat / archive-chat sync.
+	ChatPin
 	Receipt
 	Call
 	Default
@@ -52,7 +59,9 @@ const (
 )
 
 // All lists every lane in index order.
-func All() []Lane { return []Lane{Presence, Chat, Receipt, Call, Default} }
+func All() []Lane {
+	return []Lane{Presence, Chat, ChatDelete, ChatPin, Receipt, Call, Default}
+}
 
 func (l Lane) String() string {
 	switch l {
@@ -60,6 +69,10 @@ func (l Lane) String() string {
 		return "presence"
 	case Chat:
 		return "chat"
+	case ChatDelete:
+		return "chat_delete"
+	case ChatPin:
+		return "chat_pin"
 	case Receipt:
 		return "receipt"
 	case Call:

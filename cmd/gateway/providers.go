@@ -461,19 +461,24 @@ func socketLaneTable() lanes.Table {
 		event.ChatTypingStart:    lanes.Presence,
 		event.ChatTypingEnd:      lanes.Presence,
 
-		// Chat: send / edit / sync mutations / rooms.
-		event.DirectMessageSend:                  lanes.Chat,
-		event.EditDirectMessage:                  lanes.Chat,
-		event.DirectMessageDeleteForMeSync:       lanes.Chat,
-		event.DirectMessageDeleteForEveryoneSync: lanes.Chat,
-		event.DirectMessageClearSync:             lanes.Chat,
-		event.DirectMessageDeleteChatSync:        lanes.Chat,
-		event.PinChatMessage:                     lanes.Chat,
-		event.UnpinChatMessage:                   lanes.Chat,
-		event.PinChatSync:                        lanes.Chat,
-		event.ArchiveChatSync:                    lanes.Chat,
-		event.ChatJoin:                           lanes.Chat,
-		event.ChatLeave:                          lanes.Chat,
+		// Chat: send / edit / rooms — message path stays ordered and
+		// independent of deletes and pin/archive syncs.
+		event.DirectMessageSend: lanes.Chat,
+		event.EditDirectMessage: lanes.Chat,
+		event.ChatJoin:          lanes.Chat,
+		event.ChatLeave:         lanes.Chat,
+
+		// ChatDelete: clear + delete-* syncs.
+		event.DirectMessageDeleteForMeSync:       lanes.ChatDelete,
+		event.DirectMessageDeleteForEveryoneSync: lanes.ChatDelete,
+		event.DirectMessageClearSync:             lanes.ChatDelete,
+		event.DirectMessageDeleteChatSync:        lanes.ChatDelete,
+
+		// ChatPin: pin/unpin message + pin-chat / archive-chat sync.
+		event.PinChatMessage:   lanes.ChatPin,
+		event.UnpinChatMessage: lanes.ChatPin,
+		event.PinChatSync:      lanes.ChatPin,
+		event.ArchiveChatSync:  lanes.ChatPin,
 
 		// Direct-chat receipts: delivered and seen share one lane so their
 		// relative order is kept, apart from sends and edits.
