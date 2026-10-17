@@ -31,7 +31,8 @@
 //
 //  8. Non-blocked only: chat-message-new to message-state-service
 //     (synchronous, bounded, best-effort; raises the receiver's
-//     unread count), push notification (async) + MessageSent metric.
+//     unread count — skipped for self chats), push notification
+//     (async) + MessageSent metric.
 //
 // The ack targets the originating socket via EmitLocal — NOT the
 // user's personal room (which would deliver to every device the sender
@@ -271,7 +272,10 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	)
 
 	if !blocked {
-		h.publishMessageNew(ctx, payload, envelope.Data.MessageID)
+		// Self chats have no peer unread to raise.
+		if !isSelfChat(senderUserID, payload.ReceiverUserID) {
+			h.publishMessageNew(ctx, payload, envelope.Data.MessageID)
+		}
 
 		// Async chat:direct:new push, gated on the receiver being
 		// offline and not having push notifications turned off;

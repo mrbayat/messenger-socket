@@ -345,6 +345,7 @@ func TestHandle_SelfChat_SkipsBlockCheck(t *testing.T) {
 	assert.Equal(t, true, f.rec.acks[0]["data"].(map[string]any)["canSeen"])
 	assert.Contains(t, f.rec.log(), "notify")
 	assert.Contains(t, f.rec.log(), "emit:DIRECT_MESSAGE_SYNC:"+compDev)
+	assert.Empty(t, f.chatState.msgs, "self chat must not PublishMessageNew")
 }
 
 func TestHandle_SelfChat_NonCompanionEnvelope_BadRequest(t *testing.T) {
