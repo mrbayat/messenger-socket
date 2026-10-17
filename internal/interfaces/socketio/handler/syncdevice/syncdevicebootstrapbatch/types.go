@@ -40,7 +40,8 @@ type conversation struct {
 // round-trips to the web client unchanged. MessageStatus is optional
 // too (SENT / DELIVERED / READ when present; omitempty keeps it off the
 // persisted blob when unset). CanSeen is optional and defaults to true
-// when absent (see UnmarshalJSON).
+// when absent (see UnmarshalJSON). IsDeleted is optional and defaults
+// to false when absent (omitempty keeps false off the persisted blob).
 type batchMessage struct {
 	MessageID        string  `json:"messageId"`
 	MessageType      string  `json:"messageType"`
@@ -53,6 +54,9 @@ type batchMessage struct {
 	// CanSeen defaults to true when the client omits the field. Explicit
 	// false is preserved. Same meaning as DIRECT_MESSAGE_SEND's canSeen.
 	CanSeen bool `json:"canSeen"`
+	// IsDeleted is optional; omitted / false means the message is not
+	// marked deleted. Explicit true is preserved on the Redis blob.
+	IsDeleted bool `json:"isDeleted,omitempty"`
 }
 
 // UnmarshalJSON pre-sets CanSeen=true so a missing wire field stays true
