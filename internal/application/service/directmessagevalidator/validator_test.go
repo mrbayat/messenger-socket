@@ -16,11 +16,12 @@ import (
 )
 
 const (
-	validChatID        = "cccccccccccccccccccc"
-	validMessageID     = "018f1234-5678-7890-abcd-ef1234567890"
-	validReceiverUser  = "018f1234-5678-7890-abcd-ef1234567891"
-	validDeviceID      = "018f1234-5678-7890-abcd-ef1234567892"
-	validReplyToMsgID  = "018f1234-5678-7890-abcd-ef1234567893"
+	validChatID       = "cccccccccccccccccccc"
+	validMessageID    = "018f1234-5678-7890-abcd-ef1234567890"
+	validReceiverUser = "018f1234-5678-7890-abcd-ef1234567891"
+	validSenderUser   = "018f1234-5678-7890-abcd-ef1234567894" // ≠ receiver — normal chat
+	validDeviceID     = "018f1234-5678-7890-abcd-ef1234567892"
+	validReplyToMsgID = "018f1234-5678-7890-abcd-ef1234567893"
 )
 
 func validEnvelope() directmessage.MessageEnvelope {
@@ -124,9 +125,34 @@ func TestUnit_ValidPayloads_ReturnNil(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.NoError(t, svc.Validate(tc.payload))
+			assert.NoError(t, svc.Validate(tc.payload, validSenderUser))
 		})
 	}
+}
+
+func TestUnit_SelfChat_CompanionOnlyEnvelopes_OK(t *testing.T) {
+	svc := directmessagevalidator.NewService()
+	p := validPayload()
+	p.ReceiverUserID = validSenderUser
+	p.Envelopes = []directmessage.MessageEnvelope{{
+		IsSenderCompanion: true,
+		DeviceID:          validDeviceID,
+		Ciphertext:        "YWJj",
+	}}
+	assert.NoError(t, svc.Validate(p, validSenderUser))
+}
+
+func TestUnit_SelfChat_ReceiverEnvelope_Rejected(t *testing.T) {
+	svc := directmessagevalidator.NewService()
+	p := validPayload()
+	p.ReceiverUserID = validSenderUser
+	p.Envelopes = []directmessage.MessageEnvelope{
+		{IsSenderCompanion: true, DeviceID: validDeviceID, Ciphertext: "YWJj"},
+		{IsSenderCompanion: false, DeviceID: "018f1234-5678-7890-abcd-ef1234567895", Ciphertext: "YWJj"},
+	}
+	err := svc.Validate(p, validSenderUser)
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "envelopes[1].isSenderCompanion: must be true for self chat")
 }
 
 func TestUnit_InvalidCommonFields_ReturnError(t *testing.T) {
@@ -210,7 +236,7 @@ func TestUnit_InvalidCommonFields_ReturnError(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := validPayload()
 			tc.mutate(&p)
-			err := svc.Validate(p)
+			err := svc.Validate(p, validSenderUser)
 			require.Error(t, err)
 			for _, want := range tc.contains {
 				assert.ErrorContains(t, err, want)
@@ -307,7 +333,7 @@ func TestUnit_InvalidEnvelopes_ReturnError(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := validPayload()
 			tc.mutate(&p)
-			err := svc.Validate(p)
+			err := svc.Validate(p, validSenderUser)
 			require.Error(t, err)
 			for _, want := range tc.contains {
 				assert.ErrorContains(t, err, want)
@@ -323,7 +349,7 @@ func TestUnit_CommonFailureGatesEnvelopeLayer_ReturnsOnlyCommonError(t *testing.
 	p.ChatID = ""
 	p.Envelopes = nil
 
-	err := svc.Validate(p)
+	err := svc.Validate(p, validSenderUser)
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "chatId: required")
 	assert.NotContains(t, err.Error(), "envelopes")
@@ -338,7 +364,7 @@ func TestUnit_ConcurrentValidate_IsRaceFree(t *testing.T) {
 		go func() {
 			defer func() { done <- struct{}{} }()
 			for j := 0; j < 100; j++ {
-				_ = svc.Validate(p)
+				_ = svc.Validate(p, validSenderUser)
 			}
 		}()
 	}
@@ -348,5 +374,5 @@ func TestUnit_ConcurrentValidate_IsRaceFree(t *testing.T) {
 
 	bad := validPayload()
 	bad.MessageID = ""
-	assert.True(t, strings.Contains(svc.Validate(bad).Error(), "messageId"))
+	assert.True(t, strings.Contains(svc.Validate(bad, validSenderUser).Error(), "messageId"))
 }

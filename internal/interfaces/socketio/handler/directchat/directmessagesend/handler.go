@@ -10,8 +10,9 @@
 //     and timestamp fixed per (sender, clientMessageId) by
 //     directmessageid, so a resend reuses both.
 //
-//  4. Block check (UserBlockService.IsBlocked, fail-OPEN on error).
-//     Blocked → canSeen=false and no receiver rows/emits.
+//  4. Block check (UserBlockService.IsBlocked, fail-OPEN on error),
+//     skipped for self chats (receiverUserId == sender) like
+//     chatjoin. Blocked → canSeen=false and no receiver rows/emits.
 //
 //  5. Persist: ONE DeviceEventStore AppendBatch for every target row
 //     (receiver DIRECT_MESSAGE_DELIVERED + sender-companion
@@ -80,7 +81,7 @@ import (
 //     persisted/emitted payload
 //   - dispatch     — EmitLocal for the ack
 //   - userBlocks   — block-list lookup (has the receiver blocked the
-//     sender?)
+//     sender?), skipped when receiverUserId == sender (self chat)
 //   - persist      — one AppendBatch for all target devices, then the
 //     parallel emit with the store-assigned seqs
 //   - notification — async chat:direct:new push for the receiver
@@ -167,7 +168,21 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	if err := h.validator.Validate(payload); err != nil {
+	// Identity from the per-socket session store. Needed before
+	// Validate so self-chat envelope rules can compare sender to
+	// receiverUserId. Auth middleware guarantees an entry by the
+	// time this runs; defensive !ok branch returns nil silently
+	// (the middleware already emitted ACCESS_DENIED; we don't
+	// double-emit).
+	session, ok := h.sessions.Get(socketID)
+	if !ok {
+		return nil
+	}
+	senderUserID := session.UserID
+	senderDeviceID := session.DeviceID
+	senderDisplayName := session.DisplayName
+
+	if err := h.validator.Validate(payload, senderUserID); err != nil {
 		slog.WarnContext(ctx, "bad request: validation failed",
 			slog.String("event", h.Event()),
 			slog.String("socket_id", socketID),
@@ -177,18 +192,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		_ = h.errors.EmitBadRequest(ctx, socketID)
 		return nil
 	}
-
-	// Identity from the per-socket session store. Auth middleware
-	// guarantees an entry by the time this runs; defensive !ok
-	// branch returns nil silently (the middleware already emitted
-	// ACCESS_DENIED; we don't double-emit).
-	session, ok := h.sessions.Get(socketID)
-	if !ok {
-		return nil
-	}
-	senderUserID := session.UserID
-	senderDeviceID := session.DeviceID
-	senderDisplayName := session.DisplayName
 
 	// The server messageId is fixed per (sender, clientMessageId) and
 	// reused in the ack and in every persisted/emitted payload, so a
@@ -204,34 +207,16 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// untrusted (skew, tampering).
 	serverTimestamp := assigned.TimestampMs
 
-	// Block-validation guard.
-	//
-	// Direction (read carefully): we are asking "has the RECEIVER
-	// (p.ReceiverUserID, the blocker) added the SENDER
-	// (senderUserID, the blocked) to their block list?".
-	// UserBlockService.IsBlocked's parameter order is
-	// (blockerID, blockedID); the call below honours that.
-	//
-	// On block-service error: fail-OPEN — treat as not blocked.
-	// Block enforcement is a privacy feature, not a security gate;
-	// an occasional leak during a real outage is preferable to
-	// every legitimate send during the same outage appearing
-	// broken to the user.
-	// TODO(observability): log + metric the block-service failure
-	// so a chronic outage is detectable.
-	blockStart := time.Now()
-	blocked, blockErr := h.userBlocks.IsBlocked(ctx, payload.ReceiverUserID, senderUserID)
-	blockDur := time.Since(blockStart)
-	if blockErr != nil {
-		blocked = false
-	}
-
-	// BLOCKED: the receiver must not see the message, so no receiver
-	// rows or emits. The sender's other devices still get it, and the
-	// ack keeps the same shape with canSeen=false so the sender's
-	// client neither times out nor waits for a seen receipt.
+	// Block-validation guard (skipped for self chats — see
+	// receiverBlocked). BLOCKED: the receiver must not see the
+	// message, so no receiver rows or emits. The sender's other
+	// devices still get it, and the ack keeps canSeen=false so the
+	// sender's client neither times out nor waits for a seen receipt.
 	// TODO(observability): increment a "blocked_send_silenced"
 	// counter (NEVER visible to the sender).
+	blockStart := time.Now()
+	blocked := h.receiverBlocked(ctx, payload.ReceiverUserID, senderUserID)
+	blockDur := time.Since(blockStart)
 	if blocked {
 		envelope.Data.CanSeen = false
 	}
@@ -382,6 +367,34 @@ func (h *Handler) buildSenderSyncInput(
 		CanSeen:             envelope.Data.CanSeen,
 		Envelopes:           payload.Envelopes,
 	}
+}
+
+// isSelfChat reports whether the sender is messaging themselves.
+func isSelfChat(senderUserID, receiverUserID string) bool {
+	return senderUserID == receiverUserID
+}
+
+// receiverBlocked reports whether the receiver has blocked the sender.
+// Self chats skip the lookup (same idea as chatjoin skipping privacy
+// checks when the requester joined their own chat). On block-service
+// error: fail-OPEN — treat as not blocked. Block enforcement is a
+// privacy feature, not a security gate; an occasional leak during a
+// real outage is preferable to every legitimate send during the same
+// outage appearing broken to the user.
+//
+// Direction: IsBlocked(blockerID, blockedID) — has the RECEIVER
+// blocked the SENDER?
+// TODO(observability): log + metric the block-service failure so a
+// chronic outage is detectable.
+func (h *Handler) receiverBlocked(ctx context.Context, receiverUserID, senderUserID string) bool {
+	if isSelfChat(senderUserID, receiverUserID) {
+		return false
+	}
+	blocked, err := h.userBlocks.IsBlocked(ctx, receiverUserID, senderUserID)
+	if err != nil {
+		return false
+	}
+	return blocked
 }
 
 // durationMs renders d as fractional milliseconds so sub-ms steps stay

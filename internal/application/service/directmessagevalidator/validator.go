@@ -71,19 +71,24 @@ func NewService() *Service {
 
 // Validate runs the three-layer pipeline. Returns nil if the payload
 // is structurally valid; a non-nil joined error (errors.Join of each
-// per-field violation) otherwise.
+// per-field violation) otherwise. senderUserID is the authenticated
+// session user — compared to ReceiverUserID for the self-chat rule.
 //
 // Fail-fast interpretation: gate by layer, collect within layer.
 // Layer 1 (common fields) and Layer 2 (devices structure) each run
-// to completion and surface ALL their violations on failure. Layer
-// 3 (type-specific strategy) runs only after the first two layers
-// pass — at this phase that's a no-op call but it's where future
-// type-specific rules will live.
-func (s *Service) Validate(p directmessage.DirectChatMessagePayload) error {
+// to completion and surface ALL their violations on failure. The
+// self-chat companion-only check runs after Layer 2. Layer 3
+// (type-specific strategy) runs only after those pass — at this
+// phase that's a no-op call but it's where future type-specific
+// rules will live.
+func (s *Service) Validate(p directmessage.DirectChatMessagePayload, senderUserID string) error {
 	if err := validateCommon(p); err != nil {
 		return err
 	}
 	if err := validateEnvelopes(p.Envelopes); err != nil {
+		return err
+	}
+	if err := validateSelfChatEnvelopes(p, senderUserID); err != nil {
 		return err
 	}
 
@@ -142,13 +147,14 @@ func validateCommon(p directmessage.DirectChatMessagePayload) error {
 //     over-cap violation AND still iterate the slice — diagnostics
 //     surface count AND structure issues at once rather than peeling
 //     them off across retries.
-//   - IsSenderCompanion is a bool — both values are valid; no
-//     per-field check.
+//   - IsSenderCompanion is a bool — both values are valid here; the
+//     self-chat rule (all must be true) lives in
+//     validateSelfChatEnvelopes.
 //   - Validation does NOT enforce the companion/receiver
-//     DISTRIBUTION. Zero companion envelopes (sender has only one
-//     device) or zero receiver envelopes (edge case) are
-//     structurally valid; the dispatchers handle empty subsets
-//     gracefully.
+//     DISTRIBUTION for normal chats. Zero companion envelopes
+//     (sender has only one device) or zero receiver envelopes
+//     (edge case) are structurally valid; the dispatchers handle
+//     empty subsets gracefully.
 func validateEnvelopes(envelopes []directmessage.MessageEnvelope) error {
 	if len(envelopes) < directmessage.MinEnvelopesPerMessage {
 		return errors.New("envelopes: required and must be non-empty")
@@ -170,6 +176,23 @@ func validateEnvelopes(envelopes []directmessage.MessageEnvelope) error {
 		}
 	}
 
+	return errors.Join(errs...)
+}
+
+// validateSelfChatEnvelopes rejects receiver-side envelopes
+// (isSenderCompanion == false) when the sender is messaging
+// themselves. In a self chat every ciphertext targets the sender's
+// own devices, so all envelopes must be companions.
+func validateSelfChatEnvelopes(p directmessage.DirectChatMessagePayload, senderUserID string) error {
+	if senderUserID == "" || senderUserID != p.ReceiverUserID {
+		return nil
+	}
+	var errs []error
+	for i, e := range p.Envelopes {
+		if !e.IsSenderCompanion {
+			errs = append(errs, fmt.Errorf("envelopes[%d].isSenderCompanion: must be true for self chat", i))
+		}
+	}
 	return errors.Join(errs...)
 }
 

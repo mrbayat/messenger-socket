@@ -109,19 +109,25 @@ func (s *fakeStore) AppendBatch(_ context.Context, entries []deviceeventstore.Ap
 	return out, nil
 }
 
-type fakeBlocks struct{ blocked bool }
+type fakeBlocks struct {
+	blocked bool
+	calls   int
+}
 
-func (f fakeBlocks) ListBlockedUsers(context.Context, string) (map[string]struct{}, error) {
+func (f *fakeBlocks) ListBlockedUsers(context.Context, string) (map[string]struct{}, error) {
 	return nil, nil
 }
-func (f fakeBlocks) IsBlocked(context.Context, string, string) (bool, error) { return f.blocked, nil }
-func (f fakeBlocks) IsEitherBlocked(context.Context, string, string) (bool, error) {
+func (f *fakeBlocks) IsBlocked(context.Context, string, string) (bool, error) {
+	f.calls++
 	return f.blocked, nil
 }
-func (f fakeBlocks) IsEitherBlockedMany(context.Context, string, []string) (map[string]bool, error) {
+func (f *fakeBlocks) IsEitherBlocked(context.Context, string, string) (bool, error) {
+	return f.blocked, nil
+}
+func (f *fakeBlocks) IsEitherBlockedMany(context.Context, string, []string) (map[string]bool, error) {
 	return nil, nil
 }
-func (f fakeBlocks) IsBlockedByMany(context.Context, string, []string) (map[string]bool, error) {
+func (f *fakeBlocks) IsBlockedByMany(context.Context, string, []string) (map[string]bool, error) {
 	return nil, nil
 }
 
@@ -210,6 +216,7 @@ type fixture struct {
 	store     *fakeStore
 	ids       *fakeAssigner
 	chatState *fakeChatState
+	blocks    *fakeBlocks
 }
 
 func newFixture(blocked bool, storeErr error) fixture {
@@ -218,6 +225,7 @@ func newFixture(blocked bool, storeErr error) fixture {
 	chatState := &fakeChatState{rec: rec}
 	router := &fakeRouter{rec: rec}
 	store := &fakeStore{rec: rec, err: storeErr}
+	blocks := &fakeBlocks{blocked: blocked}
 	ed := eventdispatcher.NewService(router)
 	persist := directmessagesendpersist.NewService(store,
 		directmessagedelivery.NewService(ed),
@@ -231,14 +239,14 @@ func newFixture(blocked bool, storeErr error) fixture {
 		directmessageresponse.NewService(),
 		ids,
 		router,
-		fakeBlocks{blocked: blocked},
+		blocks,
 		persist,
 		fakeNotification{rec: rec},
 		chatState,
 		fakeErrors{rec: rec},
 		sessions,
 	)
-	return fixture{h: h, rec: rec, store: store, ids: ids, chatState: chatState}
+	return fixture{h: h, rec: rec, store: store, ids: ids, chatState: chatState, blocks: blocks}
 }
 
 func ct(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
@@ -313,11 +321,44 @@ func TestHandle_Blocked_OnlySyncWithCanSeenFalseAndNoNotify(t *testing.T) {
 
 	require.NoError(t, f.h.handle(context.Background(), socketID, []any{fullPayload()}))
 
+	assert.Equal(t, 1, f.blocks.calls)
 	assert.Equal(t, []string{"append", "ack", "emit:DIRECT_MESSAGE_SYNC:" + compDev}, f.rec.log())
 	require.Len(t, f.store.entries, 1)
 	assert.Equal(t, "DIRECT_MESSAGE_SYNC", f.store.entries[0].EventType)
 	assert.Equal(t, false, f.rec.acks[0]["data"].(map[string]any)["canSeen"])
 	assert.Equal(t, false, f.rec.emits["emit:DIRECT_MESSAGE_SYNC:"+compDev]["data"].(map[string]any)["canSeen"])
+}
+
+func TestHandle_SelfChat_SkipsBlockCheck(t *testing.T) {
+	// Block service would say blocked, but receiver == sender so the
+	// lookup must not run and the send must behave as unblocked.
+	// Self-chat envelopes must all be companions (validator rule).
+	selfID := uuid.Must(uuid.NewV7()).String()
+	f := newFixture(true, nil)
+	f.h.sessions.Set(socketID, socketsession.UserSessionData{UserID: selfID, DeviceID: originDev, DisplayName: "Ada"})
+	payload := sendPayload(env(compDev, true), env(originDev, true))
+	payload["receiverUserId"] = selfID
+
+	require.NoError(t, f.h.handle(context.Background(), socketID, []any{payload}))
+
+	assert.Zero(t, f.blocks.calls, "self chat must not call IsBlocked")
+	assert.Equal(t, true, f.rec.acks[0]["data"].(map[string]any)["canSeen"])
+	assert.Contains(t, f.rec.log(), "notify")
+	assert.Contains(t, f.rec.log(), "emit:DIRECT_MESSAGE_SYNC:"+compDev)
+}
+
+func TestHandle_SelfChat_NonCompanionEnvelope_BadRequest(t *testing.T) {
+	selfID := uuid.Must(uuid.NewV7()).String()
+	f := newFixture(false, nil)
+	f.h.sessions.Set(socketID, socketsession.UserSessionData{UserID: selfID, DeviceID: originDev, DisplayName: "Ada"})
+	payload := fullPayload() // includes isSenderCompanion:false
+	payload["receiverUserId"] = selfID
+
+	require.NoError(t, f.h.handle(context.Background(), socketID, []any{payload}))
+
+	assert.Equal(t, []string{"bad_request"}, f.rec.log())
+	assert.Zero(t, f.blocks.calls)
+	assert.Empty(t, f.store.entries)
 }
 
 func TestHandle_Blocked_NoCompanions_AckWithoutRPC(t *testing.T) {

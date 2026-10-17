@@ -93,12 +93,13 @@ const StatusSuccess = "success"
 // caller branches on as nil / non-nil.
 //
 // Validation is a pure function: no context.Context parameter, no
-// I/O, no business-state lookups. If a future phase needs
-// receiver-existence checks or blocked-user checks, those land in
-// a separate service composed AFTER this validator — never
-// inside it.
+// I/O, no business-state lookups. senderUserID comes from the
+// authenticated session so self-chat envelope rules can compare it
+// to ReceiverUserID. If a future phase needs receiver-existence or
+// blocked-user checks, those land in a separate service composed
+// AFTER this validator — never inside it.
 type DirectMessageSendValidator interface {
-	Validate(p DirectChatMessagePayload) error
+	Validate(p DirectChatMessagePayload, senderUserID string) error
 }
 
 // MessageTypeStrategy is the per-MessageType extension point.
