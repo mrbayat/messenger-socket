@@ -8,82 +8,69 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBatchMessage_CanSeen_DefaultsTrueWhenOmitted(t *testing.T) {
-	var m batchMessage
-	err := json.Unmarshal([]byte(`{
-		"messageId":"`+validMessageID+`",
-		"messageType":"text",
-		"isForward":false,
-		"isOutgoing":true,
-		"ciphertext":"YWJj",
-		"timestamp":1
-	}`), &m)
-	require.NoError(t, err)
-	assert.True(t, m.CanSeen)
-}
-
-func TestBatchMessage_CanSeen_ExplicitFalsePreserved(t *testing.T) {
-	var m batchMessage
-	err := json.Unmarshal([]byte(`{
-		"messageId":"`+validMessageID+`",
-		"messageType":"text",
-		"isForward":false,
-		"isOutgoing":true,
-		"ciphertext":"YWJj",
-		"timestamp":1,
-		"canSeen":false
-	}`), &m)
-	require.NoError(t, err)
-	assert.False(t, m.CanSeen)
-}
-
-func TestBatchMessage_CanSeen_PersistsAfterRemarshal(t *testing.T) {
-	raw := []byte(`{
+func minimalMessageJSON(extra string) string {
+	base := `{
 		"messageId":"` + validMessageID + `",
 		"messageType":"text",
-		"isForward":false,
 		"isOutgoing":true,
 		"ciphertext":"YWJj",
-		"timestamp":1
-	}`)
-	var m batchMessage
-	require.NoError(t, json.Unmarshal(raw, &m))
-	blob, err := json.Marshal(m)
-	require.NoError(t, err)
-	assert.Contains(t, string(blob), `"canSeen":true`)
+		"timestamp":1`
+	if extra != "" {
+		base += "," + extra
+	}
+	return base + `}`
 }
 
-func TestBatchMessage_IsDeleted_DefaultsFalseWhenOmitted(t *testing.T) {
+func TestBatchMessage_OptionalBools_DefaultFalseWhenOmitted(t *testing.T) {
 	var m batchMessage
-	err := json.Unmarshal([]byte(`{
-		"messageId":"`+validMessageID+`",
-		"messageType":"text",
-		"isForward":false,
-		"isOutgoing":true,
-		"ciphertext":"YWJj",
-		"timestamp":1
-	}`), &m)
-	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal([]byte(minimalMessageJSON("")), &m))
+	assert.False(t, m.CanSeen)
+	assert.False(t, m.IsForward)
 	assert.False(t, m.IsDeleted)
+
 	blob, err := json.Marshal(m)
 	require.NoError(t, err)
-	assert.NotContains(t, string(blob), "isDeleted")
+	s := string(blob)
+	assert.NotContains(t, s, "canSeen")
+	assert.NotContains(t, s, "isForward")
+	assert.NotContains(t, s, "isDeleted")
 }
 
-func TestBatchMessage_IsDeleted_ExplicitTruePreserved(t *testing.T) {
+func TestBatchMessage_OptionalBools_ExplicitTruePreserved(t *testing.T) {
 	var m batchMessage
-	err := json.Unmarshal([]byte(`{
-		"messageId":"`+validMessageID+`",
-		"messageType":"text",
-		"isForward":false,
-		"isOutgoing":true,
-		"ciphertext":"YWJj",
-		"timestamp":1,
-		"isDeleted":true
-	}`), &m)
-	require.NoError(t, err)
+	require.NoError(t, json.Unmarshal([]byte(minimalMessageJSON(
+		`"canSeen":true,"isForward":true,"isDeleted":true`,
+	)), &m))
+	assert.True(t, m.CanSeen)
+	assert.True(t, m.IsForward)
 	assert.True(t, m.IsDeleted)
+
 	blob, err := json.Marshal(m)
 	require.NoError(t, err)
-	assert.Contains(t, string(blob), `"isDeleted":true`)
+	s := string(blob)
+	assert.Contains(t, s, `"canSeen":true`)
+	assert.Contains(t, s, `"isForward":true`)
+	assert.Contains(t, s, `"isDeleted":true`)
+}
+
+func TestBatchMessage_OptionalBools_ExplicitFalseOmittedOnRemarshal(t *testing.T) {
+	var m batchMessage
+	require.NoError(t, json.Unmarshal([]byte(minimalMessageJSON(
+		`"canSeen":false,"isForward":false,"isDeleted":false`,
+	)), &m))
+	assert.False(t, m.CanSeen)
+	assert.False(t, m.IsForward)
+	assert.False(t, m.IsDeleted)
+
+	blob, err := json.Marshal(m)
+	require.NoError(t, err)
+	s := string(blob)
+	assert.NotContains(t, s, "canSeen")
+	assert.NotContains(t, s, "isForward")
+	assert.NotContains(t, s, "isDeleted")
+}
+
+func TestUnit_MissingIsForwardAndCanSeen_StillValid(t *testing.T) {
+	p := validPayload()
+	assert.NoError(t, p.validate())
 }

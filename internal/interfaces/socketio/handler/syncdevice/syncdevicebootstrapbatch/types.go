@@ -1,7 +1,5 @@
 package syncdevicebootstrapbatch
 
-import "encoding/json"
-
 // batchPayload is the inbound wire shape.
 //
 // BatchIndex is a *int so a MISSING field (nil) is distinguishable from a
@@ -33,42 +31,28 @@ type conversation struct {
 }
 
 // batchMessage is one E2E-ciphertext message. Pointer fields encode
-// presence on the wire: IsForward / IsOutgoing / Timestamp are
-// *required* (a missing field decodes to nil and is rejected by
-// validPayload), while ReplyToMessageID is *optional* — `omitempty`
-// keeps it off the wire unless the message is a reply, so it
-// round-trips to the web client unchanged. MessageStatus is optional
-// too (SENT / DELIVERED / READ when present; omitempty keeps it off the
-// persisted blob when unset). CanSeen is optional and defaults to true
-// when absent (see UnmarshalJSON). IsDeleted is optional and defaults
-// to false when absent (omitempty keeps false off the persisted blob).
+// presence on the wire: IsOutgoing / Timestamp are *required* (a
+// missing field decodes to nil and is rejected by validPayload), while
+// ReplyToMessageID is *optional* — `omitempty` keeps it off the wire
+// unless the message is a reply. MessageStatus is optional too (SENT /
+// DELIVERED / READ when present). IsForward, CanSeen, and IsDeleted are
+// optional booleans: omitted / false stays off the persisted blob
+// (omitempty); explicit true is preserved.
 type batchMessage struct {
 	MessageID        string  `json:"messageId"`
 	MessageType      string  `json:"messageType"`
 	MessageStatus    string  `json:"messageStatus,omitempty"`
 	ReplyToMessageID *string `json:"replyToMessageId,omitempty"`
-	IsForward        *bool   `json:"isForward"`
-	IsOutgoing       *bool   `json:"isOutgoing"`
-	Ciphertext       string  `json:"ciphertext"`
-	Timestamp        *int64  `json:"timestamp"`
-	// CanSeen defaults to true when the client omits the field. Explicit
-	// false is preserved. Same meaning as DIRECT_MESSAGE_SEND's canSeen.
-	CanSeen bool `json:"canSeen"`
+	// IsForward is optional; omitted / false means not a forward.
+	IsForward  bool   `json:"isForward,omitempty"`
+	IsOutgoing *bool  `json:"isOutgoing"`
+	Ciphertext string `json:"ciphertext"`
+	Timestamp  *int64 `json:"timestamp"`
+	// CanSeen is optional; omitted / false means canSeen is not set.
+	CanSeen bool `json:"canSeen,omitempty"`
 	// IsDeleted is optional; omitted / false means the message is not
 	// marked deleted. Explicit true is preserved on the Redis blob.
 	IsDeleted bool `json:"isDeleted,omitempty"`
-}
-
-// UnmarshalJSON pre-sets CanSeen=true so a missing wire field stays true
-// (json.Unmarshal leaves unset fields untouched after the pre-set).
-func (m *batchMessage) UnmarshalJSON(data []byte) error {
-	type alias batchMessage
-	aux := alias{CanSeen: true}
-	if err := json.Unmarshal(data, &aux); err != nil {
-		return err
-	}
-	*m = batchMessage(aux)
-	return nil
 }
 
 // dataFrame is the data block of the sync:device:bootstrap:batch:ack

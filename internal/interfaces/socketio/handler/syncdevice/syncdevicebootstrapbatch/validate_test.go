@@ -16,7 +16,6 @@ const (
 
 func batchIndex(n int) *int { return &n }
 
-func isForward(v bool) *bool   { return &v }
 func isOutgoing(v bool) *bool  { return &v }
 func timestamp(v int64) *int64 { return &v }
 
@@ -24,7 +23,6 @@ func validMessage() batchMessage {
 	return batchMessage{
 		MessageID:   validMessageID,
 		MessageType: "text",
-		IsForward:   isForward(false),
 		IsOutgoing:  isOutgoing(true),
 		Ciphertext:  "YWJj",
 		Timestamp:   timestamp(1),

@@ -58,9 +58,6 @@ func (m batchMessage) validate(prefix string) error {
 	if m.ReplyToMessageID != nil {
 		errs = append(errs, validate.OptionalUUIDv7(prefix+".replyToMessageId", *m.ReplyToMessageID))
 	}
-	if m.IsForward == nil {
-		errs = append(errs, fmt.Errorf("%s.isForward: required", prefix))
-	}
 	if m.IsOutgoing == nil {
 		errs = append(errs, fmt.Errorf("%s.isOutgoing: required", prefix))
 	}
