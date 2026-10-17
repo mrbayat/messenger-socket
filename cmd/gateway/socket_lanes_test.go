@@ -17,7 +17,7 @@ import (
 func testSocketIOLanesConfig() config.SocketIOConfig {
 	return config.SocketIOConfig{Lanes: config.SocketLanesConfig{
 		Enabled:                true,
-		QueueCapacity:          64,
+		QueueCapacity:          100,
 		QueueCapacityOverrides: map[string]int{"default": 256},
 		EventTimeout:           20 * time.Second,
 	}}
@@ -86,7 +86,7 @@ func TestSocketLanes_BurstCheckLogsNoWarning(t *testing.T) {
 	got, err := provideSocketLanes(testSocketIOLanesConfig(), reg, registrars)
 	require.NoError(t, err)
 	assert.Empty(t, warnings)
-	assert.Equal(t, 64, got.Config.CapacityFor(lanes.Receipt))
+	assert.Equal(t, 100, got.Config.CapacityFor(lanes.Receipt))
 
 	small := testSocketIOLanesConfig()
 	small.Lanes.QueueCapacityOverrides = map[string]int{"default": 256, "receipt": 8}
@@ -109,7 +109,7 @@ func (r recordWarnings) WithGroup(string) slog.Handler      { return r }
 func TestSocketLanes_ConfigMapping(t *testing.T) {
 	got, err := provideSocketLanes(testSocketIOLanesConfig(), nil, nil)
 	require.NoError(t, err)
-	assert.Equal(t, 64, got.Config.CapacityFor(lanes.Chat))
+	assert.Equal(t, 100, got.Config.CapacityFor(lanes.Chat))
 	assert.Equal(t, 256, got.Config.CapacityFor(lanes.Default))
 	assert.Equal(t, 20*time.Second, got.Config.EventTimeout)
 	assert.Equal(t, lanes.AbandonReject, got.Config.AbandonLimitAction, "omitted on_abandon_limit means reject")

@@ -84,6 +84,6 @@ func (p UnpinChatMessagePayload) Validate() error {
 	return errors.Join(
 		validateChatID(p.ChatID),
 		validate.UUIDv7("messageId", p.MessageID),
-		validate.UUIDv7("receiverUserId", p.ReceiverUserID),
+		validate.OptionalUUIDv7("receiverUserId", p.ReceiverUserID),
 	)
 }

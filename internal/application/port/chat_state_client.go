@@ -31,7 +31,9 @@ type ChatStateClient interface {
 	// pinned is success, so a retry of the same arguments is safe.
 	PinChatMessage(ctx context.Context, chatID, messageID, senderUserID, receiverUserID string) error
 
-	// UnpinChatMessage removes that one message from both rows; other
-	// pins stay. A message that was not pinned is success.
+	// UnpinChatMessage removes that one message from the sender's row
+	// and, when receiverUserID is non-empty, the receiver's row too.
+	// Other pins stay. A message that was not pinned is success.
+	// receiverUserID may be empty.
 	UnpinChatMessage(ctx context.Context, chatID, messageID, senderUserID, receiverUserID string) error
 }

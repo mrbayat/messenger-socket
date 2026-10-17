@@ -106,7 +106,7 @@ func (t Table) LaneFor(event string) Lane {
 
 const (
 	// DefaultQueueCapacity is the per-lane capacity used when none is set.
-	DefaultQueueCapacity = 64
+	DefaultQueueCapacity = 100
 	// DefaultEventTimeout must stay above the sequential downstream
 	// deadlines of DIRECT_MESSAGE_SEND, block check (5s gRPC) + AppendBatch
 	// (10s gRPC) = 15s, plus headroom for middleware and scheduling.

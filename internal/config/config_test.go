@@ -161,7 +161,7 @@ func TestSocketLanesYAMLAndMapping(t *testing.T) {
 			t.Fatal(err)
 		}
 		l := inf.SocketIO.Lanes
-		if !l.Enabled || l.QueueCapacity != 64 || l.QueueCapacityOverrides["default"] != 256 ||
+		if !l.Enabled || l.QueueCapacity != 100 || l.QueueCapacityOverrides["default"] != 256 ||
 			l.EventTimeout != 20*time.Second || l.OverflowDisconnectAfter != 0 || l.OnAbandonLimit != "reject" || l.MaxPauseMultiplier != 3 {
 			t.Fatalf("%s lanes=%+v", env, l)
 		}

@@ -1,8 +1,8 @@
 // Package unpinchatmessage contains the Socket.IO event handler for
 // directchat:unpin:message. Structural twin of pinchatmessage:
 //
-//  1. Decodes {chatId, messageId, receiverUserId} → BAD_REQUEST on
-//     failure.
+//  1. Decodes {chatId, messageId, receiverUserId?} → BAD_REQUEST on
+//     failure. receiverUserId is optional.
 //
 //  2. Validates → BAD_REQUEST on failure (detail is observability-only).
 //
@@ -15,9 +15,10 @@
 //  5. ACKs the originating socket with directchat:unpin:message:ack
 //     {chatId, messageId}.
 //
-//  6. Fans out directchat:unpin:message {chatId, messageId, deviceId} to
-//     both participants via RouteToUsers. Best-effort; offline clients
-//     recover from IDENTIFY chatStates.pinnedMsgIds.
+//  6. Fans out directchat:unpin:message {chatId, messageId, deviceId} via
+//     RouteToUsers to the actor and, when receiverUserId is set, the
+//     receiver. Best-effort; offline clients recover from IDENTIFY
+//     chatStates.pinnedMsgIds.
 //
 // Handler-recovery contract: handle() returns nil for every HANDLED
 // outcome (success, validation rejection). Non-nil — a chat-state unpin
@@ -139,7 +140,11 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 			DeviceID:  session.DeviceID,
 		},
 	)
-	if err := h.dispatch.RouteToUsers(ctx, []string{session.UserID, payload.ReceiverUserID}, notify); err != nil {
+	targets := []string{session.UserID}
+	if payload.ReceiverUserID != "" {
+		targets = append(targets, payload.ReceiverUserID)
+	}
+	if err := h.dispatch.RouteToUsers(ctx, targets, notify); err != nil {
 		slog.Error("unpin-chat-message: fanout failed (best-effort; unpin is durable)",
 			"chat_id", payload.ChatID,
 			"message_id", payload.MessageID,

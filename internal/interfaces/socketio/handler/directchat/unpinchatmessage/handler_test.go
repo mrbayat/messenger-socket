@@ -62,6 +62,20 @@ func TestUnpinChatMessage_Success_UnpinsAcksAndFansOut(t *testing.T) {
 	}, fanout.Data)
 }
 
+func TestUnpinChatMessage_EmptyReceiver_FansOutOnlyToActor(t *testing.T) {
+	h, dispatch, states, _ := newTestHandler()
+
+	require.NoError(t, h.handle(context.Background(), testSocketID, []any{map[string]any{
+		"chatId":    testChatID,
+		"messageId": testMsgID,
+	}}))
+
+	require.Len(t, states.unpinCalls, 1)
+	assert.Empty(t, states.unpinCalls[0].receiverUserID)
+	require.Len(t, dispatch.usersCalls, 1)
+	assert.Equal(t, []string{testUserID}, dispatch.usersCalls[0].userIDs)
+}
+
 func TestUnpinChatMessage_InvalidPayload_BadRequestNoUnpin(t *testing.T) {
 	h, dispatch, states, errs := newTestHandler()
 

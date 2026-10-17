@@ -23,6 +23,9 @@ func validPayloadUnpinMessage() directmessage.UnpinChatMessagePayload {
 
 func TestUnpinChatMessage_Validate_Valid(t *testing.T) {
 	require.NoError(t, validPayloadUnpinMessage().Validate())
+	emptyReceiver := validPayloadUnpinMessage()
+	emptyReceiver.ReceiverUserID = ""
+	require.NoError(t, emptyReceiver.Validate(), "receiverUserId is optional")
 }
 
 func TestUnpinChatMessage_Validate_Invalid(t *testing.T) {
@@ -39,7 +42,6 @@ func TestUnpinChatMessage_Validate_Invalid(t *testing.T) {
 		},
 		{"empty messageId", func(p *directmessage.UnpinChatMessagePayload) { p.MessageID = "" }, []string{"messageId: required"}},
 		{"invalid messageId", func(p *directmessage.UnpinChatMessagePayload) { p.MessageID = "not-uuid" }, []string{"messageId: must be a valid uuidv7"}},
-		{"empty receiverUserId", func(p *directmessage.UnpinChatMessagePayload) { p.ReceiverUserID = "" }, []string{"receiverUserId: required"}},
 		{"invalid receiverUserId", func(p *directmessage.UnpinChatMessagePayload) { p.ReceiverUserID = "bad" }, []string{"receiverUserId: must be a valid uuidv7"}},
 	}
 

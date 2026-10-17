@@ -69,7 +69,7 @@ socketio:
   # false restores the library's original unordered dispatch.
   lanes:
     enabled: true
-    queue_capacity: 64
+    queue_capacity: 100
     queue_capacity_overrides:
       default: 256
     event_timeout: 20s

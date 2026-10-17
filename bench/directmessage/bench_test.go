@@ -677,7 +677,7 @@ func TestDirectMessageMatrix(t *testing.T) {
 		maxPauseMult = n
 	}
 	// Production defaults (config/*.yaml): 64 per lane, default lane 256.
-	laneConf := lanes.Config{QueueCapacity: 64, CapacityOverrides: map[lanes.Lane]int{lanes.Default: 256},
+	laneConf := lanes.Config{QueueCapacity: 100, CapacityOverrides: map[lanes.Lane]int{lanes.Default: 256},
 		EventTimeout: eventTimeout, AbandonLimitAction: action, MaxPauseMultiplier: maxPauseMult}
 	var sockets, rates []int
 	var latencies []time.Duration
@@ -922,7 +922,7 @@ func TestReceiptLaneScenarios(t *testing.T) {
 		runs = n
 	}
 	// Production defaults (config/*.yaml): 64 per lane, default lane 256.
-	laneConf := lanes.Config{QueueCapacity: 64, CapacityOverrides: map[lanes.Lane]int{lanes.Default: 256},
+	laneConf := lanes.Config{QueueCapacity: 100, CapacityOverrides: map[lanes.Lane]int{lanes.Default: 256},
 		EventTimeout: lanes.DefaultEventTimeout, MaxPauseMultiplier: lanes.DefaultMaxPauseMultiplier}
 	scenarios := []receiptScenario{
 		{name: "A", sendLatency: 10 * time.Millisecond, seenLatency: 10 * time.Millisecond},
@@ -962,7 +962,7 @@ func TestIdleLaneSetHeap(t *testing.T) {
 		t.Skip("set LANES_BENCH=1 to measure idle lane heap")
 	}
 	const n = 100_000
-	cfg := lanes.Config{QueueCapacity: 64, CapacityOverrides: map[lanes.Lane]int{lanes.Default: 256},
+	cfg := lanes.Config{QueueCapacity: 100, CapacityOverrides: map[lanes.Lane]int{lanes.Default: 256},
 		EventTimeout: lanes.DefaultEventTimeout}
 	sets := make([]*lanes.Set, n)
 	runtime.GC()

@@ -1,8 +1,9 @@
 package directmessage
 
 // UnpinChatMessagePayload is the inbound DTO for directchat:unpin:message.
-// Same shape as PinChatMessagePayload: ChatID and MessageID identify
-// which pin to remove; ReceiverUserID is the other participant. The
+// ChatID and MessageID identify which pin to remove. ReceiverUserID is
+// optional: when set it is the other participant and both users are
+// notified; when empty only the actor's sessions are notified. The
 // authenticated session user is the actor (senderUserId on the
 // chat-state RPC).
 type UnpinChatMessagePayload struct {

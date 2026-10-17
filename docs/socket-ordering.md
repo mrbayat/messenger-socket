@@ -575,7 +575,7 @@ table, except that the two direct-chat receipts moved from `chat` to
 | Key | Default | Notes |
 |---|---|---|
 | `enabled` | `true` (when omitted) | `false` → `provideSocketLanes` returns nil → the original upstream dispatch, unchanged. |
-| `queue_capacity` | `64` | Per lane, per socket. Must not be negative. |
+| `queue_capacity` | `100` | Per lane, per socket. Must not be negative. |
 | `queue_capacity_overrides` | `{default: 256}` in YAML | Keys must be lane names (an unknown key fails startup). Values must be > 0. |
 | `event_timeout` | `20s` (`lanes.DefaultEventTimeout`, also set in all three YAML files) | Must not be negative. See the reasoning below. |
 | `overflow_disconnect_after` | `0` (off) | Disconnect after N consecutive overflows on a socket. Rejections caused by the abandon limit do not count. |
@@ -1783,7 +1783,7 @@ run first.
   in one burst, which still fits 64 (4 slots spare). The burst check is per
   event, so it does not show this sum. The §26.6 benchmark used seen ACKs
   only (a burst of 30).
-- The `receipt` lane uses the default `queue_capacity: 64`
+- The `receipt` lane uses the default `queue_capacity: 100`
   (`config/*.yaml:64`); only `default` has an override (`:65-66`). 30 ≤ 64,
   so the burst check (`providers.go:547-563`) logs no warning, and no
   config change is needed. `queue_capacity_overrides.receipt` is accepted

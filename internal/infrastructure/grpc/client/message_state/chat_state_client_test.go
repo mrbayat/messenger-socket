@@ -246,6 +246,15 @@ func TestUnpinChatMessage_MapsRequest(t *testing.T) {
 	assert.Equal(t, "receiver", stub.gotUnpin.GetReceiverUserId())
 }
 
+func TestUnpinChatMessage_EmptyReceiverAllowed(t *testing.T) {
+	stub := &fakeChatStateStub{}
+	c := newChatStateTestClient(stub)
+
+	require.NoError(t, c.UnpinChatMessage(context.Background(), "c1", "m1", "sender", ""))
+	assert.Equal(t, 1, stub.calls)
+	assert.Empty(t, stub.gotUnpin.GetReceiverUserId())
+}
+
 func TestChatStateClient_InvalidInputFailsWithoutCallingStub(t *testing.T) {
 	cases := []struct {
 		name string
@@ -293,9 +302,6 @@ func TestChatStateClient_InvalidInputFailsWithoutCallingStub(t *testing.T) {
 		}},
 		{"UnpinChatMessage empty senderUserID", func(c *ChatStateClient) error {
 			return c.UnpinChatMessage(context.Background(), "c1", "m1", "", "r")
-		}},
-		{"UnpinChatMessage empty receiverUserID", func(c *ChatStateClient) error {
-			return c.UnpinChatMessage(context.Background(), "c1", "m1", "s", "")
 		}},
 	}
 	for _, tc := range cases {

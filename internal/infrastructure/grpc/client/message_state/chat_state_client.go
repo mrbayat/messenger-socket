@@ -168,9 +168,7 @@ func (c *ChatStateClient) UnpinChatMessage(ctx context.Context, chatID, messageI
 	if senderUserID == "" {
 		return fmt.Errorf("%w: UnpinChatMessage: senderUserID is required", port.ErrGRPCInvalidArgument)
 	}
-	if receiverUserID == "" {
-		return fmt.Errorf("%w: UnpinChatMessage: receiverUserID is required", port.ErrGRPCInvalidArgument)
-	}
+	// receiverUserID may be empty: unpin is still applied for the sender.
 
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
