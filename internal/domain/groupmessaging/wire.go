@@ -24,11 +24,14 @@ func (p *GetFencePayload) Validate() error {
 }
 
 // GetFenceAckData is the success data for group:fence:ack.
-// ParticipantHash is lowercase hex (no 0x); UserIDs is never null.
+// ParticipantHash and DeviceHash are lowercase hex (no 0x);
+// UserIDs is never null. DeviceHash is always present (empty string
+// only if CurrentDeviceHash is nil/empty — not omitempty).
 type GetFenceAckData struct {
 	GroupID         string   `json:"groupId"`
 	Epoch           int32    `json:"epoch"`
 	ParticipantHash string   `json:"participantHash"`
+	DeviceHash      string   `json:"deviceHash"`
 	UserIDs         []string `json:"userIds"`
 }
 
@@ -38,7 +41,7 @@ type GroupRef struct {
 }
 
 // ToGetFenceAckData maps a RosterFence onto the socket ack shape.
-// ParticipantHash is lowercase hex; nil UserIDs become [].
+// ParticipantHash and DeviceHash are lowercase hex; nil UserIDs become [].
 func ToGetFenceAckData(groupID string, fence RosterFence) GetFenceAckData {
 	userIDs := fence.UserIDs
 	if userIDs == nil {
@@ -48,6 +51,7 @@ func ToGetFenceAckData(groupID string, fence RosterFence) GetFenceAckData {
 		GroupID:         groupID,
 		Epoch:           fence.CurrentEpoch,
 		ParticipantHash: hex.EncodeToString(fence.CurrentParticipantHash),
+		DeviceHash:      hex.EncodeToString(fence.CurrentDeviceHash),
 		UserIDs:         userIDs,
 	}
 }
@@ -84,11 +88,13 @@ type SendAckData struct {
 }
 
 // SendFenceMismatchData is the success data for group:fence:mismatch.
+// DeviceHash follows the same hex rules as GetFenceAckData.
 type SendFenceMismatchData struct {
 	GroupID         string   `json:"groupId"`
 	ClientMessageID string   `json:"clientMessageId"`
 	Epoch           int32    `json:"epoch"`
 	ParticipantHash string   `json:"participantHash"`
+	DeviceHash      string   `json:"deviceHash"`
 	UserIDs         []string `json:"userIds"`
 }
 
@@ -276,6 +282,7 @@ func (p *SendPayload) Envelopes() []DeviceEnvelope {
 }
 
 // ToSendFenceMismatchData maps a RosterFence onto group:fence:mismatch.
+// Fence fields come from ToGetFenceAckData so ack and mismatch cannot drift.
 func ToSendFenceMismatchData(groupID, clientMessageID string, fence RosterFence) SendFenceMismatchData {
 	ack := ToGetFenceAckData(groupID, fence)
 	return SendFenceMismatchData{
@@ -283,6 +290,7 @@ func ToSendFenceMismatchData(groupID, clientMessageID string, fence RosterFence)
 		ClientMessageID: clientMessageID,
 		Epoch:           ack.Epoch,
 		ParticipantHash: ack.ParticipantHash,
+		DeviceHash:      ack.DeviceHash,
 		UserIDs:         ack.UserIDs,
 	}
 }

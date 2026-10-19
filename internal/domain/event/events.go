@@ -874,14 +874,16 @@ const (
 // group:state:changed / call:notfound — not SCREAMING_SNAKE.
 const (
 	// GetGroupFence is the client → server member read of the GMS
-	// roster fence (epoch + participant_hash + active userIds) so
-	// the client can build the next send. Identity comes from the
-	// session; GMS enforces membership via user_id in the gRPC body.
+	// roster fence (epoch + participant hash + device hash + active
+	// userIds) so the client can build the next send. It is not the
+	// device list. Identity comes from the session; GMS enforces
+	// membership via user_id in the gRPC body.
 	GetGroupFence = "group:fence"
 
 	// GetGroupFenceAck is the server → originating-socket-only
 	// acknowledgement. Data shape:
-	// {"groupId","epoch","participantHash"(lowercase hex),"userIds"}.
+	// {"groupId","epoch","participantHash"(lowercase hex),
+	// "deviceHash"(lowercase hex),"userIds"}.
 	GetGroupFenceAck = "group:fence:ack"
 
 	// GroupNotFound is the enumeration-safe miss (unknown group OR
@@ -905,9 +907,11 @@ const (
 	// GroupFenceMismatch is the server → originating-socket reply when
 	// GMS rejects a write because the client's fence is stale, the
 	// participant hash does not match, or the group is gone. Status
-	// is success. Data is the current fence (hex hash + userIds +
-	// epoch) plus clientMessageId. Client must replace its cached
-	// fence; it must not treat this as group:notfound.
+	// is success. Data is the current fence (hex participantHash +
+	// hex deviceHash + userIds + epoch) plus clientMessageId. Client
+	// must replace its cached fence including deviceHash; gone is
+	// empty userIds, not an empty device hash. It must not treat this
+	// as group:notfound.
 	GroupFenceMismatch = "group:fence:mismatch"
 
 	// GetSenderKeys is the client → server batch of point lookups for

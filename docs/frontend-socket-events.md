@@ -294,7 +294,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `GET_USER_DEVICES` | `{ userId }` (not self) | `GET_USER_DEVICES_ACK` `{ devices[] }` |
 | `GET_MY_FULL_DEVICES` | none | `GET_MY_FULL_DEVICES_ACK` `{ devices[] }` (mobile only) |
 | `DEVICE_SYNC_NEXT` | `{ lastDeviceEventSeq }` | `DEVICE_EVENT_BATCH` |
-| `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash, userIds[] }`; miss → `group:notfound` `{ groupId }` (status success) |
+| `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash, deviceHash, userIds[] }`; miss → `group:notfound` `{ groupId }` (status success) |
 | `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:send:message:ack`; miss → `group:notfound`; fence reject → `group:fence:mismatch` |
 | `group:keys:get` | `{ queries[{groupId, senderDeviceId, epoch}] }` | `group:keys:get:ack` `{ keys[] }` (hits only; empty `[]` ok) |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
@@ -960,12 +960,15 @@ Blocking may also push a `user:presence:update` for the other party
 
 ### `group:fence` (client → server)
 
-Call this **before** any group send so you have the current `epoch` and
-`participantHash`. Identity is the session; send only `{ groupId }`
-(the gateway forwards session `userId` to group-messaging).
+Call this **before** any group send so you have the current `epoch`,
+`participantHash`, and `deviceHash`. Identity is the session; send only
+`{ groupId }` (the gateway forwards session `userId` to group-messaging).
 
-- On `group:fence:ack`, cache `epoch` + `participantHash` (64-char
-  lowercase hex) for the next send. `userIds` is never null.
+- On `group:fence:ack`, cache `epoch` + `participantHash` + `deviceHash`
+  (both hashes are 64-char lowercase hex) for the next send. `userIds`
+  is never null. If `deviceHash` equals the cached value, the device set
+  did not change — do not poll a device list (that list RPC is not on
+  this gateway yet).
 - On `group:notfound` `{ groupId }` (`status: "success"`), do **not**
   retry the same id as if you were a member — the group is missing or
   you are not an active member. Same envelope family as `call:notfound`.
@@ -973,12 +976,14 @@ Call this **before** any group send so you have the current `epoch` and
 ### `group:send:message` (client → server)
 
 Persist one ciphertext into group-messaging. Call `group:fence` first;
-send with the cached `epoch` + hex `participantHash`. Ciphertext and
-`skdm` are **standard base64**; the hash stays hex.
+send with the cached `epoch` + hex `participantHash` only (do **not**
+send `deviceHash` on this event). Ciphertext and `skdm` are **standard
+base64**; the hash stays hex.
 
 - On `group:send:message:ack`, keep `messageId` / `sentAtMs`.
 - On `group:fence:mismatch`, replace the cached fence from the payload
-  and retry send (unless `userIds` is empty — group gone).
+  **including** `deviceHash`, then retry send (unless `userIds` is empty
+  — group gone).
 - On `group:notfound`, do not retry as a member.
 - Resend uses the same `clientMessageId` (GMS idempotency).
 - Do **not** expect other members to receive a live event yet.

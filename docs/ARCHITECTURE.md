@@ -201,8 +201,8 @@ All 48 registered events. "Self" = the authenticated session; identity is never 
 #### Group reads / writes
 | Event | Input | Output |
 |---|---|---|
-| `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash (lowercase hex), userIds[] }`; miss → `group:notfound` `{ groupId }` (status success; unknown group / non-member). Session `userId` is sent in the gRPC body; GMS enforces active membership. |
-| `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash (hex), ciphertext (base64), distributions?[{recipientUserId, recipientDeviceId, skdm (base64)}] }` | `group:send:message:ack` `{ groupId, messageId, clientMessageId, sentAtMs, epoch }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` (current fence + `clientMessageId`). Session `userId` + `deviceId` only. **No live member delivery yet.** |
+| `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash (lowercase hex), deviceHash (lowercase hex), userIds[] }`; miss → `group:notfound` `{ groupId }` (status success; unknown group / non-member). Session `userId` is sent in the gRPC body; GMS enforces active membership. |
+| `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash (hex), ciphertext (base64), distributions?[{recipientUserId, recipientDeviceId, skdm (base64)}] }` | `group:send:message:ack` `{ groupId, messageId, clientMessageId, sentAtMs, epoch }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` (current fence including `deviceHash` + `clientMessageId`). Session `userId` + `deviceId` only. **No live member delivery yet.** |
 | `group:keys:get` | `{ queries[1..64]{groupId, senderDeviceId, epoch} }` | `group:keys:get:ack` `{ keys[{groupId, senderDeviceId, epoch, senderUserId, skdm (base64)}] }`. Hits only (omit miss); `keys` never null. Session recipient identity. No membership/fence check. Put / edit / delete not exposed. |
 
 #### Chat

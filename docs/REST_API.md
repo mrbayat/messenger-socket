@@ -343,10 +343,11 @@ Member read of the group-messaging-service roster fence so the client can build 
     "groupId": "<uuidv7>",
     "epoch": 1,
     "participantHash": "<64-char lowercase hex>",
+    "deviceHash": "<64-char lowercase hex>",
     "userIds": ["<uuidv7>", "..."]
   }
   ```
-  `userIds` is never `null` (empty → `[]`). `participantHash` is lowercase hex, no `0x`.
+  `userIds` is never `null` (empty → `[]`). `participantHash` and `deviceHash` are lowercase hex, no `0x`; both keys are always present. `deviceHash` is **not** the device list — it is a cheap invalidation digest of active device IDs.
 - **Miss:** `group:notfound` `{ "groupId" }` with **status success**, when the group has no `group_state` (`GROUP_NOT_FOUND`) or the caller is not an active member (`NOT_GROUP_MEMBER`). Same envelope family as `call:notfound` — the two cases are indistinguishable on the wire.
 - **Errors:** undecodable / invalid `groupId` → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
 
@@ -383,7 +384,7 @@ Persist one group ciphertext into group-messaging-service. Identity is the sessi
   ```
   Idempotent: same `(groupId, session device, clientMessageId)` returns the stored `messageId`.
 - **Miss:** `group:notfound` `{ "groupId" }` status success — GMS `GROUP_NOT_FOUND` (no `group_state`). Same as fence miss.
-- **Fence mismatch:** `group:fence:mismatch` status success — `STALE_EPOCH` / `PARTICIPANT_MISMATCH` / `GROUP_GONE`. Payload is the current fence (hex `participantHash`, `userIds`, `epoch`) plus `clientMessageId`. Client replaces its cached fence. Empty hash + empty `userIds` means the group is gone.
+- **Fence mismatch:** `group:fence:mismatch` status success — `STALE_EPOCH` / `PARTICIPANT_MISMATCH` / `GROUP_GONE`. Payload is the current fence (hex `participantHash`, hex `deviceHash`, `userIds`, `epoch`) plus `clientMessageId`. Client replaces its cached fence. Empty participant hash + empty `userIds` means the group is gone (do not use empty `deviceHash` for gone).
 - **Errors:** undecodable / invalid fields → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
 - **Not delivered:** other members, other sender devices, DeviceEventStore, Kafka.
 
@@ -721,7 +722,7 @@ How replay works:
 | Socket.IO events | Bootstrap sync failure | `sync:error` `{code}` or `sync:device:bootstrap:cancelled` `{sessionId}` |
 | Socket.IO events | Call not accessible | `call:notfound` `{callRoomId}` |
 | Socket.IO events | Group miss (unknown / non-member / no `group_state`) | `group:notfound` `{groupId}` (status `success`; reply to caller, not fan-out) |
-| Socket.IO events | Group write fence mismatch / gone | `group:fence:mismatch` `{groupId, clientMessageId, epoch, participantHash, userIds}` (status `success`; reply to caller, not fan-out) |
+| Socket.IO events | Group write fence mismatch / gone | `group:fence:mismatch` `{groupId, clientMessageId, epoch, participantHash, deviceHash, userIds}` (status `success`; reply to caller, not fan-out) |
 | Socket.IO events | Rate limited | Raw event `rate_limit_exceeded` `{event, limited_by, retry_after}`; ack `{error:"rate_limited", retry_after}` |
 | Socket.IO events | Lane overflow | ack `{error:"overloaded", retry_after:1}` |
 | Socket.IO events | Invalid session during an event | Silent disconnect |
