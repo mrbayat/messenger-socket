@@ -91,6 +91,7 @@ import (
 	chattypingstartuc "socket-gateway-service/internal/application/usecase/chattypingstart"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
+	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
@@ -140,6 +141,7 @@ import (
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
+	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
@@ -445,6 +447,12 @@ var handlersSet = wire.NewSet(
 	sendgroupmessageuc.NewService,
 	wire.Bind(new(sendgroupmessageuc.UseCase), new(*sendgroupmessageuc.Service)),
 	sendgroupmessagehandler.NewHandler,
+
+	// group:keys:get — batch SKDM lookup for the session device.
+	// Hits only; miss omitted from keys (not group:notfound).
+	getsenderkeysuc.NewService,
+	wire.Bind(new(getsenderkeysuc.UseCase), new(*getsenderkeysuc.Service)),
+	getsenderkeyshandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

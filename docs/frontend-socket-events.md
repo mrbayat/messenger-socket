@@ -296,6 +296,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `DEVICE_SYNC_NEXT` | `{ lastDeviceEventSeq }` | `DEVICE_EVENT_BATCH` |
 | `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash, userIds[] }`; miss → `group:notfound` `{ groupId }` (status success) |
 | `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:send:message:ack`; miss → `group:notfound`; fence reject → `group:fence:mismatch` |
+| `group:keys:get` | `{ queries[{groupId, senderDeviceId, epoch}] }` | `group:keys:get:ack` `{ keys[] }` (hits only; empty `[]` ok) |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
 | `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
 | `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
@@ -981,7 +982,19 @@ send with the cached `epoch` + hex `participantHash`. Ciphertext and
 - On `group:notfound`, do not retry as a member.
 - Resend uses the same `clientMessageId` (GMS idempotency).
 - Do **not** expect other members to receive a live event yet.
-  Keys / edit / delete are not on this gateway yet.
+  Put / edit / delete are not on this gateway yet.
+
+### `group:keys:get` (client → server)
+
+Call when you have ciphertext for `(groupId, senderDeviceId, epoch)`
+but no local sender chain. Identity is the session; send only
+`queries` (1..64). `skdm` on the ack is **standard base64**.
+
+- If a query is missing from `keys`, there is no row for **this
+  device** (offline at send, new device, or never distributed). Do
+  **not** retry as `group:notfound`.
+- Empty `keys: []` is a normal success.
+- Put / live member delivery / edit / delete still not on this gateway.
 
 ### `group:state:changed` (server → you)
 
@@ -1071,7 +1084,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `CHAT_JOIN`, `CHAT_LEAVE`, `CHAT_TYPING_START`, `CHAT_TYPING_END`,  
 `user:presence:update`, `user:presence:contacts`,  
 `GET_MY_DEVICES`, `GET_USER_DEVICES`, `GET_MY_FULL_DEVICES`,  
-`DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`,  
+`DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`, `group:keys:get`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  

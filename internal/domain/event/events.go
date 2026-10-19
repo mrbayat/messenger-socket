@@ -909,6 +909,16 @@ const (
 	// epoch) plus clientMessageId. Client must replace its cached
 	// fence; it must not treat this as group:notfound.
 	GroupFenceMismatch = "group:fence:mismatch"
+
+	// GetSenderKeys is the client → server batch of point lookups for
+	// SKDM rows stored under the session device. Hits only; a miss is
+	// omitted, not group:notfound.
+	GetSenderKeys = "group:keys:get"
+
+	// GetSenderKeysAck is the server → originating-socket-only
+	// acknowledgement. Data: {"keys":[{groupId,senderDeviceId,epoch,
+	// senderUserId,skdm(base64)}]}. keys is never null.
+	GetSenderKeysAck = "group:keys:get:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

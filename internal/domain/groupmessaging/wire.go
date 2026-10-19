@@ -96,7 +96,96 @@ const (
 	participantHashLen = 32
 	maxClientMessageID = 128
 	maxDistributions   = 64
+	minKeyQueries      = 1
+	maxKeyQueries      = 64
 )
+
+// GetKeysPayload is the inbound JSON for group:keys:get.
+// Identity is never taken from the payload — only queries.
+type GetKeysPayload struct {
+	Queries []GetKeysQuery `json:"queries"`
+}
+
+// GetKeysQuery is one point lookup in a keys batch.
+type GetKeysQuery struct {
+	GroupID        string `json:"groupId"`
+	SenderDeviceID string `json:"senderDeviceId"`
+	Epoch          int32  `json:"epoch"`
+}
+
+// GetKeysAckData is the success data for group:keys:get:ack.
+// Keys is never null.
+type GetKeysAckData struct {
+	Keys []GetKeysAckItem `json:"keys"`
+}
+
+// GetKeysAckItem is one SKDM hit on the wire (skdm = standard base64).
+type GetKeysAckItem struct {
+	GroupID        string `json:"groupId"`
+	SenderDeviceID string `json:"senderDeviceId"`
+	Epoch          int32  `json:"epoch"`
+	SenderUserID   string `json:"senderUserId"`
+	SKDM           string `json:"skdm"`
+}
+
+// Validate checks queries bounds and each query's UUIDv7 + epoch.
+// Trimmed ids are written back onto the slice.
+func (p *GetKeysPayload) Validate() error {
+	if p.Queries == nil || len(p.Queries) < minKeyQueries || len(p.Queries) > maxKeyQueries {
+		n := 0
+		if p.Queries != nil {
+			n = len(p.Queries)
+		}
+		return fmt.Errorf("queries: length must be %d..%d (got %d)", minKeyQueries, maxKeyQueries, n)
+	}
+	for i := range p.Queries {
+		q := &p.Queries[i]
+		q.GroupID = strings.TrimSpace(q.GroupID)
+		q.SenderDeviceID = strings.TrimSpace(q.SenderDeviceID)
+		if err := validate.UUIDv7(fmt.Sprintf("queries[%d].groupId", i), q.GroupID); err != nil {
+			return err
+		}
+		if err := validate.UUIDv7(fmt.Sprintf("queries[%d].senderDeviceId", i), q.SenderDeviceID); err != nil {
+			return err
+		}
+		if q.Epoch < 1 {
+			return fmt.Errorf("queries[%d].epoch: must be >= 1", i)
+		}
+	}
+	return nil
+}
+
+// ToSenderKeyQueries maps the validated payload to domain queries.
+func (p *GetKeysPayload) ToSenderKeyQueries() []SenderKeyQuery {
+	out := make([]SenderKeyQuery, 0, len(p.Queries))
+	for _, q := range p.Queries {
+		out = append(out, SenderKeyQuery{
+			GroupID:        q.GroupID,
+			SenderDeviceID: q.SenderDeviceID,
+			Epoch:          q.Epoch,
+		})
+	}
+	return out
+}
+
+// ToGetKeysAckData maps GMS hits onto the socket ack shape.
+// records == nil → Keys: []. SKDM is standard base64.
+func ToGetKeysAckData(records []SenderKeyRecord) GetKeysAckData {
+	if records == nil {
+		return GetKeysAckData{Keys: []GetKeysAckItem{}}
+	}
+	keys := make([]GetKeysAckItem, 0, len(records))
+	for _, r := range records {
+		keys = append(keys, GetKeysAckItem{
+			GroupID:        r.GroupID,
+			SenderDeviceID: r.SenderDeviceID,
+			Epoch:          r.Epoch,
+			SenderUserID:   r.SenderUserID,
+			SKDM:           base64.StdEncoding.EncodeToString(r.SKDM),
+		})
+	}
+	return GetKeysAckData{Keys: keys}
+}
 
 // Validate trims string fields, checks bounds, and decodes hex/base64
 // into hash / ciphertext / envelopes for the use case. On failure it
