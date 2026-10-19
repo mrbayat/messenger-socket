@@ -113,11 +113,37 @@ type EditResponse struct {
 	TargetMessageID string
 }
 
-// RosterFence is the current group roster fence (GetGroupFence success
-// body, and FailedPrecondition detail on fence mismatch).
-// UserIDs is never nil — an empty answer is an empty slice.
+// RosterFence is the current group roster fence (GetGroupFence /
+// RegisterGroupDevice success body, and FailedPrecondition detail on
+// fence mismatch). UserIDs is never nil — an empty answer is an empty
+// slice.
+//
+// CurrentDeviceHash is the 32-byte DeviceSetHash of current
+// group_devices IDs, computed on GMS read. An empty device set is
+// still 32 bytes (sha256 of empty input), not a stored counter.
 type RosterFence struct {
 	CurrentEpoch           int32
 	CurrentParticipantHash []byte
 	UserIDs                []string
+	CurrentDeviceHash      []byte
+}
+
+// RegisterDeviceRequest is the domain input for RegisterGroupDevice.
+type RegisterDeviceRequest struct {
+	GroupID  string
+	UserID   string
+	DeviceID string
+}
+
+// GroupDevice is one registered device in a group (GetGroupDevices).
+type GroupDevice struct {
+	UserID   string
+	DeviceID string
+}
+
+// GetGroupDevicesResult is the domain output of GetGroupDevices.
+// Devices is never nil — an empty answer is an empty slice.
+type GetGroupDevicesResult struct {
+	Devices           []GroupDevice
+	CurrentDeviceHash []byte
 }

@@ -30,12 +30,14 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	GroupMessaging_SendGroupMessage_FullMethodName   = "/groupmessaging.v1.GroupMessaging/SendGroupMessage"
-	GroupMessaging_GetSenderKeys_FullMethodName      = "/groupmessaging.v1.GroupMessaging/GetSenderKeys"
-	GroupMessaging_GetGroupFence_FullMethodName      = "/groupmessaging.v1.GroupMessaging/GetGroupFence"
-	GroupMessaging_PutSenderKeys_FullMethodName      = "/groupmessaging.v1.GroupMessaging/PutSenderKeys"
-	GroupMessaging_DeleteGroupMessage_FullMethodName = "/groupmessaging.v1.GroupMessaging/DeleteGroupMessage"
-	GroupMessaging_EditGroupMessage_FullMethodName   = "/groupmessaging.v1.GroupMessaging/EditGroupMessage"
+	GroupMessaging_SendGroupMessage_FullMethodName    = "/groupmessaging.v1.GroupMessaging/SendGroupMessage"
+	GroupMessaging_GetSenderKeys_FullMethodName       = "/groupmessaging.v1.GroupMessaging/GetSenderKeys"
+	GroupMessaging_GetGroupFence_FullMethodName       = "/groupmessaging.v1.GroupMessaging/GetGroupFence"
+	GroupMessaging_PutSenderKeys_FullMethodName       = "/groupmessaging.v1.GroupMessaging/PutSenderKeys"
+	GroupMessaging_DeleteGroupMessage_FullMethodName  = "/groupmessaging.v1.GroupMessaging/DeleteGroupMessage"
+	GroupMessaging_EditGroupMessage_FullMethodName    = "/groupmessaging.v1.GroupMessaging/EditGroupMessage"
+	GroupMessaging_RegisterGroupDevice_FullMethodName = "/groupmessaging.v1.GroupMessaging/RegisterGroupDevice"
+	GroupMessaging_GetGroupDevices_FullMethodName     = "/groupmessaging.v1.GroupMessaging/GetGroupDevices"
 )
 
 // GroupMessagingClient is the client API for GroupMessaging service.
@@ -48,6 +50,8 @@ type GroupMessagingClient interface {
 	PutSenderKeys(ctx context.Context, in *PutSenderKeysRequest, opts ...grpc.CallOption) (*PutSenderKeysResponse, error)
 	DeleteGroupMessage(ctx context.Context, in *DeleteGroupMessageRequest, opts ...grpc.CallOption) (*DeleteGroupMessageResponse, error)
 	EditGroupMessage(ctx context.Context, in *EditGroupMessageRequest, opts ...grpc.CallOption) (*EditGroupMessageResponse, error)
+	RegisterGroupDevice(ctx context.Context, in *RegisterGroupDeviceRequest, opts ...grpc.CallOption) (*RosterFence, error)
+	GetGroupDevices(ctx context.Context, in *GetGroupDevicesRequest, opts ...grpc.CallOption) (*GetGroupDevicesResponse, error)
 }
 
 type groupMessagingClient struct {
@@ -118,6 +122,26 @@ func (c *groupMessagingClient) EditGroupMessage(ctx context.Context, in *EditGro
 	return out, nil
 }
 
+func (c *groupMessagingClient) RegisterGroupDevice(ctx context.Context, in *RegisterGroupDeviceRequest, opts ...grpc.CallOption) (*RosterFence, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RosterFence)
+	err := c.cc.Invoke(ctx, GroupMessaging_RegisterGroupDevice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *groupMessagingClient) GetGroupDevices(ctx context.Context, in *GetGroupDevicesRequest, opts ...grpc.CallOption) (*GetGroupDevicesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetGroupDevicesResponse)
+	err := c.cc.Invoke(ctx, GroupMessaging_GetGroupDevices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GroupMessagingServer is the server API for GroupMessaging service.
 // All implementations must embed UnimplementedGroupMessagingServer
 // for forward compatibility.
@@ -128,6 +152,8 @@ type GroupMessagingServer interface {
 	PutSenderKeys(context.Context, *PutSenderKeysRequest) (*PutSenderKeysResponse, error)
 	DeleteGroupMessage(context.Context, *DeleteGroupMessageRequest) (*DeleteGroupMessageResponse, error)
 	EditGroupMessage(context.Context, *EditGroupMessageRequest) (*EditGroupMessageResponse, error)
+	RegisterGroupDevice(context.Context, *RegisterGroupDeviceRequest) (*RosterFence, error)
+	GetGroupDevices(context.Context, *GetGroupDevicesRequest) (*GetGroupDevicesResponse, error)
 	mustEmbedUnimplementedGroupMessagingServer()
 }
 
@@ -155,6 +181,12 @@ func (UnimplementedGroupMessagingServer) DeleteGroupMessage(context.Context, *De
 }
 func (UnimplementedGroupMessagingServer) EditGroupMessage(context.Context, *EditGroupMessageRequest) (*EditGroupMessageResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method EditGroupMessage not implemented")
+}
+func (UnimplementedGroupMessagingServer) RegisterGroupDevice(context.Context, *RegisterGroupDeviceRequest) (*RosterFence, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method RegisterGroupDevice not implemented")
+}
+func (UnimplementedGroupMessagingServer) GetGroupDevices(context.Context, *GetGroupDevicesRequest) (*GetGroupDevicesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetGroupDevices not implemented")
 }
 func (UnimplementedGroupMessagingServer) mustEmbedUnimplementedGroupMessagingServer() {}
 func (UnimplementedGroupMessagingServer) testEmbeddedByValue()                        {}
@@ -285,6 +317,42 @@ func _GroupMessaging_EditGroupMessage_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GroupMessaging_RegisterGroupDevice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RegisterGroupDeviceRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GroupMessagingServer).RegisterGroupDevice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GroupMessaging_RegisterGroupDevice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GroupMessagingServer).RegisterGroupDevice(ctx, req.(*RegisterGroupDeviceRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GroupMessaging_GetGroupDevices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetGroupDevicesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GroupMessagingServer).GetGroupDevices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GroupMessaging_GetGroupDevices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GroupMessagingServer).GetGroupDevices(ctx, req.(*GetGroupDevicesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // GroupMessaging_ServiceDesc is the grpc.ServiceDesc for GroupMessaging service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -315,6 +383,14 @@ var GroupMessaging_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "EditGroupMessage",
 			Handler:    _GroupMessaging_EditGroupMessage_Handler,
+		},
+		{
+			MethodName: "RegisterGroupDevice",
+			Handler:    _GroupMessaging_RegisterGroupDevice_Handler,
+		},
+		{
+			MethodName: "GetGroupDevices",
+			Handler:    _GroupMessaging_GetGroupDevices_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

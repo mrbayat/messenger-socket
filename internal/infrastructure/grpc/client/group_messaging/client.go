@@ -18,10 +18,9 @@
 // Structural sibling of internal/infrastructure/grpc/client/
 // user_device_cache — same shape, different proto.
 //
-// NO CONSUMERS: this client is registered in DI but is referenced
-// by zero call sites in handlers / services / lifecycle hooks.
-// Future phases will introduce consumers; today this is reusable
-// infrastructure only.
+// Consumers: getgroupfence, sendgroupmessage, and getsenderkeys use
+// GetGroupFence / SendGroupMessage / GetSenderKeys. RegisterGroupDevice
+// and GetGroupDevices have no callers this phase.
 package groupmessagingclient
 
 import (
@@ -289,6 +288,71 @@ func (c *Client) EditGroupMessage(ctx context.Context, req groupmessaging.EditRe
 	}, nil
 }
 
+// RegisterGroupDevice implements port.GroupMessagingClient.
+// Upsert; success body is the current RosterFence (does not bump epoch).
+func (c *Client) RegisterGroupDevice(ctx context.Context, req groupmessaging.RegisterDeviceRequest) (groupmessaging.RosterFence, error) {
+	if req.GroupID == "" {
+		return groupmessaging.RosterFence{}, errors.New("RegisterGroupDevice: GroupID is required")
+	}
+	if req.UserID == "" {
+		return groupmessaging.RosterFence{}, errors.New("RegisterGroupDevice: UserID is required")
+	}
+	if req.DeviceID == "" {
+		return groupmessaging.RosterFence{}, errors.New("RegisterGroupDevice: DeviceID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.RegisterGroupDevice(ctx, &pb.RegisterGroupDeviceRequest{
+		GroupId:  req.GroupID,
+		UserId:   req.UserID,
+		DeviceId: req.DeviceID,
+	})
+	if err != nil {
+		return groupmessaging.RosterFence{}, mapRPCError(err)
+	}
+	return mapFence(resp), nil
+}
+
+// GetGroupDevices implements port.GroupMessagingClient.
+// Membership-gated list; Devices is never nil.
+func (c *Client) GetGroupDevices(ctx context.Context, groupID, userID string) (groupmessaging.GetGroupDevicesResult, error) {
+	if groupID == "" {
+		return groupmessaging.GetGroupDevicesResult{}, errors.New("GetGroupDevices: groupID is required")
+	}
+	if userID == "" {
+		return groupmessaging.GetGroupDevicesResult{}, errors.New("GetGroupDevices: userID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.GetGroupDevices(ctx, &pb.GetGroupDevicesRequest{
+		GroupId: groupID,
+		UserId:  userID,
+	})
+	if err != nil {
+		return groupmessaging.GetGroupDevicesResult{}, mapRPCError(err)
+	}
+
+	src := resp.GetDevices()
+	devices := make([]groupmessaging.GroupDevice, 0, len(src))
+	for _, d := range src {
+		if d == nil {
+			continue
+		}
+		devices = append(devices, groupmessaging.GroupDevice{
+			UserID:   d.GetUserId(),
+			DeviceID: d.GetDeviceId(),
+		})
+	}
+	return groupmessaging.GetGroupDevicesResult{
+		Devices:           devices,
+		CurrentDeviceHash: copyBytes(resp.GetCurrentDeviceHash()),
+	}, nil
+}
+
 // mapRPCError decodes a RosterFence FailedPrecondition detail into
 // FenceMismatchError; otherwise delegates to MapError.
 func mapRPCError(err error) error {
@@ -328,6 +392,7 @@ func mapFence(f *pb.RosterFence) groupmessaging.RosterFence {
 		CurrentEpoch:           f.GetCurrentEpoch(),
 		CurrentParticipantHash: copyBytes(f.GetCurrentParticipantHash()),
 		UserIDs:                copyStrings(f.GetUserIds()),
+		CurrentDeviceHash:      copyBytes(f.GetCurrentDeviceHash()),
 	}
 }
 

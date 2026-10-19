@@ -34,10 +34,16 @@ import (
 // active member. Fence-mismatch FailedPrecondition still carries a
 // RosterFence detail and becomes FenceMismatchError (send/keys/edit).
 //
+// RegisterGroupDevice / GetGroupDevices share GetGroupFence's miss
+// surface (ErrGRPCFailedPrecondition / ErrGRPCPermissionDenied). They
+// are not send-path fence checks. GetGroupDevices with an empty list
+// is success: Devices is [], not an error.
+//
 // CURRENT CONSUMERS: getgroupfence (group:fence → GetGroupFence),
 // sendgroupmessage (group:send:message → SendGroupMessage), and
-// getsenderkeys (group:keys:get → GetSenderKeys). Put / edit / delete
-// remain unused until later phases.
+// getsenderkeys (group:keys:get → GetSenderKeys).
+// RegisterGroupDevice / GetGroupDevices / Put / edit / delete remain
+// unused until later phases.
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)
@@ -45,4 +51,6 @@ type GroupMessagingClient interface {
 	PutSenderKeys(ctx context.Context, req groupmessaging.PutSenderKeysRequest) (groupmessaging.PutSenderKeysResponse, error)
 	DeleteGroupMessage(ctx context.Context, req groupmessaging.DeleteRequest) (groupmessaging.DeleteResponse, error)
 	EditGroupMessage(ctx context.Context, req groupmessaging.EditRequest) (groupmessaging.EditResponse, error)
+	RegisterGroupDevice(ctx context.Context, req groupmessaging.RegisterDeviceRequest) (groupmessaging.RosterFence, error)
+	GetGroupDevices(ctx context.Context, groupID, userID string) (groupmessaging.GetGroupDevicesResult, error)
 }

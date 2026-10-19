@@ -47,13 +47,16 @@ var idempotent = map[string]struct{}{
 	groupv1.GroupInternalService_GetGroupMembers_FullMethodName: {},
 
 	// group_messaging — reads and mutations with server-side
-	// idempotency keys (send/edit/delete/put); Get* are pure reads.
-	groupmessagingv1.GroupMessaging_SendGroupMessage_FullMethodName:   {},
-	groupmessagingv1.GroupMessaging_GetSenderKeys_FullMethodName:      {},
-	groupmessagingv1.GroupMessaging_GetGroupFence_FullMethodName:      {},
-	groupmessagingv1.GroupMessaging_PutSenderKeys_FullMethodName:      {},
-	groupmessagingv1.GroupMessaging_DeleteGroupMessage_FullMethodName: {},
-	groupmessagingv1.GroupMessaging_EditGroupMessage_FullMethodName:   {},
+	// idempotency keys (send/edit/delete/put); Get* are pure reads;
+	// RegisterGroupDevice is a Cassandra upsert of the same PK.
+	groupmessagingv1.GroupMessaging_SendGroupMessage_FullMethodName:    {},
+	groupmessagingv1.GroupMessaging_GetSenderKeys_FullMethodName:       {},
+	groupmessagingv1.GroupMessaging_GetGroupFence_FullMethodName:       {},
+	groupmessagingv1.GroupMessaging_PutSenderKeys_FullMethodName:       {},
+	groupmessagingv1.GroupMessaging_DeleteGroupMessage_FullMethodName:  {},
+	groupmessagingv1.GroupMessaging_EditGroupMessage_FullMethodName:    {},
+	groupmessagingv1.GroupMessaging_RegisterGroupDevice_FullMethodName: {},
+	groupmessagingv1.GroupMessaging_GetGroupDevices_FullMethodName:     {},
 
 	// user_device_cache — populate-cache is idempotent by userID.
 	userdevicecachev1.UserDeviceCacheService_CacheUserDevices_FullMethodName: {},

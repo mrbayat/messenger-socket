@@ -30,6 +30,8 @@ func TestIsIdempotent_KnownIdempotent(t *testing.T) {
 		groupmessagingv1.GroupMessaging_PutSenderKeys_FullMethodName,
 		groupmessagingv1.GroupMessaging_DeleteGroupMessage_FullMethodName,
 		groupmessagingv1.GroupMessaging_EditGroupMessage_FullMethodName,
+		groupmessagingv1.GroupMessaging_RegisterGroupDevice_FullMethodName,
+		groupmessagingv1.GroupMessaging_GetGroupDevices_FullMethodName,
 		userdevicecachev1.UserDeviceCacheService_CacheUserDevices_FullMethodName,
 		deviceeventstorev1.DeviceEventStoreService_LoadBatch_FullMethodName,
 		messagestatev1.ChatStateService_GetChatStates_FullMethodName,

@@ -313,7 +313,7 @@ Connection management: `internal/infrastructure/grpc/manager/`. Eight peers are 
 | `device_event_store` | `AppendBatch`, `LoadBatch` |
 | `message_state` | `GetChatStates` (IDENTIFY), `GetChatState` (receipt acks) |
 | `group` | `GetGroupConfig`, `GetGroupMembers` |
-| `group_messaging` | `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `PutSenderKeys` / `DeleteGroupMessage` / `EditGroupMessage` — **wired, no callers yet** |
+| `group_messaging` | `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `RegisterGroupDevice` / `GetGroupDevices` / `PutSenderKeys` / `DeleteGroupMessage` / `EditGroupMessage` — **wired, no callers yet** |
 
 ### 5.2 Asynchronous — Kafka producers
 

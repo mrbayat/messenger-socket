@@ -21,6 +21,8 @@ service GroupMessaging {
   rpc PutSenderKeys(PutSenderKeysRequest) returns (PutSenderKeysResponse);
   rpc DeleteGroupMessage(DeleteGroupMessageRequest) returns (DeleteGroupMessageResponse);
   rpc EditGroupMessage(EditGroupMessageRequest) returns (EditGroupMessageResponse);
+  rpc RegisterGroupDevice(RegisterGroupDeviceRequest) returns (RosterFence);
+  rpc GetGroupDevices(GetGroupDevicesRequest) returns (GetGroupDevicesResponse);
 }
 
 message SendGroupMessageRequest {
@@ -134,10 +136,35 @@ message EditGroupMessageResponse {
   string target_message_id = 4; // canonical original TIMEUUID
 }
 
+message RegisterGroupDeviceRequest {
+  string group_id  = 1;
+  // Set by the peer after API-key auth (gateway session later).
+  string user_id   = 2;
+  string device_id = 3;
+}
+
+message GetGroupDevicesRequest {
+  string group_id = 1;
+  // Set by the peer after API-key auth (gateway session later).
+  string user_id  = 2; // caller; must be an active member
+}
+
+message GroupDevice {
+  string user_id   = 1;
+  string device_id = 2;
+}
+
+message GetGroupDevicesResponse {
+  repeated GroupDevice devices             = 1; // never null; empty = []
+  bytes                current_device_hash = 2; // DeviceSetHash of those device_ids
+}
+
 // Attached as google.golang.org/grpc/status details on FailedPrecondition.
-// Also the success body of GetGroupFence.
+// Also the success body of GetGroupFence and RegisterGroupDevice.
+// current_device_hash is the SHA-256 of active device IDs (not users).
 message RosterFence {
   int32           current_epoch            = 1;
   bytes           current_participant_hash = 2;
   repeated string user_ids                 = 3; // active set, canonical sort
+  bytes           current_device_hash      = 4; // 32-byte SHA-256 of active device IDs
 }
