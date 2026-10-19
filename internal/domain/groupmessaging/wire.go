@@ -56,6 +56,38 @@ func ToGetFenceAckData(groupID string, fence RosterFence) GetFenceAckData {
 	}
 }
 
+// GetDevicesAckData is the success data for group:devices:get:ack.
+// Devices is never null. DeviceHash is lowercase hex (no 0x); the
+// JSON key is always present (not omitempty).
+type GetDevicesAckData struct {
+	GroupID    string              `json:"groupId"`
+	Devices    []GetDevicesAckItem `json:"devices"`
+	DeviceHash string              `json:"deviceHash"`
+}
+
+// GetDevicesAckItem is one registered device on the wire.
+type GetDevicesAckItem struct {
+	UserID   string `json:"userId"`
+	DeviceID string `json:"deviceId"`
+}
+
+// ToGetDevicesAckData maps devices + hash onto the socket ack shape.
+// Nil devices become []. DeviceHash is lowercase hex.
+func ToGetDevicesAckData(groupID string, devices []GroupDevice, deviceHash []byte) GetDevicesAckData {
+	items := make([]GetDevicesAckItem, 0, len(devices))
+	for _, d := range devices {
+		items = append(items, GetDevicesAckItem{
+			UserID:   d.UserID,
+			DeviceID: d.DeviceID,
+		})
+	}
+	return GetDevicesAckData{
+		GroupID:    groupID,
+		Devices:    items,
+		DeviceHash: hex.EncodeToString(deviceHash),
+	}
+}
+
 // SendPayload is the inbound JSON for group:send:message.
 // Identity is never taken from the payload.
 type SendPayload struct {

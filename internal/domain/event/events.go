@@ -890,8 +890,8 @@ const (
 	// caller not an active member OR GMS has no group_state).
 	// Status on the envelope is success, data {groupId}, same
 	// pattern as call:notfound. It is NOT event.NotFound
-	// (NOT_FOUND means "unknown socket event"). Shared by fence
-	// and send.
+	// (NOT_FOUND means "unknown socket event"). Shared by fence,
+	// send, register, and get-devices.
 	GroupNotFound = "group:notfound"
 
 	// SendGroupMessage is the client → server persist of one group
@@ -933,6 +933,18 @@ const (
 	// acknowledgement. Data shape is the current fence (same JSON as
 	// group:fence:ack, including deviceHash).
 	RegisterGroupDeviceAck = "group:devices:register:ack"
+
+	// GetGroupDevices is the client → server member read of
+	// group_devices. Cheap invalidation stays on deviceHash (fence /
+	// register ack). This event returns the list. Identity from the
+	// session. Any active member (web and mobile).
+	GetGroupDevices = "group:devices:get"
+
+	// GetGroupDevicesAck is the server → originating-socket-only
+	// acknowledgement. Data:
+	// {"groupId","devices":[{"userId","deviceId"}],"deviceHash"(hex)}.
+	// devices is never null.
+	GetGroupDevicesAck = "group:devices:get:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

@@ -90,6 +90,7 @@ import (
 	chattypingenduc "socket-gateway-service/internal/application/usecase/chattypingend"
 	chattypingstartuc "socket-gateway-service/internal/application/usecase/chattypingstart"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
+	getgroupdevicesuc "socket-gateway-service/internal/application/usecase/getgroupdevices"
 	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
 	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
@@ -141,6 +142,7 @@ import (
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
+	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
@@ -462,6 +464,11 @@ var handlersSet = wire.NewSet(
 	registergroupdeviceuc.NewService,
 	wire.Bind(new(registergroupdeviceuc.UseCase), new(*registergroupdeviceuc.Service)),
 	registergroupdevicehandler.NewHandler,
+
+	// group:devices:get — member read of group_devices; not web-gated.
+	getgroupdevicesuc.NewService,
+	wire.Bind(new(getgroupdevicesuc.UseCase), new(*getgroupdevicesuc.Service)),
+	getgroupdeviceshandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

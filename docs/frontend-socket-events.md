@@ -298,6 +298,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:send:message:ack`; miss → `group:notfound`; fence reject → `group:fence:mismatch` |
 | `group:keys:get` | `{ queries[{groupId, senderDeviceId, epoch}] }` | `group:keys:get:ack` `{ keys[] }` (hits only; empty `[]` ok) |
 | `group:devices:register` | `{ groupId }` (UUIDv7; **web only**) | `group:devices:register:ack` (same fence JSON as `group:fence:ack`); miss → `group:notfound`; mobile → `ACCESS_DENIED` |
+| `group:devices:get` | `{ groupId }` (UUIDv7; any member) | `group:devices:get:ack` `{ groupId, devices[], deviceHash }`; miss → `group:notfound` |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
 | `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
 | `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
@@ -1015,7 +1016,22 @@ newly linked web) so others later see `deviceHash` change on fence.
 - On `group:notfound`, do not retry as a member.
 - Do **not** expect other members to get a live “device added” event.
   They notice on the next `group:fence`.
-- `group:devices:get` is **not** on this gateway yet.
+- To fetch the actual device list after `deviceHash` changes, use
+  `group:devices:get`.
+
+### `group:devices:get` (client → server)
+
+**Any platform** (unlike register). After `group:fence` / register ack:
+if `deviceHash` equals cache, skip; else call this and replace cached
+list + hash.
+
+- Send only `{ groupId }`. Identity is the session.
+- On `group:devices:get:ack`, store `devices` + `deviceHash` together.
+- `devices: []` means nobody has registered a device yet (success, not
+  a miss).
+- On `group:notfound`, do not retry as a member.
+- Do not expect SKDMs in this ack. Put / send distributions are later.
+- Unregister is not on this gateway.
 
 ### `group:state:changed` (server → you)
 
@@ -1106,7 +1122,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `user:presence:update`, `user:presence:contacts`,  
 `GET_MY_DEVICES`, `GET_USER_DEVICES`, `GET_MY_FULL_DEVICES`,  
 `DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`, `group:keys:get`,
-`group:devices:register`,  
+`group:devices:register`, `group:devices:get`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  
