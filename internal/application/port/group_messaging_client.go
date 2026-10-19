@@ -40,10 +40,11 @@ import (
 // is success: Devices is [], not an error.
 //
 // CURRENT CONSUMERS: getgroupfence (group:fence → GetGroupFence),
-// sendgroupmessage (group:send:message → SendGroupMessage), and
-// getsenderkeys (group:keys:get → GetSenderKeys).
-// RegisterGroupDevice / GetGroupDevices / Put / edit / delete remain
-// unused until later phases.
+// sendgroupmessage (group:send:message → SendGroupMessage),
+// getsenderkeys (group:keys:get → GetSenderKeys), and
+// registergroupdevice (group:devices:register → RegisterGroupDevice).
+// GetGroupDevices / Put / edit / delete remain unused until later
+// phases.
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)

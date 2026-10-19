@@ -923,6 +923,16 @@ const (
 	// acknowledgement. Data: {"keys":[{groupId,senderDeviceId,epoch,
 	// senderUserId,skdm(base64)}]}. keys is never null.
 	GetSenderKeysAck = "group:keys:get:ack"
+
+	// RegisterGroupDevice is the client → server upsert of this
+	// session device into one group's group_devices. Web role only
+	// (user.web). Identity from the session. Not the device list.
+	RegisterGroupDevice = "group:devices:register"
+
+	// RegisterGroupDeviceAck is the server → originating-socket-only
+	// acknowledgement. Data shape is the current fence (same JSON as
+	// group:fence:ack, including deviceHash).
+	RegisterGroupDeviceAck = "group:devices:register:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

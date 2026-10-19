@@ -297,6 +297,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash, deviceHash, userIds[] }`; miss → `group:notfound` `{ groupId }` (status success) |
 | `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:send:message:ack`; miss → `group:notfound`; fence reject → `group:fence:mismatch` |
 | `group:keys:get` | `{ queries[{groupId, senderDeviceId, epoch}] }` | `group:keys:get:ack` `{ keys[] }` (hits only; empty `[]` ok) |
+| `group:devices:register` | `{ groupId }` (UUIDv7; **web only**) | `group:devices:register:ack` (same fence JSON as `group:fence:ack`); miss → `group:notfound`; mobile → `ACCESS_DENIED` |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
 | `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
 | `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
@@ -1001,6 +1002,21 @@ but no local sender chain. Identity is the session; send only
 - Empty `keys: []` is a normal success.
 - Put / live member delivery / edit / delete still not on this gateway.
 
+### `group:devices:register` (client → server)
+
+**Web only.** Mobile must not emit this; the server returns
+`ACCESS_DENIED`. Call when a web client opens a group (especially a
+newly linked web) so others later see `deviceHash` change on fence.
+
+- Send only `{ groupId }`. Identity is the session.
+- On `group:devices:register:ack`, replace cached `epoch` /
+  `participantHash` / `deviceHash` / `userIds` (same fields as
+  `group:fence:ack`).
+- On `group:notfound`, do not retry as a member.
+- Do **not** expect other members to get a live “device added” event.
+  They notice on the next `group:fence`.
+- `group:devices:get` is **not** on this gateway yet.
+
 ### `group:state:changed` (server → you)
 
 You **do not send** this. One listener, then switch on `data.action`.
@@ -1089,7 +1105,8 @@ socket.on("rate_limit_exceeded", (body) => {
 `CHAT_JOIN`, `CHAT_LEAVE`, `CHAT_TYPING_START`, `CHAT_TYPING_END`,  
 `user:presence:update`, `user:presence:contacts`,  
 `GET_MY_DEVICES`, `GET_USER_DEVICES`, `GET_MY_FULL_DEVICES`,  
-`DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`, `group:keys:get`,  
+`DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`, `group:keys:get`,
+`group:devices:register`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  

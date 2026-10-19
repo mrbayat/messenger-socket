@@ -93,6 +93,7 @@ import (
 	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
 	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
+	registergroupdeviceuc "socket-gateway-service/internal/application/usecase/registergroupdevice"
 	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	userpresencecontactsuc "socket-gateway-service/internal/application/usecase/userpresencecontacts"
@@ -142,6 +143,7 @@ import (
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
+	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
@@ -453,6 +455,13 @@ var handlersSet = wire.NewSet(
 	getsenderkeysuc.NewService,
 	wire.Bind(new(getsenderkeysuc.UseCase), new(*getsenderkeysuc.Service)),
 	getsenderkeyshandler.NewHandler,
+
+	// group:devices:register — web-only upsert of session device into
+	// one group's group_devices. Web gate is enforced in the handler;
+	// GMS does not know about web vs mobile.
+	registergroupdeviceuc.NewService,
+	wire.Bind(new(registergroupdeviceuc.UseCase), new(*registergroupdeviceuc.Service)),
+	registergroupdevicehandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the
