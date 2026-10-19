@@ -19,7 +19,7 @@ All business operations are **Socket.IO events** carried over the second endpoin
 | § | Content |
 |---|---|
 | 4 | Conventions: frames, pipeline, standard errors, throttling, recipient terms |
-| 5 | Index of all 46 inbound (client → server) events |
+| 5 | Index of all 47 inbound (client → server) events |
 | 6 | Each inbound event: input, validation, reply, pushes, errors |
 | 7 | Every server-push event: payload, recipients, trigger |
 | 8 | Offline replay (`DEVICE_EVENT_BATCH`) |
@@ -148,7 +148,7 @@ They are sent on `"message"` with `status: "error"` and `data: { code, message }
 | `INTERNAL_SERVER_ERROR` | `An unexpected error occurred.` | Infrastructure failure or panic |
 | `auth:access-token:expired` (code `ACCESS_TOKEN_EXPIRED`) | `Your access token has expired.` | Per-event auth guard (§4.2) |
 
-Domain-specific errors: `sync:error` `{code}` for bootstrap sync, `call:notfound` `{callRoomId}` (status `success`) for calls, and `group:notfound` `{groupId}` (status `success`) for group-fence reads.
+Domain-specific errors: `sync:error` `{code}` for bootstrap sync, `call:notfound` `{callRoomId}` (status `success`) for calls, `group:notfound` `{groupId}` (status `success`) for group miss, and `group:fence:mismatch` (status `success`) when a group write's fence is stale or the group is gone.
 
 ### 4.4 Throttling and overload
 
@@ -173,7 +173,7 @@ Delivery to sockets on other gateway nodes is transparent: directed routing is d
 
 ## 5. Inbound Event Index (client → server)
 
-All 46 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
+All 47 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
 
 | # | Event | Area | Lane | Reply to caller |
 |---|---|---|---|---|
@@ -188,41 +188,42 @@ All 46 inbound events registered by the gateway, grouped by area. "Reply" is the
 | 9 | `GET_USER_DEVICES` | Devices | default | `GET_USER_DEVICES_ACK` |
 | 10 | `DEVICE_SYNC_NEXT` | Replay | default | `DEVICE_EVENT_BATCH` |
 | 11 | `group:fence` | Group | group | `group:fence:ack` |
-| 12 | `CHAT_JOIN` | Chat | chat | `CHAT_JOIN_ACK` |
-| 13 | `CHAT_LEAVE` | Chat | chat | — |
-| 14 | `CHAT_TYPING_START` | Chat | presence | — |
-| 15 | `CHAT_TYPING_END` | Chat | presence | — |
-| 16 | `DIRECT_MESSAGE_SEND` | Direct message | chat | `DIRECT_MESSAGE_SEND_RESPONSE` |
-| 17 | `EDIT_DIRECT_MESSAGE` | Direct message | chat | `EDIT_DIRECT_MESSAGE_RESPONSE` |
-| 18 | `DIRECT_MESSAGE_DELIVERED_ACK` | Receipts | receipt | `DIRECT_MESSAGE_DELIVERED_ACK` |
-| 19 | `DIRECT_MESSAGE_SEEN_ACK` | Receipts | receipt | `DIRECT_MESSAGE_SEEN_ACK` |
-| 20 | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC_ACK` |
-| 21 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC_ACK` |
-| 22 | `DIRECT_MESSAGE_CLEAR_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_CLEAR_SYNC_ACK` |
-| 23 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` |
-| 24 | `PIN_CHAT_SYNC` | Multi-device sync | chat | `PIN_CHAT_SYNC_ACK` |
-| 25 | `ARCHIVE_CHAT_SYNC` | Multi-device sync | chat | `ARCHIVE_CHAT_SYNC_ACK` |
-| 26 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
-| 27 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
-| 28 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
-| 29 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
-| 30 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
-| 31 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
-| 32 | `call:start` | Call | call | `call:ringing` |
-| 33 | `call:rejected` | Call | call | — |
-| 34 | `call:ringing:accepted` | Call | call | — |
-| 35 | `call:accept` | Call | call | `call:accepted` |
-| 36 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
-| 37 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
-| 38 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
-| 39 | `call:produce` | Call | call | `call:produce:ack` |
-| 40 | `call:consume` | Call | call | `call:consume:ack` |
-| 41 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
-| 42 | `call:get:producers` | Call | call | `call:get:producers:ack` |
-| 43 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
-| 44 | `call:status` | Call | call | `call:status:ack` |
-| 45 | `call:reconnected` | Call | call | — |
-| 46 | `call:leaved` | Call | call | — |
+| 12 | `group:send:message` | Group | group | `group:send:message:ack` |
+| 13 | `CHAT_JOIN` | Chat | chat | `CHAT_JOIN_ACK` |
+| 14 | `CHAT_LEAVE` | Chat | chat | — |
+| 15 | `CHAT_TYPING_START` | Chat | presence | — |
+| 16 | `CHAT_TYPING_END` | Chat | presence | — |
+| 17 | `DIRECT_MESSAGE_SEND` | Direct message | chat | `DIRECT_MESSAGE_SEND_RESPONSE` |
+| 18 | `EDIT_DIRECT_MESSAGE` | Direct message | chat | `EDIT_DIRECT_MESSAGE_RESPONSE` |
+| 19 | `DIRECT_MESSAGE_DELIVERED_ACK` | Receipts | receipt | `DIRECT_MESSAGE_DELIVERED_ACK` |
+| 20 | `DIRECT_MESSAGE_SEEN_ACK` | Receipts | receipt | `DIRECT_MESSAGE_SEEN_ACK` |
+| 21 | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC_ACK` |
+| 22 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC_ACK` |
+| 23 | `DIRECT_MESSAGE_CLEAR_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_CLEAR_SYNC_ACK` |
+| 24 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` |
+| 25 | `PIN_CHAT_SYNC` | Multi-device sync | chat | `PIN_CHAT_SYNC_ACK` |
+| 26 | `ARCHIVE_CHAT_SYNC` | Multi-device sync | chat | `ARCHIVE_CHAT_SYNC_ACK` |
+| 27 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
+| 28 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
+| 29 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
+| 30 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
+| 31 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
+| 32 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
+| 33 | `call:start` | Call | call | `call:ringing` |
+| 34 | `call:rejected` | Call | call | — |
+| 35 | `call:ringing:accepted` | Call | call | — |
+| 36 | `call:accept` | Call | call | `call:accepted` |
+| 37 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
+| 38 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
+| 39 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
+| 40 | `call:produce` | Call | call | `call:produce:ack` |
+| 41 | `call:consume` | Call | call | `call:consume:ack` |
+| 42 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
+| 43 | `call:get:producers` | Call | call | `call:get:producers:ack` |
+| 44 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
+| 45 | `call:status` | Call | call | `call:status:ack` |
+| 46 | `call:reconnected` | Call | call | — |
+| 47 | `call:leaved` | Call | call | — |
 
 Unless stated otherwise:
 - a payload that cannot be decoded or fails validation returns `BAD_REQUEST`;
@@ -347,6 +348,43 @@ Member read of the group-messaging-service roster fence so the client can build 
   `userIds` is never `null` (empty → `[]`). `participantHash` is lowercase hex, no `0x`.
 - **Miss:** `group:notfound` `{ "groupId" }` with **status success**, when the group has no `group_state` (`GROUP_NOT_FOUND`) or the caller is not an active member (`NOT_GROUP_MEMBER`). Same envelope family as `call:notfound` — the two cases are indistinguishable on the wire.
 - **Errors:** undecodable / invalid `groupId` → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
+
+#### `group:send:message`
+Persist one group ciphertext into group-messaging-service. Identity is the session. **No member fan-out** on this gateway in this phase.
+
+- **Input:**
+  ```json
+  {
+    "groupId": "<UUIDv7>",
+    "clientMessageId": "<1..128 chars>",
+    "epoch": 1,
+    "participantHash": "<64-char hex>",
+    "ciphertext": "<standard base64>",
+    "distributions": [
+      {
+        "recipientUserId": "<UUIDv7>",
+        "recipientDeviceId": "<UUIDv7>",
+        "skdm": "<standard base64>"
+      }
+    ]
+  }
+  ```
+  `distributions` optional, max 64. Hash is hex; ciphertext/skdm are base64.
+- **Reply:** `group:send:message:ack`
+  ```json
+  {
+    "groupId": "<uuidv7>",
+    "messageId": "<TIMEUUID canonical from GMS>",
+    "clientMessageId": "<echo>",
+    "sentAtMs": 0,
+    "epoch": 1
+  }
+  ```
+  Idempotent: same `(groupId, session device, clientMessageId)` returns the stored `messageId`.
+- **Miss:** `group:notfound` `{ "groupId" }` status success — GMS `GROUP_NOT_FOUND` (no `group_state`). Same as fence miss.
+- **Fence mismatch:** `group:fence:mismatch` status success — `STALE_EPOCH` / `PARTICIPANT_MISMATCH` / `GROUP_GONE`. Payload is the current fence (hex `participantHash`, `userIds`, `epoch`) plus `clientMessageId`. Client replaces its cached fence. Empty hash + empty `userIds` means the group is gone.
+- **Errors:** undecodable / invalid fields → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
+- **Not delivered:** other members, other sender devices, DeviceEventStore, Kafka.
 
 ### 6.4 Chat
 
@@ -647,7 +685,8 @@ How replay works:
 | Socket.IO events | `BAD_REQUEST`, `ACCESS_DENIED`, `NOT_FOUND`, `INTERNAL_SERVER_ERROR`, `auth:access-token:expired` | Envelope on `"message"`: `{event, status:"error", data:{code, message}}` (§4.3) |
 | Socket.IO events | Bootstrap sync failure | `sync:error` `{code}` or `sync:device:bootstrap:cancelled` `{sessionId}` |
 | Socket.IO events | Call not accessible | `call:notfound` `{callRoomId}` |
-| Socket.IO events | Group fence miss (unknown / non-member / no projection) | `group:notfound` `{groupId}` (status `success`; reply to caller, not fan-out) |
+| Socket.IO events | Group miss (unknown / non-member / no `group_state`) | `group:notfound` `{groupId}` (status `success`; reply to caller, not fan-out) |
+| Socket.IO events | Group write fence mismatch / gone | `group:fence:mismatch` `{groupId, clientMessageId, epoch, participantHash, userIds}` (status `success`; reply to caller, not fan-out) |
 | Socket.IO events | Rate limited | Raw event `rate_limit_exceeded` `{event, limited_by, retry_after}`; ack `{error:"rate_limited", retry_after}` |
 | Socket.IO events | Lane overflow | ack `{error:"overloaded", retry_after:1}` |
 | Socket.IO events | Invalid session during an event | Silent disconnect |

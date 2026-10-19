@@ -92,6 +92,7 @@ import (
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
 	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
+	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	userpresencecontactsuc "socket-gateway-service/internal/application/usecase/userpresencecontacts"
 	userpresenceupdateuc "socket-gateway-service/internal/application/usecase/userpresenceupdate"
@@ -139,6 +140,7 @@ import (
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
+	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
 	directmessagedeletechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync"
@@ -437,6 +439,12 @@ var handlersSet = wire.NewSet(
 	getgroupfenceuc.NewService,
 	wire.Bind(new(getgroupfenceuc.UseCase), new(*getgroupfenceuc.Service)),
 	getgroupfencehandler.NewHandler,
+
+	// group:send:message — persist one group ciphertext into GMS.
+	// Originating socket ack only; no member fan-out this phase.
+	sendgroupmessageuc.NewService,
+	wire.Bind(new(sendgroupmessageuc.UseCase), new(*sendgroupmessageuc.Service)),
+	sendgroupmessagehandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

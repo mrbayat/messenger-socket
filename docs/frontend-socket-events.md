@@ -63,7 +63,7 @@ socket.on("message", (envelope) => {
 
 Switch on `envelope.event`, **not only** `status`. Several lifecycle
 notices use `status: "success"` on purpose (`call:notfound`,
-`group:notfound`, `call:busy`, `call:already:accepted`, …).
+`group:notfound`, `group:fence:mismatch`, `call:busy`, `call:already:accepted`, …).
 
 There is **no** `device:event` channel. Offline-replay events use the
 same `message` envelope as realtime.
@@ -295,6 +295,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `GET_MY_FULL_DEVICES` | none | `GET_MY_FULL_DEVICES_ACK` `{ devices[] }` (mobile only) |
 | `DEVICE_SYNC_NEXT` | `{ lastDeviceEventSeq }` | `DEVICE_EVENT_BATCH` |
 | `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash, userIds[] }`; miss → `group:notfound` `{ groupId }` (status success) |
+| `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:send:message:ack`; miss → `group:notfound`; fence reject → `group:fence:mismatch` |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
 | `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
 | `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
@@ -968,7 +969,19 @@ Call this **before** any group send so you have the current `epoch` and
   retry the same id as if you were a member — the group is missing or
   you are not an active member. Same envelope family as `call:notfound`.
 
-Group ciphertext send / keys are not on this gateway yet.
+### `group:send:message` (client → server)
+
+Persist one ciphertext into group-messaging. Call `group:fence` first;
+send with the cached `epoch` + hex `participantHash`. Ciphertext and
+`skdm` are **standard base64**; the hash stays hex.
+
+- On `group:send:message:ack`, keep `messageId` / `sentAtMs`.
+- On `group:fence:mismatch`, replace the cached fence from the payload
+  and retry send (unless `userIds` is empty — group gone).
+- On `group:notfound`, do not retry as a member.
+- Resend uses the same `clientMessageId` (GMS idempotency).
+- Do **not** expect other members to receive a live event yet.
+  Keys / edit / delete are not on this gateway yet.
 
 ### `group:state:changed` (server → you)
 
@@ -1058,7 +1071,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `CHAT_JOIN`, `CHAT_LEAVE`, `CHAT_TYPING_START`, `CHAT_TYPING_END`,  
 `user:presence:update`, `user:presence:contacts`,  
 `GET_MY_DEVICES`, `GET_USER_DEVICES`, `GET_MY_FULL_DEVICES`,  
-`DEVICE_SYNC_NEXT`, `group:fence`,  
+`DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  

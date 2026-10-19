@@ -80,6 +80,7 @@ import (
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
+	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
 	directmessagedeletechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync"
@@ -168,6 +169,7 @@ func provideRegistrars(
 	gud *getuserdeviceshandler.Handler,
 	gmfd *getmyfulldeviceshandler.Handler,
 	ggf *getgroupfencehandler.Handler,
+	gsm *sendgroupmessagehandler.Handler,
 	sdrb *syncdevicerequestbootstraphandler.Handler,
 	sdba *syncdevicebootstrapacceptedhandler.Handler,
 	sdbb *syncdevicebootstrapbatchhandler.Handler,
@@ -179,7 +181,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, pcs, acs, upu, upc, aps, dsn, gmd, gud, gmfd, ggf, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, pcs, acs, upu, upc, aps, dsn, gmd, gud, gmfd, ggf, gsm, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -372,6 +374,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 	rules := map[string]ratelimitdomain.Rule{
 		// Message write / mutate.
 		event.DirectMessageSend:                  send,
+		event.SendGroupMessage:                   send,
 		event.EditDirectMessage:                  mutate,
 		event.DirectMessageDeleteForMeSync:       mutate,
 		event.DirectMessageDeleteForEveryoneSync: mutate,
@@ -472,8 +475,10 @@ func socketLaneTable() lanes.Table {
 		event.ChatLeave:         lanes.Chat,
 
 		// Group: group-messaging (GMS) — own FIFO so a slow fence/send
-		// cannot stall direct-chat, and later group events stay ordered.
-		event.GetGroupFence: lanes.Group,
+		// cannot stall direct-chat, and group events stay ordered
+		// (send cannot overtake fence on the same socket).
+		event.GetGroupFence:    lanes.Group,
+		event.SendGroupMessage: lanes.Group,
 
 		// ChatDelete: clear + delete-* syncs.
 		event.DirectMessageDeleteForMeSync:       lanes.ChatDelete,

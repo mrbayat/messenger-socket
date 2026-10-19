@@ -34,9 +34,9 @@ import (
 // active member. Fence-mismatch FailedPrecondition still carries a
 // RosterFence detail and becomes FenceMismatchError (send/keys/edit).
 //
-// CURRENT CONSUMERS: getgroupfence use case (group:fence →
-// GetGroupFence only). Send / keys / edit / delete remain unused
-// until later phases.
+// CURRENT CONSUMERS: getgroupfence (group:fence → GetGroupFence) and
+// sendgroupmessage (group:send:message → SendGroupMessage). Keys / edit /
+// delete remain unused until later phases.
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)

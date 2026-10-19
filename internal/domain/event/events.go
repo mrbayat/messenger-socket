@@ -869,14 +869,14 @@ const (
 	GroupStateChanged = "group:state:changed"
 )
 
-// Group-messaging read events (roster fence from group-messaging-service).
+// Group-messaging events (group-messaging-service).
 // Wire names follow the colon style of user:update:profile:picture /
 // group:state:changed / call:notfound — not SCREAMING_SNAKE.
 const (
 	// GetGroupFence is the client → server member read of the GMS
 	// roster fence (epoch + participant_hash + active userIds) so
 	// the client can build the next send. Identity comes from the
-	// session; membership is gateway-enforced before the GMS call.
+	// session; GMS enforces membership via user_id in the gRPC body.
 	GetGroupFence = "group:fence"
 
 	// GetGroupFenceAck is the server → originating-socket-only
@@ -885,11 +885,30 @@ const (
 	GetGroupFenceAck = "group:fence:ack"
 
 	// GroupNotFound is the enumeration-safe miss (unknown group OR
-	// caller not an active member OR GMS has no projected fence).
+	// caller not an active member OR GMS has no group_state).
 	// Status on the envelope is success, data {groupId}, same
 	// pattern as call:notfound. It is NOT event.NotFound
-	// (NOT_FOUND means "unknown socket event").
+	// (NOT_FOUND means "unknown socket event"). Shared by fence
+	// and send.
 	GroupNotFound = "group:notfound"
+
+	// SendGroupMessage is the client → server persist of one group
+	// ciphertext (+ optional SKDMs) into GMS. No live member fan-out
+	// on the gateway.
+	SendGroupMessage = "group:send:message"
+
+	// SendGroupMessageAck is the server → originating-socket-only
+	// acknowledgement. Data:
+	// {"groupId","messageId","clientMessageId","sentAtMs","epoch"}.
+	SendGroupMessageAck = "group:send:message:ack"
+
+	// GroupFenceMismatch is the server → originating-socket reply when
+	// GMS rejects a write because the client's fence is stale, the
+	// participant hash does not match, or the group is gone. Status
+	// is success. Data is the current fence (hex hash + userIds +
+	// epoch) plus clientMessageId. Client must replace its cached
+	// fence; it must not treat this as group:notfound.
+	GroupFenceMismatch = "group:fence:mismatch"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry
