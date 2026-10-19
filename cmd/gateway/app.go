@@ -58,10 +58,11 @@ type app struct {
 	SocketIO *socketio.Server
 
 	GRPCManager  *grpcmanager.ConnectionManager
-	UserPresence port.UserPresenceClient
-	UserAccount  port.UserAccountClient
-	Media        port.MediaClient
-	Group        port.GroupInternalClient
+	UserPresence   port.UserPresenceClient
+	UserAccount    port.UserAccountClient
+	Media          port.MediaClient
+	Group          port.GroupInternalClient
+	GroupMessaging port.GroupMessagingClient
 
 	// Phase 1 device-event substrate. The dispatcher is the SOLE
 	// entry point for the new device:event channel.

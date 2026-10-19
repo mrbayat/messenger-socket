@@ -290,7 +290,7 @@ This service exposes **no** inbound gRPC or GraphQL server. It is a gRPC **clien
 
 ### 5.1 Synchronous — gRPC clients
 
-Connection management: `internal/infrastructure/grpc/manager/`. Seven peers are configured under `grpc.<peer>` (host, port, timeout, keepalive, `insecure`); the API key comes from Vault (`self/grpc`). Details:
+Connection management: `internal/infrastructure/grpc/manager/`. Eight peers are configured under `grpc.<peer>` (host, port, timeout, keepalive, `insecure`); the API key comes from Vault (`self/grpc`). Details:
 - **Interceptor chain:** circuit breaker (outermost, one per peer) → retry → `x-api-key` metadata (omitted when the key is empty), plus OTel instrumentation.
 - **Retry:** idempotent methods are retried on any configured retryable code; non-idempotent methods (`grpc/method/idempotency.go`) are retried only on `UNAVAILABLE`.
 - **Policy:** one global retry and breaker policy (`grpc.resilience`) applies to all peers.
@@ -306,6 +306,7 @@ Connection management: `internal/infrastructure/grpc/manager/`. Seven peers are 
 | `device_event_store` | `AppendBatch`, `LoadBatch` |
 | `message_state` | `GetChatStates` (IDENTIFY), `GetChatState` (receipt acks) |
 | `group` | `GetGroupConfig`, `GetGroupMembers` |
+| `group_messaging` | `SendGroupMessage`, `GetSenderKeys`, `GetGroupFence`, `PutSenderKeys`, `DeleteGroupMessage`, `EditGroupMessage` — **wired, no callers this phase** |
 
 ### 5.2 Asynchronous — Kafka producers
 
@@ -512,7 +513,7 @@ flowchart TD
     UC -->|rate-limit buckets| REDIS
 
     UC --> GRPC[gRPC clients<br/>breaker → retry → x-api-key]
-    GRPC --> PEERS[(user_presence, user_account, media,<br/>user_device_cache, device_event_store,<br/>message_state, group)]
+    GRPC --> PEERS[(user_presence, user_account, media,<br/>user_device_cache, device_event_store,<br/>message_state, group, group_messaging)]
 
     KAFKA[(Kafka)] --> CONS
     UC -->|send-notification, message-state,<br/>cache populate| KAFKA

@@ -96,6 +96,7 @@ type GRPCConfig struct {
 	DeviceEventStore GRPCServiceConfig
 	MessageState     GRPCServiceConfig
 	Group            GRPCServiceConfig
+	GroupMessaging   GRPCServiceConfig
 }
 
 // Validate runs each sub-config's Validate.
@@ -119,6 +120,9 @@ func (c GRPCConfig) Validate() error {
 		return err
 	}
 	if err := c.Group.Validate("GROUP_GRPC"); err != nil {
+		return err
+	}
+	if err := c.GroupMessaging.Validate("GROUP_MESSAGING_GRPC"); err != nil {
 		return err
 	}
 	return nil

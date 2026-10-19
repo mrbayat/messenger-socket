@@ -133,6 +133,7 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			DeviceEventStore: grpcSvc(c.GRPC.DeviceEventStore, c.Secrets.GRPC.DeviceEventStoreAPIKey),
 			MessageState:     grpcSvc(c.GRPC.MessageState, c.Secrets.GRPC.MessageStateAPIKey),
 			Group:            grpcSvc(c.GRPC.Group, c.Secrets.GRPC.GroupAPIKey),
+			GroupMessaging:   grpcSvc(c.GRPC.GroupMessaging, c.Secrets.GRPC.GroupMessagingAPIKey),
 		},
 		AsyncRunner: infracfg.AsyncRunnerConfig{
 			TaskTimeout:   c.Async.TaskTimeout.Duration(),

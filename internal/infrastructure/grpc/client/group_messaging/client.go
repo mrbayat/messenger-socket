@@ -1,0 +1,357 @@
+// Package groupmessagingclient is the infrastructure-side adapter for
+// group-messaging-service's GroupMessaging RPCs. It wraps the generated
+// stub, translates between protobuf and domain types (Adapter pattern),
+// and applies a default per-call timeout from config so callers without
+// their own deadline still get one.
+//
+// Errors from gRPC are translated through grpcinfra.MapError so the
+// application layer never sees google.golang.org/grpc/* types — except
+// roster fence mismatch, which is decoded from FailedPrecondition
+// details into *groupmessaging.FenceMismatchError before MapError.
+//
+// Metadata (x-api-key) is attached automatically by the unary
+// client interceptor installed by manager.dial — see
+// internal/infrastructure/grpc/interceptor/metadata.go. The API
+// key value is NEVER logged anywhere; it flows through
+// metadata.AppendToOutgoingContext at the transport layer only.
+//
+// Structural sibling of internal/infrastructure/grpc/client/
+// user_device_cache — same shape, different proto.
+//
+// NO CONSUMERS: this client is registered in DI but is referenced
+// by zero call sites in handlers / services / lifecycle hooks.
+// Future phases will introduce consumers; today this is reusable
+// infrastructure only.
+package groupmessagingclient
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/anypb"
+
+	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/domain/groupmessaging"
+	"socket-gateway-service/internal/infrastructure/config"
+	grpcinfra "socket-gateway-service/internal/infrastructure/grpc"
+	pb "socket-gateway-service/internal/infrastructure/grpc/gen/group_messaging/v1"
+	"socket-gateway-service/internal/infrastructure/grpc/manager"
+)
+
+// Client implements port.GroupMessagingClient on top of the generated stub.
+type Client struct {
+	stub    pb.GroupMessagingClient
+	timeout config.GRPCServiceConfig
+}
+
+// New builds the adapter. It resolves its own connection from the
+// manager so service constructors can be added freely without each one
+// needing a dedicated *grpc.ClientConn provider.
+func New(m *manager.ConnectionManager, cfg config.GRPCConfig) (*Client, error) {
+	conn, err := m.Get(manager.GroupMessaging)
+	if err != nil {
+		return nil, fmt.Errorf("group-messaging client: %w", err)
+	}
+	return &Client{
+		stub:    pb.NewGroupMessagingClient(conn),
+		timeout: cfg.GroupMessaging,
+	}, nil
+}
+
+// withTimeout returns a derived context bounded by the configured
+// timeout if the caller's context has no deadline. When the caller
+// already supplied a deadline we honour it unchanged.
+func (c *Client) withTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	if _, ok := ctx.Deadline(); ok {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, c.timeout.Timeout)
+}
+
+// SendGroupMessage implements port.GroupMessagingClient.
+func (c *Client) SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error) {
+	if req.GroupID == "" {
+		return groupmessaging.SendResponse{}, errors.New("SendGroupMessage: GroupID is required")
+	}
+	if req.ClientMessageID == "" {
+		return groupmessaging.SendResponse{}, errors.New("SendGroupMessage: ClientMessageID is required")
+	}
+	if req.SenderUserID == "" {
+		return groupmessaging.SendResponse{}, errors.New("SendGroupMessage: SenderUserID is required")
+	}
+	if req.SenderDeviceID == "" {
+		return groupmessaging.SendResponse{}, errors.New("SendGroupMessage: SenderDeviceID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.SendGroupMessage(ctx, &pb.SendGroupMessageRequest{
+		GroupId:         req.GroupID,
+		ClientMessageId: req.ClientMessageID,
+		Epoch:           req.Epoch,
+		ParticipantHash: copyBytes(req.ParticipantHash),
+		Ciphertext:      copyBytes(req.Ciphertext),
+		Distributions:   toProtoEnvelopes(req.Distributions),
+		SenderUserId:    req.SenderUserID,
+		SenderDeviceId:  req.SenderDeviceID,
+	})
+	if err != nil {
+		return groupmessaging.SendResponse{}, mapRPCError(err)
+	}
+	return groupmessaging.SendResponse{
+		MessageID: resp.GetMessageId(),
+		SentAtMs:  resp.GetSentAtMs(),
+		Epoch:     resp.GetEpoch(),
+	}, nil
+}
+
+// GetSenderKeys implements port.GroupMessagingClient.
+func (c *Client) GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error) {
+	if req.RecipientUserID == "" {
+		return groupmessaging.GetSenderKeysResponse{}, errors.New("GetSenderKeys: RecipientUserID is required")
+	}
+	if req.RecipientDeviceID == "" {
+		return groupmessaging.GetSenderKeysResponse{}, errors.New("GetSenderKeys: RecipientDeviceID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	queries := make([]*pb.SenderKeyQuery, 0, len(req.Queries))
+	for _, q := range req.Queries {
+		queries = append(queries, &pb.SenderKeyQuery{
+			GroupId:        q.GroupID,
+			SenderDeviceId: q.SenderDeviceID,
+			Epoch:          q.Epoch,
+		})
+	}
+
+	resp, err := c.stub.GetSenderKeys(ctx, &pb.GetSenderKeysRequest{
+		RecipientUserId:   req.RecipientUserID,
+		RecipientDeviceId: req.RecipientDeviceID,
+		Queries:           queries,
+	})
+	if err != nil {
+		return groupmessaging.GetSenderKeysResponse{}, mapRPCError(err)
+	}
+
+	src := resp.GetKeys()
+	keys := make([]groupmessaging.SenderKeyRecord, 0, len(src))
+	for _, k := range src {
+		if k == nil {
+			continue
+		}
+		keys = append(keys, groupmessaging.SenderKeyRecord{
+			GroupID:        k.GetGroupId(),
+			SenderDeviceID: k.GetSenderDeviceId(),
+			Epoch:          k.GetEpoch(),
+			SenderUserID:   k.GetSenderUserId(),
+			SKDM:           copyBytes(k.GetSkdm()),
+		})
+	}
+	return groupmessaging.GetSenderKeysResponse{Keys: keys}, nil
+}
+
+// GetGroupFence implements port.GroupMessagingClient.
+func (c *Client) GetGroupFence(ctx context.Context, groupID string) (groupmessaging.RosterFence, error) {
+	if groupID == "" {
+		return groupmessaging.RosterFence{}, errors.New("GetGroupFence: groupID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.GetGroupFence(ctx, &pb.GetGroupFenceRequest{GroupId: groupID})
+	if err != nil {
+		return groupmessaging.RosterFence{}, mapRPCError(err)
+	}
+	return mapFence(resp), nil
+}
+
+// PutSenderKeys implements port.GroupMessagingClient.
+func (c *Client) PutSenderKeys(ctx context.Context, req groupmessaging.PutSenderKeysRequest) (groupmessaging.PutSenderKeysResponse, error) {
+	if req.GroupID == "" {
+		return groupmessaging.PutSenderKeysResponse{}, errors.New("PutSenderKeys: GroupID is required")
+	}
+	if req.SenderUserID == "" {
+		return groupmessaging.PutSenderKeysResponse{}, errors.New("PutSenderKeys: SenderUserID is required")
+	}
+	if req.SenderDeviceID == "" {
+		return groupmessaging.PutSenderKeysResponse{}, errors.New("PutSenderKeys: SenderDeviceID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.PutSenderKeys(ctx, &pb.PutSenderKeysRequest{
+		GroupId:         req.GroupID,
+		Epoch:           req.Epoch,
+		ParticipantHash: copyBytes(req.ParticipantHash),
+		Distributions:   toProtoEnvelopes(req.Distributions),
+		SenderUserId:    req.SenderUserID,
+		SenderDeviceId:  req.SenderDeviceID,
+	})
+	if err != nil {
+		return groupmessaging.PutSenderKeysResponse{}, mapRPCError(err)
+	}
+	return groupmessaging.PutSenderKeysResponse{
+		Epoch:   resp.GetEpoch(),
+		Written: resp.GetWritten(),
+	}, nil
+}
+
+// DeleteGroupMessage implements port.GroupMessagingClient.
+func (c *Client) DeleteGroupMessage(ctx context.Context, req groupmessaging.DeleteRequest) (groupmessaging.DeleteResponse, error) {
+	if req.GroupID == "" {
+		return groupmessaging.DeleteResponse{}, errors.New("DeleteGroupMessage: GroupID is required")
+	}
+	if req.TargetMessageID == "" {
+		return groupmessaging.DeleteResponse{}, errors.New("DeleteGroupMessage: TargetMessageID is required")
+	}
+	if req.SenderUserID == "" {
+		return groupmessaging.DeleteResponse{}, errors.New("DeleteGroupMessage: SenderUserID is required")
+	}
+	if req.SenderDeviceID == "" {
+		return groupmessaging.DeleteResponse{}, errors.New("DeleteGroupMessage: SenderDeviceID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.DeleteGroupMessage(ctx, &pb.DeleteGroupMessageRequest{
+		GroupId:         req.GroupID,
+		TargetMessageId: req.TargetMessageID,
+		SenderUserId:    req.SenderUserID,
+		SenderDeviceId:  req.SenderDeviceID,
+	})
+	if err != nil {
+		return groupmessaging.DeleteResponse{}, mapRPCError(err)
+	}
+	return groupmessaging.DeleteResponse{
+		MessageID:       resp.GetMessageId(),
+		SentAtMs:        resp.GetSentAtMs(),
+		Epoch:           resp.GetEpoch(),
+		TargetMessageID: resp.GetTargetMessageId(),
+	}, nil
+}
+
+// EditGroupMessage implements port.GroupMessagingClient.
+func (c *Client) EditGroupMessage(ctx context.Context, req groupmessaging.EditRequest) (groupmessaging.EditResponse, error) {
+	if req.GroupID == "" {
+		return groupmessaging.EditResponse{}, errors.New("EditGroupMessage: GroupID is required")
+	}
+	if req.TargetMessageID == "" {
+		return groupmessaging.EditResponse{}, errors.New("EditGroupMessage: TargetMessageID is required")
+	}
+	if req.ClientMessageID == "" {
+		return groupmessaging.EditResponse{}, errors.New("EditGroupMessage: ClientMessageID is required")
+	}
+	if req.SenderUserID == "" {
+		return groupmessaging.EditResponse{}, errors.New("EditGroupMessage: SenderUserID is required")
+	}
+	if req.SenderDeviceID == "" {
+		return groupmessaging.EditResponse{}, errors.New("EditGroupMessage: SenderDeviceID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.EditGroupMessage(ctx, &pb.EditGroupMessageRequest{
+		GroupId:         req.GroupID,
+		TargetMessageId: req.TargetMessageID,
+		ClientMessageId: req.ClientMessageID,
+		Epoch:           req.Epoch,
+		ParticipantHash: copyBytes(req.ParticipantHash),
+		Ciphertext:      copyBytes(req.Ciphertext),
+		Distributions:   toProtoEnvelopes(req.Distributions),
+		SenderUserId:    req.SenderUserID,
+		SenderDeviceId:  req.SenderDeviceID,
+	})
+	if err != nil {
+		return groupmessaging.EditResponse{}, mapRPCError(err)
+	}
+	return groupmessaging.EditResponse{
+		MessageID:       resp.GetMessageId(),
+		SentAtMs:        resp.GetSentAtMs(),
+		Epoch:           resp.GetEpoch(),
+		TargetMessageID: resp.GetTargetMessageId(),
+	}, nil
+}
+
+// mapRPCError decodes a RosterFence FailedPrecondition detail into
+// FenceMismatchError; otherwise delegates to MapError.
+func mapRPCError(err error) error {
+	if fence, ok := extractFenceMismatch(err); ok {
+		return &groupmessaging.FenceMismatchError{Fence: fence}
+	}
+	return grpcinfra.MapError(err)
+}
+
+func extractFenceMismatch(err error) (groupmessaging.RosterFence, bool) {
+	st, ok := status.FromError(err)
+	if !ok || st.Code() != codes.FailedPrecondition {
+		return groupmessaging.RosterFence{}, false
+	}
+	for _, d := range st.Details() {
+		switch v := d.(type) {
+		case *pb.RosterFence:
+			return mapFence(v), true
+		case *anypb.Any:
+			msg, unpackErr := v.UnmarshalNew()
+			if unpackErr != nil {
+				continue
+			}
+			if fence, ok := msg.(*pb.RosterFence); ok {
+				return mapFence(fence), true
+			}
+		}
+	}
+	return groupmessaging.RosterFence{}, false
+}
+
+func mapFence(f *pb.RosterFence) groupmessaging.RosterFence {
+	if f == nil {
+		return groupmessaging.RosterFence{UserIDs: []string{}}
+	}
+	return groupmessaging.RosterFence{
+		CurrentEpoch:           f.GetCurrentEpoch(),
+		CurrentParticipantHash: copyBytes(f.GetCurrentParticipantHash()),
+		UserIDs:                copyStrings(f.GetUserIds()),
+	}
+}
+
+func toProtoEnvelopes(in []groupmessaging.DeviceEnvelope) []*pb.DeviceEnvelope {
+	out := make([]*pb.DeviceEnvelope, 0, len(in))
+	for _, e := range in {
+		out = append(out, &pb.DeviceEnvelope{
+			RecipientUserId:   e.RecipientUserID,
+			RecipientDeviceId: e.RecipientDeviceID,
+			Skdm:              copyBytes(e.SKDM),
+		})
+	}
+	return out
+}
+
+func copyBytes(src []byte) []byte {
+	if src == nil {
+		return nil
+	}
+	out := make([]byte, len(src))
+	copy(out, src)
+	return out
+}
+
+func copyStrings(src []string) []string {
+	if src == nil {
+		return []string{}
+	}
+	out := make([]string, len(src))
+	copy(out, src)
+	return out
+}
+
+var _ port.GroupMessagingClient = (*Client)(nil)

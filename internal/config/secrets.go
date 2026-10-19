@@ -46,6 +46,7 @@ type GRPCSecrets struct {
 	DeviceEventStoreAPIKey string `vault:"self/grpc:DEVICE_EVENT_STORE_GRPC_API_KEY"`
 	MessageStateAPIKey     string `vault:"self/grpc:MESSAGE_STATE_GRPC_API_KEY"`
 	GroupAPIKey            string `vault:"self/grpc:GROUP_GRPC_API_KEY"`
+	GroupMessagingAPIKey   string `vault:"self/grpc:GROUP_MESSAGING_GRPC_API_KEY"`
 }
 
 type NATSSecrets struct {

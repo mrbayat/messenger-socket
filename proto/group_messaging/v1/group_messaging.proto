@@ -1,0 +1,141 @@
+// GroupMessaging contract — gateway → group-messaging-service (s2s only).
+//
+// The protobuf package is `groupmessaging.v1` so the wire service name stays
+// `groupmessaging.v1.GroupMessaging` (must match the upstream server).
+// go_package points at this gateway's generated output.
+//
+// Auth: metadata x-api-key (manager interceptor). Identity fields on the
+// request body (sender_user_id / sender_device_id / recipient ids) are
+// filled by the peer — the gateway session in a later phase; this phase
+// only maps them through the adapter.
+syntax = "proto3";
+
+package groupmessaging.v1;
+
+option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/group_messaging/v1;groupmessagingv1";
+
+service GroupMessaging {
+  rpc SendGroupMessage(SendGroupMessageRequest) returns (SendGroupMessageResponse);
+  rpc GetSenderKeys(GetSenderKeysRequest) returns (GetSenderKeysResponse);
+  rpc GetGroupFence(GetGroupFenceRequest) returns (RosterFence);
+  rpc PutSenderKeys(PutSenderKeysRequest) returns (PutSenderKeysResponse);
+  rpc DeleteGroupMessage(DeleteGroupMessageRequest) returns (DeleteGroupMessageResponse);
+  rpc EditGroupMessage(EditGroupMessageRequest) returns (EditGroupMessageResponse);
+}
+
+message SendGroupMessageRequest {
+  string group_id          = 1;
+  string client_message_id = 2;
+  int32  epoch             = 3;
+  // 32 raw SHA-256 bytes of the active user-id set (ParticipantHash).
+  // Sorted join: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
+  // sha256 hex:  36a010b42cf98fecc26992d72592800588b14790e279c56c2b7b8a5828a482e0
+  bytes  participant_hash  = 4;
+  bytes  ciphertext        = 5;
+  reserved 6;
+  reserved "message_type";
+  repeated DeviceEnvelope distributions = 7;
+  // Set by the peer service after API-key auth, not by a public client.
+  string sender_user_id   = 8;   // from gateway session; required
+  string sender_device_id = 9;   // from gateway session; required
+}
+
+message DeviceEnvelope {
+  string recipient_user_id   = 1;
+  string recipient_device_id = 2;
+  bytes  skdm                = 3;
+}
+
+message SendGroupMessageResponse {
+  string message_id = 1;   // TIMEUUID canonical string
+  int64  sent_at_ms = 2;   // Unix ms extracted from that TIMEUUID
+  int32  epoch      = 3;
+}
+
+message SenderKeyQuery {
+  string group_id         = 1;
+  string sender_device_id = 2;
+  int32  epoch            = 3;
+}
+
+message GetSenderKeysRequest {
+  // Set by the peer after API-key auth (gateway session), not by a
+  // public client. recipient_device_id is the partition key.
+  string recipient_user_id   = 1;
+  string recipient_device_id = 2;
+  repeated SenderKeyQuery queries = 3;
+}
+
+message SenderKeyRecord {
+  string group_id         = 1;
+  string sender_device_id = 2;
+  int32  epoch            = 3;
+  string sender_user_id   = 4;  // as stored; empty if the column is unset
+  bytes  skdm             = 5;
+}
+
+message GetSenderKeysResponse {
+  repeated SenderKeyRecord keys = 1; // hits only, query order preserved
+}
+
+message GetGroupFenceRequest {
+  string group_id = 1;
+}
+
+message PutSenderKeysRequest {
+  string group_id         = 1;
+  int32  epoch            = 2;
+  bytes  participant_hash = 3;   // 32-byte SHA-256; same as send
+  repeated DeviceEnvelope distributions = 4;
+  // Set by the peer after API-key auth (gateway session).
+  string sender_user_id   = 5;
+  string sender_device_id = 6;
+}
+
+message PutSenderKeysResponse {
+  int32 epoch   = 1;  // accepted fence
+  int32 written = 2;  // rows upserted after dedup
+}
+
+message DeleteGroupMessageRequest {
+  string group_id          = 1;
+  string target_message_id = 2; // TIMEUUID of the original MESSAGE row
+  // Set by the peer after API-key auth (gateway session).
+  string sender_user_id    = 3;
+  string sender_device_id  = 4;
+}
+
+message DeleteGroupMessageResponse {
+  string message_id        = 1; // TIMEUUID of the DELETE row
+  int64  sent_at_ms        = 2; // from that TIMEUUID
+  int32  epoch             = 3; // copied from the original row
+  string target_message_id = 4; // canonical original TIMEUUID
+}
+
+message EditGroupMessageRequest {
+  string group_id          = 1;
+  string target_message_id = 2; // TIMEUUID of the original MESSAGE row
+  string client_message_id = 3;
+  int32  epoch             = 4;
+  bytes  participant_hash  = 5; // 32-byte SHA-256; same as send
+  bytes  ciphertext        = 6; // new body; required
+  repeated DeviceEnvelope distributions = 7;
+  // Set by the peer after API-key auth (gateway session).
+  string sender_user_id    = 8;
+  string sender_device_id  = 9;
+}
+
+message EditGroupMessageResponse {
+  string message_id        = 1; // TIMEUUID of the EDIT row
+  int64  sent_at_ms        = 2;
+  int32  epoch             = 3; // accepted fence
+  string target_message_id = 4; // canonical original TIMEUUID
+}
+
+// Attached as google.golang.org/grpc/status details on FailedPrecondition.
+// Also the success body of GetGroupFence.
+message RosterFence {
+  int32           current_epoch            = 1;
+  bytes           current_participant_hash = 2;
+  repeated string user_ids                 = 3; // active set, canonical sort
+}

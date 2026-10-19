@@ -72,6 +72,7 @@ func New(cfg config.GRPCConfig, metrics resilience.Metrics) (*ConnectionManager,
 	m.services[DeviceEventStore] = &entry{cfg: cfg.DeviceEventStore}
 	m.services[MessageState] = &entry{cfg: cfg.MessageState}
 	m.services[Group] = &entry{cfg: cfg.Group}
+	m.services[GroupMessaging] = &entry{cfg: cfg.GroupMessaging}
 	return m, func() { _ = m.Close() }, nil
 }
 

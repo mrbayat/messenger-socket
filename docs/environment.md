@@ -156,6 +156,7 @@
 | `DEVICE_EVENT_STORE_GRPC_*` | `LoadBatch` برای replay همگام‌سازی دستگاه. |
 | `MESSAGE_STATE_GRPC_*` | `ChatStateService`: بررسی تکرار در ack و `chatStates` ِ IDENTIFY. **در `.env.example` نیست ولی برای بوت لازم است.** |
 | `GROUP_GRPC_*` | `GetGroupConfig` / `GetGroupMembers` (سرویس گروه، s2s). |
+| `GROUP_MESSAGING_GRPC_*` | s2s به group-messaging-service (`SendGroupMessage`, `GetSenderKeys`, `GetGroupFence`, `PutSenderKeys`, `DeleteGroupMessage`, `EditGroupMessage`). |
 
 ---
 
@@ -163,7 +164,7 @@
 
 پیش‌فرض همه کلاینت‌ها. هر سرویس می‌تواند با `<PREFIX>_RESILIENCE_*` همان پسوند را override کند.
 
-پیشوندهای override که واقعاً bind می‌شوند: `USER_PRESENCE_GRPC`, `USER_ACCOUNT_GRPC`, `MEDIA_GRPC`, `USER_DEVICE_CACHE_GRPC`, `DEVICE_EVENT_STORE_GRPC`, `GROUP_GRPC`.  
+پیشوندهای override که واقعاً bind می‌شوند: `USER_PRESENCE_GRPC`, `USER_ACCOUNT_GRPC`, `MEDIA_GRPC`, `USER_DEVICE_CACHE_GRPC`, `DEVICE_EVENT_STORE_GRPC`, `GROUP_GRPC`, `GROUP_MESSAGING_GRPC`.  
 `MESSAGE_STATE_GRPC` فعلاً فقط پیش‌فرض گلوبال را می‌گیرد مگر کلیدش به binder اضافه شود.
 
 متدهای idempotent روی همه `RETRYABLE_CODES` retry می‌شوند؛ متدهای غیرidempotent media (Create*/Produce/Consume) فقط روی `UNAVAILABLE`.

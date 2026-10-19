@@ -20,6 +20,7 @@ package method
 import (
 	deviceeventstorev1 "socket-gateway-service/internal/infrastructure/grpc/gen/device_event_store/v1"
 	groupv1 "socket-gateway-service/internal/infrastructure/grpc/gen/group/v1"
+	groupmessagingv1 "socket-gateway-service/internal/infrastructure/grpc/gen/group_messaging/v1"
 	mediav1 "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	messagestatev1 "socket-gateway-service/internal/infrastructure/grpc/gen/message_state/v1"
 	useraccountv1 "socket-gateway-service/internal/infrastructure/grpc/gen/user_account/v1"
@@ -44,6 +45,15 @@ var idempotent = map[string]struct{}{
 	// group — GroupInternalService reads (no membership gate; s2s).
 	groupv1.GroupInternalService_GetGroupConfig_FullMethodName:  {},
 	groupv1.GroupInternalService_GetGroupMembers_FullMethodName: {},
+
+	// group_messaging — reads and mutations with server-side
+	// idempotency keys (send/edit/delete/put); Get* are pure reads.
+	groupmessagingv1.GroupMessaging_SendGroupMessage_FullMethodName:   {},
+	groupmessagingv1.GroupMessaging_GetSenderKeys_FullMethodName:      {},
+	groupmessagingv1.GroupMessaging_GetGroupFence_FullMethodName:      {},
+	groupmessagingv1.GroupMessaging_PutSenderKeys_FullMethodName:      {},
+	groupmessagingv1.GroupMessaging_DeleteGroupMessage_FullMethodName: {},
+	groupmessagingv1.GroupMessaging_EditGroupMessage_FullMethodName:   {},
 
 	// user_device_cache — populate-cache is idempotent by userID.
 	userdevicecachev1.UserDeviceCacheService_CacheUserDevices_FullMethodName: {},

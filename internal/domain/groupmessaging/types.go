@@ -1,0 +1,123 @@
+// Package groupmessaging holds pure domain types for the gateway's
+// outbound GroupMessagingClient (group-messaging-service). It is
+// deliberately separate from internal/domain/group (group-service
+// roster). No infrastructure imports.
+package groupmessaging
+
+// DeviceEnvelope is one recipient's SKDM distribution for a send,
+// put-keys, or edit call.
+type DeviceEnvelope struct {
+	RecipientUserID   string
+	RecipientDeviceID string
+	SKDM              []byte
+}
+
+// SendRequest is the domain input for SendGroupMessage.
+type SendRequest struct {
+	GroupID         string
+	ClientMessageID string
+	Epoch           int32
+	ParticipantHash []byte
+	Ciphertext      []byte
+	Distributions   []DeviceEnvelope
+	SenderUserID    string
+	SenderDeviceID  string
+}
+
+// SendResponse is the domain output of SendGroupMessage.
+type SendResponse struct {
+	MessageID string
+	SentAtMs  int64
+	Epoch     int32
+}
+
+// SenderKeyQuery asks for one (group, sender device, epoch) SKDM.
+type SenderKeyQuery struct {
+	GroupID        string
+	SenderDeviceID string
+	Epoch          int32
+}
+
+// GetSenderKeysRequest is the domain input for GetSenderKeys.
+type GetSenderKeysRequest struct {
+	RecipientUserID   string
+	RecipientDeviceID string
+	Queries           []SenderKeyQuery
+}
+
+// SenderKeyRecord is one hit from GetSenderKeys.
+type SenderKeyRecord struct {
+	GroupID        string
+	SenderDeviceID string
+	Epoch          int32
+	SenderUserID   string
+	SKDM           []byte
+}
+
+// GetSenderKeysResponse holds hits only. Keys is never nil — an empty
+// answer is an empty slice.
+type GetSenderKeysResponse struct {
+	Keys []SenderKeyRecord
+}
+
+// PutSenderKeysRequest is the domain input for PutSenderKeys.
+type PutSenderKeysRequest struct {
+	GroupID         string
+	Epoch           int32
+	ParticipantHash []byte
+	Distributions   []DeviceEnvelope
+	SenderUserID    string
+	SenderDeviceID  string
+}
+
+// PutSenderKeysResponse is the domain output of PutSenderKeys.
+type PutSenderKeysResponse struct {
+	Epoch   int32
+	Written int32
+}
+
+// DeleteRequest is the domain input for DeleteGroupMessage.
+type DeleteRequest struct {
+	GroupID         string
+	TargetMessageID string
+	SenderUserID    string
+	SenderDeviceID  string
+}
+
+// DeleteResponse is the domain output of DeleteGroupMessage.
+type DeleteResponse struct {
+	MessageID       string
+	SentAtMs        int64
+	Epoch           int32
+	TargetMessageID string
+}
+
+// EditRequest is the domain input for EditGroupMessage.
+type EditRequest struct {
+	GroupID         string
+	TargetMessageID string
+	ClientMessageID string
+	Epoch           int32
+	ParticipantHash []byte
+	Ciphertext      []byte
+	Distributions   []DeviceEnvelope
+	SenderUserID    string
+	SenderDeviceID  string
+}
+
+// EditResponse is the domain output of EditGroupMessage.
+type EditResponse struct {
+	MessageID       string
+	SentAtMs        int64
+	Epoch           int32
+	TargetMessageID string
+}
+
+// RosterFence is the current group roster fence (GetGroupFence success
+// body, and FailedPrecondition detail on fence mismatch).
+// UserIDs is never nil — an empty answer is an empty slice.
+type RosterFence struct {
+	CurrentEpoch           int32
+	CurrentParticipantHash []byte
+	UserIDs                []string
+}

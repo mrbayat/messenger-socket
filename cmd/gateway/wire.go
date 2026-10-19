@@ -99,6 +99,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/config"
 	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
 	groupclient "socket-gateway-service/internal/infrastructure/grpc/client/group"
+	groupmessagingclient "socket-gateway-service/internal/infrastructure/grpc/client/group_messaging"
 	mediaclient "socket-gateway-service/internal/infrastructure/grpc/client/media"
 	messagestateclient "socket-gateway-service/internal/infrastructure/grpc/client/message_state"
 	useraccountclient "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
@@ -600,6 +601,12 @@ var grpcSet = wire.NewSet(
 	// (group.updated / group.settings_updated roster lookup).
 	groupclient.New,
 	wire.Bind(new(port.GroupInternalClient), new(*groupclient.Client)),
+
+	// GroupMessagingClient — gateway → group-messaging-service (s2s).
+	// Constructed this phase; ZERO method consumers. Later group-chat
+	// handlers will inject the port.
+	groupmessagingclient.New,
+	wire.Bind(new(port.GroupMessagingClient), new(*groupmessagingclient.Client)),
 )
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner

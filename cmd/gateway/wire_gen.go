@@ -92,6 +92,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/config"
 	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
 	groupclient "socket-gateway-service/internal/infrastructure/grpc/client/group"
+	groupmessagingclient "socket-gateway-service/internal/infrastructure/grpc/client/group_messaging"
 	"socket-gateway-service/internal/infrastructure/grpc/client/media"
 	messagestateclient "socket-gateway-service/internal/infrastructure/grpc/client/message_state"
 	useraccount "socket-gateway-service/internal/infrastructure/grpc/client/user_account"
@@ -342,6 +343,18 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		cleanup()
 		return nil, nil, err
 	}
+	groupMessagingClient, err := groupmessagingclient.New(connectionManager, grpcConfig)
+	if err != nil {
+		cleanup8()
+		cleanupRouting()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
 	groupinfoService := groupinfo.NewService(client, groupClient)
 	groupstatechangedService := groupstatechanged.NewService(routingDispatcher)
 	groupeventHandler := groupevent.NewHandler(groupstatechangedService, groupinfoService)
@@ -551,6 +564,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		UserAccount:           useraccountClient,
 		Media:                 mediaClient,
 		Group:                 groupClient,
+		GroupMessaging:        groupMessagingClient,
 		EventDispatcher:       eventdispatcherService,
 		AsyncRunner:           runner,
 		KafkaConsumerRunner:   consumerRunner,
