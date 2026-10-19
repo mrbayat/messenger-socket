@@ -924,6 +924,15 @@ const (
 	// senderUserId,skdm(base64)}]}. keys is never null.
 	GetSenderKeysAck = "group:keys:get:ack"
 
+	// PutSenderKeys is the client → server upsert of SKDM rows
+	// without a chat message. Fence-gated like send. Originating
+	// socket only; recipients are not pushed.
+	PutSenderKeys = "group:keys:put"
+
+	// PutSenderKeysAck is the server → originating-socket-only
+	// acknowledgement. Data: {"groupId","epoch","written"}.
+	PutSenderKeysAck = "group:keys:put:ack"
+
 	// RegisterGroupDevice is the client → server upsert of this
 	// session device into one group's group_devices. Web role only
 	// (user.web). Identity from the session. Not the device list.

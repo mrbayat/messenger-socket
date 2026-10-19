@@ -173,7 +173,7 @@ Installed per connection by `interfaces/socketio/handler/registrar.go` (`Install
 | 3. Per-event auth guard | `s.Use` | Re-validates the in-memory session before every event (identity + token expiry with `auth.access_token_expiry_grace_period`). Valid → run. Expired within grace → emit `auth:access-token:expired` and still run. Expired past grace → emit `auth:access-token:expired`, disconnect, block. Invalid session → **silent disconnect**, block. Only `auth:access-token:resume` bypasses the guard. |
 | 4. Rate limiter | `s.Use` (after auth) | Only when `ratelimit.enabled`. See §4.6. |
 | 5. Disconnect hook | `s.On("disconnect")` | Runs `disconnect.Handler` (untrack admin device for mobile roles → deregister routing entry → if the session was active, NATS `presence.device.offline`) **before** deleting the in-memory session. |
-| 6. Handlers | `Registrar.Bind` | 50 registrars (`cmd/gateway/providers.go` `provideRegistrars`), each wrapped with panic recovery. |
+| 6. Handlers | `Registrar.Bind` | 51 registrars (`cmd/gateway/providers.go` `provideRegistrars`), each wrapped with panic recovery. |
 | 7. Unknown events | `s.OnAny` | Emits `NOT_FOUND` for event names not in the registered set. |
 
 `IDENTIFY` is a normal (auth-guarded) event. It optionally carries `{lastDeviceEventSeq, appState, chatStatesUpdatedAfterMs}`. It sets the app state, tracks the admin device for mobile roles (`admin:online-device:{userId}`), fetches the user's other devices and chat states in parallel, and replies `IDENTIFY_ACK`. If the app state is active, it publishes NATS `presence.device.online`. It then starts user-cache bootstrap and triggers device-event replay (`DEVICE_EVENT_BATCH` only if there are rows).
@@ -182,7 +182,7 @@ Installed per connection by `interfaces/socketio/handler/registrar.go` (`Install
 
 ### 4.3 Inbound Socket.IO events (client → server)
 
-All 50 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
+All 51 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
 
 #### Session, presence & devices
 | Event | Input | Output |
@@ -203,7 +203,8 @@ All 50 registered events. "Self" = the authenticated session; identity is never 
 |---|---|---|
 | `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash (lowercase hex), deviceHash (lowercase hex), userIds[] }`; miss → `group:notfound` `{ groupId }` (status success; unknown group / non-member). Session `userId` is sent in the gRPC body; GMS enforces active membership. |
 | `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash (hex), ciphertext (base64), distributions?[{recipientUserId, recipientDeviceId, skdm (base64)}] }` | `group:send:message:ack` `{ groupId, messageId, clientMessageId, sentAtMs, epoch }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` (current fence including `deviceHash` + `clientMessageId`). Session `userId` + `deviceId` only. **No live member delivery yet.** |
-| `group:keys:get` | `{ queries[1..64]{groupId, senderDeviceId, epoch} }` | `group:keys:get:ack` `{ keys[{groupId, senderDeviceId, epoch, senderUserId, skdm (base64)}] }`. Hits only (omit miss); `keys` never null. Session recipient identity. No membership/fence check. Put / edit / delete not exposed. |
+| `group:keys:get` | `{ queries[1..64]{groupId, senderDeviceId, epoch} }` | `group:keys:get:ack` `{ keys[{groupId, senderDeviceId, epoch, senderUserId, skdm (base64)}] }`. Hits only (omit miss); `keys` never null. Session recipient identity. No membership/fence check. Edit / delete not exposed. |
+| `group:keys:put` | `{ groupId, epoch, participantHash (hex), distributions[1..64]{recipientUserId, recipientDeviceId, skdm (base64)} }` | `group:keys:put:ack` `{ groupId, epoch, written }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` (current fence including `deviceHash`, **no** `clientMessageId`). Session `userId` + `deviceId`. Any platform. **No live delivery** — recipients pull via `group:keys:get`. |
 | `group:devices:register` | `{ groupId }` (UUIDv7) | `group:devices:register:ack` — same fence JSON as `group:fence:ack` (including `deviceHash`); miss → `group:notfound`; **web only** else `ACCESS_DENIED`. Session `userId` + `deviceId`. **No live delivery.** |
 | `group:devices:get` | `{ groupId }` (UUIDv7) | `group:devices:get:ack` `{ groupId, devices[{userId, deviceId}], deviceHash (lowercase hex) }`; miss → `group:notfound`; any member (web and mobile). Session `userId` only. **No live delivery.** |
 
@@ -315,7 +316,7 @@ Connection management: `internal/infrastructure/grpc/manager/`. Eight peers are 
 | `device_event_store` | `AppendBatch`, `LoadBatch` |
 | `message_state` | `GetChatStates` (IDENTIFY), `GetChatState` (receipt acks) |
 | `group` | `GetGroupConfig`, `GetGroupMembers` |
-| `group_messaging` | `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `RegisterGroupDevice` via `group:devices:register`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` / `DeleteGroupMessage` / `EditGroupMessage` — **wired, no callers yet** |
+| `group_messaging` | `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `RegisterGroupDevice` via `group:devices:register`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` via `group:keys:put`; `DeleteGroupMessage` / `EditGroupMessage` — **wired, no callers yet** |
 
 ### 5.2 Asynchronous — Kafka producers
 

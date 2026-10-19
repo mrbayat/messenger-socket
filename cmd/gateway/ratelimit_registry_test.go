@@ -36,6 +36,7 @@ import (
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
+	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
@@ -135,6 +136,7 @@ func productionRegistrars() []socketiohandler.Registrar {
 		&getgroupfencehandler.Handler{},
 		&sendgroupmessagehandler.Handler{},
 		&getsenderkeyshandler.Handler{},
+		&putsenderkeyshandler.Handler{},
 		&registergroupdevicehandler.Handler{},
 		&getgroupdeviceshandler.Handler{},
 		&syncdevicerequestbootstraphandler.Handler{},

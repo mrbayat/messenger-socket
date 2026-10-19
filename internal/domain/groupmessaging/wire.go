@@ -244,12 +244,9 @@ func (p *SendPayload) Validate() error {
 		return errors.New("epoch: must be >= 1")
 	}
 
-	hash, err := hex.DecodeString(p.ParticipantHash)
+	hash, err := decodeParticipantHash(p.ParticipantHash)
 	if err != nil {
-		return fmt.Errorf("participantHash: invalid hex: %w", err)
-	}
-	if len(hash) != participantHashLen {
-		return fmt.Errorf("participantHash: must decode to %d bytes (got %d)", participantHashLen, len(hash))
+		return err
 	}
 
 	ct, err := base64.StdEncoding.DecodeString(p.Ciphertext)
@@ -260,31 +257,54 @@ func (p *SendPayload) Validate() error {
 		return errors.New("ciphertext: required and must be non-empty")
 	}
 
-	dists := p.Distributions
-	if dists == nil {
-		dists = []SendDistribution{}
-	}
-	if len(dists) > maxDistributions {
+	if len(p.Distributions) > maxDistributions {
 		return fmt.Errorf("distributions: count exceeds maximum of %d", maxDistributions)
 	}
+	envelopes, err := decodeDistributions(p.Distributions)
+	if err != nil {
+		return err
+	}
 
+	p.hash = hash
+	p.ciphertext = ct
+	p.envelopes = envelopes
+	return nil
+}
+
+// decodeParticipantHash hex-decodes a trimmed participantHash and
+// requires exactly participantHashLen bytes.
+func decodeParticipantHash(s string) ([]byte, error) {
+	hash, err := hex.DecodeString(s)
+	if err != nil {
+		return nil, fmt.Errorf("participantHash: invalid hex: %w", err)
+	}
+	if len(hash) != participantHashLen {
+		return nil, fmt.Errorf("participantHash: must decode to %d bytes (got %d)", participantHashLen, len(hash))
+	}
+	return hash, nil
+}
+
+// decodeDistributions validates each SKDM row (UUIDv7 recipient ids,
+// non-empty standard-base64 skdm) and returns envelopes (never nil).
+// Bounds on the slice length are the caller's job.
+func decodeDistributions(dists []SendDistribution) ([]DeviceEnvelope, error) {
 	envelopes := make([]DeviceEnvelope, 0, len(dists))
 	for i, d := range dists {
 		userID := strings.TrimSpace(d.RecipientUserID)
 		deviceID := strings.TrimSpace(d.RecipientDeviceID)
 		skdmB64 := strings.TrimSpace(d.SKDM)
 		if err := validate.UUIDv7(fmt.Sprintf("distributions[%d].recipientUserId", i), userID); err != nil {
-			return err
+			return nil, err
 		}
 		if err := validate.UUIDv7(fmt.Sprintf("distributions[%d].recipientDeviceId", i), deviceID); err != nil {
-			return err
+			return nil, err
 		}
 		skdm, err := base64.StdEncoding.DecodeString(skdmB64)
 		if err != nil {
-			return fmt.Errorf("distributions[%d].skdm: invalid base64: %w", i, err)
+			return nil, fmt.Errorf("distributions[%d].skdm: invalid base64: %w", i, err)
 		}
 		if len(skdm) == 0 {
-			return fmt.Errorf("distributions[%d].skdm: required and must be non-empty", i)
+			return nil, fmt.Errorf("distributions[%d].skdm: required and must be non-empty", i)
 		}
 		envelopes = append(envelopes, DeviceEnvelope{
 			RecipientUserID:   userID,
@@ -292,11 +312,7 @@ func (p *SendPayload) Validate() error {
 			SKDM:              skdm,
 		})
 	}
-
-	p.hash = hash
-	p.ciphertext = ct
-	p.envelopes = envelopes
-	return nil
+	return envelopes, nil
 }
 
 // Hash returns the validated 32-byte participant hash.
@@ -320,6 +336,92 @@ func ToSendFenceMismatchData(groupID, clientMessageID string, fence RosterFence)
 	return SendFenceMismatchData{
 		GroupID:         ack.GroupID,
 		ClientMessageID: clientMessageID,
+		Epoch:           ack.Epoch,
+		ParticipantHash: ack.ParticipantHash,
+		DeviceHash:      ack.DeviceHash,
+		UserIDs:         ack.UserIDs,
+	}
+}
+
+// PutKeysPayload is the inbound JSON for group:keys:put.
+// Identity is never taken from the payload. No ciphertext,
+// clientMessageId, or deviceHash.
+type PutKeysPayload struct {
+	GroupID         string             `json:"groupId"`
+	Epoch           int32              `json:"epoch"`
+	ParticipantHash string             `json:"participantHash"` // hex
+	Distributions   []SendDistribution `json:"distributions"`
+
+	hash      []byte
+	envelopes []DeviceEnvelope
+}
+
+// PutKeysAckData is the success data for group:keys:put:ack.
+// Epoch is the accepted fence; Written is the post-dedup row count.
+type PutKeysAckData struct {
+	GroupID string `json:"groupId"`
+	Epoch   int32  `json:"epoch"`
+	Written int32  `json:"written"`
+}
+
+// PutKeysFenceMismatchData is the group:fence:mismatch data for a
+// rejected group:keys:put. Same fence fields as send's mismatch but
+// without clientMessageId (put has none).
+type PutKeysFenceMismatchData struct {
+	GroupID         string   `json:"groupId"`
+	Epoch           int32    `json:"epoch"`
+	ParticipantHash string   `json:"participantHash"`
+	DeviceHash      string   `json:"deviceHash"`
+	UserIDs         []string `json:"userIds"`
+}
+
+// Validate trims string fields, checks bounds, and decodes hex/base64
+// into hash / envelopes for the use case. distributions is required
+// (1..maxDistributions). Never logs decoded SKDM bytes.
+func (p *PutKeysPayload) Validate() error {
+	p.GroupID = strings.TrimSpace(p.GroupID)
+	p.ParticipantHash = strings.TrimSpace(p.ParticipantHash)
+
+	if err := validate.UUIDv7("groupId", p.GroupID); err != nil {
+		return err
+	}
+	if p.Epoch < 1 {
+		return errors.New("epoch: must be >= 1")
+	}
+	hash, err := decodeParticipantHash(p.ParticipantHash)
+	if err != nil {
+		return err
+	}
+	if n := len(p.Distributions); n < 1 || n > maxDistributions {
+		return fmt.Errorf("distributions: length must be 1..%d (got %d)", maxDistributions, n)
+	}
+	envelopes, err := decodeDistributions(p.Distributions)
+	if err != nil {
+		return err
+	}
+
+	p.hash = hash
+	p.envelopes = envelopes
+	return nil
+}
+
+// Hash returns the validated 32-byte participant hash.
+func (p *PutKeysPayload) Hash() []byte { return p.hash }
+
+// Envelopes returns the validated device envelopes (never nil).
+func (p *PutKeysPayload) Envelopes() []DeviceEnvelope {
+	if p.envelopes == nil {
+		return []DeviceEnvelope{}
+	}
+	return p.envelopes
+}
+
+// ToPutKeysFenceMismatchData maps a RosterFence onto group:fence:mismatch
+// for group:keys:put. Fence fields come from ToGetFenceAckData.
+func ToPutKeysFenceMismatchData(groupID string, fence RosterFence) PutKeysFenceMismatchData {
+	ack := ToGetFenceAckData(groupID, fence)
+	return PutKeysFenceMismatchData{
+		GroupID:         ack.GroupID,
 		Epoch:           ack.Epoch,
 		ParticipantHash: ack.ParticipantHash,
 		DeviceHash:      ack.DeviceHash,

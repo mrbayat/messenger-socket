@@ -297,6 +297,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash, deviceHash, userIds[] }`; miss → `group:notfound` `{ groupId }` (status success) |
 | `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:send:message:ack`; miss → `group:notfound`; fence reject → `group:fence:mismatch` |
 | `group:keys:get` | `{ queries[{groupId, senderDeviceId, epoch}] }` | `group:keys:get:ack` `{ keys[] }` (hits only; empty `[]` ok) |
+| `group:keys:put` | `{ groupId, epoch, participantHash, distributions[1..64] }` | `group:keys:put:ack` `{ groupId, epoch, written }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` (no `clientMessageId`) |
 | `group:devices:register` | `{ groupId }` (UUIDv7; **web only**) | `group:devices:register:ack` (same fence JSON as `group:fence:ack`); miss → `group:notfound`; mobile → `ACCESS_DENIED` |
 | `group:devices:get` | `{ groupId }` (UUIDv7; any member) | `group:devices:get:ack` `{ groupId, devices[], deviceHash }`; miss → `group:notfound` |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
@@ -989,7 +990,7 @@ base64**; the hash stays hex.
 - On `group:notfound`, do not retry as a member.
 - Resend uses the same `clientMessageId` (GMS idempotency).
 - Do **not** expect other members to receive a live event yet.
-  Put / edit / delete are not on this gateway yet.
+  Edit / delete are not on this gateway yet.
 
 ### `group:keys:get` (client → server)
 
@@ -1001,7 +1002,7 @@ but no local sender chain. Identity is the session; send only
   device** (offline at send, new device, or never distributed). Do
   **not** retry as `group:notfound`.
 - Empty `keys: []` is a normal success.
-- Put / live member delivery / edit / delete still not on this gateway.
+- Live member delivery / edit / delete still not on this gateway.
 
 ### `group:devices:register` (client → server)
 
@@ -1030,8 +1031,26 @@ list + hash.
 - `devices: []` means nobody has registered a device yet (success, not
   a miss).
 - On `group:notfound`, do not retry as a member.
-- Do not expect SKDMs in this ack. Put / send distributions are later.
+- Do not expect SKDMs in this ack. Use `group:keys:put` (or send
+  `distributions`) to hand SKDMs to new devices.
 - Unregister is not on this gateway.
+
+### `group:keys:put` (client → server)
+
+Upsert SKDMs for recipient devices without sending a chat message. Any
+platform. Identity is the session.
+
+- After a `deviceHash` change and `group:devices:get`, diff locally and
+  put SKDMs for the new devices in batches of 1..64 `distributions`.
+- Send the cached `epoch` + `participantHash` only (not `deviceHash`).
+  `skdm` is **standard base64**; the hash stays hex.
+- On `group:keys:put:ack` `{ groupId, epoch, written }`, `written` may
+  be less than the batch size (GMS keeps the last SKDM per device).
+- On `group:fence:mismatch`, replace the cached fence (including
+  `deviceHash`) and retry. This mismatch has **no** `clientMessageId`.
+- On `group:notfound`, do not retry as a member.
+- Recipients are **not** pushed; they fetch with `group:keys:get`.
+- Repeating a put overwrites the same SKDM row.
 
 ### `group:state:changed` (server → you)
 
@@ -1122,6 +1141,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `user:presence:update`, `user:presence:contacts`,  
 `GET_MY_DEVICES`, `GET_USER_DEVICES`, `GET_MY_FULL_DEVICES`,  
 `DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`, `group:keys:get`,
+`group:keys:put`,
 `group:devices:register`, `group:devices:get`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  

@@ -94,6 +94,7 @@ import (
 	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
 	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
+	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
 	registergroupdeviceuc "socket-gateway-service/internal/application/usecase/registergroupdevice"
 	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
@@ -145,6 +146,7 @@ import (
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
+	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
@@ -457,6 +459,12 @@ var handlersSet = wire.NewSet(
 	getsenderkeysuc.NewService,
 	wire.Bind(new(getsenderkeysuc.UseCase), new(*getsenderkeysuc.Service)),
 	getsenderkeyshandler.NewHandler,
+
+	// group:keys:put — SKDM upsert without ciphertext; fence-gated
+	// like send. No recipient fan-out; recipients pull via keys:get.
+	putsenderkeysuc.NewService,
+	wire.Bind(new(putsenderkeysuc.UseCase), new(*putsenderkeysuc.Service)),
+	putsenderkeyshandler.NewHandler,
 
 	// group:devices:register — web-only upsert of session device into
 	// one group's group_devices. Web gate is enforced in the handler;
