@@ -90,6 +90,7 @@ import (
 	chattypingenduc "socket-gateway-service/internal/application/usecase/chattypingend"
 	chattypingstartuc "socket-gateway-service/internal/application/usecase/chattypingstart"
 	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
+	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	userpresencecontactsuc "socket-gateway-service/internal/application/usecase/userpresencecontacts"
@@ -137,6 +138,7 @@ import (
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
+	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
 	directmessagedeletechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync"
@@ -428,6 +430,13 @@ var handlersSet = wire.NewSet(
 	// is enforced inline in the handler (FIRST, before any
 	// service call) so non-admin requests do zero downstream work.
 	getmyfulldeviceshandler.NewHandler,
+
+	// group:fence — member read of the GMS roster fence.
+	// Session userId is placed in the gRPC body; GMS enforces
+	// active membership (NOT_GROUP_MEMBER / GROUP_NOT_FOUND).
+	getgroupfenceuc.NewService,
+	wire.Bind(new(getgroupfenceuc.UseCase), new(*getgroupfenceuc.Service)),
+	getgroupfencehandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

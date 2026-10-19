@@ -53,6 +53,10 @@ const (
 	ChatPin
 	Receipt
 	Call
+	// Group is group-messaging reads/writes (fence, later send/keys).
+	// Separate from Chat so a slow GMS call cannot stall direct-chat
+	// traffic, and group events stay ordered among themselves.
+	Group
 	Default
 
 	numLanes
@@ -60,7 +64,7 @@ const (
 
 // All lists every lane in index order.
 func All() []Lane {
-	return []Lane{Presence, Chat, ChatDelete, ChatPin, Receipt, Call, Default}
+	return []Lane{Presence, Chat, ChatDelete, ChatPin, Receipt, Call, Group, Default}
 }
 
 func (l Lane) String() string {
@@ -77,6 +81,8 @@ func (l Lane) String() string {
 		return "receipt"
 	case Call:
 		return "call"
+	case Group:
+		return "group"
 	default:
 		return "default"
 	}

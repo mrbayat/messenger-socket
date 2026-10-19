@@ -27,14 +27,20 @@ import (
 // PutSenderKeys, EditGroupMessage). GetSenderKeys misses are not
 // errors — omitted keys simply do not appear in Keys.
 //
-// CURRENT CONSUMERS: none. This port is wired through DI so a
-// future group-chat feature handler can inject it; today no
-// application service or handler calls any method. The infrastructure
-// is in place; consumers come in a later phase.
+// GetGroupFence requires userID (session identity in the request
+// body after x-api-key auth). GMS returns FailedPrecondition
+// (GROUP_NOT_FOUND, no RosterFence detail) for a missing group_state
+// and PermissionDenied (NOT_GROUP_MEMBER) when the caller is not an
+// active member. Fence-mismatch FailedPrecondition still carries a
+// RosterFence detail and becomes FenceMismatchError (send/keys/edit).
+//
+// CURRENT CONSUMERS: getgroupfence use case (group:fence →
+// GetGroupFence only). Send / keys / edit / delete remain unused
+// until later phases.
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)
-	GetGroupFence(ctx context.Context, groupID string) (groupmessaging.RosterFence, error)
+	GetGroupFence(ctx context.Context, groupID, userID string) (groupmessaging.RosterFence, error)
 	PutSenderKeys(ctx context.Context, req groupmessaging.PutSenderKeysRequest) (groupmessaging.PutSenderKeysResponse, error)
 	DeleteGroupMessage(ctx context.Context, req groupmessaging.DeleteRequest) (groupmessaging.DeleteResponse, error)
 	EditGroupMessage(ctx context.Context, req groupmessaging.EditRequest) (groupmessaging.EditResponse, error)

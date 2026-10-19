@@ -869,6 +869,29 @@ const (
 	GroupStateChanged = "group:state:changed"
 )
 
+// Group-messaging read events (roster fence from group-messaging-service).
+// Wire names follow the colon style of user:update:profile:picture /
+// group:state:changed / call:notfound — not SCREAMING_SNAKE.
+const (
+	// GetGroupFence is the client → server member read of the GMS
+	// roster fence (epoch + participant_hash + active userIds) so
+	// the client can build the next send. Identity comes from the
+	// session; membership is gateway-enforced before the GMS call.
+	GetGroupFence = "group:fence"
+
+	// GetGroupFenceAck is the server → originating-socket-only
+	// acknowledgement. Data shape:
+	// {"groupId","epoch","participantHash"(lowercase hex),"userIds"}.
+	GetGroupFenceAck = "group:fence:ack"
+
+	// GroupNotFound is the enumeration-safe miss (unknown group OR
+	// caller not an active member OR GMS has no projected fence).
+	// Status on the envelope is success, data {groupId}, same
+	// pattern as call:notfound. It is NOT event.NotFound
+	// (NOT_FOUND means "unknown socket event").
+	GroupNotFound = "group:notfound"
+)
+
 // Call-signaling events. CallStart is client-initiated (the entry
 // point of the voice/video signaling flow); the other three are
 // server-pushed responses. CALL_ANSWER / CALL_REJECT / CALL_END land

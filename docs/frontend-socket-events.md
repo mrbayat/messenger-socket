@@ -63,7 +63,7 @@ socket.on("message", (envelope) => {
 
 Switch on `envelope.event`, **not only** `status`. Several lifecycle
 notices use `status: "success"` on purpose (`call:notfound`,
-`call:busy`, `call:already:accepted`, …).
+`group:notfound`, `call:busy`, `call:already:accepted`, …).
 
 There is **no** `device:event` channel. Offline-replay events use the
 same `message` envelope as realtime.
@@ -294,6 +294,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `GET_USER_DEVICES` | `{ userId }` (not self) | `GET_USER_DEVICES_ACK` `{ devices[] }` |
 | `GET_MY_FULL_DEVICES` | none | `GET_MY_FULL_DEVICES_ACK` `{ devices[] }` (mobile only) |
 | `DEVICE_SYNC_NEXT` | `{ lastDeviceEventSeq }` | `DEVICE_EVENT_BATCH` |
+| `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash, userIds[] }`; miss → `group:notfound` `{ groupId }` (status success) |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
 | `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
 | `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
@@ -953,7 +954,23 @@ Blocking may also push a `user:presence:update` for the other party
 
 ---
 
-## 12. Groups — `group:state:changed`
+## 12. Groups — fence read + `group:state:changed`
+
+### `group:fence` (client → server)
+
+Call this **before** any group send so you have the current `epoch` and
+`participantHash`. Identity is the session; send only `{ groupId }`
+(the gateway forwards session `userId` to group-messaging).
+
+- On `group:fence:ack`, cache `epoch` + `participantHash` (64-char
+  lowercase hex) for the next send. `userIds` is never null.
+- On `group:notfound` `{ groupId }` (`status: "success"`), do **not**
+  retry the same id as if you were a member — the group is missing or
+  you are not an active member. Same envelope family as `call:notfound`.
+
+Group ciphertext send / keys are not on this gateway yet.
+
+### `group:state:changed` (server → you)
 
 You **do not send** this. One listener, then switch on `data.action`.
 
@@ -1041,7 +1058,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `CHAT_JOIN`, `CHAT_LEAVE`, `CHAT_TYPING_START`, `CHAT_TYPING_END`,  
 `user:presence:update`, `user:presence:contacts`,  
 `GET_MY_DEVICES`, `GET_USER_DEVICES`, `GET_MY_FULL_DEVICES`,  
-`DEVICE_SYNC_NEXT`,  
+`DEVICE_SYNC_NEXT`, `group:fence`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  

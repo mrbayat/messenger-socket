@@ -83,6 +83,7 @@ import (
 	"socket-gateway-service/internal/application/usecase/chattypingend"
 	"socket-gateway-service/internal/application/usecase/chattypingstart"
 	"socket-gateway-service/internal/application/usecase/disconnect"
+	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	"socket-gateway-service/internal/application/usecase/userpresencecontacts"
@@ -132,6 +133,7 @@ import (
 	"socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
 	"socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	"socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
+	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	archivechatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
 	directmessageclearsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
 	directmessagedeletechatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync"
@@ -476,6 +478,8 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	getuserdevicesHandler := getuserdevices.NewHandler(userdevicequeryService, routingDispatcher, socketerrorService, socketSessionStore)
 	deviceLastActivityService := devicelastactivity.NewService(client)
 	getmyfulldevicesHandler := getmyfulldevices.NewHandler(userdevicequeryService, deviceLastActivityService, routingDispatcher, socketerrorService, socketSessionStore)
+	getgroupfenceService := getgroupfenceuc.NewService(groupMessagingClient)
+	getgroupfenceHandler := getgroupfencehandler.NewHandler(socketSessionStore, getgroupfenceService, routingDispatcher, socketerrorService)
 	bootstrapConfig := config.BootstrapCfg(configConfig)
 	chatsBatchSize := provideChatsBatchSize(bootstrapConfig)
 	devicebootstrapService := provideDeviceBootstrap(client, adminonlinedeviceService, uuiDv7Generator, chatsBatchSize, redisTTLConfig)
@@ -500,7 +504,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	mobileAccessVerifier := jwtinfra.NewMobileAccessVerifier(jwtConfig.MobileAccessSecret)
 	resumeAccessTokenUseCase := resumeaccesstokenuc.NewUseCase(mobileAccessVerifier, socketSessionStore)
 	resumeAccessTokenHandler := resumeaccesstokenhandler.NewHandler(resumeAccessTokenUseCase, socketerrorService)
-	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinwithwebrtcHandler, callconnectwebrtcHandler, callrestarticeHandler, callproduceHandler, callconsumeHandler, callsetpreferredlayersHandler, callgetproducersHandler, callmutetoggleHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatmessageHandler, unpinchatmessageHandler, pinchatsyncHandler, archivechatsyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, appstateHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapsessioninfoHandler, syncdevicebootstrapgetconversionsHandler, syncdevicebootstrapcompletedHandler, identifyHandler, resumeAccessTokenHandler)
+	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinwithwebrtcHandler, callconnectwebrtcHandler, callrestarticeHandler, callproduceHandler, callconsumeHandler, callsetpreferredlayersHandler, callgetproducersHandler, callmutetoggleHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatmessageHandler, unpinchatmessageHandler, pinchatsyncHandler, archivechatsyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, appstateHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, getgroupfenceHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapsessioninfoHandler, syncdevicebootstrapgetconversionsHandler, syncdevicebootstrapcompletedHandler, identifyHandler, resumeAccessTokenHandler)
 	authConfig := config.AuthCfg(configConfig)
 	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, authConfig.AccessTokenExpiryGracePeriod)
 	// HAND-EDIT (cutover step 2): Deregister replaces RoomJoiner on disconnect.

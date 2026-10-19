@@ -499,8 +499,10 @@ func (x *GetSenderKeysResponse) GetKeys() []*SenderKeyRecord {
 }
 
 type GetGroupFenceRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	GroupId       string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	GroupId string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	// Set by the peer after API-key auth (gateway session).
+	UserId        string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // caller; must be an active member
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -538,6 +540,13 @@ func (*GetGroupFenceRequest) Descriptor() ([]byte, []int) {
 func (x *GetGroupFenceRequest) GetGroupId() string {
 	if x != nil {
 		return x.GroupId
+	}
+	return ""
+}
+
+func (x *GetGroupFenceRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
 	}
 	return ""
 }
@@ -1096,9 +1105,10 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\x0esender_user_id\x18\x04 \x01(\tR\fsenderUserId\x12\x12\n" +
 	"\x04skdm\x18\x05 \x01(\fR\x04skdm\"O\n" +
 	"\x15GetSenderKeysResponse\x126\n" +
-	"\x04keys\x18\x01 \x03(\v2\".groupmessaging.v1.SenderKeyRecordR\x04keys\"1\n" +
+	"\x04keys\x18\x01 \x03(\v2\".groupmessaging.v1.SenderKeyRecordR\x04keys\"J\n" +
 	"\x14GetGroupFenceRequest\x12\x19\n" +
-	"\bgroup_id\x18\x01 \x01(\tR\agroupId\"\x8b\x02\n" +
+	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"\x8b\x02\n" +
 	"\x14PutSenderKeysRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x05R\x05epoch\x12)\n" +

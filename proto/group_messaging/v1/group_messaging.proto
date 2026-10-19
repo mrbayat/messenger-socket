@@ -80,6 +80,8 @@ message GetSenderKeysResponse {
 
 message GetGroupFenceRequest {
   string group_id = 1;
+  // Set by the peer after API-key auth (gateway session).
+  string user_id  = 2; // caller; must be an active member
 }
 
 message PutSenderKeysRequest {
