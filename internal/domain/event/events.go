@@ -891,7 +891,7 @@ const (
 	// Status on the envelope is success, data {groupId}, same
 	// pattern as call:notfound. It is NOT event.NotFound
 	// (NOT_FOUND means "unknown socket event"). Shared by fence,
-	// send, put-keys, register, and get-devices.
+	// send, put-keys, register, get-devices, and edit.
 	// group:delete:message does not emit it.
 	GroupNotFound = "group:notfound"
 
@@ -900,7 +900,8 @@ const (
 	// data {groupId, targetMessageIds}. It is NOT group:notfound
 	// (that means no group_state / not a member) and NOT event.NotFound
 	// (unknown socket event). Emitted by group:delete:message when
-	// any target was not deleted.
+	// any target was not deleted, and by group:edit:message when the
+	// original body is unknown (one-element targetMessageIds).
 	GroupMessageNotFound = "group:message:notfound"
 
 	// SendGroupMessage is the client → server persist of one group
@@ -984,6 +985,16 @@ const (
 	// HideGroupMessagesAck is the server → originating-socket-only
 	// acknowledgement. Data: {"groupId","targetMessageIds"}.
 	HideGroupMessagesAck = "group:delete:message:me:ack"
+
+	// EditGroupMessage is the client → server append of one EDIT control
+	// row for an original group body. Fence-gated like send. Not-owner →
+	// ACCESS_DENIED. Originating socket only.
+	EditGroupMessage = "group:edit:message"
+
+	// EditGroupMessageAck is the server → originating-socket-only
+	// acknowledgement. Data:
+	// {"groupId","messageId","clientMessageId","sentAtMs","epoch","targetMessageId"}.
+	EditGroupMessageAck = "group:edit:message:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

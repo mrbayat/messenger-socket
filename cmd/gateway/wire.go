@@ -96,6 +96,7 @@ import (
 	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
+	editgroupmessageuc "socket-gateway-service/internal/application/usecase/editgroupmessage"
 	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
 	registergroupdeviceuc "socket-gateway-service/internal/application/usecase/registergroupdevice"
 	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
@@ -150,6 +151,7 @@ import (
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
+	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
@@ -493,6 +495,12 @@ var handlersSet = wire.NewSet(
 	hidegroupmessageuc.NewService,
 	wire.Bind(new(hidegroupmessageuc.UseCase), new(*hidegroupmessageuc.Service)),
 	hidegroupmessagehandler.NewHandler,
+
+	// group:edit:message — append one EDIT row for an original body.
+	// Fence like send; not-owner → ACCESS_DENIED; no fan-out.
+	editgroupmessageuc.NewService,
+	wire.Bind(new(editgroupmessageuc.UseCase), new(*editgroupmessageuc.Service)),
+	editgroupmessagehandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

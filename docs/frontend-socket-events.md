@@ -302,6 +302,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:devices:get` | `{ groupId }` (UUIDv7; any member) | `group:devices:get:ack` `{ groupId, devices[], deviceHash }`; miss → `group:notfound` |
 | `group:delete:message` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:ack` `{ groupId, targetMessageIds }` (all deleted); miss → `group:message:notfound` `{ groupId, targetMessageIds }`; any not-owned → `ACCESS_DENIED` (nothing deleted) |
 | `group:delete:message:me` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:me:ack` `{ groupId, targetMessageIds }` (delete-for-me; always on a valid batch) |
+| `group:edit:message` | `{ groupId, targetMessageId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:edit:message:ack`; fence reject → `group:fence:mismatch`; unknown original → `group:message:notfound`; not owner → `ACCESS_DENIED` |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
 | `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
 | `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
@@ -992,7 +993,7 @@ base64**; the hash stays hex.
 - On `group:notfound`, do not retry as a member.
 - Resend uses the same `clientMessageId` (GMS idempotency).
 - Do **not** expect other members to receive a live event yet.
-  Edit is not on this gateway yet; delete is `group:delete:message`.
+  Edit is `group:edit:message`; delete is `group:delete:message`.
 
 ### `group:keys:get` (client → server)
 
@@ -1004,7 +1005,7 @@ but no local sender chain. Identity is the session; send only
   device** (offline at send, new device, or never distributed). Do
   **not** retry as `group:notfound`.
 - Empty `keys: []` is a normal success.
-- Live member delivery / edit still not on this gateway.
+- Live member delivery is still not on this gateway.
 
 ### `group:devices:register` (client → server)
 
@@ -1089,6 +1090,27 @@ delete-for-everyone — that is `group:delete:message`.
 - Your other devices are **not** pushed; they pick the hides up from
   the message list later.
 - Retrying is safe.
+
+### `group:edit:message` (client → server)
+
+Replace the ciphertext of one of **your** group messages. Any platform.
+Identity is the session. One message per call.
+
+- Keep the original body's `messageId` (from `group:send:message:ack`)
+  and send it as `targetMessageId`. Never send an edit / delete row id.
+- Send the cached fence (`epoch` + hex `participantHash`) plus a new
+  `clientMessageId`, the new `ciphertext` (base64), and optional
+  `distributions` — same rules as send.
+- On `group:edit:message:ack`, hide the old ciphertext locally and show
+  the new one. Keep `targetMessageId` as the stable id of the message;
+  `messageId` is the edit row.
+- On `group:fence:mismatch`, replace the cached fence (including
+  `deviceHash`) and retry with the same `clientMessageId`.
+- On `group:message:notfound` `{ groupId, targetMessageIds: [id] }`, the
+  original does not exist. On `ACCESS_DENIED`, you did not send it.
+- On `group:notfound`, the group is gone.
+- Retrying with the same `clientMessageId` is safe.
+- Other members are **not** pushed a live event.
 
 ### `group:state:changed` (server → you)
 
@@ -1181,7 +1203,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`, `group:keys:get`,
 `group:keys:put`,
 `group:devices:register`, `group:devices:get`, `group:delete:message`,
-`group:delete:message:me`,  
+`group:delete:message:me`, `group:edit:message`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  

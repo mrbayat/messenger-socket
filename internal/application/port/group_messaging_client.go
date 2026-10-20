@@ -55,9 +55,9 @@ import (
 // putsenderkeys (group:keys:put → PutSenderKeys),
 // registergroupdevice (group:devices:register → RegisterGroupDevice),
 // getgroupdevices (group:devices:get → GetGroupDevices),
-// deletegroupmessage (group:delete:message → DeleteGroupMessage), and
-// hidegroupmessage (group:delete:message:me → HideGroupMessages).
-// Edit remains unused until a later phase.
+// deletegroupmessage (group:delete:message → DeleteGroupMessage),
+// hidegroupmessage (group:delete:message:me → HideGroupMessages), and
+// editgroupmessage (group:edit:message → EditGroupMessage).
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)

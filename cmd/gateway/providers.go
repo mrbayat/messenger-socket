@@ -84,6 +84,7 @@ import (
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
+	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
@@ -182,6 +183,7 @@ func provideRegistrars(
 	ggd *getgroupdeviceshandler.Handler,
 	dgm *deletegroupmessagehandler.Handler,
 	hgm *hidegroupmessagehandler.Handler,
+	egm *editgroupmessagehandler.Handler,
 	sdrb *syncdevicerequestbootstraphandler.Handler,
 	sdba *syncdevicebootstrapacceptedhandler.Handler,
 	sdbb *syncdevicebootstrapbatchhandler.Handler,
@@ -193,7 +195,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, pcs, acs, upu, upc, aps, dsn, gmd, gud, gmfd, ggf, gsm, gsk, psk, rgd, ggd, dgm, hgm, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, pcs, acs, upu, upc, aps, dsn, gmd, gud, gmfd, ggf, gsm, gsk, psk, rgd, ggd, dgm, hgm, egm, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -388,6 +390,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.DirectMessageSend:                  send,
 		event.SendGroupMessage:                   send,
 		event.PutSenderKeys:                      send,
+		event.EditGroupMessage:                   send,
 		event.EditDirectMessage:                  mutate,
 		event.DirectMessageDeleteForMeSync:       mutate,
 		event.DirectMessageDeleteForEveryoneSync: mutate,
@@ -503,6 +506,7 @@ func socketLaneTable() lanes.Table {
 		event.GetGroupDevices:     lanes.Group,
 		event.DeleteGroupMessage:  lanes.Group,
 		event.HideGroupMessages:   lanes.Group,
+		event.EditGroupMessage:    lanes.Group,
 
 		// ChatDelete: clear + delete-* syncs.
 		event.DirectMessageDeleteForMeSync:       lanes.ChatDelete,

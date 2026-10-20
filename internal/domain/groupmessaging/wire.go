@@ -329,6 +329,36 @@ func (p *SendPayload) Envelopes() []DeviceEnvelope {
 	return p.envelopes
 }
 
+// EditPayload is the inbound JSON for group:edit:message: the send body
+// (same keys and rules) plus the original message to edit. Identity is
+// never taken from the payload.
+type EditPayload struct {
+	SendPayload
+	TargetMessageID string `json:"targetMessageId"` // TIMEUUID of the original body
+}
+
+// Validate checks targetMessageId (TIMEUUID), then the embedded send
+// fields (groupId, clientMessageId, epoch, participantHash, ciphertext,
+// distributions).
+func (p *EditPayload) Validate() error {
+	p.TargetMessageID = strings.TrimSpace(p.TargetMessageID)
+	if err := validate.TIMEUUID("targetMessageId", p.TargetMessageID); err != nil {
+		return err
+	}
+	return p.SendPayload.Validate()
+}
+
+// EditAckData is the success data for group:edit:message:ack.
+// MessageID is the EDIT row; TargetMessageID is the original body.
+type EditAckData struct {
+	GroupID         string `json:"groupId"`
+	MessageID       string `json:"messageId"`
+	ClientMessageID string `json:"clientMessageId"`
+	SentAtMs        int64  `json:"sentAtMs"`
+	Epoch           int32  `json:"epoch"`
+	TargetMessageID string `json:"targetMessageId"`
+}
+
 // ToSendFenceMismatchData maps a RosterFence onto group:fence:mismatch.
 // Fence fields come from ToGetFenceAckData so ack and mismatch cannot drift.
 func ToSendFenceMismatchData(groupID, clientMessageID string, fence RosterFence) SendFenceMismatchData {
