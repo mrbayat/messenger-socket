@@ -24,6 +24,7 @@ service GroupMessaging {
   rpc RegisterGroupDevice(RegisterGroupDeviceRequest) returns (RosterFence);
   rpc GetGroupDevices(GetGroupDevicesRequest) returns (GetGroupDevicesResponse);
   rpc HideGroupMessages(HideGroupMessagesRequest) returns (HideGroupMessagesResponse);
+  rpc ClearGroupMessages(ClearGroupMessagesRequest) returns (ClearGroupMessagesResponse);
 }
 
 message SendGroupMessageRequest {
@@ -176,6 +177,17 @@ message HideGroupMessagesRequest {
 
 message HideGroupMessagesResponse {
   repeated string target_message_ids = 1; // canonical, first-seen; never null
+}
+
+message ClearGroupMessagesRequest {
+  string group_id = 1;
+  // Set by the peer after API-key auth (gateway session later).
+  string user_id = 2;
+}
+
+message ClearGroupMessagesResponse {
+  string cleared_before = 1; // canonical TIMEUUID of the cut
+  int64  cleared_at_ms  = 2; // Unix ms from that TIMEUUID
 }
 
 // Attached as google.golang.org/grpc/status details on FailedPrecondition.

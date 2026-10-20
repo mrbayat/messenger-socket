@@ -329,6 +329,15 @@ func (p *SendPayload) Envelopes() []DeviceEnvelope {
 	return p.envelopes
 }
 
+// ClearAckData is the success data for group:clear:chat:ack: the stored
+// personal watermark. Messages with messageId <= ClearedBefore are hidden
+// for this user. Inbound is GetFencePayload ({groupId}).
+type ClearAckData struct {
+	GroupID       string `json:"groupId"`
+	ClearedBefore string `json:"clearedBefore"`
+	ClearedAtMs   int64  `json:"clearedAtMs"`
+}
+
 // EditPayload is the inbound JSON for group:edit:message: the send body
 // (same keys and rules) plus the original message to edit. Identity is
 // never taken from the payload.

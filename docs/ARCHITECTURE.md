@@ -182,7 +182,7 @@ Installed per connection by `interfaces/socketio/handler/registrar.go` (`Install
 
 ### 4.3 Inbound Socket.IO events (client → server)
 
-All 54 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
+All 55 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
 
 #### Session, presence & devices
 | Event | Input | Output |
@@ -210,6 +210,7 @@ All 54 registered events. "Self" = the authenticated session; identity is never 
 | `group:delete:message` | `{ groupId (UUIDv7), targetMessageIds[1..30] (TIMEUUID / UUID v1 — send-ack messageIds; deduped, first kept) }` | `group:delete:message:ack` `{ groupId, targetMessageIds }` when every target was deleted; any miss / not-a-body → `group:message:notfound` `{ groupId, targetMessageIds }` (the ids that were not deleted); any body not owned → `ACCESS_DENIED` for the whole batch, nothing written. No fence. Session `userId` + `deviceId`. Any platform. **No live delivery.** Deletes a message, not the group (that is group-service). |
 | `group:delete:message:me` | `{ groupId (UUIDv7), targetMessageIds[1..30] (TIMEUUID; deduped, first kept) }` | `group:delete:message:me:ack` `{ groupId, targetMessageIds }` (the hidden ids) on every valid batch. Delete-for-me: GMS stores hide rows for the session user only; no owner check, no existence check, no fence, so no `ACCESS_DENIED` / not-found reply. Session `userId` only on the GMS call. Any platform. **No live delivery** (not to other members, not to the user's other devices). |
 | `group:edit:message` | `{ groupId, targetMessageId (TIMEUUID of the original body), clientMessageId, epoch, participantHash (hex), ciphertext (base64), distributions? }` | `group:edit:message:ack` `{ groupId, messageId (EDIT row), clientMessageId, sentAtMs, epoch, targetMessageId }`; fence reject → `group:fence:mismatch` (same as send); unknown original → `group:message:notfound` `{ groupId, targetMessageIds:[id] }`; no `group_state` → `group:notfound`; not owner → `ACCESS_DENIED`; control-row target → `BAD_REQUEST`. Session `userId` + `deviceId`. Any platform. **No live delivery.** |
+| `group:clear:chat` | `{ groupId }` (UUIDv7) | `group:clear:chat:ack` `{ groupId, clearedBefore (TIMEUUID), clearedAtMs }`. Clear chat for me: GMS mints and stores one forward-only watermark for the session user; no owner, fence, or existence check, so no `ACCESS_DENIED` / not-found reply. Session `userId` only on the GMS call. Any platform. **No live delivery** (not to other members, not to the user's other devices). |
 
 #### Chat
 | Event | Input | Output |
@@ -319,7 +320,7 @@ Connection management: `internal/infrastructure/grpc/manager/`. Eight peers are 
 | `device_event_store` | `AppendBatch`, `LoadBatch` |
 | `message_state` | `GetChatStates` (IDENTIFY), `GetChatState` (receipt acks) |
 | `group` | `GetGroupConfig`, `GetGroupMembers` |
-| `group_messaging` | `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `RegisterGroupDevice` via `group:devices:register`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` via `group:keys:put`; `DeleteGroupMessage` via `group:delete:message`; `HideGroupMessages` via `group:delete:message:me`; `EditGroupMessage` via `group:edit:message` |
+| `group_messaging` | `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `RegisterGroupDevice` via `group:devices:register`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` via `group:keys:put`; `DeleteGroupMessage` via `group:delete:message`; `HideGroupMessages` via `group:delete:message:me`; `EditGroupMessage` via `group:edit:message`; `ClearGroupMessages` via `group:clear:chat` |
 
 ### 5.2 Asynchronous — Kafka producers
 

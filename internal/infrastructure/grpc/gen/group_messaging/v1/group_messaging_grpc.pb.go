@@ -39,6 +39,7 @@ const (
 	GroupMessaging_RegisterGroupDevice_FullMethodName = "/groupmessaging.v1.GroupMessaging/RegisterGroupDevice"
 	GroupMessaging_GetGroupDevices_FullMethodName     = "/groupmessaging.v1.GroupMessaging/GetGroupDevices"
 	GroupMessaging_HideGroupMessages_FullMethodName   = "/groupmessaging.v1.GroupMessaging/HideGroupMessages"
+	GroupMessaging_ClearGroupMessages_FullMethodName  = "/groupmessaging.v1.GroupMessaging/ClearGroupMessages"
 )
 
 // GroupMessagingClient is the client API for GroupMessaging service.
@@ -54,6 +55,7 @@ type GroupMessagingClient interface {
 	RegisterGroupDevice(ctx context.Context, in *RegisterGroupDeviceRequest, opts ...grpc.CallOption) (*RosterFence, error)
 	GetGroupDevices(ctx context.Context, in *GetGroupDevicesRequest, opts ...grpc.CallOption) (*GetGroupDevicesResponse, error)
 	HideGroupMessages(ctx context.Context, in *HideGroupMessagesRequest, opts ...grpc.CallOption) (*HideGroupMessagesResponse, error)
+	ClearGroupMessages(ctx context.Context, in *ClearGroupMessagesRequest, opts ...grpc.CallOption) (*ClearGroupMessagesResponse, error)
 }
 
 type groupMessagingClient struct {
@@ -154,6 +156,16 @@ func (c *groupMessagingClient) HideGroupMessages(ctx context.Context, in *HideGr
 	return out, nil
 }
 
+func (c *groupMessagingClient) ClearGroupMessages(ctx context.Context, in *ClearGroupMessagesRequest, opts ...grpc.CallOption) (*ClearGroupMessagesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClearGroupMessagesResponse)
+	err := c.cc.Invoke(ctx, GroupMessaging_ClearGroupMessages_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GroupMessagingServer is the server API for GroupMessaging service.
 // All implementations must embed UnimplementedGroupMessagingServer
 // for forward compatibility.
@@ -167,6 +179,7 @@ type GroupMessagingServer interface {
 	RegisterGroupDevice(context.Context, *RegisterGroupDeviceRequest) (*RosterFence, error)
 	GetGroupDevices(context.Context, *GetGroupDevicesRequest) (*GetGroupDevicesResponse, error)
 	HideGroupMessages(context.Context, *HideGroupMessagesRequest) (*HideGroupMessagesResponse, error)
+	ClearGroupMessages(context.Context, *ClearGroupMessagesRequest) (*ClearGroupMessagesResponse, error)
 	mustEmbedUnimplementedGroupMessagingServer()
 }
 
@@ -203,6 +216,9 @@ func (UnimplementedGroupMessagingServer) GetGroupDevices(context.Context, *GetGr
 }
 func (UnimplementedGroupMessagingServer) HideGroupMessages(context.Context, *HideGroupMessagesRequest) (*HideGroupMessagesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method HideGroupMessages not implemented")
+}
+func (UnimplementedGroupMessagingServer) ClearGroupMessages(context.Context, *ClearGroupMessagesRequest) (*ClearGroupMessagesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ClearGroupMessages not implemented")
 }
 func (UnimplementedGroupMessagingServer) mustEmbedUnimplementedGroupMessagingServer() {}
 func (UnimplementedGroupMessagingServer) testEmbeddedByValue()                        {}
@@ -387,6 +403,24 @@ func _GroupMessaging_HideGroupMessages_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GroupMessaging_ClearGroupMessages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClearGroupMessagesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GroupMessagingServer).ClearGroupMessages(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GroupMessaging_ClearGroupMessages_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GroupMessagingServer).ClearGroupMessages(ctx, req.(*ClearGroupMessagesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // GroupMessaging_ServiceDesc is the grpc.ServiceDesc for GroupMessaging service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -429,6 +463,10 @@ var GroupMessaging_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "HideGroupMessages",
 			Handler:    _GroupMessaging_HideGroupMessages_Handler,
+		},
+		{
+			MethodName: "ClearGroupMessages",
+			Handler:    _GroupMessaging_ClearGroupMessages_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

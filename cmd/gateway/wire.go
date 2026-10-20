@@ -97,6 +97,7 @@ import (
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
 	editgroupmessageuc "socket-gateway-service/internal/application/usecase/editgroupmessage"
+	cleargroupmessagesuc "socket-gateway-service/internal/application/usecase/cleargroupmessages"
 	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
 	registergroupdeviceuc "socket-gateway-service/internal/application/usecase/registergroupdevice"
 	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
@@ -152,6 +153,7 @@ import (
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
+	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
@@ -501,6 +503,12 @@ var handlersSet = wire.NewSet(
 	editgroupmessageuc.NewService,
 	wire.Bind(new(editgroupmessageuc.UseCase), new(*editgroupmessageuc.Service)),
 	editgroupmessagehandler.NewHandler,
+
+	// group:clear:chat — personal watermark (clear chat for me). No
+	// fence, no fan-out. Not per-id hide, not delete-for-everyone.
+	cleargroupmessagesuc.NewService,
+	wire.Bind(new(cleargroupmessagesuc.UseCase), new(*cleargroupmessagesuc.Service)),
+	cleargroupmessageshandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

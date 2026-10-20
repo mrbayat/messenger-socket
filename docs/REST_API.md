@@ -19,7 +19,7 @@ All business operations are **Socket.IO events** carried over the second endpoin
 | § | Content |
 |---|---|
 | 4 | Conventions: frames, pipeline, standard errors, throttling, recipient terms |
-| 5 | Index of all 54 inbound (client → server) events |
+| 5 | Index of all 55 inbound (client → server) events |
 | 6 | Each inbound event: input, validation, reply, pushes, errors |
 | 7 | Every server-push event: payload, recipients, trigger |
 | 8 | Offline replay (`DEVICE_EVENT_BATCH`) |
@@ -173,7 +173,7 @@ Delivery to sockets on other gateway nodes is transparent: directed routing is d
 
 ## 5. Inbound Event Index (client → server)
 
-All 54 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
+All 55 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
 
 | # | Event | Area | Lane | Reply to caller |
 |---|---|---|---|---|
@@ -196,41 +196,42 @@ All 54 inbound events registered by the gateway, grouped by area. "Reply" is the
 | 17 | `group:delete:message` | Group | group | `group:delete:message:ack` / `group:message:notfound` |
 | 18 | `group:delete:message:me` | Group | group | `group:delete:message:me:ack` |
 | 19 | `group:edit:message` | Group | group | `group:edit:message:ack` / `group:fence:mismatch` / `group:message:notfound` |
-| 20 | `CHAT_JOIN` | Chat | chat | `CHAT_JOIN_ACK` |
-| 21 | `CHAT_LEAVE` | Chat | chat | — |
-| 22 | `CHAT_TYPING_START` | Chat | presence | — |
-| 23 | `CHAT_TYPING_END` | Chat | presence | — |
-| 24 | `DIRECT_MESSAGE_SEND` | Direct message | chat | `DIRECT_MESSAGE_SEND_RESPONSE` |
-| 25 | `EDIT_DIRECT_MESSAGE` | Direct message | chat | `EDIT_DIRECT_MESSAGE_RESPONSE` |
-| 26 | `DIRECT_MESSAGE_DELIVERED_ACK` | Receipts | receipt | `DIRECT_MESSAGE_DELIVERED_ACK` |
-| 27 | `DIRECT_MESSAGE_SEEN_ACK` | Receipts | receipt | `DIRECT_MESSAGE_SEEN_ACK` |
-| 28 | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC_ACK` |
-| 29 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC_ACK` |
-| 30 | `DIRECT_MESSAGE_CLEAR_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_CLEAR_SYNC_ACK` |
-| 31 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` |
-| 32 | `PIN_CHAT_SYNC` | Multi-device sync | chat | `PIN_CHAT_SYNC_ACK` |
-| 33 | `ARCHIVE_CHAT_SYNC` | Multi-device sync | chat | `ARCHIVE_CHAT_SYNC_ACK` |
-| 34 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
-| 35 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
-| 36 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
-| 37 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
-| 38 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
-| 39 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
-| 40 | `call:start` | Call | call | `call:ringing` |
-| 41 | `call:rejected` | Call | call | — |
-| 42 | `call:ringing:accepted` | Call | call | — |
-| 43 | `call:accept` | Call | call | `call:accepted` |
-| 44 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
-| 45 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
-| 46 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
-| 47 | `call:produce` | Call | call | `call:produce:ack` |
-| 48 | `call:consume` | Call | call | `call:consume:ack` |
-| 49 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
-| 50 | `call:get:producers` | Call | call | `call:get:producers:ack` |
-| 51 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
-| 52 | `call:status` | Call | call | `call:status:ack` |
-| 53 | `call:reconnected` | Call | call | — |
-| 54 | `call:leaved` | Call | call | — |
+| 20 | `group:clear:chat` | Group | group | `group:clear:chat:ack` |
+| 21 | `CHAT_JOIN` | Chat | chat | `CHAT_JOIN_ACK` |
+| 22 | `CHAT_LEAVE` | Chat | chat | — |
+| 23 | `CHAT_TYPING_START` | Chat | presence | — |
+| 24 | `CHAT_TYPING_END` | Chat | presence | — |
+| 25 | `DIRECT_MESSAGE_SEND` | Direct message | chat | `DIRECT_MESSAGE_SEND_RESPONSE` |
+| 26 | `EDIT_DIRECT_MESSAGE` | Direct message | chat | `EDIT_DIRECT_MESSAGE_RESPONSE` |
+| 27 | `DIRECT_MESSAGE_DELIVERED_ACK` | Receipts | receipt | `DIRECT_MESSAGE_DELIVERED_ACK` |
+| 28 | `DIRECT_MESSAGE_SEEN_ACK` | Receipts | receipt | `DIRECT_MESSAGE_SEEN_ACK` |
+| 29 | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC_ACK` |
+| 30 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC_ACK` |
+| 31 | `DIRECT_MESSAGE_CLEAR_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_CLEAR_SYNC_ACK` |
+| 32 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` |
+| 33 | `PIN_CHAT_SYNC` | Multi-device sync | chat | `PIN_CHAT_SYNC_ACK` |
+| 34 | `ARCHIVE_CHAT_SYNC` | Multi-device sync | chat | `ARCHIVE_CHAT_SYNC_ACK` |
+| 35 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
+| 36 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
+| 37 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
+| 38 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
+| 39 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
+| 40 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
+| 41 | `call:start` | Call | call | `call:ringing` |
+| 42 | `call:rejected` | Call | call | — |
+| 43 | `call:ringing:accepted` | Call | call | — |
+| 44 | `call:accept` | Call | call | `call:accepted` |
+| 45 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
+| 46 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
+| 47 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
+| 48 | `call:produce` | Call | call | `call:produce:ack` |
+| 49 | `call:consume` | Call | call | `call:consume:ack` |
+| 50 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
+| 51 | `call:get:producers` | Call | call | `call:get:producers:ack` |
+| 52 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
+| 53 | `call:status` | Call | call | `call:status:ack` |
+| 54 | `call:reconnected` | Call | call | — |
+| 55 | `call:leaved` | Call | call | — |
 
 Unless stated otherwise:
 - a payload that cannot be decoded or fails validation returns `BAD_REQUEST`;
@@ -565,6 +566,22 @@ Replace the ciphertext of one of **your** group messages. GMS appends an EDIT ro
 - **Not owner:** `ACCESS_DENIED`. Another device of the same user is allowed.
 - **Errors:** undecodable / invalid fields, empty ciphertext, or a control-row target (edit / delete row) → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
 
+#### `group:clear:chat`
+Clear chat for me: store a personal watermark for the session user in one group. Older messages disappear for this user only; messages after the cut stay visible. Identity is the session. **No fence. No owner check. No fan-out.** Any platform. Not per-id hide, not delete-for-everyone, not group-service delete-group.
+
+- **Input:** `{ "groupId": "<UUIDv7>" }`. No message ids, no fence fields. The cut is minted by the server.
+- **Reply:** `group:clear:chat:ack`
+  ```json
+  {
+    "groupId": "<uuidv7>",
+    "clearedBefore": "<TIMEUUID>",
+    "clearedAtMs": 0
+  }
+  ```
+  Hide every message with `messageId` ≤ `clearedBefore` **locally for this user**. Messages after the cut stay. Other members are unchanged.
+- **Errors:** undecodable / invalid / missing `groupId` → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
+- Never emits `ACCESS_DENIED`, `group:notfound`, `group:message:notfound`, or `group:fence:mismatch`. Retrying is safe: the watermark only moves forward (an older cut is never stored over a newer one).
+
 ### 6.4 Chat
 
 #### `CHAT_JOIN`
@@ -869,6 +886,7 @@ How replay works:
 | Socket.IO events | Group message delete — miss / not a body | `group:message:notfound` `{groupId, targetMessageIds}` (status `success`; the ids that were not deleted). Success ack `{groupId, targetMessageIds}` is only emitted when every target was deleted. |
 | Socket.IO events | Group message delete-for-me (`group:delete:message:me`) | No owner error and no miss: unknown / foreign / control-row ids are still hidden and returned on `group:delete:message:me:ack`. Only a bad payload (`BAD_REQUEST`) or infra (`INTERNAL_SERVER_ERROR`) fails. |
 | Socket.IO events | Group message edit (`group:edit:message`) | Not owner → `ACCESS_DENIED`. Unknown original → `group:message:notfound` `{groupId, targetMessageIds:[id]}`. Stale fence → `group:fence:mismatch` (with `clientMessageId`). No `group_state` → `group:notfound`. Control-row target → `BAD_REQUEST`. |
+| Socket.IO events | Group clear chat for me (`group:clear:chat`) | No owner error and no miss: any valid `groupId` stores the watermark and returns `group:clear:chat:ack`. Only a bad payload (`BAD_REQUEST`) or infra (`INTERNAL_SERVER_ERROR`) fails. |
 | Socket.IO events | Group write fence mismatch / gone | `group:fence:mismatch` `{groupId, clientMessageId, epoch, participantHash, deviceHash, userIds}` (status `success`; reply to caller, not fan-out). Also the reply to `group:keys:put`, with fence fields only — `clientMessageId` is send-only. |
 | Socket.IO events | Rate limited | Raw event `rate_limit_exceeded` `{event, limited_by, retry_after}`; ack `{error:"rate_limited", retry_after}` |
 | Socket.IO events | Lane overflow | ack `{error:"overloaded", retry_after:1}` |

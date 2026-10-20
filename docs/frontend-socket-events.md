@@ -303,6 +303,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:delete:message` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:ack` `{ groupId, targetMessageIds }` (all deleted); miss → `group:message:notfound` `{ groupId, targetMessageIds }`; any not-owned → `ACCESS_DENIED` (nothing deleted) |
 | `group:delete:message:me` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:me:ack` `{ groupId, targetMessageIds }` (delete-for-me; always on a valid batch) |
 | `group:edit:message` | `{ groupId, targetMessageId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:edit:message:ack`; fence reject → `group:fence:mismatch`; unknown original → `group:message:notfound`; not owner → `ACCESS_DENIED` |
+| `group:clear:chat` | `{ groupId }` (UUIDv7) | `group:clear:chat:ack` `{ groupId, clearedBefore, clearedAtMs }` (clear chat for me) |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
 | `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
 | `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
@@ -1112,6 +1113,22 @@ Identity is the session. One message per call.
 - Retrying with the same `clientMessageId` is safe.
 - Other members are **not** pushed a live event.
 
+### `group:clear:chat` (client → server)
+
+Clear chat for me: hide everything up to now in one group, for **this
+user only**. Any platform. Identity is the session.
+
+- Send `{ groupId }` only. No message ids, no fence fields — the server
+  picks the cut.
+- On `group:clear:chat:ack` `{ groupId, clearedBefore, clearedAtMs }`,
+  drop local history with `messageId <= clearedBefore`. Keep showing
+  messages that arrive after the cut.
+- Other members are unchanged. Your other devices are **not** pushed;
+  they pick the cut up from the message list later.
+- Do **not** use this for delete-for-everyone (`group:delete:message`)
+  or for hiding specific messages (`group:delete:message:me`).
+- Retrying is safe; the cut only moves forward.
+
 ### `group:state:changed` (server → you)
 
 You **do not send** this. One listener, then switch on `data.action`.
@@ -1203,7 +1220,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`, `group:keys:get`,
 `group:keys:put`,
 `group:devices:register`, `group:devices:get`, `group:delete:message`,
-`group:delete:message:me`, `group:edit:message`,  
+`group:delete:message:me`, `group:edit:message`, `group:clear:chat`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  

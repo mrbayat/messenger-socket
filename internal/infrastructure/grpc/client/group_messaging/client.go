@@ -281,6 +281,31 @@ func (c *Client) HideGroupMessages(ctx context.Context, req groupmessaging.HideR
 	return groupmessaging.HideResponse{TargetMessageIDs: copyStrings(resp.GetTargetMessageIds())}, nil
 }
 
+// ClearGroupMessages implements port.GroupMessagingClient (clear chat for me).
+func (c *Client) ClearGroupMessages(ctx context.Context, req groupmessaging.ClearRequest) (groupmessaging.ClearResponse, error) {
+	if req.GroupID == "" {
+		return groupmessaging.ClearResponse{}, errors.New("ClearGroupMessages: GroupID is required")
+	}
+	if req.UserID == "" {
+		return groupmessaging.ClearResponse{}, errors.New("ClearGroupMessages: UserID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.ClearGroupMessages(ctx, &pb.ClearGroupMessagesRequest{
+		GroupId: req.GroupID,
+		UserId:  req.UserID,
+	})
+	if err != nil {
+		return groupmessaging.ClearResponse{}, mapRPCError(err)
+	}
+	return groupmessaging.ClearResponse{
+		ClearedBefore: resp.GetClearedBefore(),
+		ClearedAtMs:   resp.GetClearedAtMs(),
+	}, nil
+}
+
 // EditGroupMessage implements port.GroupMessagingClient.
 func (c *Client) EditGroupMessage(ctx context.Context, req groupmessaging.EditRequest) (groupmessaging.EditResponse, error) {
 	if req.GroupID == "" {

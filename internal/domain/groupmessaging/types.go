@@ -115,6 +115,20 @@ type HideResponse struct {
 	TargetMessageIDs []string
 }
 
+// ClearRequest is the domain input for ClearGroupMessages (clear chat for
+// me). UserID is the session user; no device id is sent.
+type ClearRequest struct {
+	GroupID string
+	UserID  string
+}
+
+// ClearResponse is the domain output of ClearGroupMessages: the stored
+// personal watermark. ClearedBefore is a canonical TIMEUUID.
+type ClearResponse struct {
+	ClearedBefore string
+	ClearedAtMs   int64
+}
+
 // EditRequest is the domain input for EditGroupMessage.
 type EditRequest struct {
 	GroupID         string

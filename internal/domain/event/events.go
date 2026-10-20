@@ -995,6 +995,16 @@ const (
 	// acknowledgement. Data:
 	// {"groupId","messageId","clientMessageId","sentAtMs","epoch","targetMessageId"}.
 	EditGroupMessageAck = "group:edit:message:ack"
+
+	// ClearGroupMessages is clear-chat-for-me: persist a personal
+	// watermark for the session user in one group. No fence. No owner
+	// check. Originating socket only; other members and other devices
+	// are not pushed.
+	ClearGroupMessages = "group:clear:chat"
+
+	// ClearGroupMessagesAck is the server → originating-socket-only
+	// acknowledgement. Data: {"groupId","clearedBefore","clearedAtMs"}.
+	ClearGroupMessagesAck = "group:clear:chat:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry
