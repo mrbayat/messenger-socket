@@ -102,18 +102,25 @@ message PutSenderKeysResponse {
 }
 
 message DeleteGroupMessageRequest {
-  string group_id          = 1;
-  string target_message_id = 2; // TIMEUUID of the original MESSAGE row
+  string group_id = 1;
+  repeated string target_message_ids = 2; // 1..30 TIMEUUID of original MESSAGE rows
   // Set by the peer after API-key auth (gateway session).
   string sender_user_id    = 3;
   string sender_device_id  = 4;
 }
 
+message DeleteMessageItem {
+  string target_message_id = 1; // canonical original
+  string message_id        = 2; // DELETE row TIMEUUID; empty on error
+  int64  sent_at_ms        = 3; // 0 on error
+  int32  epoch             = 4; // 0 on error
+  string error             = 5; // empty = ok
+}
+
 message DeleteGroupMessageResponse {
-  string message_id        = 1; // TIMEUUID of the DELETE row
-  int64  sent_at_ms        = 2; // from that TIMEUUID
-  int32  epoch             = 3; // copied from the original row
-  string target_message_id = 4; // canonical original TIMEUUID
+  reserved 1, 2, 3, 4;
+  reserved "message_id", "sent_at_ms", "epoch", "target_message_id";
+  repeated DeleteMessageItem items = 5; // after dedup, first-seen order
 }
 
 message EditGroupMessageRequest {

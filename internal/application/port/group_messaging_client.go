@@ -39,13 +39,19 @@ import (
 // are not send-path fence checks. GetGroupDevices with an empty list
 // is success: Devices is [], not an error.
 //
+// DeleteGroupMessage is a batch (1..30 targets). A missing target or a
+// control-row target is an item Error on success, not an RPC error, so
+// NotFound is not used. If any body in the batch is not the caller's,
+// the whole call fails with ErrGRPCPermissionDenied before any write.
+//
 // CURRENT CONSUMERS: getgroupfence (group:fence → GetGroupFence),
 // sendgroupmessage (group:send:message → SendGroupMessage),
 // getsenderkeys (group:keys:get → GetSenderKeys),
 // putsenderkeys (group:keys:put → PutSenderKeys),
 // registergroupdevice (group:devices:register → RegisterGroupDevice),
-// and getgroupdevices (group:devices:get → GetGroupDevices).
-// Edit / delete remain unused until later phases.
+// getgroupdevices (group:devices:get → GetGroupDevices), and
+// deletegroupmessage (group:delete:message → DeleteGroupMessage).
+// Edit remains unused until a later phase.
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)

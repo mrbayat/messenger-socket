@@ -34,6 +34,17 @@ func UUIDv7(field, value string) error {
 	return nil
 }
 
+// TIMEUUID fails when value is empty or not a canonical UUID v1.
+func TIMEUUID(field, value string) error {
+	if value == "" {
+		return errors.New(field + ": required")
+	}
+	if !domainuuid.IsValidV1(value) {
+		return fmt.Errorf("%s: must be a valid timeuuid (got %q)", field, value)
+	}
+	return nil
+}
+
 // OptionalUUIDv7 is UUIDv7 with an empty value allowed.
 func OptionalUUIDv7(field, value string) error {
 	if value == "" {

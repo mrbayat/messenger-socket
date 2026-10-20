@@ -300,6 +300,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:keys:put` | `{ groupId, epoch, participantHash, distributions[1..64] }` | `group:keys:put:ack` `{ groupId, epoch, written }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` (no `clientMessageId`) |
 | `group:devices:register` | `{ groupId }` (UUIDv7; **web only**) | `group:devices:register:ack` (same fence JSON as `group:fence:ack`); miss → `group:notfound`; mobile → `ACCESS_DENIED` |
 | `group:devices:get` | `{ groupId }` (UUIDv7; any member) | `group:devices:get:ack` `{ groupId, devices[], deviceHash }`; miss → `group:notfound` |
+| `group:delete:message` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:ack` `{ groupId, targetMessageIds }` (all deleted); miss → `group:message:notfound` `{ groupId, targetMessageIds }`; any not-owned → `ACCESS_DENIED` (nothing deleted) |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
 | `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
 | `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
@@ -990,7 +991,7 @@ base64**; the hash stays hex.
 - On `group:notfound`, do not retry as a member.
 - Resend uses the same `clientMessageId` (GMS idempotency).
 - Do **not** expect other members to receive a live event yet.
-  Edit / delete are not on this gateway yet.
+  Edit is not on this gateway yet; delete is `group:delete:message`.
 
 ### `group:keys:get` (client → server)
 
@@ -1002,7 +1003,7 @@ but no local sender chain. Identity is the session; send only
   device** (offline at send, new device, or never distributed). Do
   **not** retry as `group:notfound`.
 - Empty `keys: []` is a normal success.
-- Live member delivery / edit / delete still not on this gateway.
+- Live member delivery / edit still not on this gateway.
 
 ### `group:devices:register` (client → server)
 
@@ -1051,6 +1052,25 @@ platform. Identity is the session.
 - On `group:notfound`, do not retry as a member.
 - Recipients are **not** pushed; they fetch with `group:keys:get`.
 - Repeating a put overwrites the same SKDM row.
+
+### `group:delete:message` (client → server)
+
+Delete up to 30 of **your** group messages in one call. This deletes
+messages, not the group. Any platform. Identity is the session.
+
+- Send `{ groupId, targetMessageIds }` with 1..30 ids. Each id **is** a
+  `messageId` from `group:send:message:ack` (a TIMEUUID / UUID v1, not
+  v7). Duplicates are dropped.
+- Do **not** send fence fields (`epoch`, `participantHash`).
+- On `group:delete:message:ack` `{ groupId, targetMessageIds }`, every
+  listed id was deleted.
+- On `group:message:notfound` `{ groupId, targetMessageIds }`, those
+  ids were **not** deleted (missing or not a body). This is **not**
+  a success ack — do not hide them as deleted.
+- On `ACCESS_DENIED`, at least one id is not your message and **none**
+  of the batch was deleted. Retry without the foreign ids.
+- Retrying as the owner is safe.
+- Other members are **not** pushed a live event.
 
 ### `group:state:changed` (server → you)
 
@@ -1142,7 +1162,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `GET_MY_DEVICES`, `GET_USER_DEVICES`, `GET_MY_FULL_DEVICES`,  
 `DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`, `group:keys:get`,
 `group:keys:put`,
-`group:devices:register`, `group:devices:get`,  
+`group:devices:register`, `group:devices:get`, `group:delete:message`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  

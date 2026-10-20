@@ -689,9 +689,9 @@ func (x *PutSenderKeysResponse) GetWritten() int32 {
 }
 
 type DeleteGroupMessageRequest struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	GroupId         string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
-	TargetMessageId string                 `protobuf:"bytes,2,opt,name=target_message_id,json=targetMessageId,proto3" json:"target_message_id,omitempty"` // TIMEUUID of the original MESSAGE row
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	GroupId          string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	TargetMessageIds []string               `protobuf:"bytes,2,rep,name=target_message_ids,json=targetMessageIds,proto3" json:"target_message_ids,omitempty"` // 1..30 TIMEUUID of original MESSAGE rows
 	// Set by the peer after API-key auth (gateway session).
 	SenderUserId   string `protobuf:"bytes,3,opt,name=sender_user_id,json=senderUserId,proto3" json:"sender_user_id,omitempty"`
 	SenderDeviceId string `protobuf:"bytes,4,opt,name=sender_device_id,json=senderDeviceId,proto3" json:"sender_device_id,omitempty"`
@@ -736,11 +736,11 @@ func (x *DeleteGroupMessageRequest) GetGroupId() string {
 	return ""
 }
 
-func (x *DeleteGroupMessageRequest) GetTargetMessageId() string {
+func (x *DeleteGroupMessageRequest) GetTargetMessageIds() []string {
 	if x != nil {
-		return x.TargetMessageId
+		return x.TargetMessageIds
 	}
-	return ""
+	return nil
 }
 
 func (x *DeleteGroupMessageRequest) GetSenderUserId() string {
@@ -757,19 +757,92 @@ func (x *DeleteGroupMessageRequest) GetSenderDeviceId() string {
 	return ""
 }
 
-type DeleteGroupMessageResponse struct {
+type DeleteMessageItem struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
-	MessageId       string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`                     // TIMEUUID of the DELETE row
-	SentAtMs        int64                  `protobuf:"varint,2,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"`                     // from that TIMEUUID
-	Epoch           int32                  `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`                                             // copied from the original row
-	TargetMessageId string                 `protobuf:"bytes,4,opt,name=target_message_id,json=targetMessageId,proto3" json:"target_message_id,omitempty"` // canonical original TIMEUUID
+	TargetMessageId string                 `protobuf:"bytes,1,opt,name=target_message_id,json=targetMessageId,proto3" json:"target_message_id,omitempty"` // canonical original
+	MessageId       string                 `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`                     // DELETE row TIMEUUID; empty on error
+	SentAtMs        int64                  `protobuf:"varint,3,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"`                     // 0 on error
+	Epoch           int32                  `protobuf:"varint,4,opt,name=epoch,proto3" json:"epoch,omitempty"`                                             // 0 on error
+	Error           string                 `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`                                              // empty = ok
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
+func (x *DeleteMessageItem) Reset() {
+	*x = DeleteMessageItem{}
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteMessageItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteMessageItem) ProtoMessage() {}
+
+func (x *DeleteMessageItem) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteMessageItem.ProtoReflect.Descriptor instead.
+func (*DeleteMessageItem) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *DeleteMessageItem) GetTargetMessageId() string {
+	if x != nil {
+		return x.TargetMessageId
+	}
+	return ""
+}
+
+func (x *DeleteMessageItem) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *DeleteMessageItem) GetSentAtMs() int64 {
+	if x != nil {
+		return x.SentAtMs
+	}
+	return 0
+}
+
+func (x *DeleteMessageItem) GetEpoch() int32 {
+	if x != nil {
+		return x.Epoch
+	}
+	return 0
+}
+
+func (x *DeleteMessageItem) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type DeleteGroupMessageResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*DeleteMessageItem   `protobuf:"bytes,5,rep,name=items,proto3" json:"items,omitempty"` // after dedup, first-seen order
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
 func (x *DeleteGroupMessageResponse) Reset() {
 	*x = DeleteGroupMessageResponse{}
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[11]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -781,7 +854,7 @@ func (x *DeleteGroupMessageResponse) String() string {
 func (*DeleteGroupMessageResponse) ProtoMessage() {}
 
 func (x *DeleteGroupMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[11]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -794,35 +867,14 @@ func (x *DeleteGroupMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteGroupMessageResponse.ProtoReflect.Descriptor instead.
 func (*DeleteGroupMessageResponse) Descriptor() ([]byte, []int) {
-	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{11}
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *DeleteGroupMessageResponse) GetMessageId() string {
+func (x *DeleteGroupMessageResponse) GetItems() []*DeleteMessageItem {
 	if x != nil {
-		return x.MessageId
+		return x.Items
 	}
-	return ""
-}
-
-func (x *DeleteGroupMessageResponse) GetSentAtMs() int64 {
-	if x != nil {
-		return x.SentAtMs
-	}
-	return 0
-}
-
-func (x *DeleteGroupMessageResponse) GetEpoch() int32 {
-	if x != nil {
-		return x.Epoch
-	}
-	return 0
-}
-
-func (x *DeleteGroupMessageResponse) GetTargetMessageId() string {
-	if x != nil {
-		return x.TargetMessageId
-	}
-	return ""
+	return nil
 }
 
 type EditGroupMessageRequest struct {
@@ -843,7 +895,7 @@ type EditGroupMessageRequest struct {
 
 func (x *EditGroupMessageRequest) Reset() {
 	*x = EditGroupMessageRequest{}
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[12]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -855,7 +907,7 @@ func (x *EditGroupMessageRequest) String() string {
 func (*EditGroupMessageRequest) ProtoMessage() {}
 
 func (x *EditGroupMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[12]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -868,7 +920,7 @@ func (x *EditGroupMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditGroupMessageRequest.ProtoReflect.Descriptor instead.
 func (*EditGroupMessageRequest) Descriptor() ([]byte, []int) {
-	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{12}
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *EditGroupMessageRequest) GetGroupId() string {
@@ -946,7 +998,7 @@ type EditGroupMessageResponse struct {
 
 func (x *EditGroupMessageResponse) Reset() {
 	*x = EditGroupMessageResponse{}
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[13]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -958,7 +1010,7 @@ func (x *EditGroupMessageResponse) String() string {
 func (*EditGroupMessageResponse) ProtoMessage() {}
 
 func (x *EditGroupMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[13]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -971,7 +1023,7 @@ func (x *EditGroupMessageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EditGroupMessageResponse.ProtoReflect.Descriptor instead.
 func (*EditGroupMessageResponse) Descriptor() ([]byte, []int) {
-	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{13}
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *EditGroupMessageResponse) GetMessageId() string {
@@ -1014,7 +1066,7 @@ type RegisterGroupDeviceRequest struct {
 
 func (x *RegisterGroupDeviceRequest) Reset() {
 	*x = RegisterGroupDeviceRequest{}
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[14]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1026,7 +1078,7 @@ func (x *RegisterGroupDeviceRequest) String() string {
 func (*RegisterGroupDeviceRequest) ProtoMessage() {}
 
 func (x *RegisterGroupDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[14]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1039,7 +1091,7 @@ func (x *RegisterGroupDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterGroupDeviceRequest.ProtoReflect.Descriptor instead.
 func (*RegisterGroupDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{14}
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RegisterGroupDeviceRequest) GetGroupId() string {
@@ -1074,7 +1126,7 @@ type GetGroupDevicesRequest struct {
 
 func (x *GetGroupDevicesRequest) Reset() {
 	*x = GetGroupDevicesRequest{}
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[15]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1086,7 +1138,7 @@ func (x *GetGroupDevicesRequest) String() string {
 func (*GetGroupDevicesRequest) ProtoMessage() {}
 
 func (x *GetGroupDevicesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[15]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1099,7 +1151,7 @@ func (x *GetGroupDevicesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGroupDevicesRequest.ProtoReflect.Descriptor instead.
 func (*GetGroupDevicesRequest) Descriptor() ([]byte, []int) {
-	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{15}
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetGroupDevicesRequest) GetGroupId() string {
@@ -1126,7 +1178,7 @@ type GroupDevice struct {
 
 func (x *GroupDevice) Reset() {
 	*x = GroupDevice{}
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[16]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1138,7 +1190,7 @@ func (x *GroupDevice) String() string {
 func (*GroupDevice) ProtoMessage() {}
 
 func (x *GroupDevice) ProtoReflect() protoreflect.Message {
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[16]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1151,7 +1203,7 @@ func (x *GroupDevice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GroupDevice.ProtoReflect.Descriptor instead.
 func (*GroupDevice) Descriptor() ([]byte, []int) {
-	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{16}
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GroupDevice) GetUserId() string {
@@ -1178,7 +1230,7 @@ type GetGroupDevicesResponse struct {
 
 func (x *GetGroupDevicesResponse) Reset() {
 	*x = GetGroupDevicesResponse{}
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[17]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1190,7 +1242,7 @@ func (x *GetGroupDevicesResponse) String() string {
 func (*GetGroupDevicesResponse) ProtoMessage() {}
 
 func (x *GetGroupDevicesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[17]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1203,7 +1255,7 @@ func (x *GetGroupDevicesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGroupDevicesResponse.ProtoReflect.Descriptor instead.
 func (*GetGroupDevicesResponse) Descriptor() ([]byte, []int) {
-	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{17}
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *GetGroupDevicesResponse) GetDevices() []*GroupDevice {
@@ -1235,7 +1287,7 @@ type RosterFence struct {
 
 func (x *RosterFence) Reset() {
 	*x = RosterFence{}
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[18]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1247,7 +1299,7 @@ func (x *RosterFence) String() string {
 func (*RosterFence) ProtoMessage() {}
 
 func (x *RosterFence) ProtoReflect() protoreflect.Message {
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[18]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1260,7 +1312,7 @@ func (x *RosterFence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RosterFence.ProtoReflect.Descriptor instead.
 func (*RosterFence) Descriptor() ([]byte, []int) {
-	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{18}
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RosterFence) GetCurrentEpoch() int32 {
@@ -1345,19 +1397,24 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\x10sender_device_id\x18\x06 \x01(\tR\x0esenderDeviceId\"G\n" +
 	"\x15PutSenderKeysResponse\x12\x14\n" +
 	"\x05epoch\x18\x01 \x01(\x05R\x05epoch\x12\x18\n" +
-	"\awritten\x18\x02 \x01(\x05R\awritten\"\xb2\x01\n" +
+	"\awritten\x18\x02 \x01(\x05R\awritten\"\xb4\x01\n" +
 	"\x19DeleteGroupMessageRequest\x12\x19\n" +
-	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12*\n" +
-	"\x11target_message_id\x18\x02 \x01(\tR\x0ftargetMessageId\x12$\n" +
+	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12,\n" +
+	"\x12target_message_ids\x18\x02 \x03(\tR\x10targetMessageIds\x12$\n" +
 	"\x0esender_user_id\x18\x03 \x01(\tR\fsenderUserId\x12(\n" +
-	"\x10sender_device_id\x18\x04 \x01(\tR\x0esenderDeviceId\"\x9b\x01\n" +
-	"\x1aDeleteGroupMessageResponse\x12\x1d\n" +
+	"\x10sender_device_id\x18\x04 \x01(\tR\x0esenderDeviceId\"\xa8\x01\n" +
+	"\x11DeleteMessageItem\x12*\n" +
+	"\x11target_message_id\x18\x01 \x01(\tR\x0ftargetMessageId\x12\x1d\n" +
 	"\n" +
-	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x1c\n" +
+	"message_id\x18\x02 \x01(\tR\tmessageId\x12\x1c\n" +
 	"\n" +
-	"sent_at_ms\x18\x02 \x01(\x03R\bsentAtMs\x12\x14\n" +
-	"\x05epoch\x18\x03 \x01(\x05R\x05epoch\x12*\n" +
-	"\x11target_message_id\x18\x04 \x01(\tR\x0ftargetMessageId\"\x86\x03\n" +
+	"sent_at_ms\x18\x03 \x01(\x03R\bsentAtMs\x12\x14\n" +
+	"\x05epoch\x18\x04 \x01(\x05R\x05epoch\x12\x14\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\"\xa2\x01\n" +
+	"\x1aDeleteGroupMessageResponse\x12:\n" +
+	"\x05items\x18\x05 \x03(\v2$.groupmessaging.v1.DeleteMessageItemR\x05itemsJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\n" +
+	"message_idR\n" +
+	"sent_at_msR\x05epochR\x11target_message_id\"\x86\x03\n" +
 	"\x17EditGroupMessageRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12*\n" +
 	"\x11target_message_id\x18\x02 \x01(\tR\x0ftargetMessageId\x12*\n" +
@@ -1417,7 +1474,7 @@ func file_group_messaging_v1_group_messaging_proto_rawDescGZIP() []byte {
 	return file_group_messaging_v1_group_messaging_proto_rawDescData
 }
 
-var file_group_messaging_v1_group_messaging_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_group_messaging_v1_group_messaging_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_group_messaging_v1_group_messaging_proto_goTypes = []any{
 	(*SendGroupMessageRequest)(nil),    // 0: groupmessaging.v1.SendGroupMessageRequest
 	(*DeviceEnvelope)(nil),             // 1: groupmessaging.v1.DeviceEnvelope
@@ -1430,43 +1487,45 @@ var file_group_messaging_v1_group_messaging_proto_goTypes = []any{
 	(*PutSenderKeysRequest)(nil),       // 8: groupmessaging.v1.PutSenderKeysRequest
 	(*PutSenderKeysResponse)(nil),      // 9: groupmessaging.v1.PutSenderKeysResponse
 	(*DeleteGroupMessageRequest)(nil),  // 10: groupmessaging.v1.DeleteGroupMessageRequest
-	(*DeleteGroupMessageResponse)(nil), // 11: groupmessaging.v1.DeleteGroupMessageResponse
-	(*EditGroupMessageRequest)(nil),    // 12: groupmessaging.v1.EditGroupMessageRequest
-	(*EditGroupMessageResponse)(nil),   // 13: groupmessaging.v1.EditGroupMessageResponse
-	(*RegisterGroupDeviceRequest)(nil), // 14: groupmessaging.v1.RegisterGroupDeviceRequest
-	(*GetGroupDevicesRequest)(nil),     // 15: groupmessaging.v1.GetGroupDevicesRequest
-	(*GroupDevice)(nil),                // 16: groupmessaging.v1.GroupDevice
-	(*GetGroupDevicesResponse)(nil),    // 17: groupmessaging.v1.GetGroupDevicesResponse
-	(*RosterFence)(nil),                // 18: groupmessaging.v1.RosterFence
+	(*DeleteMessageItem)(nil),          // 11: groupmessaging.v1.DeleteMessageItem
+	(*DeleteGroupMessageResponse)(nil), // 12: groupmessaging.v1.DeleteGroupMessageResponse
+	(*EditGroupMessageRequest)(nil),    // 13: groupmessaging.v1.EditGroupMessageRequest
+	(*EditGroupMessageResponse)(nil),   // 14: groupmessaging.v1.EditGroupMessageResponse
+	(*RegisterGroupDeviceRequest)(nil), // 15: groupmessaging.v1.RegisterGroupDeviceRequest
+	(*GetGroupDevicesRequest)(nil),     // 16: groupmessaging.v1.GetGroupDevicesRequest
+	(*GroupDevice)(nil),                // 17: groupmessaging.v1.GroupDevice
+	(*GetGroupDevicesResponse)(nil),    // 18: groupmessaging.v1.GetGroupDevicesResponse
+	(*RosterFence)(nil),                // 19: groupmessaging.v1.RosterFence
 }
 var file_group_messaging_v1_group_messaging_proto_depIdxs = []int32{
 	1,  // 0: groupmessaging.v1.SendGroupMessageRequest.distributions:type_name -> groupmessaging.v1.DeviceEnvelope
 	3,  // 1: groupmessaging.v1.GetSenderKeysRequest.queries:type_name -> groupmessaging.v1.SenderKeyQuery
 	5,  // 2: groupmessaging.v1.GetSenderKeysResponse.keys:type_name -> groupmessaging.v1.SenderKeyRecord
 	1,  // 3: groupmessaging.v1.PutSenderKeysRequest.distributions:type_name -> groupmessaging.v1.DeviceEnvelope
-	1,  // 4: groupmessaging.v1.EditGroupMessageRequest.distributions:type_name -> groupmessaging.v1.DeviceEnvelope
-	16, // 5: groupmessaging.v1.GetGroupDevicesResponse.devices:type_name -> groupmessaging.v1.GroupDevice
-	0,  // 6: groupmessaging.v1.GroupMessaging.SendGroupMessage:input_type -> groupmessaging.v1.SendGroupMessageRequest
-	4,  // 7: groupmessaging.v1.GroupMessaging.GetSenderKeys:input_type -> groupmessaging.v1.GetSenderKeysRequest
-	7,  // 8: groupmessaging.v1.GroupMessaging.GetGroupFence:input_type -> groupmessaging.v1.GetGroupFenceRequest
-	8,  // 9: groupmessaging.v1.GroupMessaging.PutSenderKeys:input_type -> groupmessaging.v1.PutSenderKeysRequest
-	10, // 10: groupmessaging.v1.GroupMessaging.DeleteGroupMessage:input_type -> groupmessaging.v1.DeleteGroupMessageRequest
-	12, // 11: groupmessaging.v1.GroupMessaging.EditGroupMessage:input_type -> groupmessaging.v1.EditGroupMessageRequest
-	14, // 12: groupmessaging.v1.GroupMessaging.RegisterGroupDevice:input_type -> groupmessaging.v1.RegisterGroupDeviceRequest
-	15, // 13: groupmessaging.v1.GroupMessaging.GetGroupDevices:input_type -> groupmessaging.v1.GetGroupDevicesRequest
-	2,  // 14: groupmessaging.v1.GroupMessaging.SendGroupMessage:output_type -> groupmessaging.v1.SendGroupMessageResponse
-	6,  // 15: groupmessaging.v1.GroupMessaging.GetSenderKeys:output_type -> groupmessaging.v1.GetSenderKeysResponse
-	18, // 16: groupmessaging.v1.GroupMessaging.GetGroupFence:output_type -> groupmessaging.v1.RosterFence
-	9,  // 17: groupmessaging.v1.GroupMessaging.PutSenderKeys:output_type -> groupmessaging.v1.PutSenderKeysResponse
-	11, // 18: groupmessaging.v1.GroupMessaging.DeleteGroupMessage:output_type -> groupmessaging.v1.DeleteGroupMessageResponse
-	13, // 19: groupmessaging.v1.GroupMessaging.EditGroupMessage:output_type -> groupmessaging.v1.EditGroupMessageResponse
-	18, // 20: groupmessaging.v1.GroupMessaging.RegisterGroupDevice:output_type -> groupmessaging.v1.RosterFence
-	17, // 21: groupmessaging.v1.GroupMessaging.GetGroupDevices:output_type -> groupmessaging.v1.GetGroupDevicesResponse
-	14, // [14:22] is the sub-list for method output_type
-	6,  // [6:14] is the sub-list for method input_type
-	6,  // [6:6] is the sub-list for extension type_name
-	6,  // [6:6] is the sub-list for extension extendee
-	0,  // [0:6] is the sub-list for field type_name
+	11, // 4: groupmessaging.v1.DeleteGroupMessageResponse.items:type_name -> groupmessaging.v1.DeleteMessageItem
+	1,  // 5: groupmessaging.v1.EditGroupMessageRequest.distributions:type_name -> groupmessaging.v1.DeviceEnvelope
+	17, // 6: groupmessaging.v1.GetGroupDevicesResponse.devices:type_name -> groupmessaging.v1.GroupDevice
+	0,  // 7: groupmessaging.v1.GroupMessaging.SendGroupMessage:input_type -> groupmessaging.v1.SendGroupMessageRequest
+	4,  // 8: groupmessaging.v1.GroupMessaging.GetSenderKeys:input_type -> groupmessaging.v1.GetSenderKeysRequest
+	7,  // 9: groupmessaging.v1.GroupMessaging.GetGroupFence:input_type -> groupmessaging.v1.GetGroupFenceRequest
+	8,  // 10: groupmessaging.v1.GroupMessaging.PutSenderKeys:input_type -> groupmessaging.v1.PutSenderKeysRequest
+	10, // 11: groupmessaging.v1.GroupMessaging.DeleteGroupMessage:input_type -> groupmessaging.v1.DeleteGroupMessageRequest
+	13, // 12: groupmessaging.v1.GroupMessaging.EditGroupMessage:input_type -> groupmessaging.v1.EditGroupMessageRequest
+	15, // 13: groupmessaging.v1.GroupMessaging.RegisterGroupDevice:input_type -> groupmessaging.v1.RegisterGroupDeviceRequest
+	16, // 14: groupmessaging.v1.GroupMessaging.GetGroupDevices:input_type -> groupmessaging.v1.GetGroupDevicesRequest
+	2,  // 15: groupmessaging.v1.GroupMessaging.SendGroupMessage:output_type -> groupmessaging.v1.SendGroupMessageResponse
+	6,  // 16: groupmessaging.v1.GroupMessaging.GetSenderKeys:output_type -> groupmessaging.v1.GetSenderKeysResponse
+	19, // 17: groupmessaging.v1.GroupMessaging.GetGroupFence:output_type -> groupmessaging.v1.RosterFence
+	9,  // 18: groupmessaging.v1.GroupMessaging.PutSenderKeys:output_type -> groupmessaging.v1.PutSenderKeysResponse
+	12, // 19: groupmessaging.v1.GroupMessaging.DeleteGroupMessage:output_type -> groupmessaging.v1.DeleteGroupMessageResponse
+	14, // 20: groupmessaging.v1.GroupMessaging.EditGroupMessage:output_type -> groupmessaging.v1.EditGroupMessageResponse
+	19, // 21: groupmessaging.v1.GroupMessaging.RegisterGroupDevice:output_type -> groupmessaging.v1.RosterFence
+	18, // 22: groupmessaging.v1.GroupMessaging.GetGroupDevices:output_type -> groupmessaging.v1.GetGroupDevicesResponse
+	15, // [15:23] is the sub-list for method output_type
+	7,  // [7:15] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_group_messaging_v1_group_messaging_proto_init() }
@@ -1480,7 +1539,7 @@ func file_group_messaging_v1_group_messaging_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_group_messaging_v1_group_messaging_proto_rawDesc), len(file_group_messaging_v1_group_messaging_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

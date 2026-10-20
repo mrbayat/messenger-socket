@@ -891,8 +891,17 @@ const (
 	// Status on the envelope is success, data {groupId}, same
 	// pattern as call:notfound. It is NOT event.NotFound
 	// (NOT_FOUND means "unknown socket event"). Shared by fence,
-	// send, register, and get-devices.
+	// send, put-keys, register, and get-devices.
+	// group:delete:message does not emit it.
 	GroupNotFound = "group:notfound"
+
+	// GroupMessageNotFound is a missing / non-body group message
+	// (GMS item error). Status on the envelope is success,
+	// data {groupId, targetMessageIds}. It is NOT group:notfound
+	// (that means no group_state / not a member) and NOT event.NotFound
+	// (unknown socket event). Emitted by group:delete:message when
+	// any target was not deleted.
+	GroupMessageNotFound = "group:message:notfound"
 
 	// SendGroupMessage is the client → server persist of one group
 	// ciphertext (+ optional SKDMs) into GMS. No live member fan-out
@@ -954,6 +963,18 @@ const (
 	// {"groupId","devices":[{"userId","deviceId"}],"deviceHash"(hex)}.
 	// devices is never null.
 	GetGroupDevicesAck = "group:devices:get:ack"
+
+	// DeleteGroupMessage is the client → server append of DELETE control
+	// rows for 1..30 original group messages (targetMessageIds). No
+	// fence. Not-owner for any body → ACCESS_DENIED for the whole batch.
+	// Originating socket only; other members are not pushed.
+	DeleteGroupMessage = "group:delete:message"
+
+	// DeleteGroupMessageAck is the server → originating-socket-only
+	// acknowledgement. Data: {"groupId","targetMessageIds"}. Emitted
+	// only when every target was deleted. A miss is
+	// group:message:notfound, not this ack.
+	DeleteGroupMessageAck = "group:delete:message:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

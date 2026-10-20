@@ -34,6 +34,24 @@ func TestUUIDv7(t *testing.T) {
 	}
 }
 
+func TestTIMEUUID(t *testing.T) {
+	const validV1 = "c232ab00-9414-11ec-b3c8-9f6bdeced846"
+	assert.NoError(t, validate.TIMEUUID("id", validV1))
+	assert.EqualError(t, validate.TIMEUUID("id", ""), "id: required")
+
+	for _, bad := range []string{
+		"not-a-uuid",
+		"C232AB00-9414-11EC-B3C8-9F6BDECED846",
+		validID,
+		" " + validV1,
+	} {
+		err := validate.TIMEUUID("id", bad)
+		require.Error(t, err, bad)
+		assert.Contains(t, err.Error(), "id: must be a valid timeuuid")
+		assert.Contains(t, err.Error(), bad)
+	}
+}
+
 func TestOptionalUUIDv7(t *testing.T) {
 	assert.NoError(t, validate.OptionalUUIDv7("id", ""))
 	assert.NoError(t, validate.OptionalUUIDv7("id", validID))

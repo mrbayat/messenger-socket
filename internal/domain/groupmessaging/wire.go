@@ -416,6 +416,75 @@ func (p *PutKeysPayload) Envelopes() []DeviceEnvelope {
 	return p.envelopes
 }
 
+// maxDeleteTargets matches GMS messaging.max_delete_targets.
+const maxDeleteTargets = 30
+
+// DeletePayload is the inbound JSON for group:delete:message.
+// Identity is never taken from the payload. No fence fields.
+type DeletePayload struct {
+	GroupID          string   `json:"groupId"`
+	TargetMessageIDs []string `json:"targetMessageIds"` // TIMEUUIDs
+}
+
+// DeleteAckData is the success data for group:delete:message:ack.
+// Emitted only when every target was deleted (or idempotent replay).
+type DeleteAckData struct {
+	GroupID          string   `json:"groupId"`
+	TargetMessageIDs []string `json:"targetMessageIds"`
+}
+
+// GroupMessageRef is the data payload for group:message:notfound.
+// TargetMessageIDs are the ids that were not deleted. Never null.
+type GroupMessageRef struct {
+	GroupID          string   `json:"groupId"`
+	TargetMessageIDs []string `json:"targetMessageIds"`
+}
+
+// FailedDeleteTargets returns canonical ids whose GMS item Error is set.
+// Nil/empty items → nil slice (caller supplies the request ids).
+func FailedDeleteTargets(items []DeleteItem) []string {
+	out := make([]string, 0)
+	for _, it := range items {
+		if it.Error != "" {
+			out = append(out, it.TargetMessageID)
+		}
+	}
+	return out
+}
+
+// Validate trims and checks groupId (UUIDv7) and every targetMessageId
+// (TIMEUUID — the messageId from group:send:message:ack), then dedups
+// keeping the first occurrence like GMS and requires 1..maxDeleteTargets
+// unique ids. The unique list is written back onto TargetMessageIDs.
+func (p *DeletePayload) Validate() error {
+	p.GroupID = strings.TrimSpace(p.GroupID)
+	if err := validate.UUIDv7("groupId", p.GroupID); err != nil {
+		return err
+	}
+	if len(p.TargetMessageIDs) == 0 {
+		return fmt.Errorf("targetMessageIds: length must be 1..%d (got 0)", maxDeleteTargets)
+	}
+
+	seen := make(map[string]struct{}, len(p.TargetMessageIDs))
+	unique := make([]string, 0, len(p.TargetMessageIDs))
+	for i, raw := range p.TargetMessageIDs {
+		id := strings.TrimSpace(raw)
+		if err := validate.TIMEUUID(fmt.Sprintf("targetMessageIds[%d]", i), id); err != nil {
+			return err
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if n := len(unique); n > maxDeleteTargets {
+		return fmt.Errorf("targetMessageIds: length must be 1..%d (got %d)", maxDeleteTargets, n)
+	}
+	p.TargetMessageIDs = unique
+	return nil
+}
+
 // ToPutKeysFenceMismatchData maps a RosterFence onto group:fence:mismatch
 // for group:keys:put. Fence fields come from ToGetFenceAckData.
 func ToPutKeysFenceMismatchData(groupID string, fence RosterFence) PutKeysFenceMismatchData {

@@ -76,20 +76,28 @@ type PutSenderKeysResponse struct {
 	Written int32
 }
 
-// DeleteRequest is the domain input for DeleteGroupMessage.
+// DeleteRequest is the domain input for DeleteGroupMessage (batch).
 type DeleteRequest struct {
-	GroupID         string
-	TargetMessageID string
-	SenderUserID    string
-	SenderDeviceID  string
+	GroupID          string
+	TargetMessageIDs []string
+	SenderUserID     string
+	SenderDeviceID   string
 }
 
-// DeleteResponse is the domain output of DeleteGroupMessage.
-type DeleteResponse struct {
+// DeleteItem is one target outcome. Error is empty on success;
+// otherwise MessageID is empty and SentAtMs / Epoch are 0.
+type DeleteItem struct {
+	TargetMessageID string
 	MessageID       string
 	SentAtMs        int64
 	Epoch           int32
-	TargetMessageID string
+	Error           string
+}
+
+// DeleteResponse is the domain output of DeleteGroupMessage.
+// Items is never nil on success (GMS order: after dedup, first seen).
+type DeleteResponse struct {
+	Items []DeleteItem
 }
 
 // EditRequest is the domain input for EditGroupMessage.

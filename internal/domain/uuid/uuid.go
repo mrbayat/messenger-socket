@@ -17,6 +17,16 @@ func IsValidV7(s string) bool {
 	return err == nil && id.Version() == 7 && id.String() == s
 }
 
+// IsValidV1 accepts only the canonical form (36 chars, lowercase,
+// hyphenated) of a UUID version 1 (TIMEUUID).
+func IsValidV1(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	id, err := stduuid.Parse(s)
+	return err == nil && id.Version() == 1 && id.String() == s
+}
+
 // CompareV7 orders two UUIDv7 values by their 128-bit value, so a
 // non-canonical value already persisted still compares correctly.
 // Unparseable input falls back to plain string order.

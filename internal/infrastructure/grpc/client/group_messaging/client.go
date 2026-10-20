@@ -215,8 +215,8 @@ func (c *Client) DeleteGroupMessage(ctx context.Context, req groupmessaging.Dele
 	if req.GroupID == "" {
 		return groupmessaging.DeleteResponse{}, errors.New("DeleteGroupMessage: GroupID is required")
 	}
-	if req.TargetMessageID == "" {
-		return groupmessaging.DeleteResponse{}, errors.New("DeleteGroupMessage: TargetMessageID is required")
+	if len(req.TargetMessageIDs) == 0 {
+		return groupmessaging.DeleteResponse{}, errors.New("DeleteGroupMessage: TargetMessageIDs is required")
 	}
 	if req.SenderUserID == "" {
 		return groupmessaging.DeleteResponse{}, errors.New("DeleteGroupMessage: SenderUserID is required")
@@ -229,20 +229,30 @@ func (c *Client) DeleteGroupMessage(ctx context.Context, req groupmessaging.Dele
 	defer cancel()
 
 	resp, err := c.stub.DeleteGroupMessage(ctx, &pb.DeleteGroupMessageRequest{
-		GroupId:         req.GroupID,
-		TargetMessageId: req.TargetMessageID,
-		SenderUserId:    req.SenderUserID,
-		SenderDeviceId:  req.SenderDeviceID,
+		GroupId:          req.GroupID,
+		TargetMessageIds: copyStrings(req.TargetMessageIDs),
+		SenderUserId:     req.SenderUserID,
+		SenderDeviceId:   req.SenderDeviceID,
 	})
 	if err != nil {
 		return groupmessaging.DeleteResponse{}, mapRPCError(err)
 	}
-	return groupmessaging.DeleteResponse{
-		MessageID:       resp.GetMessageId(),
-		SentAtMs:        resp.GetSentAtMs(),
-		Epoch:           resp.GetEpoch(),
-		TargetMessageID: resp.GetTargetMessageId(),
-	}, nil
+
+	src := resp.GetItems()
+	items := make([]groupmessaging.DeleteItem, 0, len(src))
+	for _, it := range src {
+		if it == nil {
+			continue
+		}
+		items = append(items, groupmessaging.DeleteItem{
+			TargetMessageID: it.GetTargetMessageId(),
+			MessageID:       it.GetMessageId(),
+			SentAtMs:        it.GetSentAtMs(),
+			Epoch:           it.GetEpoch(),
+			Error:           it.GetError(),
+		})
+	}
+	return groupmessaging.DeleteResponse{Items: items}, nil
 }
 
 // EditGroupMessage implements port.GroupMessagingClient.
