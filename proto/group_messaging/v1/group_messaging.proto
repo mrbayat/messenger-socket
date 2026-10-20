@@ -23,6 +23,7 @@ service GroupMessaging {
   rpc EditGroupMessage(EditGroupMessageRequest) returns (EditGroupMessageResponse);
   rpc RegisterGroupDevice(RegisterGroupDeviceRequest) returns (RosterFence);
   rpc GetGroupDevices(GetGroupDevicesRequest) returns (GetGroupDevicesResponse);
+  rpc HideGroupMessages(HideGroupMessagesRequest) returns (HideGroupMessagesResponse);
 }
 
 message SendGroupMessageRequest {
@@ -164,6 +165,17 @@ message GroupDevice {
 message GetGroupDevicesResponse {
   repeated GroupDevice devices             = 1; // never null; empty = []
   bytes                current_device_hash = 2; // DeviceSetHash of those device_ids
+}
+
+message HideGroupMessagesRequest {
+  string group_id = 1;
+  repeated string target_message_ids = 2; // 1..30 TIMEUUID (body ids from send ack)
+  // Set by the peer after API-key auth (gateway session later).
+  string user_id = 3;
+}
+
+message HideGroupMessagesResponse {
+  repeated string target_message_ids = 1; // canonical, first-seen; never null
 }
 
 // Attached as google.golang.org/grpc/status details on FailedPrecondition.

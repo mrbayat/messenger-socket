@@ -95,6 +95,7 @@ import (
 	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
 	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
+	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
 	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
 	registergroupdeviceuc "socket-gateway-service/internal/application/usecase/registergroupdevice"
 	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
@@ -148,6 +149,7 @@ import (
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
+	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
@@ -485,6 +487,12 @@ var handlersSet = wire.NewSet(
 	deletegroupmessageuc.NewService,
 	wire.Bind(new(deletegroupmessageuc.UseCase), new(*deletegroupmessageuc.Service)),
 	deletegroupmessagehandler.NewHandler,
+
+	// group:delete:message:me — delete-for-me: hide rows for the session
+	// user. No fence, no fan-out. Not everyone-delete.
+	hidegroupmessageuc.NewService,
+	wire.Bind(new(hidegroupmessageuc.UseCase), new(*hidegroupmessageuc.Service)),
+	hidegroupmessagehandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

@@ -301,6 +301,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:devices:register` | `{ groupId }` (UUIDv7; **web only**) | `group:devices:register:ack` (same fence JSON as `group:fence:ack`); miss → `group:notfound`; mobile → `ACCESS_DENIED` |
 | `group:devices:get` | `{ groupId }` (UUIDv7; any member) | `group:devices:get:ack` `{ groupId, devices[], deviceHash }`; miss → `group:notfound` |
 | `group:delete:message` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:ack` `{ groupId, targetMessageIds }` (all deleted); miss → `group:message:notfound` `{ groupId, targetMessageIds }`; any not-owned → `ACCESS_DENIED` (nothing deleted) |
+| `group:delete:message:me` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:me:ack` `{ groupId, targetMessageIds }` (delete-for-me; always on a valid batch) |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
 | `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
 | `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
@@ -1072,6 +1073,23 @@ messages, not the group. Any platform. Identity is the session.
 - Retrying as the owner is safe.
 - Other members are **not** pushed a live event.
 
+### `group:delete:message:me` (client → server)
+
+Delete-for-me: hide up to 30 group messages for **this user only**. Any
+platform. Identity is the session. Do **not** use it when the user means
+delete-for-everyone — that is `group:delete:message`.
+
+- Send `{ groupId, targetMessageIds }` with 1..30 TIMEUUIDs (send-ack
+  `messageId`s). Duplicates are dropped.
+- Do **not** send fence fields.
+- On `group:delete:message:me:ack` `{ groupId, targetMessageIds }`, hide
+  those ids **locally for this user**. Other members still see them.
+- Any id is accepted (even one that is missing or not yours); there is
+  no `ACCESS_DENIED` or not-found reply on this event.
+- Your other devices are **not** pushed; they pick the hides up from
+  the message list later.
+- Retrying is safe.
+
 ### `group:state:changed` (server → you)
 
 You **do not send** this. One listener, then switch on `data.action`.
@@ -1162,7 +1180,8 @@ socket.on("rate_limit_exceeded", (body) => {
 `GET_MY_DEVICES`, `GET_USER_DEVICES`, `GET_MY_FULL_DEVICES`,  
 `DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`, `group:keys:get`,
 `group:keys:put`,
-`group:devices:register`, `group:devices:get`, `group:delete:message`,  
+`group:devices:register`, `group:devices:get`, `group:delete:message`,
+`group:delete:message:me`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  

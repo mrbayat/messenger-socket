@@ -44,13 +44,19 @@ import (
 // NotFound is not used. If any body in the batch is not the caller's,
 // the whole call fails with ErrGRPCPermissionDenied before any write.
 //
+// HideGroupMessages is delete-for-me: it stores personal hide rows for
+// userID and never touches the message rows. No owner check, no fence,
+// no existence check — unknown or foreign ids are valid hides. Only
+// InvalidArgument is a client fault.
+//
 // CURRENT CONSUMERS: getgroupfence (group:fence → GetGroupFence),
 // sendgroupmessage (group:send:message → SendGroupMessage),
 // getsenderkeys (group:keys:get → GetSenderKeys),
 // putsenderkeys (group:keys:put → PutSenderKeys),
 // registergroupdevice (group:devices:register → RegisterGroupDevice),
-// getgroupdevices (group:devices:get → GetGroupDevices), and
-// deletegroupmessage (group:delete:message → DeleteGroupMessage).
+// getgroupdevices (group:devices:get → GetGroupDevices),
+// deletegroupmessage (group:delete:message → DeleteGroupMessage), and
+// hidegroupmessage (group:delete:message:me → HideGroupMessages).
 // Edit remains unused until a later phase.
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
@@ -58,6 +64,7 @@ type GroupMessagingClient interface {
 	GetGroupFence(ctx context.Context, groupID, userID string) (groupmessaging.RosterFence, error)
 	PutSenderKeys(ctx context.Context, req groupmessaging.PutSenderKeysRequest) (groupmessaging.PutSenderKeysResponse, error)
 	DeleteGroupMessage(ctx context.Context, req groupmessaging.DeleteRequest) (groupmessaging.DeleteResponse, error)
+	HideGroupMessages(ctx context.Context, req groupmessaging.HideRequest) (groupmessaging.HideResponse, error)
 	EditGroupMessage(ctx context.Context, req groupmessaging.EditRequest) (groupmessaging.EditResponse, error)
 	RegisterGroupDevice(ctx context.Context, req groupmessaging.RegisterDeviceRequest) (groupmessaging.RosterFence, error)
 	GetGroupDevices(ctx context.Context, groupID, userID string) (groupmessaging.GetGroupDevicesResult, error)

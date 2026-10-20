@@ -255,6 +255,32 @@ func (c *Client) DeleteGroupMessage(ctx context.Context, req groupmessaging.Dele
 	return groupmessaging.DeleteResponse{Items: items}, nil
 }
 
+// HideGroupMessages implements port.GroupMessagingClient (delete-for-me).
+func (c *Client) HideGroupMessages(ctx context.Context, req groupmessaging.HideRequest) (groupmessaging.HideResponse, error) {
+	if req.GroupID == "" {
+		return groupmessaging.HideResponse{}, errors.New("HideGroupMessages: GroupID is required")
+	}
+	if len(req.TargetMessageIDs) == 0 {
+		return groupmessaging.HideResponse{}, errors.New("HideGroupMessages: TargetMessageIDs is required")
+	}
+	if req.UserID == "" {
+		return groupmessaging.HideResponse{}, errors.New("HideGroupMessages: UserID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.HideGroupMessages(ctx, &pb.HideGroupMessagesRequest{
+		GroupId:          req.GroupID,
+		TargetMessageIds: copyStrings(req.TargetMessageIDs),
+		UserId:           req.UserID,
+	})
+	if err != nil {
+		return groupmessaging.HideResponse{}, mapRPCError(err)
+	}
+	return groupmessaging.HideResponse{TargetMessageIDs: copyStrings(resp.GetTargetMessageIds())}, nil
+}
+
 // EditGroupMessage implements port.GroupMessagingClient.
 func (c *Client) EditGroupMessage(ctx context.Context, req groupmessaging.EditRequest) (groupmessaging.EditResponse, error) {
 	if req.GroupID == "" {

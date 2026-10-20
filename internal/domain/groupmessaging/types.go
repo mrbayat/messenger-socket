@@ -100,6 +100,21 @@ type DeleteResponse struct {
 	Items []DeleteItem
 }
 
+// HideRequest is the domain input for HideGroupMessages (delete-for-me).
+// UserID is the session user; no device id is sent.
+type HideRequest struct {
+	GroupID          string
+	TargetMessageIDs []string
+	UserID           string
+}
+
+// HideResponse is the domain output of HideGroupMessages.
+// TargetMessageIDs are the canonical stored ids (first-seen order);
+// never nil on success.
+type HideResponse struct {
+	TargetMessageIDs []string
+}
+
 // EditRequest is the domain input for EditGroupMessage.
 type EditRequest struct {
 	GroupID         string

@@ -975,6 +975,15 @@ const (
 	// only when every target was deleted. A miss is
 	// group:message:notfound, not this ack.
 	DeleteGroupMessageAck = "group:delete:message:ack"
+
+	// HideGroupMessages is delete-for-me: persist hide rows for 1..30
+	// ids for the session user. No fence. No owner check. Originating
+	// socket only; other members and other devices are not pushed.
+	HideGroupMessages = "group:delete:message:me"
+
+	// HideGroupMessagesAck is the server → originating-socket-only
+	// acknowledgement. Data: {"groupId","targetMessageIds"}.
+	HideGroupMessagesAck = "group:delete:message:me:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

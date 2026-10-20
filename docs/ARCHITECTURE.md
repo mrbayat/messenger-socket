@@ -182,7 +182,7 @@ Installed per connection by `interfaces/socketio/handler/registrar.go` (`Install
 
 ### 4.3 Inbound Socket.IO events (client → server)
 
-All 52 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
+All 53 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
 
 #### Session, presence & devices
 | Event | Input | Output |
@@ -208,6 +208,7 @@ All 52 registered events. "Self" = the authenticated session; identity is never 
 | `group:devices:register` | `{ groupId }` (UUIDv7) | `group:devices:register:ack` — same fence JSON as `group:fence:ack` (including `deviceHash`); miss → `group:notfound`; **web only** else `ACCESS_DENIED`. Session `userId` + `deviceId`. **No live delivery.** |
 | `group:devices:get` | `{ groupId }` (UUIDv7) | `group:devices:get:ack` `{ groupId, devices[{userId, deviceId}], deviceHash (lowercase hex) }`; miss → `group:notfound`; any member (web and mobile). Session `userId` only. **No live delivery.** |
 | `group:delete:message` | `{ groupId (UUIDv7), targetMessageIds[1..30] (TIMEUUID / UUID v1 — send-ack messageIds; deduped, first kept) }` | `group:delete:message:ack` `{ groupId, targetMessageIds }` when every target was deleted; any miss / not-a-body → `group:message:notfound` `{ groupId, targetMessageIds }` (the ids that were not deleted); any body not owned → `ACCESS_DENIED` for the whole batch, nothing written. No fence. Session `userId` + `deviceId`. Any platform. **No live delivery.** Deletes a message, not the group (that is group-service). |
+| `group:delete:message:me` | `{ groupId (UUIDv7), targetMessageIds[1..30] (TIMEUUID; deduped, first kept) }` | `group:delete:message:me:ack` `{ groupId, targetMessageIds }` (the hidden ids) on every valid batch. Delete-for-me: GMS stores hide rows for the session user only; no owner check, no existence check, no fence, so no `ACCESS_DENIED` / not-found reply. Session `userId` only on the GMS call. Any platform. **No live delivery** (not to other members, not to the user's other devices). |
 
 #### Chat
 | Event | Input | Output |
@@ -317,7 +318,7 @@ Connection management: `internal/infrastructure/grpc/manager/`. Eight peers are 
 | `device_event_store` | `AppendBatch`, `LoadBatch` |
 | `message_state` | `GetChatStates` (IDENTIFY), `GetChatState` (receipt acks) |
 | `group` | `GetGroupConfig`, `GetGroupMembers` |
-| `group_messaging` | `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `RegisterGroupDevice` via `group:devices:register`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` via `group:keys:put`; `DeleteGroupMessage` via `group:delete:message`; `EditGroupMessage` — **wired, no callers yet** |
+| `group_messaging` | `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `RegisterGroupDevice` via `group:devices:register`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` via `group:keys:put`; `DeleteGroupMessage` via `group:delete:message`; `HideGroupMessages` via `group:delete:message:me`; `EditGroupMessage` — **wired, no callers yet** |
 
 ### 5.2 Asynchronous — Kafka producers
 
