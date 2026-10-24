@@ -147,6 +147,9 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			ShutdownTimeoutSec: int(c.Notify.ShutdownTimeout.Duration().Seconds()),
 		},
 		DeviceReplay: infracfg.DeviceReplayConfig{BatchSize: c.Replay.BatchSize},
+		GroupMessaging: infracfg.GroupMessagingConfig{
+			MaxUnreadGroups: c.GroupMessaging.MaxUnreadGroups,
+		},
 		Bootstrap: infracfg.BootstrapConfig{
 			LastMessageCount:         c.Bootstrap.LastMessageCount,
 			ChatsBatchSize:           c.Bootstrap.ChatsBatchSize,

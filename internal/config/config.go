@@ -18,12 +18,13 @@ type Config struct {
 	GRPC      GRPCConfig        `yaml:"grpc"`
 	Async     AsyncConfig       `yaml:"async_runner"`
 	Notify    NotifyConfig      `yaml:"notification_buffer"`
-	Replay    ReplayConfig      `yaml:"device_replay"`
-	Bootstrap BootstrapConfig   `yaml:"bootstrap"`
-	Identify  IdentifyAckConfig `yaml:"identify"`
-	Auth      AuthConfig        `yaml:"auth"`
-	RateLimit RateLimitConfig   `yaml:"ratelimit"`
-	Routing   RoutingConfig     `yaml:"routing"`
+	Replay         ReplayConfig         `yaml:"device_replay"`
+	GroupMessaging GroupMessagingConfig `yaml:"group_messaging"`
+	Bootstrap      BootstrapConfig      `yaml:"bootstrap"`
+	Identify       IdentifyAckConfig    `yaml:"identify"`
+	Auth           AuthConfig           `yaml:"auth"`
+	RateLimit      RateLimitConfig      `yaml:"ratelimit"`
+	Routing        RoutingConfig        `yaml:"routing"`
 
 	Secrets  Secrets `yaml:"-"`
 	YAMLPath string  `yaml:"-"`
@@ -193,6 +194,14 @@ type NotifyConfig struct {
 
 type ReplayConfig struct {
 	BatchSize int `yaml:"batch_size"`
+}
+
+// GroupMessagingConfig is app-level group-messaging policy (not the
+// grpc.group_messaging dial block). Caps must stay at or below GMS.
+type GroupMessagingConfig struct {
+	// MaxUnreadGroups is the max distinct groupIds on group:unread:get.
+	// Must match or stay under GMS max_unread_groups.
+	MaxUnreadGroups int `yaml:"max_unread_groups"`
 }
 
 type BootstrapConfig struct {

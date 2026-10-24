@@ -144,6 +144,33 @@ type MarkReadResponse struct {
 	LastReadAtMs      int64
 }
 
+// UnreadRequest is the domain input for GetGroupUnread. UserID is the
+// session user; no device id is sent. GroupIDs is already validated,
+// trimmed, and deduplicated by the caller.
+type UnreadRequest struct {
+	UserID   string
+	GroupIDs []string
+}
+
+// GroupUnreadItem is one group's derived badge. Capped means the real
+// count may be higher and the client should render "N+".
+// LastReadMessageID is empty when this user has no mark in the group;
+// LastMessageID is empty when the group has no messages at all.
+type GroupUnreadItem struct {
+	GroupID           string
+	UnreadCount       int64
+	Capped            bool
+	LastReadMessageID string
+	LastMessageID     string
+}
+
+// UnreadResponse is the domain output of GetGroupUnread. Groups the
+// caller is not an active member of are absent, so Items can be
+// shorter than the request. Never nil.
+type UnreadResponse struct {
+	Items []GroupUnreadItem
+}
+
 // EditRequest is the domain input for EditGroupMessage.
 type EditRequest struct {
 	GroupID         string

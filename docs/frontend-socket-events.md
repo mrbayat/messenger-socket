@@ -305,6 +305,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:edit:message` | `{ groupId, targetMessageId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:edit:message:ack`; fence reject → `group:fence:mismatch`; unknown original → `group:message:notfound`; not owner → `ACCESS_DENIED` |
 | `group:clear:chat` | `{ groupId }` (UUIDv7) | `group:clear:chat:ack` `{ groupId, clearedBefore, clearedAtMs }` (clear chat for me) |
 | `group:read:mark` | `{ groupId, lastReadMessageId }` (TIMEUUID) | `group:read:mark:sync` `{ groupId, lastReadMessageId, lastReadAtMs, deviceId }` to your devices (including the sender) when the mark took |
+| `group:unread:get` | `{ groupIds: [...] }` (1..N UUIDv7; N from gateway `group_messaging.max_unread_groups`, default 30) | `group:unread:get:ack` `{ items: [{ groupId, unreadCount, capped, lastReadMessageId, lastMessageId }] }` to the calling socket; a group you are not a member of is absent |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
 | `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
 | `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
@@ -1144,9 +1145,27 @@ ack — only `group:read:mark:sync`.
   the device that sent the mark; use `deviceId` to tell it was your own
   request. `lastReadAtMs` is the message's send time, not when you
   read it. If the submission was stale, nothing is pushed.
-- Do **not** expect a count — that is `group:unread:get`, a later
-  phase.
+- Do **not** expect a count here — use `group:unread:get`.
 - Retrying is safe; the watermark only moves forward.
+
+### `group:unread:get` (client → server)
+
+Batch badge read for groups you name. Any platform. Identity is the
+session. Read-only — nothing is written.
+
+- Send `{ groupIds: [...] }` with the groups currently on screen (1..N
+  distinct UUIDv7s; N is gateway-configured, default 30). Duplicates are
+  dropped.
+- On `group:unread:get:ack` `{ items: [{ groupId, unreadCount, capped,
+  lastReadMessageId, lastMessageId }] }`, update each group's badge.
+  Render `N+` when `capped` is true.
+- A requested group may be **absent** from `items` — you are not an
+  active member, or the group does not exist. Treat it as "no badge"
+  and stop asking for it.
+- `lastMessageId` is the group's newest message (may be empty). Use it
+  with `group:read:mark` to clear a badge without opening history.
+- `items` is never `null` (empty list when nothing is authorized).
+- Other devices and other members are **not** pushed.
 
 ### `group:state:changed` (server → you)
 
@@ -1240,7 +1259,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `group:keys:put`,
 `group:devices:register`, `group:devices:get`, `group:delete:message`,
 `group:delete:message:me`, `group:edit:message`, `group:clear:chat`,
-`group:read:mark`,  
+`group:read:mark`, `group:unread:get`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  

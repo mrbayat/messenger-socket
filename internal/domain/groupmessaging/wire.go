@@ -368,6 +368,80 @@ type MarkReadAckData struct {
 	DeviceID          string `json:"deviceId"`
 }
 
+// UnreadPayload is the inbound JSON for group:unread:get. Identity is
+// never taken from the payload. The client supplies the groups it wants
+// badges for — the gateway has no user→groups lookup, and GMS drops any
+// group the session user is not an active member of.
+type UnreadPayload struct {
+	GroupIDs []string `json:"groupIds"` // UUIDv7s
+}
+
+// Validate trims and checks each id as UUIDv7, drops duplicates keeping
+// first-seen order, and requires 1..maxGroups distinct ids. maxGroups
+// comes from config group_messaging.max_unread_groups (must stay at or
+// under GMS max_unread_groups). On success GroupIDs holds the trimmed,
+// deduplicated list.
+func (p *UnreadPayload) Validate(maxGroups int) error {
+	if maxGroups <= 0 {
+		return fmt.Errorf("groupIds: max groups is not configured")
+	}
+	if len(p.GroupIDs) == 0 {
+		return fmt.Errorf("groupIds: length must be 1..%d (got 0)", maxGroups)
+	}
+
+	seen := make(map[string]struct{}, len(p.GroupIDs))
+	unique := make([]string, 0, len(p.GroupIDs))
+	for i, raw := range p.GroupIDs {
+		id := strings.TrimSpace(raw)
+		if err := validate.UUIDv7(fmt.Sprintf("groupIds[%d]", i), id); err != nil {
+			return err
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if n := len(unique); n > maxGroups {
+		return fmt.Errorf("groupIds: length must be 1..%d (got %d)", maxGroups, n)
+	}
+	p.GroupIDs = unique
+	return nil
+}
+
+// UnreadAckItem is one group's badge on the wire.
+type UnreadAckItem struct {
+	GroupID           string `json:"groupId"`
+	UnreadCount       int64  `json:"unreadCount"`
+	Capped            bool   `json:"capped"`
+	LastReadMessageID string `json:"lastReadMessageId"`
+	LastMessageID     string `json:"lastMessageId"`
+}
+
+// UnreadAckData is the success data for group:unread:get:ack. A group
+// the caller is not an active member of is absent, so Items can be
+// shorter than the request — the client should treat a missing group as
+// "no badge" and stop asking for it.
+type UnreadAckData struct {
+	Items []UnreadAckItem `json:"items"`
+}
+
+// ToUnreadAckData maps the GMS items onto the socket ack shape.
+// Nil items become [].
+func ToUnreadAckData(items []GroupUnreadItem) UnreadAckData {
+	out := make([]UnreadAckItem, 0, len(items))
+	for _, it := range items {
+		out = append(out, UnreadAckItem{
+			GroupID:           it.GroupID,
+			UnreadCount:       it.UnreadCount,
+			Capped:            it.Capped,
+			LastReadMessageID: it.LastReadMessageID,
+			LastMessageID:     it.LastMessageID,
+		})
+	}
+	return UnreadAckData{Items: out}
+}
+
 // EditPayload is the inbound JSON for group:edit:message: the send body
 // (same keys and rules) plus the original message to edit. Identity is
 // never taken from the payload.

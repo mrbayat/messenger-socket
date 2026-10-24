@@ -99,6 +99,7 @@ import (
 	editgroupmessageuc "socket-gateway-service/internal/application/usecase/editgroupmessage"
 	cleargroupmessagesuc "socket-gateway-service/internal/application/usecase/cleargroupmessages"
 	markgroupreaduc "socket-gateway-service/internal/application/usecase/markgroupread"
+	getgroupunreaduc "socket-gateway-service/internal/application/usecase/getgroupunread"
 	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
 	registergroupdeviceuc "socket-gateway-service/internal/application/usecase/registergroupdevice"
 	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
@@ -156,6 +157,7 @@ import (
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
 	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
+	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
@@ -196,6 +198,7 @@ var configSet = wire.NewSet(
 	config.GRPCCfg,
 	config.AsyncRunnerCfg,
 	config.NotificationBufferCfg,
+	config.GroupMessagingCfg,
 	config.BootstrapCfg,
 	config.IdentifyCfg,
 	config.AuthCfg,
@@ -517,6 +520,13 @@ var handlersSet = wire.NewSet(
 	markgroupreaduc.NewService,
 	wire.Bind(new(markgroupreaduc.UseCase), new(*markgroupreaduc.Service)),
 	markgroupreadhandler.NewHandler,
+
+	// group:unread:get — batch badge read for client-named groups;
+	// read-only, membership-gated in GMS, caller socket only.
+	getgroupunreaduc.NewService,
+	wire.Bind(new(getgroupunreaduc.UseCase), new(*getgroupunreaduc.Service)),
+	provideMaxUnreadGroups,
+	getgroupunreadhandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

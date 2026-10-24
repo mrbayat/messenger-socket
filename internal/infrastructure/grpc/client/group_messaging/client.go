@@ -443,6 +443,45 @@ func (c *Client) GetGroupDevices(ctx context.Context, groupID, userID string) (g
 	}, nil
 }
 
+// GetGroupUnread implements port.GroupMessagingClient.
+// Read-only; membership-gated per group. Items is never nil and can be
+// shorter than req.GroupIDs.
+func (c *Client) GetGroupUnread(ctx context.Context, req groupmessaging.UnreadRequest) (groupmessaging.UnreadResponse, error) {
+	if req.UserID == "" {
+		return groupmessaging.UnreadResponse{}, errors.New("GetGroupUnread: UserID is required")
+	}
+	if len(req.GroupIDs) == 0 {
+		return groupmessaging.UnreadResponse{}, errors.New("GetGroupUnread: GroupIDs is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.GetGroupUnread(ctx, &pb.GetGroupUnreadRequest{
+		UserId:   req.UserID,
+		GroupIds: copyStrings(req.GroupIDs),
+	})
+	if err != nil {
+		return groupmessaging.UnreadResponse{}, mapRPCError(err)
+	}
+
+	src := resp.GetItems()
+	items := make([]groupmessaging.GroupUnreadItem, 0, len(src))
+	for _, it := range src {
+		if it == nil {
+			continue
+		}
+		items = append(items, groupmessaging.GroupUnreadItem{
+			GroupID:           it.GetGroupId(),
+			UnreadCount:       it.GetUnreadCount(),
+			Capped:            it.GetCapped(),
+			LastReadMessageID: it.GetLastReadMessageId(),
+			LastMessageID:     it.GetLastMessageId(),
+		})
+	}
+	return groupmessaging.UnreadResponse{Items: items}, nil
+}
+
 // mapRPCError decodes a RosterFence FailedPrecondition detail into
 // FenceMismatchError; otherwise delegates to MapError.
 func mapRPCError(err error) error {

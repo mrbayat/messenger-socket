@@ -80,6 +80,9 @@ func TestDevelopYAMLParses(t *testing.T) {
 	if cfg.Identity.ServiceName != "socket-gateway-service" {
 		t.Fatalf("service_name=%q", cfg.Identity.ServiceName)
 	}
+	if cfg.GroupMessaging.MaxUnreadGroups != 30 {
+		t.Fatalf("max_unread_groups=%d", cfg.GroupMessaging.MaxUnreadGroups)
+	}
 	if cfg.Identify.ContactsMaxPhoneNumbers != 300 {
 		t.Fatalf("contacts=%d", cfg.Identify.ContactsMaxPhoneNumbers)
 	}

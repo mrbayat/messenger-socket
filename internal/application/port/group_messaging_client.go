@@ -60,6 +60,13 @@ import (
 // check, no fence, no existence check. Only InvalidArgument is a client
 // fault.
 //
+// GetGroupUnread derives, at read time, how many messages sit above
+// userID's floor in each requested group. It writes nothing. A group
+// userID is not an active member of is omitted from the response rather
+// than erroring, so the response can be shorter than the request. The
+// The batch size is capped by config (group_messaging.max_unread_groups).
+// Only InvalidArgument is a client fault.
+//
 // CURRENT CONSUMERS: getgroupfence (group:fence → GetGroupFence),
 // sendgroupmessage (group:send:message → SendGroupMessage),
 // getsenderkeys (group:keys:get → GetSenderKeys),
@@ -69,8 +76,9 @@ import (
 // deletegroupmessage (group:delete:message → DeleteGroupMessage),
 // hidegroupmessage (group:delete:message:me → HideGroupMessages),
 // editgroupmessage (group:edit:message → EditGroupMessage),
-// cleargroupmessages (group:clear:chat → ClearGroupMessages), and
-// markgroupread (group:read:mark → MarkGroupRead).
+// cleargroupmessages (group:clear:chat → ClearGroupMessages),
+// markgroupread (group:read:mark → MarkGroupRead), and
+// getgroupunread (group:unread:get → GetGroupUnread).
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)
@@ -83,4 +91,5 @@ type GroupMessagingClient interface {
 	EditGroupMessage(ctx context.Context, req groupmessaging.EditRequest) (groupmessaging.EditResponse, error)
 	RegisterGroupDevice(ctx context.Context, req groupmessaging.RegisterDeviceRequest) (groupmessaging.RosterFence, error)
 	GetGroupDevices(ctx context.Context, groupID, userID string) (groupmessaging.GetGroupDevicesResult, error)
+	GetGroupUnread(ctx context.Context, req groupmessaging.UnreadRequest) (groupmessaging.UnreadResponse, error)
 }

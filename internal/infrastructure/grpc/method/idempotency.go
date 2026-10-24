@@ -58,10 +58,11 @@ var idempotent = map[string]struct{}{
 	groupmessagingv1.GroupMessaging_DeleteGroupMessage_FullMethodName:  {},
 	groupmessagingv1.GroupMessaging_HideGroupMessages_FullMethodName:   {},
 	groupmessagingv1.GroupMessaging_ClearGroupMessages_FullMethodName:  {},
-	groupmessagingv1.GroupMessaging_MarkGroupRead_FullMethodName:      {},
+	groupmessagingv1.GroupMessaging_MarkGroupRead_FullMethodName:       {},
 	groupmessagingv1.GroupMessaging_EditGroupMessage_FullMethodName:    {},
 	groupmessagingv1.GroupMessaging_RegisterGroupDevice_FullMethodName: {},
 	groupmessagingv1.GroupMessaging_GetGroupDevices_FullMethodName:     {},
+	groupmessagingv1.GroupMessaging_GetGroupUnread_FullMethodName:      {},
 
 	// user_device_cache — populate-cache is idempotent by userID.
 	userdevicecachev1.UserDeviceCacheService_CacheUserDevices_FullMethodName: {},

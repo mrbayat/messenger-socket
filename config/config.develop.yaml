@@ -188,6 +188,10 @@ notification_buffer:
 device_replay:
   batch_size: 100
 
+# App-level group-messaging knobs (distinct from grpc.group_messaging dial).
+group_messaging:
+  max_unread_groups: 30
+
 bootstrap:
   last_message_count: 20
   chats_batch_size: 10

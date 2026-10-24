@@ -268,6 +268,9 @@ func (c *Config) Validate(service, env string) error {
 	if c.Replay.BatchSize <= 0 {
 		errs = append(errs, "device_replay.batch_size must be > 0")
 	}
+	if c.GroupMessaging.MaxUnreadGroups <= 0 {
+		errs = append(errs, "group_messaging.max_unread_groups must be > 0")
+	}
 	if c.Bootstrap.LastMessageCount <= 0 {
 		errs = append(errs, "bootstrap.last_message_count must be > 0")
 	}

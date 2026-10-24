@@ -26,6 +26,7 @@ service GroupMessaging {
   rpc HideGroupMessages(HideGroupMessagesRequest) returns (HideGroupMessagesResponse);
   rpc ClearGroupMessages(ClearGroupMessagesRequest) returns (ClearGroupMessagesResponse);
   rpc MarkGroupRead(MarkGroupReadRequest) returns (MarkGroupReadResponse);
+  rpc GetGroupUnread(GetGroupUnreadRequest) returns (GetGroupUnreadResponse);
 }
 
 message SendGroupMessageRequest {
@@ -207,6 +208,32 @@ message MarkGroupReadResponse {
   // Unix ms of that TIMEUUID — the message's send instant, not the
   // moment the client read it.
   int64  last_read_at_ms      = 2;
+}
+
+message GetGroupUnreadRequest {
+  // Set by the peer after API-key auth (gateway session later).
+  string user_id = 1;
+  repeated string group_ids = 2;
+}
+
+message GroupUnread {
+  string group_id = 1;
+  // Messages above the floor, after tombstones and hides are removed.
+  int64 unread_count = 2;
+  // True when the real count may be higher: the cap was reached, a
+  // bucket was truncated, or the lookback bound cut the floor short.
+  // Clients render "N+".
+  bool capped = 3;
+  // Empty when this user has no read mark in this group.
+  string last_read_message_id = 4;
+  // The group's newest message id — body or control row. Empty when
+  // the group has no messages. Lets a client that was offline mark
+  // everything read without a history page. Not per-user.
+  string last_message_id = 5;
+}
+
+message GetGroupUnreadResponse {
+  repeated GroupUnread items = 1;
 }
 
 // Attached as google.golang.org/grpc/status details on FailedPrecondition.

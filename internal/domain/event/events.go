@@ -1022,6 +1022,17 @@ const (
 	// the frame is from their own request. There is no separate ack.
 	// Other group members are NOT pushed — this is not a read receipt.
 	MarkGroupReadSync = "group:read:mark:sync"
+
+	// GetGroupUnread is the client → server batch badge read for
+	// 1..30 groups the client names. Read-only: GMS derives each
+	// count from the user's read floor at read time. Groups the user
+	// is not an active member of are omitted from the reply.
+	GetGroupUnread = "group:unread:get"
+
+	// GetGroupUnreadAck is the server → originating-socket-only reply
+	// carrying {items}. Shorter than the request when a group was
+	// dropped; items is never null.
+	GetGroupUnreadAck = "group:unread:get:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

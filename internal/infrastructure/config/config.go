@@ -13,6 +13,7 @@ type Config struct {
 	AsyncRunner        AsyncRunnerConfig
 	NotificationBuffer NotificationBufferConfig
 	DeviceReplay       DeviceReplayConfig
+	GroupMessaging     GroupMessagingConfig
 	Bootstrap          BootstrapConfig
 	Identify           IdentifyConfig
 	Auth               AuthConfig
@@ -71,8 +72,9 @@ func AsyncRunnerCfg(c *Config) AsyncRunnerConfig { return c.AsyncRunner }
 func NotificationBufferCfg(c *Config) NotificationBufferConfig {
 	return c.NotificationBuffer
 }
-func BootstrapCfg(c *Config) BootstrapConfig { return c.Bootstrap }
-func IdentifyCfg(c *Config) IdentifyConfig   { return c.Identify }
-func AuthCfg(c *Config) AuthConfig           { return c.Auth }
-func JWTCfg(c *Config) JWTConfig             { return c.JWT }
-func RateLimitCfg(c *Config) RateLimitConfig { return c.RateLimit }
+func GroupMessagingCfg(c *Config) GroupMessagingConfig { return c.GroupMessaging }
+func BootstrapCfg(c *Config) BootstrapConfig           { return c.Bootstrap }
+func IdentifyCfg(c *Config) IdentifyConfig             { return c.Identify }
+func AuthCfg(c *Config) AuthConfig                     { return c.Auth }
+func JWTCfg(c *Config) JWTConfig                       { return c.JWT }
+func RateLimitCfg(c *Config) RateLimitConfig           { return c.RateLimit }
