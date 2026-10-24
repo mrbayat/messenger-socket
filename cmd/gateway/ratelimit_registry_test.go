@@ -40,6 +40,7 @@ import (
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
+	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
@@ -147,6 +148,7 @@ func productionRegistrars() []socketiohandler.Registrar {
 		&hidegroupmessagehandler.Handler{},
 		&editgroupmessagehandler.Handler{},
 		&cleargroupmessageshandler.Handler{},
+		&markgroupreadhandler.Handler{},
 		&syncdevicerequestbootstraphandler.Handler{},
 		&syncdevicebootstrapacceptedhandler.Handler{},
 		&syncdevicebootstrapbatchhandler.Handler{},

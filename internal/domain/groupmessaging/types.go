@@ -129,6 +129,21 @@ type ClearResponse struct {
 	ClearedAtMs   int64
 }
 
+// MarkReadRequest is the domain input for MarkGroupRead. UserID is the
+// session user; no device id is sent. LastReadMessageID is client-supplied.
+type MarkReadRequest struct {
+	GroupID           string
+	UserID            string
+	LastReadMessageID string
+}
+
+// MarkReadResponse is the domain output of MarkGroupRead: the watermark
+// now in force (may differ from the submission when it was not newer).
+type MarkReadResponse struct {
+	LastReadMessageID string
+	LastReadAtMs      int64
+}
+
 // EditRequest is the domain input for EditGroupMessage.
 type EditRequest struct {
 	GroupID         string

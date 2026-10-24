@@ -1005,6 +1005,23 @@ const (
 	// ClearGroupMessagesAck is the server → originating-socket-only
 	// acknowledgement. Data: {"groupId","clearedBefore","clearedAtMs"}.
 	ClearGroupMessagesAck = "group:clear:chat:ack"
+
+	// MarkGroupRead is the inbound read watermark for one group: the
+	// session user has read up to lastReadMessageId. Forward-only, so a
+	// stale id is accepted and changes nothing. No fence, no owner check,
+	// no membership check. Payload: {groupId, lastReadMessageId}.
+	MarkGroupRead = "group:read:mark"
+
+	// MarkGroupReadSync is the notify after a mark that actually took.
+	// The gateway RouteToUser's this to every live session of the acking
+	// user (including the originator) so devices can drop the unread
+	// badge for that group. Data:
+	// {"groupId","lastReadMessageId","lastReadAtMs","deviceId"}.
+	// lastReadMessageId is the watermark now in force. deviceId is the
+	// session that produced the mark — clients use it to tell whether
+	// the frame is from their own request. There is no separate ack.
+	// Other group members are NOT pushed — this is not a read receipt.
+	MarkGroupReadSync = "group:read:mark:sync"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

@@ -25,6 +25,7 @@ service GroupMessaging {
   rpc GetGroupDevices(GetGroupDevicesRequest) returns (GetGroupDevicesResponse);
   rpc HideGroupMessages(HideGroupMessagesRequest) returns (HideGroupMessagesResponse);
   rpc ClearGroupMessages(ClearGroupMessagesRequest) returns (ClearGroupMessagesResponse);
+  rpc MarkGroupRead(MarkGroupReadRequest) returns (MarkGroupReadResponse);
 }
 
 message SendGroupMessageRequest {
@@ -188,6 +189,24 @@ message ClearGroupMessagesRequest {
 message ClearGroupMessagesResponse {
   string cleared_before = 1; // canonical TIMEUUID of the cut
   int64  cleared_at_ms  = 2; // Unix ms from that TIMEUUID
+}
+
+message MarkGroupReadRequest {
+  string group_id = 1;
+  // Set by the peer after API-key auth (gateway session later).
+  string user_id = 2;
+  // TIMEUUID of the newest message this user has read. Need not exist
+  // in group_messages; the server does not look it up.
+  string last_read_message_id = 3;
+}
+
+message MarkGroupReadResponse {
+  // The watermark now in force: the request's id, or the stored one
+  // when that was already newer.
+  string last_read_message_id = 1;
+  // Unix ms of that TIMEUUID — the message's send instant, not the
+  // moment the client read it.
+  int64  last_read_at_ms      = 2;
 }
 
 // Attached as google.golang.org/grpc/status details on FailedPrecondition.

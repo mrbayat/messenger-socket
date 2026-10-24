@@ -54,6 +54,12 @@ import (
 // check, no fence, no existence check. Only InvalidArgument is a client
 // fault.
 //
+// MarkGroupRead is the client-supplied forward-only read watermark for
+// userID in one group. The response is the stored watermark (which may
+// differ from the submission when that id was not newer). No owner
+// check, no fence, no existence check. Only InvalidArgument is a client
+// fault.
+//
 // CURRENT CONSUMERS: getgroupfence (group:fence → GetGroupFence),
 // sendgroupmessage (group:send:message → SendGroupMessage),
 // getsenderkeys (group:keys:get → GetSenderKeys),
@@ -62,8 +68,9 @@ import (
 // getgroupdevices (group:devices:get → GetGroupDevices),
 // deletegroupmessage (group:delete:message → DeleteGroupMessage),
 // hidegroupmessage (group:delete:message:me → HideGroupMessages),
-// editgroupmessage (group:edit:message → EditGroupMessage), and
-// cleargroupmessages (group:clear:chat → ClearGroupMessages).
+// editgroupmessage (group:edit:message → EditGroupMessage),
+// cleargroupmessages (group:clear:chat → ClearGroupMessages), and
+// markgroupread (group:read:mark → MarkGroupRead).
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)
@@ -72,6 +79,7 @@ type GroupMessagingClient interface {
 	DeleteGroupMessage(ctx context.Context, req groupmessaging.DeleteRequest) (groupmessaging.DeleteResponse, error)
 	HideGroupMessages(ctx context.Context, req groupmessaging.HideRequest) (groupmessaging.HideResponse, error)
 	ClearGroupMessages(ctx context.Context, req groupmessaging.ClearRequest) (groupmessaging.ClearResponse, error)
+	MarkGroupRead(ctx context.Context, req groupmessaging.MarkReadRequest) (groupmessaging.MarkReadResponse, error)
 	EditGroupMessage(ctx context.Context, req groupmessaging.EditRequest) (groupmessaging.EditResponse, error)
 	RegisterGroupDevice(ctx context.Context, req groupmessaging.RegisterDeviceRequest) (groupmessaging.RosterFence, error)
 	GetGroupDevices(ctx context.Context, groupID, userID string) (groupmessaging.GetGroupDevicesResult, error)

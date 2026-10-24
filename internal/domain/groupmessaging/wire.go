@@ -338,6 +338,36 @@ type ClearAckData struct {
 	ClearedAtMs   int64  `json:"clearedAtMs"`
 }
 
+// MarkReadPayload is the inbound JSON for group:read:mark.
+// Identity is never taken from the payload — only groupId and the
+// watermark. lastReadMessageId is a TIMEUUID (version 1), not a
+// UUIDv7, because GMS mints message ids with gocql.TimeUUID.
+type MarkReadPayload struct {
+	GroupID           string `json:"groupId"`
+	LastReadMessageID string `json:"lastReadMessageId"`
+}
+
+// Validate trims both fields and checks groupId as UUIDv7 and
+// lastReadMessageId as TIMEUUID. On success both hold trimmed values.
+func (p *MarkReadPayload) Validate() error {
+	p.GroupID = strings.TrimSpace(p.GroupID)
+	p.LastReadMessageID = strings.TrimSpace(p.LastReadMessageID)
+	if err := validate.UUIDv7("groupId", p.GroupID); err != nil {
+		return err
+	}
+	return validate.TIMEUUID("lastReadMessageId", p.LastReadMessageID)
+}
+
+// MarkReadAckData is the data for group:read:mark:sync. LastReadMessageID
+// is the watermark GMS now holds. DeviceID is the device whose request
+// produced the mark so each client can tell whether it was its own.
+type MarkReadAckData struct {
+	GroupID           string `json:"groupId"`
+	LastReadMessageID string `json:"lastReadMessageId"`
+	LastReadAtMs      int64  `json:"lastReadAtMs"`
+	DeviceID          string `json:"deviceId"`
+}
+
 // EditPayload is the inbound JSON for group:edit:message: the send body
 // (same keys and rules) plus the original message to edit. Identity is
 // never taken from the payload.

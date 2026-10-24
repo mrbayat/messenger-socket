@@ -48,8 +48,9 @@ var idempotent = map[string]struct{}{
 
 	// group_messaging — reads and mutations with server-side
 	// idempotency keys (send/edit/delete/put); Get* are pure reads;
-	// RegisterGroupDevice, HideGroupMessages and ClearGroupMessages are
-	// Cassandra upserts of the same PK (Clear is forward-only).
+	// RegisterGroupDevice, HideGroupMessages, ClearGroupMessages and
+	// MarkGroupRead are Cassandra upserts of the same PK (Clear and
+	// MarkGroupRead are forward-only).
 	groupmessagingv1.GroupMessaging_SendGroupMessage_FullMethodName:    {},
 	groupmessagingv1.GroupMessaging_GetSenderKeys_FullMethodName:       {},
 	groupmessagingv1.GroupMessaging_GetGroupFence_FullMethodName:       {},
@@ -57,6 +58,7 @@ var idempotent = map[string]struct{}{
 	groupmessagingv1.GroupMessaging_DeleteGroupMessage_FullMethodName:  {},
 	groupmessagingv1.GroupMessaging_HideGroupMessages_FullMethodName:   {},
 	groupmessagingv1.GroupMessaging_ClearGroupMessages_FullMethodName:  {},
+	groupmessagingv1.GroupMessaging_MarkGroupRead_FullMethodName:      {},
 	groupmessagingv1.GroupMessaging_EditGroupMessage_FullMethodName:    {},
 	groupmessagingv1.GroupMessaging_RegisterGroupDevice_FullMethodName: {},
 	groupmessagingv1.GroupMessaging_GetGroupDevices_FullMethodName:     {},
