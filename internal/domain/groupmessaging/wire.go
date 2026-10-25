@@ -111,12 +111,32 @@ type SendDistribution struct {
 }
 
 // SendAckData is the success data for group:send:message:ack.
+// UserIDs is never null. Empty means GMS replayed an idempotent
+// send — not that the group is gone.
 type SendAckData struct {
-	GroupID         string `json:"groupId"`
-	MessageID       string `json:"messageId"`
-	ClientMessageID string `json:"clientMessageId"`
-	SentAtMs        int64  `json:"sentAtMs"`
-	Epoch           int32  `json:"epoch"`
+	GroupID         string   `json:"groupId"`
+	MessageID       string   `json:"messageId"`
+	ClientMessageID string   `json:"clientMessageId"`
+	SentAtMs        int64    `json:"sentAtMs"`
+	Epoch           int32    `json:"epoch"`
+	UserIDs         []string `json:"userIds"`
+}
+
+// ToSendAckData maps a send result onto the socket ack.
+// Nil UserIDs become [].
+func ToSendAckData(groupID, clientMessageID string, ack SendResponse) SendAckData {
+	userIDs := ack.UserIDs
+	if userIDs == nil {
+		userIDs = []string{}
+	}
+	return SendAckData{
+		GroupID:         groupID,
+		MessageID:       ack.MessageID,
+		ClientMessageID: clientMessageID,
+		SentAtMs:        ack.SentAtMs,
+		Epoch:           ack.Epoch,
+		UserIDs:         userIDs,
+	}
 }
 
 // SendFenceMismatchData is the success data for group:fence:mismatch.

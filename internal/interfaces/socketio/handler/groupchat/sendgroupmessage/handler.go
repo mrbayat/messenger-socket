@@ -141,13 +141,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	ack := response.Success(event.SendGroupMessageAck, groupmessaging.SendAckData{
-		GroupID:         groupID,
-		MessageID:       result.Ack.MessageID,
-		ClientMessageID: clientMessageID,
-		SentAtMs:        result.Ack.SentAtMs,
-		Epoch:           result.Ack.Epoch,
-	})
+	ack := response.Success(event.SendGroupMessageAck,
+		groupmessaging.ToSendAckData(groupID, clientMessageID, result.Ack))
 	if emitErr := h.dispatch.EmitLocal(ctx, socketID, ack); emitErr != nil {
 		slog.Warn("group-send: ack emit failed",
 			"socket_id", socketID,

@@ -911,7 +911,9 @@ const (
 
 	// SendGroupMessageAck is the server → originating-socket-only
 	// acknowledgement. Data:
-	// {"groupId","messageId","clientMessageId","sentAtMs","epoch"}.
+	// {"groupId","messageId","clientMessageId","sentAtMs","epoch","userIds"}.
+	// userIds is the GMS roster that accepted the write; empty on
+	// replay. No live member fan-out.
 	SendGroupMessageAck = "group:send:message:ack"
 
 	// GroupFenceMismatch is the server → originating-socket reply when

@@ -389,14 +389,20 @@ Persist one group ciphertext into group-messaging-service. Identity is the sessi
     "messageId": "<TIMEUUID canonical from GMS>",
     "clientMessageId": "<echo>",
     "sentAtMs": 0,
-    "epoch": 1
+    "epoch": 1,
+    "userIds": ["<uuid>", "<uuid>"]
   }
   ```
   Idempotent: same `(groupId, session device, clientMessageId)` returns the stored `messageId`.
+  - `userIds` is the active GMS roster that accepted this write
+    (same set as `group:fence:ack`). Never `null`.
+  - Empty `userIds` means GMS replayed the same
+    `(groupId, device, clientMessageId)` — do **not** treat that as
+    group gone. Gone is `group:fence:mismatch` with empty `userIds`.
 - **Miss:** `group:notfound` `{ "groupId" }` status success — GMS `GROUP_NOT_FOUND` (no `group_state`). Same as fence miss.
 - **Fence mismatch:** `group:fence:mismatch` status success — `STALE_EPOCH` / `PARTICIPANT_MISMATCH` / `GROUP_GONE`. Payload is the current fence (hex `participantHash`, hex `deviceHash`, `userIds`, `epoch`) plus `clientMessageId`. Client replaces its cached fence. Empty participant hash + empty `userIds` means the group is gone (do not use empty `deviceHash` for gone).
 - **Errors:** undecodable / invalid fields → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
-- **Not delivered:** other members, other sender devices, DeviceEventStore, Kafka.
+- **Not delivered:** other members, other sender devices, DeviceEventStore, Kafka. `userIds` is on the ack for the caller only; the gateway does not route to them yet.
 
 #### `group:keys:get`
 Batch point-lookup of SKDM rows for the **session device**. Identity is the session. GMS does not check membership or fence. **No fan-out.**

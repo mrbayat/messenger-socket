@@ -295,7 +295,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `GET_MY_FULL_DEVICES` | none | `GET_MY_FULL_DEVICES_ACK` `{ devices[] }` (mobile only) |
 | `DEVICE_SYNC_NEXT` | `{ lastDeviceEventSeq }` | `DEVICE_EVENT_BATCH` |
 | `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash, deviceHash, userIds[] }`; miss → `group:notfound` `{ groupId }` (status success) |
-| `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:send:message:ack`; miss → `group:notfound`; fence reject → `group:fence:mismatch` |
+| `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:send:message:ack` `{ groupId, messageId, clientMessageId, sentAtMs, epoch, userIds }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` |
 | `group:keys:get` | `{ queries[{groupId, senderDeviceId, epoch}] }` | `group:keys:get:ack` `{ keys[] }` (hits only; empty `[]` ok) |
 | `group:keys:put` | `{ groupId, epoch, participantHash, distributions[1..64] }` | `group:keys:put:ack` `{ groupId, epoch, written }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` (no `clientMessageId`) |
 | `group:devices:register` | `{ groupId }` (UUIDv7; **web only**) | `group:devices:register:ack` (same fence JSON as `group:fence:ack`); miss → `group:notfound`; mobile → `ACCESS_DENIED` |
@@ -990,7 +990,8 @@ send with the cached `epoch` + hex `participantHash` only (do **not**
 send `deviceHash` on this event). Ciphertext and `skdm` are **standard
 base64**; the hash stays hex.
 
-- On `group:send:message:ack`, keep `messageId` / `sentAtMs`.
+- On `group:send:message:ack`, keep `messageId` / `sentAtMs` / `userIds`.
+  Empty `userIds` is a resend hit, not gone.
 - On `group:fence:mismatch`, replace the cached fence from the payload
   **including** `deviceHash`, then retry send (unless `userIds` is empty
   — group gone).

@@ -197,10 +197,13 @@ func (x *DeviceEnvelope) GetSkdm() []byte {
 }
 
 type SendGroupMessageResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MessageId     string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"` // TIMEUUID canonical string
-	SentAtMs      int64                  `protobuf:"varint,2,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"` // Unix ms extracted from that TIMEUUID
-	Epoch         int32                  `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	MessageId string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"` // TIMEUUID canonical string
+	SentAtMs  int64                  `protobuf:"varint,2,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"` // Unix ms extracted from that TIMEUUID
+	Epoch     int32                  `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	// Active GMS roster at the fence that accepted this write.
+	// Canonical sort. Empty on an idempotent replay. Never null.
+	UserIds       []string `protobuf:"bytes,4,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -254,6 +257,13 @@ func (x *SendGroupMessageResponse) GetEpoch() int32 {
 		return x.Epoch
 	}
 	return 0
+}
+
+func (x *SendGroupMessageResponse) GetUserIds() []string {
+	if x != nil {
+		return x.UserIds
+	}
+	return nil
 }
 
 type SenderKeyQuery struct {
@@ -2098,13 +2108,14 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\x0eDeviceEnvelope\x12*\n" +
 	"\x11recipient_user_id\x18\x01 \x01(\tR\x0frecipientUserId\x12.\n" +
 	"\x13recipient_device_id\x18\x02 \x01(\tR\x11recipientDeviceId\x12\x12\n" +
-	"\x04skdm\x18\x03 \x01(\fR\x04skdm\"m\n" +
+	"\x04skdm\x18\x03 \x01(\fR\x04skdm\"\x88\x01\n" +
 	"\x18SendGroupMessageResponse\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x1c\n" +
 	"\n" +
 	"sent_at_ms\x18\x02 \x01(\x03R\bsentAtMs\x12\x14\n" +
-	"\x05epoch\x18\x03 \x01(\x05R\x05epoch\"k\n" +
+	"\x05epoch\x18\x03 \x01(\x05R\x05epoch\x12\x19\n" +
+	"\buser_ids\x18\x04 \x03(\tR\auserIds\"k\n" +
 	"\x0eSenderKeyQuery\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12(\n" +
 	"\x10sender_device_id\x18\x02 \x01(\tR\x0esenderDeviceId\x12\x14\n" +

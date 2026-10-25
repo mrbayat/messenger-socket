@@ -105,6 +105,7 @@ func (c *Client) SendGroupMessage(ctx context.Context, req groupmessaging.SendRe
 		MessageID: resp.GetMessageId(),
 		SentAtMs:  resp.GetSentAtMs(),
 		Epoch:     resp.GetEpoch(),
+		UserIDs:   copyStrings(resp.GetUserIds()),
 	}, nil
 }
 

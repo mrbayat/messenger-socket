@@ -25,10 +25,13 @@ type SendRequest struct {
 }
 
 // SendResponse is the domain output of SendGroupMessage.
+// UserIDs is the active GMS roster that accepted the write
+// (canonical sort). Empty on an idempotent replay. Never nil.
 type SendResponse struct {
 	MessageID string
 	SentAtMs  int64
 	Epoch     int32
+	UserIDs   []string
 }
 
 // SenderKeyQuery asks for one (group, sender device, epoch) SKDM.

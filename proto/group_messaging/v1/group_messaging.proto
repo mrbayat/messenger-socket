@@ -57,6 +57,9 @@ message SendGroupMessageResponse {
   string message_id = 1;   // TIMEUUID canonical string
   int64  sent_at_ms = 2;   // Unix ms extracted from that TIMEUUID
   int32  epoch      = 3;
+  // Active GMS roster at the fence that accepted this write.
+  // Canonical sort. Empty on an idempotent replay. Never null.
+  repeated string user_ids = 4;
 }
 
 message SenderKeyQuery {
