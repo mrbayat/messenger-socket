@@ -1,6 +1,8 @@
 // Package sendgroupmessage binds the group:send:message Socket.IO event:
-// session identity → GMS SendGroupMessage → group:send:message:ack,
-// group:notfound, or group:fence:mismatch. Originating socket only.
+// session identity → GMS SendGroupMessage → group:send:message:ack on
+// the originating socket, then best-effort group:receive:message via
+// RouteToUsers to the GMS roster. Still no DeviceEventStore /
+// group-service membership check. Miss / mismatch skip fan-out.
 package sendgroupmessage
 
 import (
@@ -147,6 +149,23 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		slog.Warn("group-send: ack emit failed",
 			"socket_id", socketID,
 			"err", emitErr)
+	}
+
+	if targets := groupmessaging.FanoutTargets(result.Ack.UserIDs); len(targets) > 0 {
+		receive := response.Success(event.GroupReceiveMessage,
+			groupmessaging.ToReceiveData(
+				groupID,
+				session.UserID,
+				session.DeviceID,
+				payload.CiphertextBytes(),
+				result.Ack,
+			))
+		if routeErr := h.dispatch.RouteToUsers(ctx, targets, receive); routeErr != nil {
+			slog.Error("group-send: receive fanout failed (best-effort; message is durable)",
+				"group_id", groupID,
+				"user_id", session.UserID,
+				"err", routeErr)
+		}
 	}
 	return nil
 }

@@ -295,7 +295,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `GET_MY_FULL_DEVICES` | none | `GET_MY_FULL_DEVICES_ACK` `{ devices[] }` (mobile only) |
 | `DEVICE_SYNC_NEXT` | `{ lastDeviceEventSeq }` | `DEVICE_EVENT_BATCH` |
 | `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash, deviceHash, userIds[] }`; miss → `group:notfound` `{ groupId }` (status success) |
-| `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:send:message:ack` `{ groupId, messageId, clientMessageId, sentAtMs, epoch, userIds }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` |
+| `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:send:message:ack` `{ groupId, messageId, clientMessageId, sentAtMs, epoch, userIds }`; then `group:receive:message` to the roster's live sessions; miss → `group:notfound`; fence reject → `group:fence:mismatch` |
 | `group:keys:get` | `{ queries[{groupId, senderDeviceId, epoch}] }` | `group:keys:get:ack` `{ keys[] }` (hits only; empty `[]` ok) |
 | `group:keys:put` | `{ groupId, epoch, participantHash, distributions[1..64] }` | `group:keys:put:ack` `{ groupId, epoch, written }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` (no `clientMessageId`) |
 | `group:devices:register` | `{ groupId }` (UUIDv7; **web only**) | `group:devices:register:ack` (same fence JSON as `group:fence:ack`); miss → `group:notfound`; mobile → `ACCESS_DENIED` |
@@ -991,13 +991,16 @@ send `deviceHash` on this event). Ciphertext and `skdm` are **standard
 base64**; the hash stays hex.
 
 - On `group:send:message:ack`, keep `messageId` / `sentAtMs` / `userIds`.
-  Empty `userIds` is a resend hit, not gone.
+  Empty `userIds` is a resend hit, not gone — and means no second live
+  push (replay).
+- Listen for `group:receive:message`; append like a list item; dedupe
+  `messageId` against the ack. Offline members get nothing live —
+  they `group:messages:list` on reconnect.
 - On `group:fence:mismatch`, replace the cached fence from the payload
   **including** `deviceHash`, then retry send (unless `userIds` is empty
   — group gone).
 - On `group:notfound`, do not retry as a member.
 - Resend uses the same `clientMessageId` (GMS idempotency).
-- Do **not** expect other members to receive a live event yet.
   Edit is `group:edit:message`; delete is `group:delete:message`.
 
 ### `group:keys:get` (client → server)
@@ -1186,6 +1189,34 @@ session. Read-only.
   a member — same reply).
 - Other devices and other members are **not** pushed.
 
+### `group:receive:message` (server → you)
+
+You **do not send** this. Live body row after a fresh
+`group:send:message` — same shape as one `group:messages:list` item
+plus `groupId`.
+
+```json
+{
+  "event": "group:receive:message",
+  "status": "success",
+  "data": {
+    "groupId": "<uuidv7>",
+    "messageId": "<TIMEUUID>",
+    "sentAtMs": 0,
+    "messageType": 1,
+    "senderUserId": "<uuidv7>",
+    "senderDeviceId": "<uuidv7>",
+    "epoch": 1,
+    "ciphertext": "<standard base64>",
+    "targetMessageId": ""
+  }
+}
+```
+
+Append like a list body row. Dedupe on `messageId` (the sending
+socket may also get `group:send:message:ack`). Offline sessions are
+not replayed here.
+
 ### `group:state:changed` (server → you)
 
 You **do not send** this. One listener, then switch on `data.action`.
@@ -1252,6 +1283,9 @@ socket.on("message", (envelope: Envelope) => {
           lastDeviceEventSeq: envelope.data.nextSeq,
         });
       }
+      break;
+    case "group:receive:message":
+      // append / dedupe on messageId
       break;
     case "group:state:changed":
       handleGroup(envelope.data.action, envelope.data.data);

@@ -1,0 +1,62 @@
+package groupmessaging
+
+import (
+	"encoding/base64"
+	"testing"
+)
+
+func TestFanoutTargets_EmptyOrBlank(t *testing.T) {
+	t.Parallel()
+	cases := [][]string{nil, {}, {""}, {"", ""}}
+	for _, in := range cases {
+		if got := FanoutTargets(in); got != nil {
+			t.Fatalf("FanoutTargets(%#v) = %#v, want nil", in, got)
+		}
+	}
+}
+
+func TestFanoutTargets_KeepsOrderDropsBlank(t *testing.T) {
+	t.Parallel()
+	got := FanoutTargets([]string{"a", "", "b", "", "c"})
+	want := []string{"a", "b", "c"}
+	if len(got) != len(want) {
+		t.Fatalf("len=%d want %d (%#v)", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %#v want %#v", got, want)
+		}
+	}
+}
+
+func TestToReceiveData(t *testing.T) {
+	t.Parallel()
+	ct := []byte{0x01, 0x02, 0xff}
+	ack := SendResponse{
+		MessageID: "msg-1",
+		SentAtMs:  42,
+		Epoch:     7,
+		UserIDs:   []string{"should-not-appear"},
+	}
+	got := ToReceiveData("g1", "u1", "d1", ct, ack)
+	if got.GroupID != "g1" || got.MessageID != "msg-1" || got.SentAtMs != 42 || got.Epoch != 7 {
+		t.Fatalf("ack fields: %#v", got)
+	}
+	if got.SenderUserID != "u1" || got.SenderDeviceID != "d1" {
+		t.Fatalf("sender: %#v", got)
+	}
+	if got.MessageType != 1 {
+		t.Fatalf("messageType=%d", got.MessageType)
+	}
+	if got.TargetMessageID != "" {
+		t.Fatalf("targetMessageId=%q", got.TargetMessageID)
+	}
+	wantCT := base64.StdEncoding.EncodeToString(ct)
+	if got.Ciphertext != wantCT {
+		t.Fatalf("ciphertext=%q want %q", got.Ciphertext, wantCT)
+	}
+	nilCT := ToReceiveData("g1", "u1", "d1", nil, ack)
+	if nilCT.Ciphertext != "" {
+		t.Fatalf("nil ciphertext → %q", nilCT.Ciphertext)
+	}
+}

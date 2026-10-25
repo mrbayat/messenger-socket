@@ -139,6 +139,53 @@ func ToSendAckData(groupID, clientMessageID string, ack SendResponse) SendAckDat
 	}
 }
 
+// ReceiveData is the success data for group:receive:message. Shape matches
+// one group:messages:list item plus groupId. Ciphertext is standard
+// base64. TargetMessageID is empty (body). MessageType is always 1.
+type ReceiveData struct {
+	GroupID         string `json:"groupId"`
+	MessageID       string `json:"messageId"`
+	SentAtMs        int64  `json:"sentAtMs"`
+	MessageType     int32  `json:"messageType"`
+	SenderUserID    string `json:"senderUserId"`
+	SenderDeviceID  string `json:"senderDeviceId"`
+	Epoch           int32  `json:"epoch"`
+	Ciphertext      string `json:"ciphertext"`
+	TargetMessageID string `json:"targetMessageId"`
+}
+
+// ToReceiveData builds a receive frame from the session sender, the
+// inbound ciphertext, and the GMS ack. Nil ciphertext → "".
+func ToReceiveData(groupID, senderUserID, senderDeviceID string, ciphertext []byte, ack SendResponse) ReceiveData {
+	return ReceiveData{
+		GroupID:         groupID,
+		MessageID:       ack.MessageID,
+		SentAtMs:        ack.SentAtMs,
+		MessageType:     1,
+		SenderUserID:    senderUserID,
+		SenderDeviceID:  senderDeviceID,
+		Epoch:           ack.Epoch,
+		Ciphertext:      base64.StdEncoding.EncodeToString(ciphertext),
+		TargetMessageID: "",
+	}
+}
+
+// FanoutTargets copies userIDs and drops blanks. Empty / all-blank
+// → a nil slice (caller skips RouteToUsers). Order preserved.
+func FanoutTargets(userIDs []string) []string {
+	out := make([]string, 0, len(userIDs))
+	for _, id := range userIDs {
+		if id == "" {
+			continue
+		}
+		out = append(out, id)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // SendFenceMismatchData is the success data for group:fence:mismatch.
 // DeviceHash follows the same hex rules as GetFenceAckData.
 type SendFenceMismatchData struct {

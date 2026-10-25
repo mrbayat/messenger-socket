@@ -399,10 +399,38 @@ Persist one group ciphertext into group-messaging-service. Identity is the sessi
   - Empty `userIds` means GMS replayed the same
     `(groupId, device, clientMessageId)` — do **not** treat that as
     group gone. Gone is `group:fence:mismatch` with empty `userIds`.
+- **Live:** `group:receive:message` to every live session of each `userIds`
+  entry:
+
+```json
+{
+  "event": "group:receive:message",
+  "status": "success",
+  "data": {
+    "groupId": "<uuidv7>",
+    "messageId": "<TIMEUUID>",
+    "sentAtMs": 0,
+    "messageType": 1,
+    "senderUserId": "<uuidv7>",
+    "senderDeviceId": "<uuidv7>",
+    "epoch": 1,
+    "ciphertext": "<standard base64>",
+    "targetMessageId": ""
+  }
+}
+```
+
+  Same row shape as `group:messages:list` (`messageType` 1). The
+  sending socket may see this **and** the ack; dedupe on
+  `messageId`.
 - **Miss:** `group:notfound` `{ "groupId" }` status success — GMS `GROUP_NOT_FOUND` (no `group_state`). Same as fence miss.
 - **Fence mismatch:** `group:fence:mismatch` status success — `STALE_EPOCH` / `PARTICIPANT_MISMATCH` / `GROUP_GONE`. Payload is the current fence (hex `participantHash`, hex `deviceHash`, `userIds`, `epoch`) plus `clientMessageId`. Client replaces its cached fence. Empty participant hash + empty `userIds` means the group is gone (do not use empty `deviceHash` for gone).
 - **Errors:** undecodable / invalid fields → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
-- **Not delivered:** other members, other sender devices, DeviceEventStore, Kafka. `userIds` is on the ack for the caller only; the gateway does not route to them yet.
+- After a fresh persist, the gateway `RouteToUsers` `group:receive:message`
+  to `userIds` (including the sender). Replay (`userIds: []`) does
+  not fan out. Routing failure does not fail the ack. Offline
+  members are not replayed (they `group:messages:list`).
+  DeviceEventStore / Kafka / push still not on this path.
 
 #### `group:keys:get`
 Batch point-lookup of SKDM rows for the **session device**. Identity is the session. GMS does not check membership or fence. **No fan-out.**

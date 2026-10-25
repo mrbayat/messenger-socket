@@ -905,16 +905,24 @@ const (
 	GroupMessageNotFound = "group:message:notfound"
 
 	// SendGroupMessage is the client → server persist of one group
-	// ciphertext (+ optional SKDMs) into GMS. No live member fan-out
-	// on the gateway.
+	// ciphertext (+ optional SKDMs) into GMS. Live delivery to the
+	// accepted roster is group:receive:message (handler RouteToUsers).
 	SendGroupMessage = "group:send:message"
 
 	// SendGroupMessageAck is the server → originating-socket-only
 	// acknowledgement. Data:
 	// {"groupId","messageId","clientMessageId","sentAtMs","epoch","userIds"}.
 	// userIds is the GMS roster that accepted the write; empty on
-	// replay. No live member fan-out.
+	// replay. Live member delivery is group:receive:message, not this ack.
 	SendGroupMessageAck = "group:send:message:ack"
+
+	// GroupReceiveMessage is the server → every live session of the
+	// GMS roster that accepted a send (including the sender). Same
+	// `message` envelope as other outbound frames. Data matches one
+	// group:messages:list item plus groupId. Clients dedupe on
+	// messageId (the sending socket also got group:send:message:ack).
+	// Offline sessions are not replayed here.
+	GroupReceiveMessage = "group:receive:message"
 
 	// GroupFenceMismatch is the server → originating-socket reply when
 	// GMS rejects a write because the client's fence is stale, the
