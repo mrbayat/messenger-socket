@@ -78,6 +78,7 @@ import (
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatleave"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingstart"
+	lockchathandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/lockchat"
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
@@ -172,6 +173,7 @@ func provideRegistrars(
 	edm *editdirectmessagehandler.Handler,
 	pcm *pinchatmessagehandler.Handler,
 	ucm *unpinchatmessagehandler.Handler,
+	lck *lockchathandler.Handler,
 	pcs *pinchatsynchandler.Handler,
 	acs *archivechatsynchandler.Handler,
 	cfs *chatfoldersynchandler.Handler,
@@ -206,7 +208,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, pcs, acs, cfs, upu, upc, aps, dsn, gmd, gud, gmfd, ggf, gsm, gsk, psk, rgd, ggd, dgm, hgm, egm, cgm, mgr, ggu, lgm, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, lck, pcs, acs, cfs, upu, upc, aps, dsn, gmd, gud, gmfd, ggf, gsm, gsk, psk, rgd, ggd, dgm, hgm, egm, cgm, mgr, ggu, lgm, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideMaxUnreadGroups maps group_messaging.max_unread_groups onto the
@@ -421,6 +423,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.DirectMessageDeleteChatSync:        withCost(mutate, 2), // bulk delete
 		event.PinChatMessage:                     mutate,
 		event.UnpinChatMessage:                   mutate,
+		event.LockChat:                           mutate,
 		event.PinChatSync:                        mutate,
 		event.ArchiveChatSync:                    mutate,
 		event.ChatFolderSync:                     mutate,
@@ -549,6 +552,7 @@ func socketLaneTable() lanes.Table {
 		// ChatPin: pin/unpin message + pin-chat / archive-chat sync.
 		event.PinChatMessage:   lanes.ChatPin,
 		event.UnpinChatMessage: lanes.ChatPin,
+		event.LockChat:         lanes.ChatPin,
 		event.PinChatSync:      lanes.ChatPin,
 		event.ArchiveChatSync:  lanes.ChatPin,
 		event.ChatFolderSync:   lanes.ChatPin,

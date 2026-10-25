@@ -150,6 +150,7 @@ import (
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatleave"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingstart"
+	lockchathandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/lockchat"
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
@@ -377,6 +378,11 @@ var handlersSet = wire.NewSet(
 
 	// directchat:unpin:message — structural twin of pin:message.
 	unpinchatmessagehandler.NewHandler,
+
+	// chat:lock — LockChat on message-state, then RouteToUser
+	// chat:lock:ack {chatId, deviceId} to the user's own
+	// sessions. Offline clients recover from IDENTIFY chatStates.locked.
+	lockchathandler.NewHandler,
 
 	// PIN_CHAT_SYNC — structural twin of DIRECT_MESSAGE_CLEAR_SYNC.
 	// Top-level array DTO, companion-only fanout via the substrate,

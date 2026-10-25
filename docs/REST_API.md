@@ -21,7 +21,7 @@ Frontend implementation guide for **group chat** (numbered, one file per event):
 | § | Content |
 |---|---|
 | 4 | Conventions: frames, pipeline, standard errors, throttling, recipient terms |
-| 5 | Index of all 59 inbound (client → server) events |
+| 5 | Index of all 60 inbound (client → server) events |
 | 6 | Each inbound event: input, validation, reply, pushes, errors |
 | 7 | Every server-push event: payload, recipients, trigger |
 | 8 | Offline replay (`DEVICE_EVENT_BATCH`) |
@@ -175,7 +175,7 @@ Delivery to sockets on other gateway nodes is transparent: directed routing is d
 
 ## 5. Inbound Event Index (client → server)
 
-All 59 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
+All 60 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
 
 | # | Event | Area | Lane | Reply to caller |
 |---|---|---|---|---|
@@ -217,27 +217,28 @@ All 59 inbound events registered by the gateway, grouped by area. "Reply" is the
 | 36 | `PIN_CHAT_SYNC` | Multi-device sync | chat | `PIN_CHAT_SYNC_ACK` |
 | 37 | `ARCHIVE_CHAT_SYNC` | Multi-device sync | chat | `ARCHIVE_CHAT_SYNC_ACK` |
 | 38 | `chat:folder:sync` | Multi-device sync | chat | `chat:folder:sync:ack` |
-| 39 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
-| 40 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
-| 41 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
-| 42 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
-| 43 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
-| 44 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
-| 45 | `call:start` | Call | call | `call:ringing` |
-| 46 | `call:rejected` | Call | call | — |
-| 47 | `call:ringing:accepted` | Call | call | — |
-| 48 | `call:accept` | Call | call | `call:accepted` |
-| 49 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
-| 50 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
-| 51 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
-| 52 | `call:produce` | Call | call | `call:produce:ack` |
-| 53 | `call:consume` | Call | call | `call:consume:ack` |
-| 54 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
-| 55 | `call:get:producers` | Call | call | `call:get:producers:ack` |
-| 56 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
-| 57 | `call:status` | Call | call | `call:status:ack` |
-| 58 | `call:reconnected` | Call | call | — |
-| 59 | `call:leaved` | Call | call | — |
+| 39 | `chat:lock` | Chat lock | chat | `chat:lock:ack` (RouteToUser) |
+| 40 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
+| 41 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
+| 42 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
+| 43 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
+| 44 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
+| 45 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
+| 46 | `call:start` | Call | call | `call:ringing` |
+| 47 | `call:rejected` | Call | call | — |
+| 48 | `call:ringing:accepted` | Call | call | — |
+| 49 | `call:accept` | Call | call | `call:accepted` |
+| 50 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
+| 51 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
+| 52 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
+| 53 | `call:produce` | Call | call | `call:produce:ack` |
+| 54 | `call:consume` | Call | call | `call:consume:ack` |
+| 55 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
+| 56 | `call:get:producers` | Call | call | `call:get:producers:ack` |
+| 57 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
+| 58 | `call:status` | Call | call | `call:status:ack` |
+| 59 | `call:reconnected` | Call | call | — |
+| 60 | `call:leaved` | Call | call | — |
 
 Unless stated otherwise:
 - a payload that cannot be decoded or fails validation returns `BAD_REQUEST`;

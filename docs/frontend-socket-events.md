@@ -321,6 +321,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `PIN_CHAT_SYNC` | **top-level array** | `PIN_CHAT_SYNC_ACK` + fan-out |
 | `ARCHIVE_CHAT_SYNC` | **top-level array** | `ARCHIVE_CHAT_SYNC_ACK` + fan-out |
 | `chat:folder:sync` | **top-level array** | `chat:folder:sync:ack` + fan-out |
+| `chat:lock` | `{ chatId }` | `chat:lock:ack` `{ chatId, deviceId }` to own sessions |
 | `sync:device:request_bootstrap` | none | `…:started` + mobile `…:requested` |
 | `sync:device:bootstrap:accepted` | `{ sessionId, targetDeviceId, chatsCount }` | `…:start_transfer` + web `…:accepted` |
 | `sync:device:bootstrap:batch` | see §9 | `…:batch:ack` (two shapes) |
@@ -1343,7 +1344,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  
 `DIRECT_MESSAGE_CLEAR_SYNC`, `DIRECT_MESSAGE_DELETE_CHAT_SYNC`,  
-`PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`, `chat:folder:sync`,  
+`PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`, `chat:folder:sync`, `chat:lock`,  
 `sync:device:request_bootstrap`, `sync:device:bootstrap:accepted`,  
 `sync:device:bootstrap:batch`, `sync:device:bootstrap:session:info`,  
 `sync:device:bootstrap:get:conversions`, `sync:device:bootstrap:completed`,  

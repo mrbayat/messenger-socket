@@ -580,6 +580,18 @@ const (
 	// directchat:unpin:message to the originating socket. Payload:
 	// {chatId, messageId}.
 	UnpinChatMessageAck = "directchat:unpin:message:ack"
+
+	// LockChat is the inbound event to lock a chat for the
+	// authenticated user via ChatStateService.LockChat. Inbound
+	// payload: {chatId}. On success the gateway RouteToUser's
+	// LockChatAck to every live session of that user.
+	LockChat = "chat:lock"
+
+	// LockChatAck is pushed via RouteToUser after LockChat succeeds
+	// (includes the originator). Payload: {chatId, deviceId} where
+	// deviceId is the device that performed the lock. Offline
+	// devices recover from IDENTIFY chatStates.locked.
+	LockChatAck = "chat:lock:ack"
 )
 
 // Chat-pin sync events. Structural twin of the
