@@ -141,7 +141,8 @@ func ToSendAckData(groupID, clientMessageID string, ack SendResponse) SendAckDat
 
 // ReceiveData is the success data for group:receive:message. Shape matches
 // one group:messages:list item plus groupId. Ciphertext is standard
-// base64. TargetMessageID is empty (body). MessageType is always 1.
+// base64. MessageType is 1 (body / send) or 3 (edit). TargetMessageID
+// is empty on body, set on edit.
 type ReceiveData struct {
 	GroupID         string `json:"groupId"`
 	MessageID       string `json:"messageId"`
@@ -167,6 +168,22 @@ func ToReceiveData(groupID, senderUserID, senderDeviceID string, ciphertext []by
 		Epoch:           ack.Epoch,
 		Ciphertext:      base64.StdEncoding.EncodeToString(ciphertext),
 		TargetMessageID: "",
+	}
+}
+
+// ToReceiveEdit builds a group:receive:message frame for an EDIT
+// row (messageType 3). TargetMessageID is the original body.
+func ToReceiveEdit(groupID, senderUserID, senderDeviceID string, ciphertext []byte, ack EditResponse) ReceiveData {
+	return ReceiveData{
+		GroupID:         groupID,
+		MessageID:       ack.MessageID,
+		SentAtMs:        ack.SentAtMs,
+		MessageType:     3,
+		SenderUserID:    senderUserID,
+		SenderDeviceID:  senderDeviceID,
+		Epoch:           ack.Epoch,
+		Ciphertext:      base64.StdEncoding.EncodeToString(ciphertext),
+		TargetMessageID: ack.TargetMessageID,
 	}
 }
 
@@ -598,14 +615,34 @@ func (p *EditPayload) Validate() error {
 }
 
 // EditAckData is the success data for group:edit:message:ack.
-// MessageID is the EDIT row; TargetMessageID is the original body.
+// UserIDs is never null. Empty means GMS replayed an idempotent
+// edit — not that the group is gone.
 type EditAckData struct {
-	GroupID         string `json:"groupId"`
-	MessageID       string `json:"messageId"`
-	ClientMessageID string `json:"clientMessageId"`
-	SentAtMs        int64  `json:"sentAtMs"`
-	Epoch           int32  `json:"epoch"`
-	TargetMessageID string `json:"targetMessageId"`
+	GroupID         string   `json:"groupId"`
+	MessageID       string   `json:"messageId"`
+	ClientMessageID string   `json:"clientMessageId"`
+	SentAtMs        int64    `json:"sentAtMs"`
+	Epoch           int32    `json:"epoch"`
+	TargetMessageID string   `json:"targetMessageId"`
+	UserIDs         []string `json:"userIds"`
+}
+
+// ToEditAckData maps an edit result onto the socket ack.
+// Nil UserIDs become [].
+func ToEditAckData(groupID, clientMessageID string, ack EditResponse) EditAckData {
+	userIDs := ack.UserIDs
+	if userIDs == nil {
+		userIDs = []string{}
+	}
+	return EditAckData{
+		GroupID:         groupID,
+		MessageID:       ack.MessageID,
+		ClientMessageID: clientMessageID,
+		SentAtMs:        ack.SentAtMs,
+		Epoch:           ack.Epoch,
+		TargetMessageID: ack.TargetMessageID,
+		UserIDs:         userIDs,
+	}
 }
 
 // ToSendFenceMismatchData maps a RosterFence onto group:fence:mismatch.

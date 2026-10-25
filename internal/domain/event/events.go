@@ -917,11 +917,12 @@ const (
 	SendGroupMessageAck = "group:send:message:ack"
 
 	// GroupReceiveMessage is the server → every live session of the
-	// GMS roster that accepted a send (including the sender). Same
-	// `message` envelope as other outbound frames. Data matches one
-	// group:messages:list item plus groupId. Clients dedupe on
-	// messageId (the sending socket also got group:send:message:ack).
-	// Offline sessions are not replayed here.
+	// GMS roster that accepted a send or edit (including the sender).
+	// Same `message` envelope as other outbound frames. Data matches
+	// one group:messages:list item plus groupId (messageType 1 body
+	// or 3 edit). Clients dedupe on messageId (the calling socket
+	// also got the send/edit ack). Offline sessions are not replayed
+	// here. Not an inbound event.
 	GroupReceiveMessage = "group:receive:message"
 
 	// GroupFenceMismatch is the server → originating-socket reply when
@@ -998,12 +999,15 @@ const (
 
 	// EditGroupMessage is the client → server append of one EDIT control
 	// row for an original group body. Fence-gated like send. Not-owner →
-	// ACCESS_DENIED. Originating socket only.
+	// ACCESS_DENIED. Live delivery to the accepted roster is
+	// group:receive:message (handler RouteToUsers).
 	EditGroupMessage = "group:edit:message"
 
 	// EditGroupMessageAck is the server → originating-socket-only
 	// acknowledgement. Data:
-	// {"groupId","messageId","clientMessageId","sentAtMs","epoch","targetMessageId"}.
+	// {"groupId","messageId","clientMessageId","sentAtMs","epoch","targetMessageId","userIds"}.
+	// userIds is the GMS roster that accepted the write; empty on
+	// replay. Live member delivery is group:receive:message, not this ack.
 	EditGroupMessageAck = "group:edit:message:ack"
 
 	// ClearGroupMessages is clear-chat-for-me: persist a personal

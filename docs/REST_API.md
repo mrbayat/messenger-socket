@@ -570,7 +570,7 @@ Delete-for-me: hide 1..30 group messages for the session user only. GMS stores p
 - Never emits `group:notfound` or `group:fence:mismatch`. Retrying is safe.
 
 #### `group:edit:message`
-Replace the ciphertext of one of **your** group messages. GMS appends an EDIT row pointing at the original; the original body is untouched. Identity is the session. Fence-gated like send. **No fan-out.** Any platform.
+Replace the ciphertext of one of **your** group messages. GMS appends an EDIT row pointing at the original; the original body is untouched. Identity is the session. Fence-gated like send. Any platform.
 
 - **Input:**
   ```json
@@ -593,10 +593,21 @@ Replace the ciphertext of one of **your** group messages. GMS appends an EDIT ro
     "clientMessageId": "<echo>",
     "sentAtMs": 0,
     "epoch": 1,
-    "targetMessageId": "<canonical original TIMEUUID>"
+    "targetMessageId": "<canonical original TIMEUUID>",
+    "userIds": ["<uuid>", "<uuid>"]
   }
   ```
   Repeating the same `clientMessageId` as the owner is safe (same `messageId`, fence skipped). A new `clientMessageId` appends another EDIT row.
+  - `userIds` is the active GMS roster that accepted this write. Never `null`.
+  - Empty `userIds` means GMS replayed the same
+    `(groupId, device, clientMessageId)` — do **not** treat that as
+    group gone.
+- **Live:** after a fresh persist, `RouteToUsers` `group:receive:message`
+  to `userIds` (including the sender). Same envelope as send receive
+  with `messageType: 3` and `targetMessageId` set to the original body.
+  Replay (`userIds: []`) does not fan out. Routing failure does not
+  fail the ack. Offline members are not replayed (they
+  `group:messages:list`).
 - **Fence mismatch:** `group:fence:mismatch` (status success) — same JSON as send, including `clientMessageId` and `deviceHash`.
 - **Message miss:** `group:message:notfound` `{ "groupId", "targetMessageIds": ["<id>"] }` (status success) — unknown original body.
 - **Group miss:** `group:notfound` `{ "groupId" }` (status success) — no `group_state` (rare; a missing group usually shows as a message miss).

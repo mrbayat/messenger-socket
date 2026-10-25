@@ -1002,8 +1002,11 @@ type EditGroupMessageResponse struct {
 	SentAtMs        int64                  `protobuf:"varint,2,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"`
 	Epoch           int32                  `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`                                             // accepted fence
 	TargetMessageId string                 `protobuf:"bytes,4,opt,name=target_message_id,json=targetMessageId,proto3" json:"target_message_id,omitempty"` // canonical original TIMEUUID
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Active GMS roster at the fence that accepted this write.
+	// Canonical sort. Empty on an idempotent replay. Never null.
+	UserIds       []string `protobuf:"bytes,5,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EditGroupMessageResponse) Reset() {
@@ -1062,6 +1065,13 @@ func (x *EditGroupMessageResponse) GetTargetMessageId() string {
 		return x.TargetMessageId
 	}
 	return ""
+}
+
+func (x *EditGroupMessageResponse) GetUserIds() []string {
+	if x != nil {
+		return x.UserIds
+	}
+	return nil
 }
 
 type RegisterGroupDeviceRequest struct {
@@ -2173,14 +2183,15 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"ciphertext\x12G\n" +
 	"\rdistributions\x18\a \x03(\v2!.groupmessaging.v1.DeviceEnvelopeR\rdistributions\x12$\n" +
 	"\x0esender_user_id\x18\b \x01(\tR\fsenderUserId\x12(\n" +
-	"\x10sender_device_id\x18\t \x01(\tR\x0esenderDeviceId\"\x99\x01\n" +
+	"\x10sender_device_id\x18\t \x01(\tR\x0esenderDeviceId\"\xb4\x01\n" +
 	"\x18EditGroupMessageResponse\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x1c\n" +
 	"\n" +
 	"sent_at_ms\x18\x02 \x01(\x03R\bsentAtMs\x12\x14\n" +
 	"\x05epoch\x18\x03 \x01(\x05R\x05epoch\x12*\n" +
-	"\x11target_message_id\x18\x04 \x01(\tR\x0ftargetMessageId\"m\n" +
+	"\x11target_message_id\x18\x04 \x01(\tR\x0ftargetMessageId\x12\x19\n" +
+	"\buser_ids\x18\x05 \x03(\tR\auserIds\"m\n" +
 	"\x1aRegisterGroupDeviceRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +

@@ -217,11 +217,14 @@ type EditRequest struct {
 }
 
 // EditResponse is the domain output of EditGroupMessage.
+// UserIDs is the active GMS roster that accepted the write
+// (canonical sort). Empty on an idempotent replay. Never nil.
 type EditResponse struct {
 	MessageID       string
 	SentAtMs        int64
 	Epoch           int32
 	TargetMessageID string
+	UserIDs         []string
 }
 
 // RosterFence is the current group roster fence (GetGroupFence /

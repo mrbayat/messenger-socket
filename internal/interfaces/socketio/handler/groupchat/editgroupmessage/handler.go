@@ -1,7 +1,8 @@
 // Package editgroupmessage binds the group:edit:message Socket.IO event:
-// session identity → GMS EditGroupMessage → group:edit:message:ack,
-// group:fence:mismatch, group:message:notfound, group:notfound, or
-// ACCESS_DENIED. Originating socket only; other members are not pushed.
+// session identity → GMS EditGroupMessage → group:edit:message:ack on
+// the originating socket, then best-effort group:receive:message via
+// RouteToUsers to the GMS roster. Miss / mismatch / denied /
+// message-miss skip fan-out.
 package editgroupmessage
 
 import (
@@ -139,14 +140,24 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	case result.NotFound:
 		h.emit(ctx, socketID, event.GroupNotFound, groupmessaging.GroupRef{GroupID: groupID})
 	default:
-		h.emit(ctx, socketID, event.EditGroupMessageAck, groupmessaging.EditAckData{
-			GroupID:         groupID,
-			MessageID:       result.Ack.MessageID,
-			ClientMessageID: clientMessageID,
-			SentAtMs:        result.Ack.SentAtMs,
-			Epoch:           result.Ack.Epoch,
-			TargetMessageID: result.Ack.TargetMessageID,
-		})
+		h.emit(ctx, socketID, event.EditGroupMessageAck,
+			groupmessaging.ToEditAckData(groupID, clientMessageID, result.Ack))
+		if targets := groupmessaging.FanoutTargets(result.Ack.UserIDs); len(targets) > 0 {
+			receive := response.Success(event.GroupReceiveMessage,
+				groupmessaging.ToReceiveEdit(
+					groupID,
+					session.UserID,
+					session.DeviceID,
+					payload.CiphertextBytes(),
+					result.Ack,
+				))
+			if routeErr := h.dispatch.RouteToUsers(ctx, targets, receive); routeErr != nil {
+				slog.Error("group-edit: receive fanout failed (best-effort; edit is durable)",
+					"group_id", groupID,
+					"user_id", session.UserID,
+					"err", routeErr)
+			}
+		}
 	}
 	return nil
 }

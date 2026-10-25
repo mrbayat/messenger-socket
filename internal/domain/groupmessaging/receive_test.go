@@ -60,3 +60,36 @@ func TestToReceiveData(t *testing.T) {
 		t.Fatalf("nil ciphertext → %q", nilCT.Ciphertext)
 	}
 }
+
+func TestToReceiveEdit(t *testing.T) {
+	t.Parallel()
+	ct := []byte{0xaa, 0xbb}
+	ack := EditResponse{
+		MessageID:       "edit-1",
+		SentAtMs:        99,
+		Epoch:           3,
+		TargetMessageID: "body-1",
+		UserIDs:         []string{"should-not-appear"},
+	}
+	got := ToReceiveEdit("g1", "u1", "d1", ct, ack)
+	if got.GroupID != "g1" || got.MessageID != "edit-1" || got.SentAtMs != 99 || got.Epoch != 3 {
+		t.Fatalf("ack fields: %#v", got)
+	}
+	if got.SenderUserID != "u1" || got.SenderDeviceID != "d1" {
+		t.Fatalf("sender: %#v", got)
+	}
+	if got.MessageType != 3 {
+		t.Fatalf("messageType=%d", got.MessageType)
+	}
+	if got.TargetMessageID != "body-1" {
+		t.Fatalf("targetMessageId=%q", got.TargetMessageID)
+	}
+	wantCT := base64.StdEncoding.EncodeToString(ct)
+	if got.Ciphertext != wantCT {
+		t.Fatalf("ciphertext=%q want %q", got.Ciphertext, wantCT)
+	}
+	nilCT := ToReceiveEdit("g1", "u1", "d1", nil, ack)
+	if nilCT.Ciphertext != "" {
+		t.Fatalf("nil ciphertext → %q", nilCT.Ciphertext)
+	}
+}

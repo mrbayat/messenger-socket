@@ -302,7 +302,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:devices:get` | `{ groupId }` (UUIDv7; any member) | `group:devices:get:ack` `{ groupId, devices[], deviceHash }`; miss → `group:notfound` |
 | `group:delete:message` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:ack` `{ groupId, targetMessageIds }` (all deleted); miss → `group:message:notfound` `{ groupId, targetMessageIds }`; any not-owned → `ACCESS_DENIED` (nothing deleted) |
 | `group:delete:message:me` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:me:ack` `{ groupId, targetMessageIds }` (delete-for-me; always on a valid batch) |
-| `group:edit:message` | `{ groupId, targetMessageId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:edit:message:ack`; fence reject → `group:fence:mismatch`; unknown original → `group:message:notfound`; not owner → `ACCESS_DENIED` |
+| `group:edit:message` | `{ groupId, targetMessageId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:edit:message:ack` `{ …, userIds }`; then `group:receive:message` to the roster; fence reject → `group:fence:mismatch`; unknown original → `group:message:notfound`; not owner → `ACCESS_DENIED` |
 | `group:clear:chat` | `{ groupId }` (UUIDv7) | `group:clear:chat:ack` `{ groupId, clearedBefore, clearedAtMs }` (clear chat for me) |
 | `group:read:mark` | `{ groupId, lastReadMessageId }` (TIMEUUID) | `group:read:mark:sync` `{ groupId, lastReadMessageId, lastReadAtMs, deviceId }` to your devices (including the sender) when the mark took |
 | `group:unread:get` | `{ groupIds: [...] }` (1..N UUIDv7; N from gateway `group_messaging.max_unread_groups`, default 30) | `group:unread:get:ack` `{ items: [{ groupId, unreadCount, capped, lastReadMessageId, lastMessageId }] }` to the calling socket; a group you are not a member of is absent |
@@ -1111,14 +1111,16 @@ Identity is the session. One message per call.
   `distributions` — same rules as send.
 - On `group:edit:message:ack`, hide the old ciphertext locally and show
   the new one. Keep `targetMessageId` as the stable id of the message;
-  `messageId` is the edit row.
+  `messageId` is the edit row. Keep `userIds`. Empty `userIds` is a
+  resend hit — no second live push.
+- Listen for `group:receive:message` with `messageType` 3; apply
+  against `targetMessageId`; dedupe on the edit `messageId`.
 - On `group:fence:mismatch`, replace the cached fence (including
   `deviceHash`) and retry with the same `clientMessageId`.
 - On `group:message:notfound` `{ groupId, targetMessageIds: [id] }`, the
   original does not exist. On `ACCESS_DENIED`, you did not send it.
 - On `group:notfound`, the group is gone.
 - Retrying with the same `clientMessageId` is safe.
-- Other members are **not** pushed a live event.
 
 ### `group:clear:chat` (client → server)
 
@@ -1191,9 +1193,9 @@ session. Read-only.
 
 ### `group:receive:message` (server → you)
 
-You **do not send** this. Live body row after a fresh
-`group:send:message` — same shape as one `group:messages:list` item
-plus `groupId`.
+You **do not send** this. Live timeline row after a fresh
+`group:send:message` or `group:edit:message` — same shape as one
+`group:messages:list` item plus `groupId`.
 
 ```json
 {
@@ -1213,9 +1215,10 @@ plus `groupId`.
 }
 ```
 
-Append like a list body row. Dedupe on `messageId` (the sending
-socket may also get `group:send:message:ack`). Offline sessions are
-not replayed here.
+- `messageType` `1` = new body (append). `messageType` `3` = edit of
+  `targetMessageId` (apply ciphertext to that body).
+- Dedupe on `messageId` (the calling socket may also get the send/edit
+  ack). Offline sessions are not replayed here.
 
 ### `group:state:changed` (server → you)
 

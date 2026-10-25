@@ -149,6 +149,9 @@ message EditGroupMessageResponse {
   int64  sent_at_ms        = 2;
   int32  epoch             = 3; // accepted fence
   string target_message_id = 4; // canonical original TIMEUUID
+  // Active GMS roster at the fence that accepted this write.
+  // Canonical sort. Empty on an idempotent replay. Never null.
+  repeated string user_ids = 5;
 }
 
 message RegisterGroupDeviceRequest {

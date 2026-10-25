@@ -376,6 +376,7 @@ func (c *Client) EditGroupMessage(ctx context.Context, req groupmessaging.EditRe
 		SentAtMs:        resp.GetSentAtMs(),
 		Epoch:           resp.GetEpoch(),
 		TargetMessageID: resp.GetTargetMessageId(),
+		UserIDs:         copyStrings(resp.GetUserIds()),
 	}, nil
 }
 
