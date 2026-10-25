@@ -1,8 +1,9 @@
 // Package cleargroupmessages orchestrates the group:clear:chat Socket.IO
 // write (clear chat for me): GroupMessagingClient.ClearGroupMessages for
 // the session user. GMS stores one forward-only personal watermark; there
-// is no owner check, no fence, no existence check, and no fan-out. This
-// is not per-id hide or delete-for-everyone.
+// is no owner check, no fence, and no existence check. The usecase
+// persists only; the handler routes the ack after success. This is not
+// per-id hide or delete-for-everyone.
 package cleargroupmessages
 
 import (

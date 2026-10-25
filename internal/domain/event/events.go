@@ -1017,12 +1017,15 @@ const (
 
 	// ClearGroupMessages is clear-chat-for-me: persist a personal
 	// watermark for the session user in one group. No fence. No owner
-	// check. Originating socket only; other members and other devices
-	// are not pushed.
+	// check. Multi-device sync via RouteToUser (handler); other
+	// members are not pushed.
 	ClearGroupMessages = "group:clear:chat"
 
-	// ClearGroupMessagesAck is the server → originating-socket-only
-	// acknowledgement. Data: {"groupId","clearedBefore","clearedAtMs"}.
+	// ClearGroupMessagesAck is the server → every live session of the
+	// session user (including the originator). Data:
+	// {"groupId","clearedBefore","clearedAtMs","deviceId"}.
+	// deviceId is the submitting device so other devices can apply
+	// the cut.
 	ClearGroupMessagesAck = "group:clear:chat:ack"
 
 	// MarkGroupRead is the inbound read watermark for one group: the

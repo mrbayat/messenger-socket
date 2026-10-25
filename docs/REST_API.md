@@ -621,18 +621,19 @@ Replace the ciphertext of one of **your** group messages. GMS appends an EDIT ro
 - **Errors:** undecodable / invalid fields, empty ciphertext, or a control-row target (edit / delete row) → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
 
 #### `group:clear:chat`
-Clear chat for me: store a personal watermark for the session user in one group. Older messages disappear for this user only; messages after the cut stay visible. Identity is the session. **No fence. No owner check. No fan-out.** Any platform. Not per-id hide, not delete-for-everyone, not group-service delete-group.
+Clear chat for me: store a personal watermark for the session user in one group. Older messages disappear for this user only; messages after the cut stay visible. Identity is the session. **No fence. No owner check.** Any platform. Not per-id hide, not delete-for-everyone, not group-service delete-group.
 
 - **Input:** `{ "groupId": "<UUIDv7>" }`. No message ids, no fence fields. The cut is minted by the server.
-- **Reply:** `group:clear:chat:ack`
+- **Reply:** `group:clear:chat:ack` via `RouteToUser` to every live session of the session user (including the originator):
   ```json
   {
     "groupId": "<uuidv7>",
     "clearedBefore": "<TIMEUUID>",
-    "clearedAtMs": 0
+    "clearedAtMs": 0,
+    "deviceId": "<uuidv7>"
   }
   ```
-  Hide every message with `messageId` ≤ `clearedBefore` **locally for this user**. Messages after the cut stay. Other members are unchanged.
+  Hide every message with `messageId` ≤ `clearedBefore` **locally for this user**. Messages after the cut stay. Other members are unchanged. `deviceId` is gateway-only (never sent to GMS) so other devices can apply the cut; clients use it to recognize their own request. Routing failure does not fail the durable clear.
 - **Errors:** undecodable / invalid / missing `groupId` → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
 - Never emits `ACCESS_DENIED`, `group:notfound`, `group:message:notfound`, or `group:fence:mismatch`. Retrying is safe: the watermark only moves forward (an older cut is never stored over a newer one).
 

@@ -1,8 +1,9 @@
 // Package cleargroupmessages binds the group:clear:chat Socket.IO event
 // (clear chat for me): session user → GMS ClearGroupMessages →
-// group:clear:chat:ack {groupId, clearedBefore, clearedAtMs}. There is
-// no owner, fence, or existence check, so no ACCESS_DENIED or not-found
-// reply. Originating socket only.
+// group:clear:chat:ack via RouteToUser to every live session of that
+// user (including the originator), with deviceId so other devices can
+// apply the cut. No owner / fence / existence check, so no
+// ACCESS_DENIED or not-found reply. Other members are not pushed.
 package cleargroupmessages
 
 import (
@@ -116,15 +117,18 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
-	ack := response.Success(event.ClearGroupMessagesAck, groupmessaging.ClearAckData{
-		GroupID:       groupID,
-		ClearedBefore: result.ClearedBefore,
-		ClearedAtMs:   result.ClearedAtMs,
-	})
-	if emitErr := h.dispatch.EmitLocal(ctx, socketID, ack); emitErr != nil {
-		slog.Warn("group-clear: ack emit failed",
-			"socket_id", socketID,
-			"err", emitErr)
+	ack := response.Success(event.ClearGroupMessagesAck,
+		groupmessaging.ToClearAckData(
+			groupID,
+			session.DeviceID,
+			result.ClearedBefore,
+			result.ClearedAtMs,
+		))
+	if routeErr := h.dispatch.RouteToUser(ctx, session.UserID, ack); routeErr != nil {
+		slog.Error("group-clear: ack fanout failed (best-effort; clear is durable)",
+			"group_id", groupID,
+			"user_id", session.UserID,
+			"err", routeErr)
 	}
 	return nil
 }

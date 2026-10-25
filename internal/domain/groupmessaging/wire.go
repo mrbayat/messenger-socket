@@ -429,13 +429,26 @@ func (p *SendPayload) Envelopes() []DeviceEnvelope {
 	return p.envelopes
 }
 
-// ClearAckData is the success data for group:clear:chat:ack: the stored
-// personal watermark. Messages with messageId <= ClearedBefore are hidden
-// for this user. Inbound is GetFencePayload ({groupId}).
+// ClearAckData is the success data for group:clear:chat:ack.
+// Routed to every live session of the session user (including the
+// originator). DeviceID is the device that submitted the clear so
+// other devices can apply the watermark; clients use it to recognize
+// their own request.
 type ClearAckData struct {
 	GroupID       string `json:"groupId"`
 	ClearedBefore string `json:"clearedBefore"`
 	ClearedAtMs   int64  `json:"clearedAtMs"`
+	DeviceID      string `json:"deviceId"`
+}
+
+// ToClearAckData maps a clear result onto the multi-device ack.
+func ToClearAckData(groupID, deviceID, clearedBefore string, clearedAtMs int64) ClearAckData {
+	return ClearAckData{
+		GroupID:       groupID,
+		ClearedBefore: clearedBefore,
+		ClearedAtMs:   clearedAtMs,
+		DeviceID:      deviceID,
+	}
 }
 
 // MarkReadPayload is the inbound JSON for group:read:mark.

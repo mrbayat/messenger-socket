@@ -119,3 +119,11 @@ func TestToReceiveDelete(t *testing.T) {
 		t.Fatalf("targetMessageId=%q", got.TargetMessageID)
 	}
 }
+
+func TestToClearAckData(t *testing.T) {
+	t.Parallel()
+	got := ToClearAckData("g1", "d1", "cut-1", 99)
+	if got.GroupID != "g1" || got.DeviceID != "d1" || got.ClearedBefore != "cut-1" || got.ClearedAtMs != 99 {
+		t.Fatalf("%#v", got)
+	}
+}

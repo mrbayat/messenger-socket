@@ -303,7 +303,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:delete:message` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:ack` `{ groupId, targetMessageIds, userIds }` (all deleted); then `group:receive:message` per deleted id when `userIds` non-empty; miss → `group:message:notfound` `{ groupId, targetMessageIds }`; any not-owned → `ACCESS_DENIED` (nothing deleted) |
 | `group:delete:message:me` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:me:ack` `{ groupId, targetMessageIds, deviceId }` to all of your live sessions (delete-for-me; always on a valid batch) |
 | `group:edit:message` | `{ groupId, targetMessageId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:edit:message:ack` `{ …, userIds }`; then `group:receive:message` to the roster; fence reject → `group:fence:mismatch`; unknown original → `group:message:notfound`; not owner → `ACCESS_DENIED` |
-| `group:clear:chat` | `{ groupId }` (UUIDv7) | `group:clear:chat:ack` `{ groupId, clearedBefore, clearedAtMs }` (clear chat for me) |
+| `group:clear:chat` | `{ groupId }` (UUIDv7) | `group:clear:chat:ack` `{ groupId, clearedBefore, clearedAtMs, deviceId }` to all of your live sessions (clear chat for me) |
 | `group:read:mark` | `{ groupId, lastReadMessageId }` (TIMEUUID) | `group:read:mark:sync` `{ groupId, lastReadMessageId, lastReadAtMs, deviceId }` to your devices (including the sender) when the mark took |
 | `group:unread:get` | `{ groupIds: [...] }` (1..N UUIDv7; N from gateway `group_messaging.max_unread_groups`, default 30) | `group:unread:get:ack` `{ items: [{ groupId, unreadCount, capped, lastReadMessageId, lastMessageId }] }` to the calling socket; a group you are not a member of is absent |
 | `group:messages:list` | `{ groupId, beforeMessageId?, limit? }` | `group:messages:list:ack` `{ groupId, items, hasMore }` to the calling socket; miss → `group:notfound` |
@@ -1131,11 +1131,11 @@ user only**. Any platform. Identity is the session.
 
 - Send `{ groupId }` only. No message ids, no fence fields — the server
   picks the cut.
-- On `group:clear:chat:ack` `{ groupId, clearedBefore, clearedAtMs }`,
-  drop local history with `messageId <= clearedBefore`. Keep showing
-  messages that arrive after the cut.
-- Other members are unchanged. Your other devices are **not** pushed;
-  they pick the cut up from the message list later.
+- On `group:clear:chat:ack` `{ groupId, clearedBefore, clearedAtMs,
+  deviceId }` (every live session of yours), drop local history with
+  `messageId <= clearedBefore`. Keep showing messages that arrive
+  after the cut. Use `deviceId` to recognize your own request.
+- Other members are unchanged.
 - Do **not** use this for delete-for-everyone (`group:delete:message`)
   or for hiding specific messages (`group:delete:message:me`).
 - Retrying is safe; the cut only moves forward.
