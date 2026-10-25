@@ -199,6 +199,9 @@ All 58 registered events. "Self" = the authenticated session; identity is never 
 | `DEVICE_SYNC_NEXT` | `{ lastDeviceEventSeq }` | `DEVICE_EVENT_BATCH` `{ events[], nextSeq, hasMore }` |
 
 #### Group reads / writes
+
+Client implementation order (one file per event): [`group-events/00-overview.md`](group-events/00-overview.md).
+
 | Event | Input | Output |
 |---|---|---|
 | `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash (lowercase hex), deviceHash (lowercase hex), userIds[] }`; miss → `group:notfound` `{ groupId }` (status success; unknown group / non-member). Session `userId` is sent in the gRPC body; GMS enforces active membership. |

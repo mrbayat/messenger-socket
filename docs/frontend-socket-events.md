@@ -13,7 +13,8 @@ If this file and the server disagree, trust the server:
 
 Deeper extracts (same wire, more detail):
 
-- Groups: [`frontend-group-state-changed.md`](./frontend-group-state-changed.md)
+- Groups (implementation order, one file per event): [`group-events/00-overview.md`](./group-events/00-overview.md)
+- Groups (management Kafka payloads): [`frontend-group-state-changed.md`](./frontend-group-state-changed.md)
 - Device bootstrap (`sync:device:*`): [`frontend-sync-device-bootstrap.md`](./frontend-sync-device-bootstrap.md)
 - Call media path: [`frontend-call-join-with-webrtc-mute-toggle.md`](./frontend-call-join-with-webrtc-mute-toggle.md)
 - ICE restart: [`frontend-call-restart-ice.md`](./frontend-call-restart-ice.md)
@@ -967,6 +968,9 @@ Blocking may also push a `user:presence:update` for the other party
 ---
 
 ## 12. Groups — fence read + `group:state:changed`
+
+راهنمای پیاده‌سازی مرتب‌شده برای فرانت (هر ایونت یک فایل):
+[`group-events/00-overview.md`](./group-events/00-overview.md).
 
 ### `group:fence` (client → server)
 

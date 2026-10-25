@@ -14,7 +14,9 @@ This service has **no REST business API**. Its HTTP server (`internal/infrastruc
 | any (intended `GET`) | `/health` | Static liveness probe |
 | `GET` (WebSocket upgrade) | `{socketio.path}` (shipped YAML: `/socket.io/`) and everything below it | Engine.IO / Socket.IO endpoint — the real-time API |
 
-All business operations are **Socket.IO events** carried over the second endpoint. They are specified in full in this document:
+All business operations are **Socket.IO events** carried over the second endpoint. They are specified in full in this document.
+
+Frontend implementation guide for **group chat** (numbered, one file per event): [`group-events/00-overview.md`](group-events/00-overview.md).
 
 | § | Content |
 |---|---|
