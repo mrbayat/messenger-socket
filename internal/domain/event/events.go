@@ -479,7 +479,8 @@ const (
 	// during transfer, carrying ONE ordered batch of conversations.
 	// Payload: {sessionId, targetDeviceId, batchIndex,
 	// conversations:[{conversationId, receiverUserId,
-	// receiverDisplayName?, receiverUnreadMessage,
+	// receiverDisplayName?, folder? (standard base64 ciphertext),
+	// receiverUnreadMessage,
 	// messages:[{messageId, messageType, replyToMessageId (optional),
 	// isForward, ciphertext, timestamp}]}]}. targetDeviceId is the
 	// bootstrapping WEB device — it IS the session's Redis key, and must

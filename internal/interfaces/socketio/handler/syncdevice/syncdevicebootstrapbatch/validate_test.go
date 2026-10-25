@@ -55,6 +55,14 @@ func TestUnit_ValidPayload_ReturnNil(t *testing.T) {
 	assert.NoError(t, p.validate())
 }
 
+func TestUnit_Folder_OptionalCiphertext_ReturnNil(t *testing.T) {
+	for _, folder := range []string{"", "YWJj"} {
+		p := validPayload()
+		p.Conversations[0].Folder = folder
+		assert.NoError(t, p.validate())
+	}
+}
+
 func TestUnit_MessageStatus_OptionalAndEnum_ReturnNil(t *testing.T) {
 	for _, status := range []string{"", "SENT", "DELIVERED", "READ"} {
 		t.Run("status_"+status, func(t *testing.T) {
@@ -125,6 +133,13 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 				p.Conversations[0].ReceiverUserID = "bad"
 			},
 			contains: []string{"conversations[0].receiverUserId: must be a valid uuidv7"},
+		},
+		{
+			name: "invalid_folder_ciphertext",
+			mutate: func(p *batchPayload) {
+				p.Conversations[0].Folder = "not-base64!!!"
+			},
+			contains: []string{"conversations[0].folder: invalid-base64"},
 		},
 		{
 			name: "missing_receiver_unread_message",

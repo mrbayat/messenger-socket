@@ -417,6 +417,7 @@ it as a hard deadline.
       "conversationId": "…",
       "receiverUserId": "…",
       "receiverDisplayName": "optional",
+      "folder": "optional standard-base64 ciphertext",
       "receiverUnreadMessage": 0,
       "messages": [
         {
@@ -443,6 +444,7 @@ it as a hard deadline.
 | `conversationId` | Required, length 20–100 |
 | `receiverUserId` | Required, UUIDv7 |
 | `receiverDisplayName` | Optional. Omit or empty is fine |
+| `folder` | Optional. Omit or empty is fine. If present, must be standard base64 ciphertext (same rules as message `ciphertext`) |
 | `receiverUnreadMessage` | Required integer ≥ 0. `0` is valid. Missing / negative rejected |
 | `messages` | Array (may be empty) |
 | `conversations` | May be `[]`. Length must be ≤ `chatsBatchSize` |
@@ -563,8 +565,8 @@ and be **`in_progress`**. Missing batch blob → `INVALID_PAYLOAD`.
 ```
 
 `conversations` is the **same array** the mobile uploaded (including
-optional `receiverDisplayName` / `messageStatus` / `replyToMessageId`
-when they were sent). Empty batch → `[]`.
+optional `receiverDisplayName` / `folder` / `messageStatus` /
+`replyToMessageId` when they were sent). Empty batch → `[]`.
 
 Decrypt / persist locally. Ciphertext stays opaque.
 
@@ -805,6 +807,7 @@ type BatchConversation = {
   conversationId: string;
   receiverUserId: string;
   receiverDisplayName?: string;
+  folder?: string; // optional standard-base64 ciphertext
   receiverUnreadMessage: number;
   messages: BatchMessage[];
 };

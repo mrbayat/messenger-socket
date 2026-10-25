@@ -34,6 +34,9 @@ func (c conversation) validate(prefix string) error {
 		validate.Field(prefix+".conversationId", chatid.Validate(c.ConversationID)),
 		validate.UUIDv7(prefix+".receiverUserId", c.ReceiverUserID),
 	}
+	if c.Folder != "" {
+		errs = append(errs, validate.Field(prefix+".folder", domainciphertext.Validate(c.Folder)))
+	}
 	if c.ReceiverUnreadMessage == nil {
 		errs = append(errs, fmt.Errorf("%s.receiverUnreadMessage: required", prefix))
 	} else if *c.ReceiverUnreadMessage < 0 {

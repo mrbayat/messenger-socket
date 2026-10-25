@@ -12,20 +12,19 @@ type batchPayload struct {
 }
 
 // conversation / batchMessage mirror the nested inbound payload shape.
+// Conversations persist as an opaque JSON blob on the BootstrapBatch
+// Redis key, so optional client fields ride along when sent.
 //
-// ReceiverDisplayName is optional: missing / empty is accepted by
-// validPayload, omitempty keeps it off the wire when unset, and because
-// conversations are persisted as an opaque JSON blob
-// (json.Marshal → BootstrapBatch Redis key) the field is stored alongside
-// the other conversation fields whenever the client sends it.
-//
-// ReceiverUnreadMessage is required (pointer so a missing field is
-// distinguishable from 0). 0 is a valid unread count; negatives are
-// rejected. It is persisted on the same BootstrapBatch Redis blob.
+// ReceiverDisplayName is optional (missing / empty OK; omitempty).
+// Folder is optional ciphertext (missing / empty OK; when present,
+// same base64 rules as message ciphertext).
+// ReceiverUnreadMessage is required (pointer so missing ≠ 0).
+// 0 is valid; negatives are rejected.
 type conversation struct {
 	ConversationID        string         `json:"conversationId"`
 	ReceiverUserID        string         `json:"receiverUserId"`
 	ReceiverDisplayName   string         `json:"receiverDisplayName,omitempty"`
+	Folder                string         `json:"folder,omitempty"`
 	ReceiverUnreadMessage *int           `json:"receiverUnreadMessage"`
 	Messages              []batchMessage `json:"messages"`
 }
