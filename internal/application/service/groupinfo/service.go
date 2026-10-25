@@ -22,7 +22,10 @@ type GroupInfoService interface {
 	GetGroupInfo(ctx context.Context, groupID string) (group.Group, error)
 
 	// GetGroupMemberIDs returns the active roster as user IDs only.
-	GetGroupMemberIDs(ctx context.Context, groupID string) ([]string, error)
+	// When excludeUserID is non-empty, that id is omitted from the
+	// result (e.g. the typing sender). Empty excludeUserID means no
+	// filter.
+	GetGroupMemberIDs(ctx context.Context, groupID, excludeUserID string) ([]string, error)
 }
 
 // Service is the canonical implementation. Cache-first orchestration
@@ -66,21 +69,39 @@ func (s *Service) GetGroupInfo(ctx context.Context, groupID string) (group.Group
 //     Key present (even if empty) → return those IDs.
 //  3. Miss / backend error → call GetGroupMembers and return its
 //     user IDs (or its error, unchanged).
+//  4. If excludeUserID is set, drop that id from the result.
 //
 // Cache writes are out of scope — group-service owns the write path.
-func (s *Service) GetGroupMemberIDs(ctx context.Context, groupID string) ([]string, error) {
+func (s *Service) GetGroupMemberIDs(ctx context.Context, groupID, excludeUserID string) ([]string, error) {
 	if groupID == "" {
 		return nil, ErrEmptyGroupID
 	}
-	if ids, hit := fetchMemberIDs(ctx, s.cache, keys.GroupMembers(groupID)); hit {
-		return ids, nil
+	var ids []string
+	if cached, hit := fetchMemberIDs(ctx, s.cache, keys.GroupMembers(groupID)); hit {
+		ids = cached
+	} else {
+		list, err := s.client.GetGroupMembers(ctx, groupID)
+		if err != nil {
+			return nil, err
+		}
+		ids = memberIDs(list)
 	}
+	return withoutUserID(ids, excludeUserID), nil
+}
 
-	list, err := s.client.GetGroupMembers(ctx, groupID)
-	if err != nil {
-		return nil, err
+// withoutUserID drops excludeUserID from ids. Empty exclude → ids unchanged.
+func withoutUserID(ids []string, excludeUserID string) []string {
+	if excludeUserID == "" || len(ids) == 0 {
+		return ids
 	}
-	return memberIDs(list), nil
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id == excludeUserID {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 // fetchJSON is the same graceful-degradation contract as account:

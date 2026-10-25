@@ -220,7 +220,7 @@ All 58 registered events. "Self" = the authenticated session; identity is never 
 |---|---|---|
 | `CHAT_JOIN` | `{ chatId, chatType: DIRECT\|GROUP\|CHANNEL, receiverId }` (only DIRECT is accepted) | `CHAT_JOIN_ACK` `{ chatId, userId, chatType, devices[], canViewLastSeen }`; subscribes to `presence:subs:{receiverId}`. Self chat: own device excluded from `devices`, `canViewLastSeen=true` |
 | `CHAT_LEAVE` | same fields | — (unsubscribes) |
-| `CHAT_TYPING_START` | `{ chatId, chatType, receiverId?, messageType? }` | `CHAT_TYPING_START` `{chatId, senderId, messageType}` to receiver |
+| `CHAT_TYPING_START` | `{ chatId, chatType, receiverId?, messageType? }` | `CHAT_TYPING_START` `{chatId, senderId, chatType, messageType}`: DIRECT → receiver; GROUP → GetGroupMemberIDs(chatId, exclude=sender) then RouteToUsers |
 | `CHAT_TYPING_END` | `{ chatId, chatType, receiverId? }` | `CHAT_TYPING_END` `{chatId, senderId}` to receiver |
 | `DIRECT_MESSAGE_SEND` | `{ messageId, messageType, replyToMessageId?, isForward?, chatId, timestamp, receiverUserId, envelopes[1..5]{isSenderCompanion, deviceId, ciphertext} }` | `DIRECT_MESSAGE_SEND_RESPONSE` `{ chatId, messageId, clientMessageId, canSeen }`; `DIRECT_MESSAGE_DELIVERED` to receiver devices; `DIRECT_MESSAGE_SYNC` to sender's other devices |
 | `EDIT_DIRECT_MESSAGE` | `{ messageId, chatId, receiverUserId, envelopes[1..5] }` | `EDIT_DIRECT_MESSAGE_RESPONSE` `{chatId, messageId}`; `EDIT_DIRECT_MESSAGE` / `EDIT_DIRECT_MESSAGE_SYNC` fan-out |

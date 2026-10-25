@@ -401,7 +401,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	chatjoinHandler := chatjoin2.NewHandler(chatjoinService)
 	chatleaveService := chatleave.NewService(presencesubscriberService, runner, socketSessionStore)
 	chatleaveHandler := chatleave2.NewHandler(chatleaveService)
-	chattypingstartService := chattypingstart.NewService(routingDispatcher, socketSessionStore)
+	chattypingstartService := chattypingstart.NewService(routingDispatcher, socketSessionStore, groupinfoService)
 	chattypingstartHandler := chattypingstart2.NewHandler(chattypingstartService)
 	chattypingendService := chattypingend.NewService(routingDispatcher, socketSessionStore)
 	chattypingendHandler := chattypingend2.NewHandler(chattypingendService)

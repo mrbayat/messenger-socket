@@ -171,7 +171,7 @@ func (h *Handler) handleUpdated(ctx context.Context, env messaging.KafkaEnvelope
 		return fmt.Errorf("group.events: decode group.updated data: %w", err)
 	}
 
-	memberIDs, err := h.members.GetGroupMemberIDs(ctx, data.GroupID)
+	memberIDs, err := h.members.GetGroupMemberIDs(ctx, data.GroupID, "")
 	if err != nil {
 		logkit.Error(ctx, "failed to load group members for group.updated", err,
 			slog.String("envelope_id", env.ID),
@@ -198,7 +198,7 @@ func (h *Handler) handleSettingsUpdated(ctx context.Context, env messaging.Kafka
 		return fmt.Errorf("group.events: decode group.settings_updated data: %w", err)
 	}
 
-	memberIDs, err := h.members.GetGroupMemberIDs(ctx, data.GroupID)
+	memberIDs, err := h.members.GetGroupMemberIDs(ctx, data.GroupID, "")
 	if err != nil {
 		logkit.Error(ctx, "failed to load group members for group.settings_updated", err,
 			slog.String("envelope_id", env.ID),
@@ -360,7 +360,7 @@ func (h *Handler) handleOwnershipTransferred(ctx context.Context, env messaging.
 }
 
 func (h *Handler) fanOutToRemainingMembers(ctx context.Context, envelopeID, groupID string, excludedUserIDs []string, payload group.StateChangedPayload) {
-	memberIDs, err := h.members.GetGroupMemberIDs(ctx, groupID)
+	memberIDs, err := h.members.GetGroupMemberIDs(ctx, groupID, "")
 	if err != nil {
 		logkit.Error(ctx, "failed to load group members for remaining-member fan-out", err,
 			slog.String("envelope_id", envelopeID),

@@ -44,12 +44,19 @@ func (s *stubMembers) GetGroupInfo(context.Context, string) (group.Group, error)
 	return group.Group{}, nil
 }
 
-func (s *stubMembers) GetGroupMemberIDs(_ context.Context, groupID string) ([]string, error) {
+func (s *stubMembers) GetGroupMemberIDs(_ context.Context, groupID, excludeUserID string) ([]string, error) {
 	s.calls = append(s.calls, groupID)
 	if s.err != nil {
 		return nil, s.err
 	}
-	return append([]string(nil), s.ids...), nil
+	out := make([]string, 0, len(s.ids))
+	for _, id := range s.ids {
+		if excludeUserID != "" && id == excludeUserID {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out, nil
 }
 
 func testHandler(fanOut group.StateChangedFanOut) *groupevent.Handler {

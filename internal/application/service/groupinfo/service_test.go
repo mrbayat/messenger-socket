@@ -261,7 +261,7 @@ func TestGetGroupInfo_GRPCError_Propagates(t *testing.T) {
 
 func TestGetGroupMemberIDs_EmptyGroupID_ReturnsErrEmptyGroupID(t *testing.T) {
 	svc := groupinfo.NewService(&stubCache{}, &stubGroupClient{})
-	_, err := svc.GetGroupMemberIDs(context.Background(), "")
+	_, err := svc.GetGroupMemberIDs(context.Background(), "", "")
 	assert.ErrorIs(t, err, groupinfo.ErrEmptyGroupID)
 }
 
@@ -282,7 +282,7 @@ func TestGetGroupMemberIDs_CacheHit_SkipsGRPC(t *testing.T) {
 	}
 	svc := groupinfo.NewService(cache, client)
 
-	got, err := svc.GetGroupMemberIDs(context.Background(), "g1")
+	got, err := svc.GetGroupMemberIDs(context.Background(), "g1", "")
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"u1", "u2"}, got)
 	assert.Equal(t, 0, client.membersCalls)
@@ -298,7 +298,7 @@ func TestGetGroupMemberIDs_CacheHitEmptyHash_SkipsGRPC(t *testing.T) {
 	}
 	svc := groupinfo.NewService(cache, client)
 
-	got, err := svc.GetGroupMemberIDs(context.Background(), "g1")
+	got, err := svc.GetGroupMemberIDs(context.Background(), "g1", "")
 	require.NoError(t, err)
 	assert.Empty(t, got)
 	assert.Equal(t, 0, client.membersCalls)
@@ -319,7 +319,7 @@ func TestGetGroupMemberIDs_CacheMiss_FallsThroughToGRPC(t *testing.T) {
 	}
 	svc := groupinfo.NewService(&stubCache{}, client)
 
-	got, err := svc.GetGroupMemberIDs(context.Background(), "g1")
+	got, err := svc.GetGroupMemberIDs(context.Background(), "g1", "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"u1", "u2"}, got)
 	assert.Equal(t, 1, client.membersCalls)
@@ -340,7 +340,7 @@ func TestGetGroupMemberIDs_CacheError_FallsThroughToGRPC(t *testing.T) {
 	}
 	svc := groupinfo.NewService(cache, client)
 
-	got, err := svc.GetGroupMemberIDs(context.Background(), "g1")
+	got, err := svc.GetGroupMemberIDs(context.Background(), "g1", "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"u1"}, got)
 	assert.Equal(t, 1, client.membersCalls)
@@ -362,7 +362,7 @@ func TestGetGroupMemberIDs_HGetAllError_FallsThroughToGRPC(t *testing.T) {
 	}
 	svc := groupinfo.NewService(cache, client)
 
-	got, err := svc.GetGroupMemberIDs(context.Background(), "g1")
+	got, err := svc.GetGroupMemberIDs(context.Background(), "g1", "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"u1"}, got)
 	assert.Equal(t, 1, client.membersCalls)
@@ -377,6 +377,24 @@ func TestGetGroupMemberIDs_GRPCError_Propagates(t *testing.T) {
 	}
 	svc := groupinfo.NewService(&stubCache{}, client)
 
-	_, err := svc.GetGroupMemberIDs(context.Background(), "g1")
+	_, err := svc.GetGroupMemberIDs(context.Background(), "g1", "")
 	assert.ErrorIs(t, err, wantErr)
+}
+
+func TestGetGroupMemberIDs_ExcludeUserID(t *testing.T) {
+	cache := &stubCache{
+		existsFn: func(context.Context, string) (bool, error) { return true, nil },
+		hGetAllFn: func(context.Context, string) (map[string]string, error) {
+			return map[string]string{
+				"u1": `{}`,
+				"u2": `{}`,
+				"u3": `{}`,
+			}, nil
+		},
+	}
+	svc := groupinfo.NewService(cache, &stubGroupClient{})
+
+	got, err := svc.GetGroupMemberIDs(context.Background(), "g1", "u2")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"u1", "u3"}, got)
 }

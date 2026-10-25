@@ -771,8 +771,9 @@ Opens a direct chat and subscribes the device to the peer's presence.
 - **Input:** `{ "chatId", "chatType", "receiverId"?, "messageType"? }`.
   - `messageType` defaults to `text`.
   - Allowed `messageType` values: `text`, `image`, `video`, `audio`, `document`, `voice`, `location`, `camera_video`, `call`.
+  - `DIRECT` requires `receiverId`. `GROUP` uses `chatId` as the group id (no `receiverId`).
 - **Reply:** none. Invalid input is dropped silently.
-- **Push:** `CHAT_TYPING_START` to the receiver's sessions (§7.3).
+- **Push:** `CHAT_TYPING_START` `{ chatId, senderId, chatType, messageType }` — for `DIRECT`, to the receiver's sessions; for `GROUP`, to every active member except the sender (§7.3).
 
 #### `CHAT_TYPING_END`
 - **Input:** `{ "chatId", "chatType", "receiverId"? }`.
@@ -931,7 +932,7 @@ Events marked **(persisted)** carry `deviceEventSeq` as their first `data` field
 | `DIRECT_MESSAGE_DELIVERED_CONFIRM` | `chatId, lastDeliveredMsgId` | Original sender's sessions | `DIRECT_MESSAGE_DELIVERED_ACK` (cursor advanced) |
 | `DIRECT_MESSAGE_SEEN` | `chatId, lastSeenMsgId` | Original sender's sessions | `DIRECT_MESSAGE_SEEN_ACK` (cursor advanced) |
 | `DIRECT_MESSAGE_SEEN_SYNC` | `chatId, lastSeenMsgId, deviceId` (the acking device) | All of the acking user's sessions | `DIRECT_MESSAGE_SEEN_ACK` (cursor advanced) |
-| `CHAT_TYPING_START` | `chatId, senderId, messageType` | Receiver's sessions | `CHAT_TYPING_START` |
+| `CHAT_TYPING_START` | `chatId, senderId, chatType, messageType` | DIRECT: receiver's sessions; GROUP: other members' sessions | `CHAT_TYPING_START` |
 | `CHAT_TYPING_END` | `chatId, senderId` | Receiver's sessions | `CHAT_TYPING_END` |
 
 ### 7.2 Account, contacts, devices & presence

@@ -286,7 +286,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `auth:access-token:resume` | `{ accessToken }` | none |
 | `CHAT_JOIN` | `{ chatId, chatType, receiverId? }` | `CHAT_JOIN_ACK` |
 | `CHAT_LEAVE` | same shape | none |
-| `CHAT_TYPING_START` | `{ chatId, chatType, receiverId?, messageType? }` | fan-out `CHAT_TYPING_START` |
+| `CHAT_TYPING_START` | `{ chatId, chatType, receiverId?, messageType? }` | fan-out `CHAT_TYPING_START` `{ chatId, senderId, chatType, messageType }` (DIRECT → peer; GROUP → other members) |
 | `CHAT_TYPING_END` | `{ chatId, chatType, receiverId? }` | fan-out `CHAT_TYPING_END` |
 | `user:presence:update` | `{ userId }` | same event, presence view |
 | `user:presence:contacts` | `{ userIds[] }` (max 20) | `user:presence:contacts:ack` |
