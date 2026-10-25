@@ -27,6 +27,7 @@ service GroupMessaging {
   rpc ClearGroupMessages(ClearGroupMessagesRequest) returns (ClearGroupMessagesResponse);
   rpc MarkGroupRead(MarkGroupReadRequest) returns (MarkGroupReadResponse);
   rpc GetGroupUnread(GetGroupUnreadRequest) returns (GetGroupUnreadResponse);
+  rpc ListGroupMessages(ListGroupMessagesRequest) returns (ListGroupMessagesResponse);
 }
 
 message SendGroupMessageRequest {
@@ -234,6 +235,35 @@ message GroupUnread {
 
 message GetGroupUnreadResponse {
   repeated GroupUnread items = 1;
+}
+
+message ListGroupMessagesRequest {
+  // Set by the peer after API-key auth (gateway session later).
+  string user_id = 1;
+  string group_id = 2;
+  // Empty = first page (newest). TIMEUUID exclusive cursor: only rows
+  // with message_id < before_message_id are returned.
+  string before_message_id = 3;
+  // 0 means the server default (messaging.max_list_page).
+  int32 limit = 4;
+}
+
+message GroupMessageRecord {
+  string message_id        = 1;
+  int64  sent_at_ms        = 2; // from the TIMEUUID, not a later clock
+  int32  message_type      = 3; // 1 body, 2 delete, 3 edit
+  string sender_user_id    = 4;
+  string sender_device_id  = 5;
+  int32  epoch             = 6;
+  // Empty on a delete row. Body and edit carry the stored blob.
+  bytes  ciphertext        = 7;
+  // Empty on a body row. Set on delete and edit.
+  string target_message_id = 8;
+}
+
+message ListGroupMessagesResponse {
+  repeated GroupMessageRecord items = 1; // never null
+  bool has_more = 2;
 }
 
 // Attached as google.golang.org/grpc/status details on FailedPrecondition.

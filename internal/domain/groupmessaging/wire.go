@@ -442,6 +442,75 @@ func ToUnreadAckData(items []GroupUnreadItem) UnreadAckData {
 	return UnreadAckData{Items: out}
 }
 
+// ListPayload is the inbound JSON for group:messages:list. Identity is
+// never taken from the payload. beforeMessageId omitted/empty = first
+// page. limit omitted/0 = GMS default.
+type ListPayload struct {
+	GroupID         string `json:"groupId"`
+	BeforeMessageID string `json:"beforeMessageId"`
+	Limit           int32  `json:"limit"`
+}
+
+// Validate trims groupId (UUIDv7) and beforeMessageId (empty or
+// TIMEUUID). limit 0 is allowed; any other value must be 1..maxPage.
+func (p *ListPayload) Validate(maxPage int) error {
+	p.GroupID = strings.TrimSpace(p.GroupID)
+	p.BeforeMessageID = strings.TrimSpace(p.BeforeMessageID)
+	if err := validate.UUIDv7("groupId", p.GroupID); err != nil {
+		return err
+	}
+	if p.BeforeMessageID != "" {
+		if err := validate.TIMEUUID("beforeMessageId", p.BeforeMessageID); err != nil {
+			return err
+		}
+	}
+	if maxPage <= 0 {
+		return fmt.Errorf("limit: max page is not configured")
+	}
+	if p.Limit != 0 && (p.Limit < 1 || p.Limit > int32(maxPage)) {
+		return fmt.Errorf("limit: must be 1..%d (got %d)", maxPage, p.Limit)
+	}
+	return nil
+}
+
+// ListAckItem is one timeline row on the wire. Ciphertext is standard
+// base64 (empty string on a delete). TargetMessageID is empty on a body.
+type ListAckItem struct {
+	MessageID       string `json:"messageId"`
+	SentAtMs        int64  `json:"sentAtMs"`
+	MessageType     int32  `json:"messageType"`
+	SenderUserID    string `json:"senderUserId"`
+	SenderDeviceID  string `json:"senderDeviceId"`
+	Epoch           int32  `json:"epoch"`
+	Ciphertext      string `json:"ciphertext"`
+	TargetMessageID string `json:"targetMessageId"`
+}
+
+// ListAckData is the success data for group:messages:list:ack.
+type ListAckData struct {
+	GroupID string        `json:"groupId"`
+	Items   []ListAckItem `json:"items"`
+	HasMore bool          `json:"hasMore"`
+}
+
+// ToListAckData maps GMS items onto the socket ack. Nil items become [].
+func ToListAckData(groupID string, items []ListItem, hasMore bool) ListAckData {
+	out := make([]ListAckItem, 0, len(items))
+	for _, it := range items {
+		out = append(out, ListAckItem{
+			MessageID:       it.MessageID,
+			SentAtMs:        it.SentAtMs,
+			MessageType:     it.MessageType,
+			SenderUserID:    it.SenderUserID,
+			SenderDeviceID:  it.SenderDeviceID,
+			Epoch:           it.Epoch,
+			Ciphertext:      base64.StdEncoding.EncodeToString(it.Ciphertext),
+			TargetMessageID: it.TargetMessageID,
+		})
+	}
+	return ListAckData{GroupID: groupID, Items: out, HasMore: hasMore}
+}
+
 // EditPayload is the inbound JSON for group:edit:message: the send body
 // (same keys and rules) plus the original message to edit. Identity is
 // never taken from the payload.

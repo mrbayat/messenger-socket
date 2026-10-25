@@ -191,6 +191,7 @@ device_replay:
 # App-level group-messaging knobs (distinct from grpc.group_messaging dial).
 group_messaging:
   max_unread_groups: 30
+  max_list_page: 100
 
 bootstrap:
   last_message_count: 20

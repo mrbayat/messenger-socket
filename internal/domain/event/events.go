@@ -1033,6 +1033,14 @@ const (
 	// carrying {items}. Shorter than the request when a group was
 	// dropped; items is never null.
 	GetGroupUnreadAck = "group:unread:get:ack"
+
+	// ListGroupMessages is the client → server newest-first history
+	// page for one group. Read-only. A miss is group:notfound.
+	ListGroupMessages = "group:messages:list"
+
+	// ListGroupMessagesAck is the server → originating-socket-only
+	// reply carrying {groupId, items, hasMore}. items is never null.
+	ListGroupMessagesAck = "group:messages:list:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

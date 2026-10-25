@@ -202,6 +202,9 @@ type GroupMessagingConfig struct {
 	// MaxUnreadGroups is the max distinct groupIds on group:unread:get.
 	// Must match or stay under GMS max_unread_groups.
 	MaxUnreadGroups int `yaml:"max_unread_groups"`
+	// MaxListPage is the max page size on group:messages:list.
+	// Must match or stay under GMS messaging.max_list_page (≤ 100).
+	MaxListPage int `yaml:"max_list_page"`
 }
 
 type BootstrapConfig struct {

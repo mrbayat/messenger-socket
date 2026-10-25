@@ -100,6 +100,7 @@ import (
 	cleargroupmessagesuc "socket-gateway-service/internal/application/usecase/cleargroupmessages"
 	markgroupreaduc "socket-gateway-service/internal/application/usecase/markgroupread"
 	getgroupunreaduc "socket-gateway-service/internal/application/usecase/getgroupunread"
+	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
 	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
 	registergroupdeviceuc "socket-gateway-service/internal/application/usecase/registergroupdevice"
 	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
@@ -158,6 +159,7 @@ import (
 	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
 	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
 	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
+	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
@@ -527,6 +529,13 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(getgroupunreaduc.UseCase), new(*getgroupunreaduc.Service)),
 	provideMaxUnreadGroups,
 	getgroupunreadhandler.NewHandler,
+
+	// group:messages:list — one newest-first history page; read-only;
+	// miss → group:notfound; caller socket only.
+	listgroupmessagesuc.NewService,
+	wire.Bind(new(listgroupmessagesuc.UseCase), new(*listgroupmessagesuc.Service)),
+	provideMaxListPage,
+	listgroupmessageshandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

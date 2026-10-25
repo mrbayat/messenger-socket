@@ -171,6 +171,35 @@ type UnreadResponse struct {
 	Items []GroupUnreadItem
 }
 
+// ListRequest is the domain input for ListGroupMessages. UserID is the
+// session user; no device id is sent. BeforeMessageID empty = first page.
+// Limit 0 means the GMS default.
+type ListRequest struct {
+	UserID          string
+	GroupID         string
+	BeforeMessageID string
+	Limit           int32
+}
+
+// ListItem is one raw timeline row. Ciphertext is the raw blob (not
+// base64). TargetMessageID is empty on a body row.
+type ListItem struct {
+	MessageID       string
+	SentAtMs        int64
+	MessageType     int32
+	SenderUserID    string
+	SenderDeviceID  string
+	Epoch           int32
+	Ciphertext      []byte
+	TargetMessageID string
+}
+
+// ListResponse is one page. Items is never nil.
+type ListResponse struct {
+	Items   []ListItem
+	HasMore bool
+}
+
 // EditRequest is the domain input for EditGroupMessage.
 type EditRequest struct {
 	GroupID         string

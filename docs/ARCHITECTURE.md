@@ -182,7 +182,7 @@ Installed per connection by `interfaces/socketio/handler/registrar.go` (`Install
 
 ### 4.3 Inbound Socket.IO events (client → server)
 
-All 57 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
+All 58 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
 
 #### Session, presence & devices
 | Event | Input | Output |
@@ -213,6 +213,7 @@ All 57 registered events. "Self" = the authenticated session; identity is never 
 | `group:clear:chat` | `{ groupId }` (UUIDv7) | `group:clear:chat:ack` `{ groupId, clearedBefore (TIMEUUID), clearedAtMs }`. Clear chat for me: GMS mints and stores one forward-only watermark for the session user; no owner, fence, or existence check, so no `ACCESS_DENIED` / not-found reply. Session `userId` only on the GMS call. Any platform. **No live delivery** (not to other members, not to the user's other devices). |
 | `group:read:mark` | `{ groupId (UUIDv7), lastReadMessageId (TIMEUUID) }` | When the mark took: `group:read:mark:sync` `{ groupId, lastReadMessageId, lastReadAtMs, deviceId }` to every live session of the acking user (including the originator; no separate ack). `deviceId` identifies which device produced the mark. Session `userId` only on the GMS call; `deviceId` is gateway-only. Any platform. **Live delivery: own sessions only** (not other members). |
 | `group:unread:get` | `{ groupIds: [...] }` (1..N UUIDv7; `N` = `group_messaging.max_unread_groups`, default 30) | `group:unread:get:ack` `{ items: [...] }` to the originating socket only. Read-only; GMS omits groups where the session user is not an active member, so `items` can be shorter than the request. Session `userId` only on the GMS call; no `deviceId` on the wire. Any platform. **Live delivery: none** (reply to caller only). |
+| `group:messages:list` | `{ groupId (UUIDv7), beforeMessageId? (TIMEUUID), limit? }` | `group:messages:list:ack` `{ groupId, items, hasMore }` to the originating socket, or `group:notfound`. Read-only. Session `userId` only on the GMS call; no `deviceId` on the wire. Any platform. **Live delivery: none**. |
 
 #### Chat
 | Event | Input | Output |
@@ -322,7 +323,7 @@ Connection management: `internal/infrastructure/grpc/manager/`. Eight peers are 
 | `device_event_store` | `AppendBatch`, `LoadBatch` |
 | `message_state` | `GetChatStates` (IDENTIFY), `GetChatState` (receipt acks) |
 | `group` | `GetGroupConfig`, `GetGroupMembers` |
-| `group_messaging` | `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `RegisterGroupDevice` via `group:devices:register`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` via `group:keys:put`; `DeleteGroupMessage` via `group:delete:message`; `HideGroupMessages` via `group:delete:message:me`; `EditGroupMessage` via `group:edit:message`; `ClearGroupMessages` via `group:clear:chat`; `MarkGroupRead` via `group:read:mark`; `GetGroupUnread` via `group:unread:get` |
+| `group_messaging` | `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `RegisterGroupDevice` via `group:devices:register`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` via `group:keys:put`; `DeleteGroupMessage` via `group:delete:message`; `HideGroupMessages` via `group:delete:message:me`; `EditGroupMessage` via `group:edit:message`; `ClearGroupMessages` via `group:clear:chat`; `MarkGroupRead` via `group:read:mark`; `GetGroupUnread` via `group:unread:get`; `ListGroupMessages` via `group:messages:list` |
 
 ### 5.2 Asynchronous — Kafka producers
 

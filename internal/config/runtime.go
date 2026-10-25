@@ -149,6 +149,7 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 		DeviceReplay: infracfg.DeviceReplayConfig{BatchSize: c.Replay.BatchSize},
 		GroupMessaging: infracfg.GroupMessagingConfig{
 			MaxUnreadGroups: c.GroupMessaging.MaxUnreadGroups,
+			MaxListPage:     c.GroupMessaging.MaxListPage,
 		},
 		Bootstrap: infracfg.BootstrapConfig{
 			LastMessageCount:         c.Bootstrap.LastMessageCount,

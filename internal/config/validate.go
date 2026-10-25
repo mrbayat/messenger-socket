@@ -271,6 +271,12 @@ func (c *Config) Validate(service, env string) error {
 	if c.GroupMessaging.MaxUnreadGroups <= 0 {
 		errs = append(errs, "group_messaging.max_unread_groups must be > 0")
 	}
+	if c.GroupMessaging.MaxListPage <= 0 {
+		errs = append(errs, "group_messaging.max_list_page must be > 0")
+	}
+	if c.GroupMessaging.MaxListPage > 100 {
+		errs = append(errs, "group_messaging.max_list_page must be <= 100")
+	}
 	if c.Bootstrap.LastMessageCount <= 0 {
 		errs = append(errs, "bootstrap.last_message_count must be > 0")
 	}

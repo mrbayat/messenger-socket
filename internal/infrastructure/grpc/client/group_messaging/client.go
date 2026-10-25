@@ -482,6 +482,49 @@ func (c *Client) GetGroupUnread(ctx context.Context, req groupmessaging.UnreadRe
 	return groupmessaging.UnreadResponse{Items: items}, nil
 }
 
+// ListGroupMessages implements port.GroupMessagingClient.
+// Read-only; membership-gated. Items is never nil.
+func (c *Client) ListGroupMessages(ctx context.Context, req groupmessaging.ListRequest) (groupmessaging.ListResponse, error) {
+	if req.UserID == "" {
+		return groupmessaging.ListResponse{}, errors.New("ListGroupMessages: UserID is required")
+	}
+	if req.GroupID == "" {
+		return groupmessaging.ListResponse{}, errors.New("ListGroupMessages: GroupID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.ListGroupMessages(ctx, &pb.ListGroupMessagesRequest{
+		UserId:          req.UserID,
+		GroupId:         req.GroupID,
+		BeforeMessageId: req.BeforeMessageID,
+		Limit:           req.Limit,
+	})
+	if err != nil {
+		return groupmessaging.ListResponse{}, mapRPCError(err)
+	}
+
+	src := resp.GetItems()
+	items := make([]groupmessaging.ListItem, 0, len(src))
+	for _, it := range src {
+		if it == nil {
+			continue
+		}
+		items = append(items, groupmessaging.ListItem{
+			MessageID:       it.GetMessageId(),
+			SentAtMs:        it.GetSentAtMs(),
+			MessageType:     it.GetMessageType(),
+			SenderUserID:    it.GetSenderUserId(),
+			SenderDeviceID:  it.GetSenderDeviceId(),
+			Epoch:           it.GetEpoch(),
+			Ciphertext:      append([]byte(nil), it.GetCiphertext()...),
+			TargetMessageID: it.GetTargetMessageId(),
+		})
+	}
+	return groupmessaging.ListResponse{Items: items, HasMore: resp.GetHasMore()}, nil
+}
+
 // mapRPCError decodes a RosterFence FailedPrecondition detail into
 // FenceMismatchError; otherwise delegates to MapError.
 func mapRPCError(err error) error {

@@ -306,6 +306,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:clear:chat` | `{ groupId }` (UUIDv7) | `group:clear:chat:ack` `{ groupId, clearedBefore, clearedAtMs }` (clear chat for me) |
 | `group:read:mark` | `{ groupId, lastReadMessageId }` (TIMEUUID) | `group:read:mark:sync` `{ groupId, lastReadMessageId, lastReadAtMs, deviceId }` to your devices (including the sender) when the mark took |
 | `group:unread:get` | `{ groupIds: [...] }` (1..N UUIDv7; N from gateway `group_messaging.max_unread_groups`, default 30) | `group:unread:get:ack` `{ items: [{ groupId, unreadCount, capped, lastReadMessageId, lastMessageId }] }` to the calling socket; a group you are not a member of is absent |
+| `group:messages:list` | `{ groupId, beforeMessageId?, limit? }` | `group:messages:list:ack` `{ groupId, items, hasMore }` to the calling socket; miss → `group:notfound` |
 | `DIRECT_MESSAGE_SEND` | see §7 | `DIRECT_MESSAGE_SEND_RESPONSE` + per-device fan-out |
 | `EDIT_DIRECT_MESSAGE` | see §7 | `EDIT_DIRECT_MESSAGE_RESPONSE` + fan-out |
 | `DIRECT_MESSAGE_DELIVERED_ACK` | `{ chatId, senderId, lastDeliveredMsgId }` | echo + maybe `DIRECT_MESSAGE_DELIVERED_CONFIRM` |
@@ -1167,6 +1168,23 @@ session. Read-only — nothing is written.
 - `items` is never `null` (empty list when nothing is authorized).
 - Other devices and other members are **not** pushed.
 
+### `group:messages:list` (client → server)
+
+Newest-first history page for one group. Any platform. Identity is the
+session. Read-only.
+
+- Send `{ groupId }` when opening a group (first page). Optional
+  `beforeMessageId` (TIMEUUID) and `limit` (`0` / omit = server default).
+- On `group:messages:list:ack` `{ groupId, items, hasMore }`, render
+  the page. While `hasMore`, request again with `beforeMessageId` =
+  the last `messageId` of this page.
+- `messageType`: `1` body, `2` delete, `3` edit. Render 2/3 as
+  delete/edit of `targetMessageId`. `ciphertext` is standard base64
+  (empty on delete).
+- On `group:notfound`, leave this chat (unknown group or you are not
+  a member — same reply).
+- Other devices and other members are **not** pushed.
+
 ### `group:state:changed` (server → you)
 
 You **do not send** this. One listener, then switch on `data.action`.
@@ -1259,7 +1277,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `group:keys:put`,
 `group:devices:register`, `group:devices:get`, `group:delete:message`,
 `group:delete:message:me`, `group:edit:message`, `group:clear:chat`,
-`group:read:mark`, `group:unread:get`,  
+`group:read:mark`, `group:unread:get`, `group:messages:list`,  
 `DIRECT_MESSAGE_SEND`, `EDIT_DIRECT_MESSAGE`,  
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  

@@ -64,8 +64,14 @@ import (
 // userID's floor in each requested group. It writes nothing. A group
 // userID is not an active member of is omitted from the response rather
 // than erroring, so the response can be shorter than the request. The
-// The batch size is capped by config (group_messaging.max_unread_groups).
+// batch size is capped by config (group_messaging.max_unread_groups).
 // Only InvalidArgument is a client fault.
+//
+// ListGroupMessages returns one newest-first page of the raw timeline
+// for userID in one group. It writes nothing. Unknown, non-member, and
+// destroyed groups are a miss (FailedPrecondition GROUP_NOT_FOUND),
+// not an empty page. Limit 0 means the GMS default. Only
+// InvalidArgument is a client fault; a miss is FailedPrecondition.
 //
 // CURRENT CONSUMERS: getgroupfence (group:fence → GetGroupFence),
 // sendgroupmessage (group:send:message → SendGroupMessage),
@@ -77,8 +83,9 @@ import (
 // hidegroupmessage (group:delete:message:me → HideGroupMessages),
 // editgroupmessage (group:edit:message → EditGroupMessage),
 // cleargroupmessages (group:clear:chat → ClearGroupMessages),
-// markgroupread (group:read:mark → MarkGroupRead), and
-// getgroupunread (group:unread:get → GetGroupUnread).
+// markgroupread (group:read:mark → MarkGroupRead),
+// getgroupunread (group:unread:get → GetGroupUnread), and
+// listgroupmessages (group:messages:list → ListGroupMessages).
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)
@@ -92,4 +99,5 @@ type GroupMessagingClient interface {
 	RegisterGroupDevice(ctx context.Context, req groupmessaging.RegisterDeviceRequest) (groupmessaging.RosterFence, error)
 	GetGroupDevices(ctx context.Context, groupID, userID string) (groupmessaging.GetGroupDevicesResult, error)
 	GetGroupUnread(ctx context.Context, req groupmessaging.UnreadRequest) (groupmessaging.UnreadResponse, error)
+	ListGroupMessages(ctx context.Context, req groupmessaging.ListRequest) (groupmessaging.ListResponse, error)
 }

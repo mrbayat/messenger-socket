@@ -42,6 +42,7 @@ const (
 	GroupMessaging_ClearGroupMessages_FullMethodName  = "/groupmessaging.v1.GroupMessaging/ClearGroupMessages"
 	GroupMessaging_MarkGroupRead_FullMethodName       = "/groupmessaging.v1.GroupMessaging/MarkGroupRead"
 	GroupMessaging_GetGroupUnread_FullMethodName      = "/groupmessaging.v1.GroupMessaging/GetGroupUnread"
+	GroupMessaging_ListGroupMessages_FullMethodName   = "/groupmessaging.v1.GroupMessaging/ListGroupMessages"
 )
 
 // GroupMessagingClient is the client API for GroupMessaging service.
@@ -60,6 +61,7 @@ type GroupMessagingClient interface {
 	ClearGroupMessages(ctx context.Context, in *ClearGroupMessagesRequest, opts ...grpc.CallOption) (*ClearGroupMessagesResponse, error)
 	MarkGroupRead(ctx context.Context, in *MarkGroupReadRequest, opts ...grpc.CallOption) (*MarkGroupReadResponse, error)
 	GetGroupUnread(ctx context.Context, in *GetGroupUnreadRequest, opts ...grpc.CallOption) (*GetGroupUnreadResponse, error)
+	ListGroupMessages(ctx context.Context, in *ListGroupMessagesRequest, opts ...grpc.CallOption) (*ListGroupMessagesResponse, error)
 }
 
 type groupMessagingClient struct {
@@ -190,6 +192,16 @@ func (c *groupMessagingClient) GetGroupUnread(ctx context.Context, in *GetGroupU
 	return out, nil
 }
 
+func (c *groupMessagingClient) ListGroupMessages(ctx context.Context, in *ListGroupMessagesRequest, opts ...grpc.CallOption) (*ListGroupMessagesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListGroupMessagesResponse)
+	err := c.cc.Invoke(ctx, GroupMessaging_ListGroupMessages_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GroupMessagingServer is the server API for GroupMessaging service.
 // All implementations must embed UnimplementedGroupMessagingServer
 // for forward compatibility.
@@ -206,6 +218,7 @@ type GroupMessagingServer interface {
 	ClearGroupMessages(context.Context, *ClearGroupMessagesRequest) (*ClearGroupMessagesResponse, error)
 	MarkGroupRead(context.Context, *MarkGroupReadRequest) (*MarkGroupReadResponse, error)
 	GetGroupUnread(context.Context, *GetGroupUnreadRequest) (*GetGroupUnreadResponse, error)
+	ListGroupMessages(context.Context, *ListGroupMessagesRequest) (*ListGroupMessagesResponse, error)
 	mustEmbedUnimplementedGroupMessagingServer()
 }
 
@@ -251,6 +264,9 @@ func (UnimplementedGroupMessagingServer) MarkGroupRead(context.Context, *MarkGro
 }
 func (UnimplementedGroupMessagingServer) GetGroupUnread(context.Context, *GetGroupUnreadRequest) (*GetGroupUnreadResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetGroupUnread not implemented")
+}
+func (UnimplementedGroupMessagingServer) ListGroupMessages(context.Context, *ListGroupMessagesRequest) (*ListGroupMessagesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListGroupMessages not implemented")
 }
 func (UnimplementedGroupMessagingServer) mustEmbedUnimplementedGroupMessagingServer() {}
 func (UnimplementedGroupMessagingServer) testEmbeddedByValue()                        {}
@@ -489,6 +505,24 @@ func _GroupMessaging_GetGroupUnread_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GroupMessaging_ListGroupMessages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListGroupMessagesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GroupMessagingServer).ListGroupMessages(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GroupMessaging_ListGroupMessages_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GroupMessagingServer).ListGroupMessages(ctx, req.(*ListGroupMessagesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // GroupMessaging_ServiceDesc is the grpc.ServiceDesc for GroupMessaging service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -543,6 +577,10 @@ var GroupMessaging_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetGroupUnread",
 			Handler:    _GroupMessaging_GetGroupUnread_Handler,
+		},
+		{
+			MethodName: "ListGroupMessages",
+			Handler:    _GroupMessaging_ListGroupMessages_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
