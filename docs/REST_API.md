@@ -525,7 +525,7 @@ Member read of `group_devices`. Identity is the session. **Any member** (web and
 - Call after fence when `deviceHash` changed; skip when equal.
 
 #### `group:delete:message`
-Append one DELETE control row per original group message, in a batch of 1..30. Identity is the session. **No fence. No fan-out.** Any platform. Does **not** delete the group.
+Append one DELETE control row per original group message, in a batch of 1..30. Identity is the session. **No fence.** Any platform. Does **not** delete the group.
 
 - **Input:**
   ```json
@@ -537,9 +537,15 @@ Append one DELETE control row per original group message, in a batch of 1..30. I
   Each id is a `messageId` from `group:send:message:ack` — a canonical lowercase UUID **v1** (TIMEUUID), not v7. Duplicates are dropped (first occurrence kept); 1..30 unique ids. No `epoch`, `participantHash`, `ciphertext`, or `clientMessageId`.
 - **Reply:** `group:delete:message:ack`
   ```json
-  { "groupId": "<uuidv7>", "targetMessageIds": ["<TIMEUUID>", "..."] }
+  { "groupId": "<uuidv7>", "targetMessageIds": ["<TIMEUUID>", "..."], "userIds": ["<uuid>", "<uuid>"] }
   ```
-  Only when **every** target was deleted. `targetMessageIds` are the deleted ids.
+  Only when **every** target was deleted. `targetMessageIds` are the deleted ids. `userIds` is never `null`; empty means all-replay.
+- **Live:** after an all-success **fresh** persist, one
+  `group:receive:message` per deleted target (`messageType` 2, empty
+  `ciphertext`, `targetMessageId` = original body) to `userIds`
+  (including the sender). Replay (`userIds: []`) does not fan out.
+  Mixed item-error still emits `group:message:notfound` only (no
+  success ack, no receive). Routing failure does not fail the ack.
 - **Message miss / not a body:** `group:message:notfound` (status `success`)
   ```json
   { "groupId": "<uuidv7>", "targetMessageIds": ["<TIMEUUID>", "..."] }
@@ -550,7 +556,7 @@ Append one DELETE control row per original group message, in a batch of 1..30. I
 - Never emits `group:notfound` or `group:fence:mismatch`.
 
 #### `group:delete:message:me`
-Delete-for-me: hide 1..30 group messages for the session user only. GMS stores personal hide rows; the messages themselves are untouched and other members still see them. Identity is the session. **No fence. No owner check. No fan-out.** Any platform.
+Delete-for-me: hide 1..30 group messages for the session user only. GMS stores personal hide rows; the messages themselves are untouched and other members still see them. Identity is the session. **No fence. No owner check.** Any platform.
 
 - **Input:** same JSON as `group:delete:message`:
   ```json
@@ -560,11 +566,11 @@ Delete-for-me: hide 1..30 group messages for the session user only. GMS stores p
   }
   ```
   TIMEUUID (UUID v1) ids, deduped (first kept), 1..30 unique. No fence fields.
-- **Reply:** `group:delete:message:me:ack`
+- **Reply:** `group:delete:message:me:ack` via `RouteToUser` to every live session of the session user (including the originator):
   ```json
-  { "groupId": "<uuidv7>", "targetMessageIds": ["<TIMEUUID>", "..."] }
+  { "groupId": "<uuidv7>", "targetMessageIds": ["<TIMEUUID>", "..."], "deviceId": "<uuidv7>" }
   ```
-  Always sent when the batch is valid. `targetMessageIds` are the hidden ids (canonical, request order).
+  Always sent when the batch is valid. `targetMessageIds` are the hidden ids (canonical, request order). `deviceId` is the submitting device so other devices can apply the hide; clients use it to recognize their own request. Routing failure does not fail the durable hide. Other members are not pushed.
 - **Not owner / missing / control row:** still this ack — the hide is stored anyway. There is no `ACCESS_DENIED` and no `group:message:notfound` on this event.
 - **Errors:** undecodable / invalid `groupId`, empty or >30 `targetMessageIds`, or a non-TIMEUUID id → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
 - Never emits `group:notfound` or `group:fence:mismatch`. Retrying is safe.

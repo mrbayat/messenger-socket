@@ -93,3 +93,29 @@ func TestToReceiveEdit(t *testing.T) {
 		t.Fatalf("nil ciphertext → %q", nilCT.Ciphertext)
 	}
 }
+
+func TestToReceiveDelete(t *testing.T) {
+	t.Parallel()
+	item := DeleteItem{
+		TargetMessageID: "body-1",
+		MessageID:       "del-1",
+		SentAtMs:        11,
+		Epoch:           2,
+	}
+	got := ToReceiveDelete("g1", "u1", "d1", item)
+	if got.GroupID != "g1" || got.MessageID != "del-1" || got.SentAtMs != 11 || got.Epoch != 2 {
+		t.Fatalf("item fields: %#v", got)
+	}
+	if got.SenderUserID != "u1" || got.SenderDeviceID != "d1" {
+		t.Fatalf("sender: %#v", got)
+	}
+	if got.MessageType != 2 {
+		t.Fatalf("messageType=%d", got.MessageType)
+	}
+	if got.Ciphertext != "" {
+		t.Fatalf("ciphertext=%q", got.Ciphertext)
+	}
+	if got.TargetMessageID != "body-1" {
+		t.Fatalf("targetMessageId=%q", got.TargetMessageID)
+	}
+}

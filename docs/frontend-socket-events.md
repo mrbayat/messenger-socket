@@ -300,8 +300,8 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `group:keys:put` | `{ groupId, epoch, participantHash, distributions[1..64] }` | `group:keys:put:ack` `{ groupId, epoch, written }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` (no `clientMessageId`) |
 | `group:devices:register` | `{ groupId }` (UUIDv7; **web only**) | `group:devices:register:ack` (same fence JSON as `group:fence:ack`); miss → `group:notfound`; mobile → `ACCESS_DENIED` |
 | `group:devices:get` | `{ groupId }` (UUIDv7; any member) | `group:devices:get:ack` `{ groupId, devices[], deviceHash }`; miss → `group:notfound` |
-| `group:delete:message` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:ack` `{ groupId, targetMessageIds }` (all deleted); miss → `group:message:notfound` `{ groupId, targetMessageIds }`; any not-owned → `ACCESS_DENIED` (nothing deleted) |
-| `group:delete:message:me` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:me:ack` `{ groupId, targetMessageIds }` (delete-for-me; always on a valid batch) |
+| `group:delete:message` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:ack` `{ groupId, targetMessageIds, userIds }` (all deleted); then `group:receive:message` per deleted id when `userIds` non-empty; miss → `group:message:notfound` `{ groupId, targetMessageIds }`; any not-owned → `ACCESS_DENIED` (nothing deleted) |
+| `group:delete:message:me` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:me:ack` `{ groupId, targetMessageIds, deviceId }` to all of your live sessions (delete-for-me; always on a valid batch) |
 | `group:edit:message` | `{ groupId, targetMessageId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:edit:message:ack` `{ …, userIds }`; then `group:receive:message` to the roster; fence reject → `group:fence:mismatch`; unknown original → `group:message:notfound`; not owner → `ACCESS_DENIED` |
 | `group:clear:chat` | `{ groupId }` (UUIDv7) | `group:clear:chat:ack` `{ groupId, clearedBefore, clearedAtMs }` (clear chat for me) |
 | `group:read:mark` | `{ groupId, lastReadMessageId }` (TIMEUUID) | `group:read:mark:sync` `{ groupId, lastReadMessageId, lastReadAtMs, deviceId }` to your devices (including the sender) when the mark took |
@@ -1072,15 +1072,17 @@ messages, not the group. Any platform. Identity is the session.
   `messageId` from `group:send:message:ack` (a TIMEUUID / UUID v1, not
   v7). Duplicates are dropped.
 - Do **not** send fence fields (`epoch`, `participantHash`).
-- On `group:delete:message:ack` `{ groupId, targetMessageIds }`, every
-  listed id was deleted.
+- On `group:delete:message:ack` `{ groupId, targetMessageIds, userIds }`,
+  every listed id was deleted. Empty `userIds` is all-replay — no
+  second live push.
+- Listen for `group:receive:message` with `messageType` 2; hide/apply
+  `targetMessageId`; dedupe on the DELETE `messageId`.
 - On `group:message:notfound` `{ groupId, targetMessageIds }`, those
   ids were **not** deleted (missing or not a body). This is **not**
   a success ack — do not hide them as deleted.
 - On `ACCESS_DENIED`, at least one id is not your message and **none**
   of the batch was deleted. Retry without the foreign ids.
 - Retrying as the owner is safe.
-- Other members are **not** pushed a live event.
 
 ### `group:delete:message:me` (client → server)
 
@@ -1091,12 +1093,12 @@ delete-for-everyone — that is `group:delete:message`.
 - Send `{ groupId, targetMessageIds }` with 1..30 TIMEUUIDs (send-ack
   `messageId`s). Duplicates are dropped.
 - Do **not** send fence fields.
-- On `group:delete:message:me:ack` `{ groupId, targetMessageIds }`, hide
-  those ids **locally for this user**. Other members still see them.
+- On `group:delete:message:me:ack` `{ groupId, targetMessageIds, deviceId }`,
+  hide those ids **locally for this user**. Other members still see them.
+  The ack is pushed to all of your live sessions; use `deviceId` to
+  recognize the device that submitted the hide.
 - Any id is accepted (even one that is missing or not yours); there is
   no `ACCESS_DENIED` or not-found reply on this event.
-- Your other devices are **not** pushed; they pick the hides up from
-  the message list later.
 - Retrying is safe.
 
 ### `group:edit:message` (client → server)
@@ -1194,8 +1196,9 @@ session. Read-only.
 ### `group:receive:message` (server → you)
 
 You **do not send** this. Live timeline row after a fresh
-`group:send:message` or `group:edit:message` — same shape as one
-`group:messages:list` item plus `groupId`.
+`group:send:message`, `group:edit:message`, or all-success
+`group:delete:message` — same shape as one `group:messages:list`
+item plus `groupId`.
 
 ```json
 {
@@ -1215,9 +1218,10 @@ You **do not send** this. Live timeline row after a fresh
 }
 ```
 
-- `messageType` `1` = new body (append). `messageType` `3` = edit of
+- `messageType` `1` = new body (append). `messageType` `2` = delete of
+  `targetMessageId` (empty `ciphertext`). `messageType` `3` = edit of
   `targetMessageId` (apply ciphertext to that body).
-- Dedupe on `messageId` (the calling socket may also get the send/edit
+- Dedupe on `messageId` (the calling socket may also get the write
   ack). Offline sessions are not replayed here.
 
 ### `group:state:changed` (server → you)

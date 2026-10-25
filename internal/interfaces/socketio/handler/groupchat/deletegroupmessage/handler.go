@@ -1,8 +1,8 @@
 // Package deletegroupmessage binds the group:delete:message Socket.IO
 // event: session identity → GMS DeleteGroupMessage (batch of 1..30) →
-// group:delete:message:ack, group:message:notfound, or ACCESS_DENIED.
-// Ack and notfound carry groupId + targetMessageIds. Not-owner for any
-// body is ACCESS_DENIED. Originating socket only.
+// group:delete:message:ack when every target deleted, then best-effort
+// group:receive:message per ok item via RouteToUsers. Item-error /
+// ACCESS_DENIED skip fan-out.
 package deletegroupmessage
 
 import (
@@ -137,14 +137,34 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	ack := response.Success(event.DeleteGroupMessageAck, groupmessaging.DeleteAckData{
-		GroupID:          groupID,
-		TargetMessageIDs: result.DeletedIDs,
-	})
+	ack := response.Success(event.DeleteGroupMessageAck,
+		groupmessaging.ToDeleteAckData(groupID, result.DeletedIDs, result.UserIDs))
 	if emitErr := h.dispatch.EmitLocal(ctx, socketID, ack); emitErr != nil {
 		slog.Warn("group-delete: ack emit failed",
 			"socket_id", socketID,
 			"err", emitErr)
+	}
+
+	if targets := groupmessaging.FanoutTargets(result.UserIDs); len(targets) > 0 {
+		for _, item := range result.Items {
+			if item.Error != "" || item.MessageID == "" {
+				continue
+			}
+			receive := response.Success(event.GroupReceiveMessage,
+				groupmessaging.ToReceiveDelete(
+					groupID,
+					session.UserID,
+					session.DeviceID,
+					item,
+				))
+			if routeErr := h.dispatch.RouteToUsers(ctx, targets, receive); routeErr != nil {
+				slog.Error("group-delete: receive fanout failed (best-effort; delete is durable)",
+					"group_id", groupID,
+					"user_id", session.UserID,
+					"target_message_id", item.TargetMessageID,
+					"err", routeErr)
+			}
+		}
 	}
 	return nil
 }

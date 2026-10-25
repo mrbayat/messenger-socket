@@ -141,8 +141,8 @@ func ToSendAckData(groupID, clientMessageID string, ack SendResponse) SendAckDat
 
 // ReceiveData is the success data for group:receive:message. Shape matches
 // one group:messages:list item plus groupId. Ciphertext is standard
-// base64. MessageType is 1 (body / send) or 3 (edit). TargetMessageID
-// is empty on body, set on edit.
+// base64. MessageType is 1 (body / send), 2 (delete), or 3 (edit).
+// TargetMessageID is empty on body, set on delete/edit.
 type ReceiveData struct {
 	GroupID         string `json:"groupId"`
 	MessageID       string `json:"messageId"`
@@ -184,6 +184,22 @@ func ToReceiveEdit(groupID, senderUserID, senderDeviceID string, ciphertext []by
 		Epoch:           ack.Epoch,
 		Ciphertext:      base64.StdEncoding.EncodeToString(ciphertext),
 		TargetMessageID: ack.TargetMessageID,
+	}
+}
+
+// ToReceiveDelete builds a group:receive:message frame for a
+// DELETE row (messageType 2). Ciphertext is empty.
+func ToReceiveDelete(groupID, senderUserID, senderDeviceID string, item DeleteItem) ReceiveData {
+	return ReceiveData{
+		GroupID:         groupID,
+		MessageID:       item.MessageID,
+		SentAtMs:        item.SentAtMs,
+		MessageType:     2,
+		SenderUserID:    senderUserID,
+		SenderDeviceID:  senderDeviceID,
+		Epoch:           item.Epoch,
+		Ciphertext:      "",
+		TargetMessageID: item.TargetMessageID,
 	}
 }
 
@@ -743,10 +759,51 @@ type DeletePayload struct {
 }
 
 // DeleteAckData is the success data for group:delete:message:ack.
-// Emitted only when every target was deleted (or idempotent replay).
+// UserIDs is never null. Empty means GMS replayed every target.
 type DeleteAckData struct {
 	GroupID          string   `json:"groupId"`
 	TargetMessageIDs []string `json:"targetMessageIds"`
+	UserIDs          []string `json:"userIds"`
+}
+
+// ToDeleteAckData maps deleted ids and the GMS roster onto the ack.
+// Nil slices become [].
+func ToDeleteAckData(groupID string, targetIDs, userIDs []string) DeleteAckData {
+	if targetIDs == nil {
+		targetIDs = []string{}
+	}
+	if userIDs == nil {
+		userIDs = []string{}
+	}
+	return DeleteAckData{
+		GroupID:          groupID,
+		TargetMessageIDs: targetIDs,
+		UserIDs:          userIDs,
+	}
+}
+
+// HideAckData is the success data for group:delete:message:me:ack.
+// Routed to every live session of the session user (including the
+// originator). DeviceID is the device that submitted the hide so
+// other devices can apply it; clients use it to recognize their own
+// request. TargetMessageIDs is never null.
+type HideAckData struct {
+	GroupID          string   `json:"groupId"`
+	TargetMessageIDs []string `json:"targetMessageIds"`
+	DeviceID         string   `json:"deviceId"`
+}
+
+// ToHideAckData maps hidden ids onto the multi-device ack.
+// Nil targetIDs become [].
+func ToHideAckData(groupID, deviceID string, targetIDs []string) HideAckData {
+	if targetIDs == nil {
+		targetIDs = []string{}
+	}
+	return HideAckData{
+		GroupID:          groupID,
+		TargetMessageIDs: targetIDs,
+		DeviceID:         deviceID,
+	}
 }
 
 // GroupMessageRef is the data payload for group:message:notfound.

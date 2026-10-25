@@ -1,8 +1,9 @@
 // Package hidegroupmessage binds the group:delete:message:me Socket.IO
 // event (delete-for-me): session user → GMS HideGroupMessages (batch of
-// 1..30) → group:delete:message:me:ack {groupId, targetMessageIds}.
-// Unknown, foreign, and control-row ids are still hidden, so there is
-// no ACCESS_DENIED or not-found reply. Originating socket only.
+// 1..30) → group:delete:message:me:ack via RouteToUser to every live
+// session of that user (including the originator), with deviceId so
+// other devices can apply the hide. Unknown, foreign, and control-row
+// ids are still hidden, so there is no ACCESS_DENIED or not-found reply.
 package hidegroupmessage
 
 import (
@@ -117,14 +118,15 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
-	ack := response.Success(event.HideGroupMessagesAck, groupmessaging.DeleteAckData{
-		GroupID:          groupID,
-		TargetMessageIDs: result.HiddenIDs,
-	})
-	if emitErr := h.dispatch.EmitLocal(ctx, socketID, ack); emitErr != nil {
-		slog.Warn("group-hide: ack emit failed",
-			"socket_id", socketID,
-			"err", emitErr)
+	// RouteToUser includes the originator; clients use deviceId to
+	// recognize their own request and apply the hide on other devices.
+	ack := response.Success(event.HideGroupMessagesAck,
+		groupmessaging.ToHideAckData(groupID, session.DeviceID, result.HiddenIDs))
+	if routeErr := h.dispatch.RouteToUser(ctx, session.UserID, ack); routeErr != nil {
+		slog.Error("group-hide: ack fanout failed (best-effort; hide is durable)",
+			"group_id", groupID,
+			"user_id", session.UserID,
+			"err", routeErr)
 	}
 	return nil
 }

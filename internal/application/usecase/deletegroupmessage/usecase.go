@@ -1,8 +1,9 @@
 // Package deletegroupmessage orchestrates the group:delete:message
 // Socket.IO write: GroupMessagingClient.DeleteGroupMessage (batch of
 // 1..30 targets) with session identity. GMS appends one DELETE control
-// row per owned body; there is no fence check, no member fan-out, and
-// no group-service call. This deletes messages, not the group.
+// row per owned body; there is no fence check and no group-service
+// call. This deletes messages, not the group. The usecase does not
+// fan out; the handler routes group:receive:message after ack.
 package deletegroupmessage
 
 import (
@@ -30,11 +31,13 @@ type Command struct {
 // Result is the use-case outcome.
 //   - AccessDenied → emit ACCESS_DENIED (nothing was written)
 //   - FailedIDs non-empty → emit group:message:notfound
-//   - else → emit group:delete:message:ack {groupId, targetMessageIds}
+//   - else → emit group:delete:message:ack; handler may fan out
 type Result struct {
 	DeletedIDs   []string
 	FailedIDs    []string
-	AccessDenied bool // NOT_MESSAGE_OWNER for any body in the batch
+	AccessDenied bool
+	UserIDs      []string
+	Items        []groupmessaging.DeleteItem // GMS order; fan-out uses Error==""
 }
 
 // Service is the canonical implementation.
@@ -76,5 +79,13 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 	if len(deleted) == 0 {
 		deleted = cmd.TargetMessageIDs
 	}
-	return Result{DeletedIDs: deleted}, nil
+	userIDs := resp.UserIDs
+	if userIDs == nil {
+		userIDs = []string{}
+	}
+	return Result{
+		DeletedIDs: deleted,
+		UserIDs:    userIDs,
+		Items:      resp.Items,
+	}, nil
 }

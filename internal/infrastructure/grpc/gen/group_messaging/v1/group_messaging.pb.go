@@ -844,8 +844,12 @@ func (x *DeleteMessageItem) GetError() string {
 }
 
 type DeleteGroupMessageResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Items         []*DeleteMessageItem   `protobuf:"bytes,5,rep,name=items,proto3" json:"items,omitempty"` // after dedup, first-seen order
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Items []*DeleteMessageItem   `protobuf:"bytes,5,rep,name=items,proto3" json:"items,omitempty"` // after dedup, first-seen order
+	// Active GMS roster when this call inserted at least one new
+	// DELETE row. Canonical sort. Empty when every ok item was a
+	// replay or an item-error. Never null.
+	UserIds       []string `protobuf:"bytes,6,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -883,6 +887,13 @@ func (*DeleteGroupMessageResponse) Descriptor() ([]byte, []int) {
 func (x *DeleteGroupMessageResponse) GetItems() []*DeleteMessageItem {
 	if x != nil {
 		return x.Items
+	}
+	return nil
+}
+
+func (x *DeleteGroupMessageResponse) GetUserIds() []string {
+	if x != nil {
+		return x.UserIds
 	}
 	return nil
 }
@@ -2167,9 +2178,10 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\n" +
 	"sent_at_ms\x18\x03 \x01(\x03R\bsentAtMs\x12\x14\n" +
 	"\x05epoch\x18\x04 \x01(\x05R\x05epoch\x12\x14\n" +
-	"\x05error\x18\x05 \x01(\tR\x05error\"\xa2\x01\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\"\xbd\x01\n" +
 	"\x1aDeleteGroupMessageResponse\x12:\n" +
-	"\x05items\x18\x05 \x03(\v2$.groupmessaging.v1.DeleteMessageItemR\x05itemsJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\n" +
+	"\x05items\x18\x05 \x03(\v2$.groupmessaging.v1.DeleteMessageItemR\x05items\x12\x19\n" +
+	"\buser_ids\x18\x06 \x03(\tR\auserIdsJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\n" +
 	"message_idR\n" +
 	"sent_at_msR\x05epochR\x11target_message_id\"\x86\x03\n" +
 	"\x17EditGroupMessageRequest\x12\x19\n" +

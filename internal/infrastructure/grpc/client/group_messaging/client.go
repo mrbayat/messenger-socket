@@ -253,7 +253,10 @@ func (c *Client) DeleteGroupMessage(ctx context.Context, req groupmessaging.Dele
 			Error:           it.GetError(),
 		})
 	}
-	return groupmessaging.DeleteResponse{Items: items}, nil
+	return groupmessaging.DeleteResponse{
+		Items:   items,
+		UserIDs: copyStrings(resp.GetUserIds()),
+	}, nil
 }
 
 // HideGroupMessages implements port.GroupMessagingClient (delete-for-me).

@@ -98,9 +98,12 @@ type DeleteItem struct {
 }
 
 // DeleteResponse is the domain output of DeleteGroupMessage.
-// Items is never nil on success (GMS order: after dedup, first seen).
+// Items is never nil on success. UserIDs is the active GMS
+// roster when this call wrote at least one new DELETE row.
+// Empty on all-replay / all-item-error. Never nil.
 type DeleteResponse struct {
-	Items []DeleteItem
+	Items   []DeleteItem
+	UserIDs []string
 }
 
 // HideRequest is the domain input for HideGroupMessages (delete-for-me).

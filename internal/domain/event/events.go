@@ -917,12 +917,13 @@ const (
 	SendGroupMessageAck = "group:send:message:ack"
 
 	// GroupReceiveMessage is the server → every live session of the
-	// GMS roster that accepted a send or edit (including the sender).
-	// Same `message` envelope as other outbound frames. Data matches
-	// one group:messages:list item plus groupId (messageType 1 body
-	// or 3 edit). Clients dedupe on messageId (the calling socket
-	// also got the send/edit ack). Offline sessions are not replayed
-	// here. Not an inbound event.
+	// GMS roster that accepted a send, edit, or all-success delete
+	// (including the sender). Same `message` envelope as other
+	// outbound frames. Data matches one group:messages:list item
+	// plus groupId (messageType 1 body, 2 delete, or 3 edit). Delete
+	// emits one frame per ok item. Clients dedupe on messageId (the
+	// calling socket also got the write ack). Offline sessions are
+	// not replayed here. Not an inbound event.
 	GroupReceiveMessage = "group:receive:message"
 
 	// GroupFenceMismatch is the server → originating-socket reply when
@@ -979,22 +980,26 @@ const (
 	// DeleteGroupMessage is the client → server append of DELETE control
 	// rows for 1..30 original group messages (targetMessageIds). No
 	// fence. Not-owner for any body → ACCESS_DENIED for the whole batch.
-	// Originating socket only; other members are not pushed.
+	// Live delivery on all-success is group:receive:message (handler
+	// RouteToUsers, one frame per item).
 	DeleteGroupMessage = "group:delete:message"
 
 	// DeleteGroupMessageAck is the server → originating-socket-only
-	// acknowledgement. Data: {"groupId","targetMessageIds"}. Emitted
-	// only when every target was deleted. A miss is
-	// group:message:notfound, not this ack.
+	// acknowledgement. Data: {"groupId","targetMessageIds","userIds"}.
+	// Emitted only when every target was deleted. userIds empty on
+	// all-replay. A miss is group:message:notfound, not this ack.
+	// Live member delivery is group:receive:message, not this ack.
 	DeleteGroupMessageAck = "group:delete:message:ack"
 
 	// HideGroupMessages is delete-for-me: persist hide rows for 1..30
-	// ids for the session user. No fence. No owner check. Originating
-	// socket only; other members and other devices are not pushed.
+	// ids for the session user. No fence. No owner check. Multi-device
+	// sync via RouteToUser (handler); other members are not pushed.
 	HideGroupMessages = "group:delete:message:me"
 
-	// HideGroupMessagesAck is the server → originating-socket-only
-	// acknowledgement. Data: {"groupId","targetMessageIds"}.
+	// HideGroupMessagesAck is the server → every live session of the
+	// session user (including the originator). Data:
+	// {"groupId","targetMessageIds","deviceId"}. deviceId is the
+	// submitting device so other devices can apply the hide.
 	HideGroupMessagesAck = "group:delete:message:me:ack"
 
 	// EditGroupMessage is the client → server append of one EDIT control

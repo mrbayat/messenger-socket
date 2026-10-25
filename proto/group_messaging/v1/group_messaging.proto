@@ -129,6 +129,10 @@ message DeleteGroupMessageResponse {
   reserved 1, 2, 3, 4;
   reserved "message_id", "sent_at_ms", "epoch", "target_message_id";
   repeated DeleteMessageItem items = 5; // after dedup, first-seen order
+  // Active GMS roster when this call inserted at least one new
+  // DELETE row. Canonical sort. Empty when every ok item was a
+  // replay or an item-error. Never null.
+  repeated string user_ids = 6;
 }
 
 message EditGroupMessageRequest {
