@@ -131,6 +131,14 @@ func (f *fakeChatStates) UnpinChatMessage(context.Context, string, string, strin
 	panic("unexpected UnpinChatMessage")
 }
 
+func (f *fakeChatStates) LockChat(context.Context, string, string) error {
+	panic("unexpected LockChat")
+}
+
+func (f *fakeChatStates) UnlockChat(context.Context, string, string) error {
+	panic("unexpected UnlockChat")
+}
+
 type fakeErrors struct{ rec *recorder }
 
 func (f fakeErrors) EmitBadRequest(context.Context, string) error {

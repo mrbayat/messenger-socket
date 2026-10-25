@@ -36,4 +36,12 @@ type ChatStateClient interface {
 	// Other pins stay. A message that was not pinned is success.
 	// receiverUserID may be empty.
 	UnpinChatMessage(ctx context.Context, chatID, messageID, senderUserID, receiverUserID string) error
+
+	// LockChat sets locked=true on that user's chat-state row only.
+	// Already locked is success.
+	LockChat(ctx context.Context, userID, chatID string) error
+
+	// UnlockChat sets locked=false on that user's chat-state row only.
+	// Not locked is success.
+	UnlockChat(ctx context.Context, userID, chatID string) error
 }

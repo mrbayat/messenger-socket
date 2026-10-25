@@ -100,7 +100,8 @@ type IdentifyAckConfig struct {
 // peer* is how far the other participant got with my messages (ticks);
 // my* is how far my own devices got with messages sent to me. An empty
 // id means that cursor has never moved. pinnedMsgIds is [] when
-// nothing is pinned (never null on the wire).
+// nothing is pinned (never null). locked is always present, including
+// false (no omitempty).
 type IdentifyAckChatState struct {
 	ChatID             string   `json:"chatId"`
 	PeerSeenMsgID      string   `json:"peerSeenMsgId"`
@@ -109,6 +110,7 @@ type IdentifyAckChatState struct {
 	MyDeliveredMsgID   string   `json:"myDeliveredMsgId"`
 	UnreadCount        int64    `json:"unreadCount"`
 	PinnedMsgIDs       []string `json:"pinnedMsgIds"`
+	Locked             bool     `json:"locked"`
 }
 
 // IdentifyAckData is the data block of the IDENTIFY_ACK envelope.
@@ -130,7 +132,7 @@ type IdentifyAckChatState struct {
 //	    messageStates: [],
 //	    chatStates: [
 //	      { chatId, peerSeenMsgId, peerDeliveredMsgId,
-//	        mySeenMsgId, myDeliveredMsgId, unreadCount, pinnedMsgIds },
+//	        mySeenMsgId, myDeliveredMsgId, unreadCount, pinnedMsgIds, locked },
 //	    ],
 //	    chatStatesNextUpdatedAfterMs: 1760000000000
 //	  }

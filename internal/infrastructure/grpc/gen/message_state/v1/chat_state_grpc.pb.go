@@ -32,6 +32,8 @@ const (
 	ChatStateService_DeleteChatState_FullMethodName  = "/messagestate.v1.ChatStateService/DeleteChatState"
 	ChatStateService_PinChatMessage_FullMethodName   = "/messagestate.v1.ChatStateService/PinChatMessage"
 	ChatStateService_UnpinChatMessage_FullMethodName = "/messagestate.v1.ChatStateService/UnpinChatMessage"
+	ChatStateService_LockChat_FullMethodName         = "/messagestate.v1.ChatStateService/LockChat"
+	ChatStateService_UnlockChat_FullMethodName       = "/messagestate.v1.ChatStateService/UnlockChat"
 )
 
 // ChatStateServiceClient is the client API for ChatStateService service.
@@ -52,9 +54,18 @@ type ChatStateServiceClient interface {
 	// PinChatMessage adds one pinned message on the sender's row and the
 	// receiver's row. Pinning a message that is already pinned is success.
 	PinChatMessage(ctx context.Context, in *PinChatMessageRequest, opts ...grpc.CallOption) (*PinChatMessageResponse, error)
-	// UnpinChatMessage removes that one message from both rows. The other
-	// pinned messages stay. A message that was not pinned is success.
+	// UnpinChatMessage removes that one message. An empty receiver_user_id
+	// updates only the sender's row. The other pinned messages stay. A
+	// message that was not pinned is success.
 	UnpinChatMessage(ctx context.Context, in *UnpinChatMessageRequest, opts ...grpc.CallOption) (*UnpinChatMessageResponse, error)
+	// LockChat sets locked to true on that user's row. The other
+	// participant is left alone. Locking a chat that is already locked
+	// is success.
+	LockChat(ctx context.Context, in *LockChatRequest, opts ...grpc.CallOption) (*LockChatResponse, error)
+	// UnlockChat sets locked to false on that user's row. The other
+	// participant is left alone. Unlocking a chat that is not locked
+	// is success.
+	UnlockChat(ctx context.Context, in *UnlockChatRequest, opts ...grpc.CallOption) (*UnlockChatResponse, error)
 }
 
 type chatStateServiceClient struct {
@@ -115,6 +126,26 @@ func (c *chatStateServiceClient) UnpinChatMessage(ctx context.Context, in *Unpin
 	return out, nil
 }
 
+func (c *chatStateServiceClient) LockChat(ctx context.Context, in *LockChatRequest, opts ...grpc.CallOption) (*LockChatResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(LockChatResponse)
+	err := c.cc.Invoke(ctx, ChatStateService_LockChat_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatStateServiceClient) UnlockChat(ctx context.Context, in *UnlockChatRequest, opts ...grpc.CallOption) (*UnlockChatResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnlockChatResponse)
+	err := c.cc.Invoke(ctx, ChatStateService_UnlockChat_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ChatStateServiceServer is the server API for ChatStateService service.
 // All implementations must embed UnimplementedChatStateServiceServer
 // for forward compatibility.
@@ -133,9 +164,18 @@ type ChatStateServiceServer interface {
 	// PinChatMessage adds one pinned message on the sender's row and the
 	// receiver's row. Pinning a message that is already pinned is success.
 	PinChatMessage(context.Context, *PinChatMessageRequest) (*PinChatMessageResponse, error)
-	// UnpinChatMessage removes that one message from both rows. The other
-	// pinned messages stay. A message that was not pinned is success.
+	// UnpinChatMessage removes that one message. An empty receiver_user_id
+	// updates only the sender's row. The other pinned messages stay. A
+	// message that was not pinned is success.
 	UnpinChatMessage(context.Context, *UnpinChatMessageRequest) (*UnpinChatMessageResponse, error)
+	// LockChat sets locked to true on that user's row. The other
+	// participant is left alone. Locking a chat that is already locked
+	// is success.
+	LockChat(context.Context, *LockChatRequest) (*LockChatResponse, error)
+	// UnlockChat sets locked to false on that user's row. The other
+	// participant is left alone. Unlocking a chat that is not locked
+	// is success.
+	UnlockChat(context.Context, *UnlockChatRequest) (*UnlockChatResponse, error)
 	mustEmbedUnimplementedChatStateServiceServer()
 }
 
@@ -160,6 +200,12 @@ func (UnimplementedChatStateServiceServer) PinChatMessage(context.Context, *PinC
 }
 func (UnimplementedChatStateServiceServer) UnpinChatMessage(context.Context, *UnpinChatMessageRequest) (*UnpinChatMessageResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UnpinChatMessage not implemented")
+}
+func (UnimplementedChatStateServiceServer) LockChat(context.Context, *LockChatRequest) (*LockChatResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method LockChat not implemented")
+}
+func (UnimplementedChatStateServiceServer) UnlockChat(context.Context, *UnlockChatRequest) (*UnlockChatResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method UnlockChat not implemented")
 }
 func (UnimplementedChatStateServiceServer) mustEmbedUnimplementedChatStateServiceServer() {}
 func (UnimplementedChatStateServiceServer) testEmbeddedByValue()                          {}
@@ -272,6 +318,42 @@ func _ChatStateService_UnpinChatMessage_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ChatStateService_LockChat_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(LockChatRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatStateServiceServer).LockChat(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatStateService_LockChat_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatStateServiceServer).LockChat(ctx, req.(*LockChatRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatStateService_UnlockChat_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnlockChatRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatStateServiceServer).UnlockChat(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatStateService_UnlockChat_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatStateServiceServer).UnlockChat(ctx, req.(*UnlockChatRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ChatStateService_ServiceDesc is the grpc.ServiceDesc for ChatStateService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -298,6 +380,14 @@ var ChatStateService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UnpinChatMessage",
 			Handler:    _ChatStateService_UnpinChatMessage_Handler,
+		},
+		{
+			MethodName: "LockChat",
+			Handler:    _ChatStateService_LockChat_Handler,
+		},
+		{
+			MethodName: "UnlockChat",
+			Handler:    _ChatStateService_UnlockChat_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

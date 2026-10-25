@@ -153,6 +153,14 @@ func (f *fakeChatStates) UnpinChatMessage(_ context.Context, chatID, messageID, 
 	return f.err
 }
 
+func (f *fakeChatStates) LockChat(context.Context, string, string) error {
+	panic("unexpected LockChat")
+}
+
+func (f *fakeChatStates) UnlockChat(context.Context, string, string) error {
+	panic("unexpected UnlockChat")
+}
+
 type stubDispatcher struct {
 	mu         sync.Mutex
 	local      []localCall

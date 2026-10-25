@@ -69,6 +69,14 @@ func (f *fakeStates) UnpinChatMessage(context.Context, string, string, string, s
 	panic("unexpected UnpinChatMessage")
 }
 
+func (f *fakeStates) LockChat(context.Context, string, string) error {
+	panic("unexpected LockChat")
+}
+
+func (f *fakeStates) UnlockChat(context.Context, string, string) error {
+	panic("unexpected UnlockChat")
+}
+
 func (f *fakeStates) GetChatState(ctx context.Context, userID, chatID string) (messagestate.ChatState, error) {
 	dl, ok := ctx.Deadline()
 	f.mu.Lock()

@@ -163,7 +163,9 @@ Roles on the wire:
         "peerDeliveredMsgId": "<uuid>",
         "mySeenMsgId": "<uuid>",
         "myDeliveredMsgId": "",
-        "unreadCount": 3
+        "unreadCount": 3,
+        "pinnedMsgIds": [],
+        "locked": false
       }
     ],
     "chatStatesNextUpdatedAfterMs": 1760000060000

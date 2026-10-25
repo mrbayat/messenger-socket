@@ -131,6 +131,14 @@ func (f *fakeChatStates) UnpinChatMessage(context.Context, string, string, strin
 	panic("unexpected UnpinChatMessage")
 }
 
+func (f *fakeChatStates) LockChat(context.Context, string, string) error {
+	panic("unexpected LockChat")
+}
+
+func (f *fakeChatStates) UnlockChat(context.Context, string, string) error {
+	panic("unexpected UnlockChat")
+}
+
 // fakeDevices implements only GetOtherUserDeviceIDs; the embedded nil
 // interface panics on any other method.
 type fakeDevices struct {

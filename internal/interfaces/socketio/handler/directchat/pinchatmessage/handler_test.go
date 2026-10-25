@@ -134,6 +134,14 @@ func (f *fakeChatStates) DeleteChatState(context.Context, string, string) error 
 func (f *fakeChatStates) UnpinChatMessage(context.Context, string, string, string, string) error {
 	panic("unexpected")
 }
+
+func (f *fakeChatStates) LockChat(context.Context, string, string) error {
+	panic("unexpected LockChat")
+}
+
+func (f *fakeChatStates) UnlockChat(context.Context, string, string) error {
+	panic("unexpected UnlockChat")
+}
 func (f *fakeChatStates) PinChatMessage(_ context.Context, chatID, messageID, senderUserID, receiverUserID string) error {
 	f.pinCalls = append(f.pinCalls, pinCall{chatID, messageID, senderUserID, receiverUserID})
 	return f.err

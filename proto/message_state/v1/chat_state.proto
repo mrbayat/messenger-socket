@@ -29,9 +29,20 @@ service ChatStateService {
   // receiver's row. Pinning a message that is already pinned is success.
   rpc PinChatMessage(PinChatMessageRequest) returns (PinChatMessageResponse);
 
-  // UnpinChatMessage removes that one message from both rows. The other
-  // pinned messages stay. A message that was not pinned is success.
+  // UnpinChatMessage removes that one message. An empty receiver_user_id
+  // updates only the sender's row. The other pinned messages stay. A
+  // message that was not pinned is success.
   rpc UnpinChatMessage(UnpinChatMessageRequest) returns (UnpinChatMessageResponse);
+
+  // LockChat sets locked to true on that user's row. The other
+  // participant is left alone. Locking a chat that is already locked
+  // is success.
+  rpc LockChat(LockChatRequest) returns (LockChatResponse);
+
+  // UnlockChat sets locked to false on that user's row. The other
+  // participant is left alone. Unlocking a chat that is not locked
+  // is success.
+  rpc UnlockChat(UnlockChatRequest) returns (UnlockChatResponse);
 }
 
 message GetChatStatesRequest {
@@ -81,6 +92,20 @@ message UnpinChatMessageRequest {
 
 message UnpinChatMessageResponse {}
 
+message LockChatRequest {
+  string user_id = 1;
+  string chat_id = 2;
+}
+
+message LockChatResponse {}
+
+message UnlockChatRequest {
+  string user_id = 1;
+  string chat_id = 2;
+}
+
+message UnlockChatResponse {}
+
 message ChatState {
   string chat_id               = 1;
   string peer_seen_msg_id      = 2;
@@ -89,4 +114,6 @@ message ChatState {
   string my_delivered_msg_id   = 5;
   int64  unread_count          = 6;
   repeated string pinned_msg_ids = 7;
+  // locked is this user's lock on the chat, not a pinned message.
+  bool locked = 8;
 }
