@@ -33,20 +33,8 @@ import (
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
-	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
-	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
-	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
-	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
-	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
-	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
-	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
-	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
-	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
-	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
-	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
-	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
-	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
+	chatfoldersynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/chatfoldersync"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
 	directmessagedeletechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeleteforeveryonesync"
@@ -58,6 +46,19 @@ import (
 	pinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatmessage"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
 	unpinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/unpinchatmessage"
+	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
+	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
+	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
+	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
+	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
+	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
+	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
+	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
+	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
+	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
+	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
+	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
+	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -133,6 +134,7 @@ func productionRegistrars() []socketiohandler.Registrar {
 		&unpinchatmessagehandler.Handler{},
 		&pinchatsynchandler.Handler{},
 		&archivechatsynchandler.Handler{},
+		&chatfoldersynchandler.Handler{},
 		&userpresenceupdatehandler.Handler{},
 		&userpresencecontactshandler.Handler{},
 		&appstatehandler.Handler{},

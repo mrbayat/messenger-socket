@@ -29,6 +29,8 @@ import (
 	callpeerconnectionqualitysvc "socket-gateway-service/internal/application/service/callpeerconnectionquality"
 	callpermissionsvc "socket-gateway-service/internal/application/service/callpermission"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
+	chatfoldersyncsvc "socket-gateway-service/internal/application/service/chatfoldersync"
+	chatfoldersyncpersistsvc "socket-gateway-service/internal/application/service/chatfoldersyncpersist"
 	chatstateacksvc "socket-gateway-service/internal/application/service/chatstateack"
 	chatstatepublishersvc "socket-gateway-service/internal/application/service/chatstatepublisher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
@@ -89,22 +91,22 @@ import (
 	chatleaveuc "socket-gateway-service/internal/application/usecase/chatleave"
 	chattypingenduc "socket-gateway-service/internal/application/usecase/chattypingend"
 	chattypingstartuc "socket-gateway-service/internal/application/usecase/chattypingstart"
-	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
+	cleargroupmessagesuc "socket-gateway-service/internal/application/usecase/cleargroupmessages"
 	deletegroupmessageuc "socket-gateway-service/internal/application/usecase/deletegroupmessage"
+	disconnectuc "socket-gateway-service/internal/application/usecase/disconnect"
+	editgroupmessageuc "socket-gateway-service/internal/application/usecase/editgroupmessage"
 	getgroupdevicesuc "socket-gateway-service/internal/application/usecase/getgroupdevices"
 	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
+	getgroupunreaduc "socket-gateway-service/internal/application/usecase/getgroupunread"
 	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
-	editgroupmessageuc "socket-gateway-service/internal/application/usecase/editgroupmessage"
-	cleargroupmessagesuc "socket-gateway-service/internal/application/usecase/cleargroupmessages"
-	markgroupreaduc "socket-gateway-service/internal/application/usecase/markgroupread"
-	getgroupunreaduc "socket-gateway-service/internal/application/usecase/getgroupunread"
 	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
+	markgroupreaduc "socket-gateway-service/internal/application/usecase/markgroupread"
 	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
 	registergroupdeviceuc "socket-gateway-service/internal/application/usecase/registergroupdevice"
-	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
+	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
 	userpresencecontactsuc "socket-gateway-service/internal/application/usecase/userpresencecontacts"
 	userpresenceupdateuc "socket-gateway-service/internal/application/usecase/userpresenceupdate"
 	"socket-gateway-service/internal/infrastructure/async"
@@ -150,20 +152,8 @@ import (
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
-	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
-	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
-	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
-	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
-	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
-	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
-	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
-	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
-	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
-	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
-	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
-	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
-	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
+	chatfoldersynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/chatfoldersync"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
 	directmessagedeletechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeleteforeveryonesync"
@@ -175,6 +165,19 @@ import (
 	pinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatmessage"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
 	unpinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/unpinchatmessage"
+	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
+	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
+	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
+	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
+	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
+	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
+	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
+	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
+	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
+	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
+	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
+	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
+	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -400,6 +403,13 @@ var handlersSet = wire.NewSet(
 	archivechatsyncpersistsvc.NewService,
 
 	archivechatsynchandler.NewHandler,
+
+	// chat:folder:sync — structural twin of ARCHIVE_CHAT_SYNC.
+	// Encrypted chat-folder snapshot to companion devices.
+	chatfoldersyncsvc.NewService,
+	chatfoldersyncpersistsvc.NewService,
+
+	chatfoldersynchandler.NewHandler,
 
 	// DIRECT_MESSAGE_DELETE_CHAT_SYNC persists through
 	// DeviceEventStore AppendBatch (directmessagedeletechatpersist, no

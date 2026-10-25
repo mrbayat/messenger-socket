@@ -629,6 +629,15 @@ const (
 	// ARCHIVE_CHAT_SYNC request. Empty payload by spec — data is
 	// {}. Mirrors PinChatSyncAck exactly.
 	ArchiveChatSyncAck = "ARCHIVE_CHAT_SYNC_ACK"
+
+	// ChatFolderSync — encrypted chat-folder snapshot to companion
+	// devices. Top-level [{deviceId, ciphertext}] (1..2). Gateway
+	// never decrypts. Persist one DeviceEventStore AppendBatch
+	// (event_type chat:folder:sync, no idempotency keys), ack {},
+	// then emit with store-assigned seqs. Originating device
+	// excluded.
+	ChatFolderSync    = "chat:folder:sync"
+	ChatFolderSyncAck = "chat:folder:sync:ack"
 )
 
 // Chat-typing events.

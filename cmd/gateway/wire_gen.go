@@ -35,6 +35,8 @@ import (
 	"socket-gateway-service/internal/application/service/callincomingpersist"
 	"socket-gateway-service/internal/application/service/callpeerconnectionquality"
 	"socket-gateway-service/internal/application/service/callpermission"
+	"socket-gateway-service/internal/application/service/chatfoldersync"
+	"socket-gateway-service/internal/application/service/chatfoldersyncpersist"
 	"socket-gateway-service/internal/application/service/chatstateack"
 	"socket-gateway-service/internal/application/service/chatstatepublisher"
 	"socket-gateway-service/internal/application/service/devicelastactivity"
@@ -82,22 +84,22 @@ import (
 	"socket-gateway-service/internal/application/usecase/chatleave"
 	"socket-gateway-service/internal/application/usecase/chattypingend"
 	"socket-gateway-service/internal/application/usecase/chattypingstart"
-	"socket-gateway-service/internal/application/usecase/disconnect"
+	cleargroupmessagesuc "socket-gateway-service/internal/application/usecase/cleargroupmessages"
 	deletegroupmessageuc "socket-gateway-service/internal/application/usecase/deletegroupmessage"
+	"socket-gateway-service/internal/application/usecase/disconnect"
+	editgroupmessageuc "socket-gateway-service/internal/application/usecase/editgroupmessage"
 	getgroupdevicesuc "socket-gateway-service/internal/application/usecase/getgroupdevices"
 	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
+	getgroupunreaduc "socket-gateway-service/internal/application/usecase/getgroupunread"
 	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
-	editgroupmessageuc "socket-gateway-service/internal/application/usecase/editgroupmessage"
-	cleargroupmessagesuc "socket-gateway-service/internal/application/usecase/cleargroupmessages"
-	markgroupreaduc "socket-gateway-service/internal/application/usecase/markgroupread"
-	getgroupunreaduc "socket-gateway-service/internal/application/usecase/getgroupunread"
 	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
+	markgroupreaduc "socket-gateway-service/internal/application/usecase/markgroupread"
 	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
 	registergroupdeviceuc "socket-gateway-service/internal/application/usecase/registergroupdevice"
-	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
+	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
 	"socket-gateway-service/internal/application/usecase/userpresencecontacts"
 	"socket-gateway-service/internal/application/usecase/userpresenceupdate"
 	"socket-gateway-service/internal/infrastructure/async"
@@ -145,20 +147,8 @@ import (
 	"socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
 	"socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	"socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
-	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
-	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
-	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
-	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
-	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
-	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
-	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
-	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
-	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
-	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
-	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
-	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
-	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	archivechatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
+	chatfoldersync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/chatfoldersync"
 	directmessageclearsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
 	directmessagedeletechatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeleteforeveryonesync"
@@ -170,6 +160,19 @@ import (
 	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatmessage"
 	pinchatsync2 "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
 	"socket-gateway-service/internal/interfaces/socketio/handler/directchat/unpinchatmessage"
+	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
+	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
+	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
+	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
+	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
+	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
+	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
+	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
+	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
+	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
+	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
+	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
+	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	appstate2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontacts2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdate2 "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -474,6 +477,9 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	archivechatsyncService := archivechatsync.NewService(eventdispatcherService)
 	archivechatsyncpersistService := archivechatsyncpersist.NewService(deviceeventstoreClient, archivechatsyncService)
 	archivechatsyncHandler := archivechatsync2.NewHandler(archivechatsyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)
+	chatfoldersyncService := chatfoldersync.NewService(eventdispatcherService)
+	chatfoldersyncpersistService := chatfoldersyncpersist.NewService(deviceeventstoreClient, chatfoldersyncService)
+	chatfoldersyncHandler := chatfoldersync2.NewHandler(chatfoldersyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)
 	presenceresolverService := presenceresolver.NewService(privacypolicyService, userpresenceService)
 	userpresenceupdateService := userpresenceupdate.NewService(presenceresolverService, routingDispatcher, socketerrorService, socketSessionStore)
 	userpresenceupdateHandler := userpresenceupdate2.NewHandler(userpresenceupdateService)
@@ -555,7 +561,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	mobileAccessVerifier := jwtinfra.NewMobileAccessVerifier(jwtConfig.MobileAccessSecret)
 	resumeAccessTokenUseCase := resumeaccesstokenuc.NewUseCase(mobileAccessVerifier, socketSessionStore)
 	resumeAccessTokenHandler := resumeaccesstokenhandler.NewHandler(resumeAccessTokenUseCase, socketerrorService)
-	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinwithwebrtcHandler, callconnectwebrtcHandler, callrestarticeHandler, callproduceHandler, callconsumeHandler, callsetpreferredlayersHandler, callgetproducersHandler, callmutetoggleHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatmessageHandler, unpinchatmessageHandler, pinchatsyncHandler, archivechatsyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, appstateHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, getgroupfenceHandler, sendgroupmessageHandler, getsenderkeysHandler, putsenderkeysHandler, registergroupdeviceHandler, getgroupdevicesHandler, deletegroupmessageHandler, hidegroupmessageHandler, editgroupmessageHandler, cleargroupmessagesHandler, markgroupreadHandler, getgroupunreadHandler, listgroupmessagesHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapsessioninfoHandler, syncdevicebootstrapgetconversionsHandler, syncdevicebootstrapcompletedHandler, identifyHandler, resumeAccessTokenHandler)
+	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinwithwebrtcHandler, callconnectwebrtcHandler, callrestarticeHandler, callproduceHandler, callconsumeHandler, callsetpreferredlayersHandler, callgetproducersHandler, callmutetoggleHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatmessageHandler, unpinchatmessageHandler, pinchatsyncHandler, archivechatsyncHandler, chatfoldersyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, appstateHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, getgroupfenceHandler, sendgroupmessageHandler, getsenderkeysHandler, putsenderkeysHandler, registergroupdeviceHandler, getgroupdevicesHandler, deletegroupmessageHandler, hidegroupmessageHandler, editgroupmessageHandler, cleargroupmessagesHandler, markgroupreadHandler, getgroupunreadHandler, listgroupmessagesHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapsessioninfoHandler, syncdevicebootstrapgetconversionsHandler, syncdevicebootstrapcompletedHandler, identifyHandler, resumeAccessTokenHandler)
 	authConfig := config.AuthCfg(configConfig)
 	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, authConfig.AccessTokenExpiryGracePeriod)
 	// HAND-EDIT (cutover step 2): Deregister replaces RoomJoiner on disconnect.

@@ -182,7 +182,7 @@ Installed per connection by `interfaces/socketio/handler/registrar.go` (`Install
 
 ### 4.3 Inbound Socket.IO events (client → server)
 
-All 58 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
+All 59 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
 
 #### Session, presence & devices
 | Event | Input | Output |
@@ -233,9 +233,9 @@ Client implementation order (one file per event): [`group-events/00-overview.md`
 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | `{ chatId, receiverId, messages[1..5]{deviceId, isSenderCompanion, ciphertext} }` | `…_ACK`; `DIRECT_MESSAGE_DELETED_FOR_EVERYONE` |
 | `DIRECT_MESSAGE_CLEAR_SYNC` | `{ chatId }`; `DeleteChatState` first, then the user's other devices; none ⇒ ACK only | `…_ACK`; `DIRECT_MESSAGE_CLEAR_SYNC` `{ chatId, deviceEventSeq }` to own devices |
 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | `{ chatId }`; `DeleteChatState` first, then the user's other devices; none ⇒ ACK only | `…_ACK`; `DIRECT_MESSAGE_CHAT_DELETED` `{ chatId, deviceEventSeq }` |
-| `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` | top-level array `[1..2]` | `…_ACK`; same event to own devices |
+| `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` / `chat:folder:sync` | top-level array `[1..2]` | `…_ACK` / `chat:folder:sync:ack`; same event to own devices |
 
-Device-event fan-out (send, edit, delete, clear, pin, archive) is persisted first via `AppendBatch` and each emitted frame carries its `deviceEventSeq` (§7.1).
+Device-event fan-out (send, edit, delete, clear, pin, archive, folder sync) is persisted first via `AppendBatch` and each emitted frame carries its `deviceEventSeq` (§7.1).
 
 #### Device bootstrap sync (new web device ← primary mobile device)
 | Event | Input | Output |

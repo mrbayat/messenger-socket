@@ -91,7 +91,7 @@ name; outbound is inside `message`.
 | `call:reconnected` | I recovered mid-call | Tell other members |
 | `sync:device:bootstrap:accepted` | Mobile accepts bootstrap | Notify web |
 | `sync:device:bootstrap:session:info` | Query session | Same-name reply |
-| `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` | Sync request | Companion fan-out (plus `deviceEventSeq`) |
+| `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` / `chat:folder:sync` | Sync request | Companion fan-out (plus `deviceEventSeq`) |
 
 ---
 
@@ -318,6 +318,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | `{ chatId }` | `…_ACK` + companion fan-out |
 | `PIN_CHAT_SYNC` | **top-level array** | `PIN_CHAT_SYNC_ACK` + fan-out |
 | `ARCHIVE_CHAT_SYNC` | **top-level array** | `ARCHIVE_CHAT_SYNC_ACK` + fan-out |
+| `chat:folder:sync` | **top-level array** | `chat:folder:sync:ack` + fan-out |
 | `sync:device:request_bootstrap` | none | `…:started` + mobile `…:requested` |
 | `sync:device:bootstrap:accepted` | `{ sessionId, targetDeviceId, chatsCount }` | `…:start_transfer` + web `…:accepted` |
 | `sync:device:bootstrap:batch` | see §9 | `…:batch:ack` (two shapes) |
@@ -611,10 +612,13 @@ devices.
 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | `{ chatId }` | `{}` | `DIRECT_MESSAGE_CHAT_DELETED` `{ chatId, deviceEventSeq }` |
 | `PIN_CHAT_SYNC` | **top-level array** | `{}` | `PIN_CHAT_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
 | `ARCHIVE_CHAT_SYNC` | **top-level array** | `{}` | `ARCHIVE_CHAT_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
+| `chat:folder:sync` | **top-level array** | `{}` | `chat:folder:sync` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
 
-The chat being pinned / archived is **inside** each ciphertext; a
-cleared or deleted chat comes as plain `chatId`. The originating
-device is excluded from fan-out.
+The chat being pinned / archived, and folder titles / chat ids for
+`chat:folder:sync`, are **inside** each ciphertext; a cleared or
+deleted chat comes as plain `chatId`. The originating device is
+excluded from fan-out. Never send title / chatId / folderId in
+plaintext on `chat:folder:sync`.
 
 `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`: the `{ chatId }` ACK is sent
 only after the server has stored the tombstones. If you get
@@ -668,6 +672,14 @@ new `deviceEventSeq`. The outbound is still `event: "ARCHIVE_CHAT_SYNC"`
 with the same three fields `{ deviceEventSeq, senderDeviceId, ciphertext }`
 — no `chatId`, no timestamp.
 
+`chat:folder:sync`: emit a 1..2 top-level array of
+`{ deviceId, ciphertext }`; ack is `chat:folder:sync:ack` with `{}`.
+Listen for `chat:folder:sync` on other devices (and in
+`DEVICE_EVENT_BATCH`); decrypt `ciphertext` locally; use
+`senderDeviceId` to ignore your own device; dedupe / last-write via
+`deviceEventSeq`. Same three wire fields as pin/archive — never send
+title / chatId in plaintext.
+
 ---
 
 ## 8. Offline replay (`DEVICE_EVENT_BATCH`)
@@ -705,6 +717,7 @@ with the same three fields `{ deviceEventSeq, senderDeviceId, ciphertext }`
 `EDIT_DIRECT_MESSAGE_SYNC`, `DIRECT_MESSAGE_DELETED_FOR_ME`,
 `DIRECT_MESSAGE_DELETED_FOR_EVERYONE`, `DIRECT_MESSAGE_CLEAR_SYNC`,
 `DIRECT_MESSAGE_CHAT_DELETED`, `PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`,
+`chat:folder:sync`,
 `SESSION_LOGOUT`, `user:sync:contacts`.
 
 `SESSION_LOGOUT` data is only `{ deviceEventSeq }`. Treat it as a
@@ -1328,7 +1341,7 @@ socket.on("rate_limit_exceeded", (body) => {
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  
 `DIRECT_MESSAGE_CLEAR_SYNC`, `DIRECT_MESSAGE_DELETE_CHAT_SYNC`,  
-`PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`,  
+`PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`, `chat:folder:sync`,  
 `sync:device:request_bootstrap`, `sync:device:bootstrap:accepted`,  
 `sync:device:bootstrap:batch`, `sync:device:bootstrap:session:info`,  
 `sync:device:bootstrap:get:conversions`, `sync:device:bootstrap:completed`,  

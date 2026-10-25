@@ -26,6 +26,7 @@ import (
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
 	callincomingpersistsvc "socket-gateway-service/internal/application/service/callincomingpersist"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
+	chatfoldersyncsvc "socket-gateway-service/internal/application/service/chatfoldersync"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
@@ -79,20 +80,8 @@ import (
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
-	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
-	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
-	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
-	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
-	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
-	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
-	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
-	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
-	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
-	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
-	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
-	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
-	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	archivechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/archivechatsync"
+	chatfoldersynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/chatfoldersync"
 	directmessageclearsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessageclearsync"
 	directmessagedeletechatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/directmessagedeleteforeveryonesync"
@@ -104,6 +93,19 @@ import (
 	pinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatmessage"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
 	unpinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/unpinchatmessage"
+	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
+	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
+	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
+	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
+	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
+	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
+	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
+	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
+	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
+	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
+	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
+	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
+	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -172,6 +174,7 @@ func provideRegistrars(
 	ucm *unpinchatmessagehandler.Handler,
 	pcs *pinchatsynchandler.Handler,
 	acs *archivechatsynchandler.Handler,
+	cfs *chatfoldersynchandler.Handler,
 	upu *userpresenceupdatehandler.Handler,
 	upc *userpresencecontactshandler.Handler,
 	aps *appstatehandler.Handler,
@@ -203,7 +206,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, pcs, acs, upu, upc, aps, dsn, gmd, gud, gmfd, ggf, gsm, gsk, psk, rgd, ggd, dgm, hgm, egm, cgm, mgr, ggu, lgm, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, pcs, acs, cfs, upu, upc, aps, dsn, gmd, gud, gmfd, ggf, gsm, gsk, psk, rgd, ggd, dgm, hgm, egm, cgm, mgr, ggu, lgm, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideMaxUnreadGroups maps group_messaging.max_unread_groups onto the
@@ -420,11 +423,12 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.UnpinChatMessage:                   mutate,
 		event.PinChatSync:                        mutate,
 		event.ArchiveChatSync:                    mutate,
+		event.ChatFolderSync:                     mutate,
 		event.RegisterGroupDevice:                mutate,
 		event.DeleteGroupMessage:                 mutate,
 		event.HideGroupMessages:                  mutate,
 		event.ClearGroupMessages:                 mutate,
-		event.MarkGroupRead:                     mutate,
+		event.MarkGroupRead:                      mutate,
 
 		// High-frequency signals (receipts / typing / presence / heartbeat).
 		event.DirectMessageDeliveredAck: signal,
@@ -436,15 +440,15 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.Heartbeat:                 signal,
 		event.AppState:                  signal, // publishes to NATS on every event
 		// Expensive reads (cache + gRPC).
-		event.GetMyDevices:     read,
-		event.GetUserDevices:   read,
-		event.GetMyFullDevices: read,
-		event.GetGroupFence:    read,
-		event.GetSenderKeys:    read,
-		event.GetGroupDevices:  read,
-		event.GetGroupUnread:   withCost(read, 3), // batch of up to 30 groups; heaviest read
+		event.GetMyDevices:      read,
+		event.GetUserDevices:    read,
+		event.GetMyFullDevices:  read,
+		event.GetGroupFence:     read,
+		event.GetSenderKeys:     read,
+		event.GetGroupDevices:   read,
+		event.GetGroupUnread:    withCost(read, 3), // batch of up to 30 groups; heaviest read
 		event.ListGroupMessages: read,
-		event.DeviceSyncNext:   withCost(room, 2), // paging read; room cadence + cost 2
+		event.DeviceSyncNext:    withCost(room, 2), // paging read; room cadence + cost 2
 
 		// Room / lifecycle.
 		event.ChatJoin:                room,
@@ -547,6 +551,7 @@ func socketLaneTable() lanes.Table {
 		event.UnpinChatMessage: lanes.ChatPin,
 		event.PinChatSync:      lanes.ChatPin,
 		event.ArchiveChatSync:  lanes.ChatPin,
+		event.ChatFolderSync:   lanes.ChatPin,
 
 		// Direct-chat receipts: delivered and seen share one lane so their
 		// relative order is kept, apart from sends and edits.
@@ -683,6 +688,7 @@ func provideWireTransformerRegistry() (*wireregistrysvc.Registry, error) {
 		directmessagedeleteformesyncsvc.WireMappings(),
 		pinchatsyncsvc.WireMappings(),
 		archivechatsyncsvc.WireMappings(),
+		chatfoldersyncsvc.WireMappings(),
 		sessionlogoutsvc.WireMappings(),
 		usersynccontactssvc.WireMappings(),
 		callincomingpersistsvc.WireMappings(),

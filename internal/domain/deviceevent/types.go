@@ -121,6 +121,10 @@ const (
 	// archivechatsync/wire.go owns the wire `event` field.
 	EventTypeChatArchived EventType = "ARCHIVE_CHAT_SYNC"
 
+	// EventTypeChatFolderSynced — companion fanout of
+	// chat:folder:sync. Same string as the wire event.
+	EventTypeChatFolderSynced EventType = "chat:folder:sync"
+
 	// EventTypeSessionLogout is the substrate-internal discriminator
 	// for SESSION_LOGOUT (auth / session-management asked this
 	// device to log out). Same string as the wire event name; the
@@ -374,6 +378,26 @@ type ChatArchivedPayload struct {
 	SenderDeviceID string `json:"senderDeviceId"`
 	Ciphertext     string `json:"ciphertext"`
 	ArchivedAt     int64  `json:"archivedAt"`
+}
+
+// ChatFolderSyncedPayload — INTERNAL per-device body for
+// EventTypeChatFolderSynced. Companion-only fanout (every recipient
+// device belongs to the same user who initiated the sync), so
+// SenderUserID is omitted — implied by routing.
+//
+// Structural twin of ChatArchivedPayload: same shape, same
+// persistence footprint. Folder titles and chat ids are encoded
+// inside Ciphertext; the gateway never decrypts.
+//
+// SyncedAt is server-side wall-clock at dispatch time. Excluded
+// from the wire payload by the transformer (the contract is three
+// fields only — deviceEventSeq + senderDeviceId + ciphertext);
+// kept on the internal payload for observability and possible
+// future use.
+type ChatFolderSyncedPayload struct {
+	SenderDeviceID string `json:"senderDeviceId"`
+	Ciphertext     string `json:"ciphertext"`
+	SyncedAt       int64  `json:"syncedAt"`
 }
 
 // SessionLogoutPayload is the INTERNAL per-device body for

@@ -21,7 +21,7 @@ Frontend implementation guide for **group chat** (numbered, one file per event):
 | § | Content |
 |---|---|
 | 4 | Conventions: frames, pipeline, standard errors, throttling, recipient terms |
-| 5 | Index of all 58 inbound (client → server) events |
+| 5 | Index of all 59 inbound (client → server) events |
 | 6 | Each inbound event: input, validation, reply, pushes, errors |
 | 7 | Every server-push event: payload, recipients, trigger |
 | 8 | Offline replay (`DEVICE_EVENT_BATCH`) |
@@ -175,7 +175,7 @@ Delivery to sockets on other gateway nodes is transparent: directed routing is d
 
 ## 5. Inbound Event Index (client → server)
 
-All 58 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
+All 59 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
 
 | # | Event | Area | Lane | Reply to caller |
 |---|---|---|---|---|
@@ -216,27 +216,28 @@ All 58 inbound events registered by the gateway, grouped by area. "Reply" is the
 | 35 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` |
 | 36 | `PIN_CHAT_SYNC` | Multi-device sync | chat | `PIN_CHAT_SYNC_ACK` |
 | 37 | `ARCHIVE_CHAT_SYNC` | Multi-device sync | chat | `ARCHIVE_CHAT_SYNC_ACK` |
-| 38 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
-| 39 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
-| 40 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
-| 41 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
-| 42 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
-| 43 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
-| 44 | `call:start` | Call | call | `call:ringing` |
-| 45 | `call:rejected` | Call | call | — |
-| 46 | `call:ringing:accepted` | Call | call | — |
-| 47 | `call:accept` | Call | call | `call:accepted` |
-| 48 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
-| 49 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
-| 50 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
-| 51 | `call:produce` | Call | call | `call:produce:ack` |
-| 52 | `call:consume` | Call | call | `call:consume:ack` |
-| 53 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
-| 54 | `call:get:producers` | Call | call | `call:get:producers:ack` |
-| 55 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
-| 56 | `call:status` | Call | call | `call:status:ack` |
-| 57 | `call:reconnected` | Call | call | — |
-| 58 | `call:leaved` | Call | call | — |
+| 38 | `chat:folder:sync` | Multi-device sync | chat | `chat:folder:sync:ack` |
+| 39 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
+| 40 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
+| 41 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
+| 42 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
+| 43 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
+| 44 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
+| 45 | `call:start` | Call | call | `call:ringing` |
+| 46 | `call:rejected` | Call | call | — |
+| 47 | `call:ringing:accepted` | Call | call | — |
+| 48 | `call:accept` | Call | call | `call:accepted` |
+| 49 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
+| 50 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
+| 51 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
+| 52 | `call:produce` | Call | call | `call:produce:ack` |
+| 53 | `call:consume` | Call | call | `call:consume:ack` |
+| 54 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
+| 55 | `call:get:producers` | Call | call | `call:get:producers:ack` |
+| 56 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
+| 57 | `call:status` | Call | call | `call:status:ack` |
+| 58 | `call:reconnected` | Call | call | — |
+| 59 | `call:leaved` | Call | call | — |
 
 Unless stated otherwise:
 - a payload that cannot be decoded or fails validation returns `BAD_REQUEST`;
@@ -848,6 +849,7 @@ All of these carry end-to-end encrypted content per target device. Each pushed c
 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | `{ chatId (required) }`. `DeleteChatState` on message-state runs first (failure ⇒ `INTERNAL_SERVER_ERROR`), then the server resolves the caller's other devices; none ⇒ ACK only, nothing stored or emitted | `…_ACK` `{}` | `DIRECT_MESSAGE_CHAT_DELETED` → own other devices |
 | `PIN_CHAT_SYNC` | top-level array `[1..2]{ deviceId, ciphertext }` | `PIN_CHAT_SYNC_ACK` `{}` | `PIN_CHAT_SYNC` → own other devices |
 | `ARCHIVE_CHAT_SYNC` | top-level array `[1..2]{ deviceId, ciphertext }` | `ARCHIVE_CHAT_SYNC_ACK` `{}` | `ARCHIVE_CHAT_SYNC` → own other devices |
+| `chat:folder:sync` | top-level array `[1..2]{ deviceId, ciphertext }` | `chat:folder:sync:ack` `{}` | `chat:folder:sync` → own other devices |
 
 ### 6.8 New-device bootstrap (web device ← primary mobile device)
 
@@ -931,6 +933,7 @@ Events marked **(persisted)** carry `deviceEventSeq` as their first `data` field
 | `DIRECT_MESSAGE_CHAT_DELETED` (persisted) | `deviceEventSeq, chatId` | Own other devices | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` |
 | `PIN_CHAT_SYNC` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `PIN_CHAT_SYNC` |
 | `ARCHIVE_CHAT_SYNC` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `ARCHIVE_CHAT_SYNC` |
+| `chat:folder:sync` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `chat:folder:sync` |
 | `DIRECT_MESSAGE_DELIVERED_CONFIRM` | `chatId, lastDeliveredMsgId` | Original sender's sessions | `DIRECT_MESSAGE_DELIVERED_ACK` (cursor advanced) |
 | `DIRECT_MESSAGE_SEEN` | `chatId, lastSeenMsgId` | Original sender's sessions | `DIRECT_MESSAGE_SEEN_ACK` (cursor advanced) |
 | `DIRECT_MESSAGE_SEEN_SYNC` | `chatId, lastSeenMsgId, deviceId` (the acking device) | All of the acking user's sessions | `DIRECT_MESSAGE_SEEN_ACK` (cursor advanced) |
@@ -1029,7 +1032,7 @@ How replay works:
   - `EDIT_DIRECT_MESSAGE`, `EDIT_DIRECT_MESSAGE_SYNC`
   - `DIRECT_MESSAGE_CLEAR_SYNC`, `DIRECT_MESSAGE_CHAT_DELETED`
   - `DIRECT_MESSAGE_DELETED_FOR_ME`, `DIRECT_MESSAGE_DELETED_FOR_EVERYONE`
-  - `PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`
+  - `PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`, `chat:folder:sync`
   - `SESSION_LOGOUT`, `user:sync:contacts`, `call:incoming:offline`
 - Page size and `hasMore` are decided by the DeviceEventStore.
 - While `hasMore` is true, send `DEVICE_SYNC_NEXT { lastDeviceEventSeq: nextSeq }`.
