@@ -14,7 +14,7 @@
   - `GetChatStates` برای `chatStates` در `IDENTIFY_ACK`، با توکن delta (شامل `pinnedMsgIds[]` و `locked`).
   - `DeleteChatState` هنگام clear/delete chat.
   - `PinChatMessage` / `UnpinChatMessage` روی port و handlerهای سوکت `directchat:pin:message` / `directchat:unpin:message` وصل‌اند (unpin هم `messageId` می‌گیرد؛ پین چندتایی است).
-  - `LockChat` روی port و handler سوکت `chat:lock` (بعد از RPC موفق، `chat:lock:ack` با `{chatId, deviceId}` از راه `RouteToUser` به دستگاه‌های خود کاربر). `UnlockChat` هنوز handler سوکت ندارد.
+  - `LockChat` / `UnlockChat` روی port و handlerهای سوکت `chat:lock` / `chat:unlock` (بعد از RPC موفق، ack با `{chatId, deviceId}` از راه `RouteToUser` به دستگاه‌های خود کاربر).
 - gateway هیچ state ِ message-state را در Redis نمی‌خواند و نمی‌نویسد. تنها کلید Redis ِ مرتبط، `dm:msgid:*` است که مال خودِ gateway است (بخش ۶).
 
 ---

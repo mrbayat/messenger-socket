@@ -32,6 +32,7 @@ import (
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingstart"
 	lockchathandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/lockchat"
+	unlockchathandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/unlockchat"
 	getmydeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmydevices"
 	getmyfulldeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getmyfulldevices"
 	getuserdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/device/getuserdevices"
@@ -134,6 +135,7 @@ func productionRegistrars() []socketiohandler.Registrar {
 		&pinchatmessagehandler.Handler{},
 		&unpinchatmessagehandler.Handler{},
 		&lockchathandler.Handler{},
+		&unlockchathandler.Handler{},
 		&pinchatsynchandler.Handler{},
 		&archivechatsynchandler.Handler{},
 		&chatfoldersynchandler.Handler{},

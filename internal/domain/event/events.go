@@ -592,6 +592,14 @@ const (
 	// deviceId is the device that performed the lock. Offline
 	// devices recover from IDENTIFY chatStates.locked.
 	LockChatAck = "chat:lock:ack"
+
+	// UnlockChat is the structural twin of LockChat — same inbound
+	// {chatId}, UnlockChat RPC, then RouteToUser UnlockChatAck.
+	UnlockChat = "chat:unlock"
+
+	// UnlockChatAck is pushed via RouteToUser after UnlockChat
+	// succeeds (includes the originator). Payload: {chatId, deviceId}.
+	UnlockChatAck = "chat:unlock:ack"
 )
 
 // Chat-pin sync events. Structural twin of the
