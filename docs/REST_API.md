@@ -349,9 +349,9 @@ Refreshes the token expiry of a mobile session without reconnecting. It bypasses
 ### 6.3b Group reads
 
 #### `group:fence`
-Member read of the group-messaging-service roster fence so the client can build the next send. Identity is the session; the gateway places session `userId` in the gRPC body. GMS requires an active member.
+Member read of the group-messaging-service roster fence so the client can build the next send. Identity is the session; inbound JSON is still `{ groupId }` only. The gateway places session `userId` **and** `deviceId` in the gRPC body. GMS requires an active member and, when `deviceId` is set, upserts that device into `group_devices` so the ack `deviceHash` includes it.
 
-- **Input:** `{ "groupId": "<UUIDv7>" }` (trimmed).
+- **Input:** `{ "groupId": "<UUIDv7>" }` (trimmed). Never send `deviceId` in the JSON.
 - **Reply:** `group:fence:ack`
   ```json
   {
@@ -362,9 +362,9 @@ Member read of the group-messaging-service roster fence so the client can build 
     "userIds": ["<uuidv7>", "..."]
   }
   ```
-  `userIds` is never `null` (empty → `[]`). `participantHash` and `deviceHash` are lowercase hex, no `0x`; both keys are always present. `deviceHash` is **not** the device list — it is a cheap invalidation digest of active device IDs.
+  `userIds` is never `null` (empty → `[]`). `participantHash` and `deviceHash` are lowercase hex, no `0x`; both keys are always present. `deviceHash` is **not** the device list — it is a cheap invalidation digest of active device IDs (including this session device after the upsert).
 - **Miss:** `group:notfound` `{ "groupId" }` with **status success**, when the group has no `group_state` (`GROUP_NOT_FOUND`) or the caller is not an active member (`NOT_GROUP_MEMBER`). Same envelope family as `call:notfound` — the two cases are indistinguishable on the wire.
-- **Errors:** undecodable / invalid `groupId` → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
+- **Errors:** undecodable / invalid `groupId` → `BAD_REQUEST`. Missing session `userId`/`deviceId` or downstream infra → `INTERNAL_SERVER_ERROR`.
 
 #### `group:send:message`
 Persist one group ciphertext into group-messaging-service. Identity is the session. **No member fan-out** on this gateway in this phase.

@@ -168,7 +168,8 @@ id پایدار پیام در UI همان `messageId` بدنه است (type 1).
    `group:receive:message`، `group:state:changed`،
    `group:notfound`، `group:fence:mismatch`، `group:message:notfound`.
 2. باز کردن گروه:
-   `group:fence` → اگر وب هستید `group:devices:register` →
+   `group:fence` (وب و موبایل را در `group_devices` می‌گذارد) →
+   اگر وب هستید `group:devices:register` (upsert صریح؛ اختیاری/تکراری) →
    اگر `deviceHash` عوض شد `group:devices:get` و برای دستگاه‌های جدید `group:keys:put` →
    `group:messages:list` صفحهٔ اول.
 3. لیست چت‌ها: `group:unread:get` برای گروه‌های روی صفحه.

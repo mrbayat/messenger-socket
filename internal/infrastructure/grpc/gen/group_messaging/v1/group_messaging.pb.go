@@ -511,8 +511,10 @@ func (x *GetSenderKeysResponse) GetKeys() []*SenderKeyRecord {
 type GetGroupFenceRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	GroupId string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
-	// Set by the peer after API-key auth (gateway session).
-	UserId        string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // caller; must be an active member
+	UserId  string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // caller; must be an active member
+	// Session device. When set, upserted into group_devices after
+	// the membership check. Empty = read-only (no write).
+	DeviceId      string `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -557,6 +559,13 @@ func (x *GetGroupFenceRequest) GetGroupId() string {
 func (x *GetGroupFenceRequest) GetUserId() string {
 	if x != nil {
 		return x.UserId
+	}
+	return ""
+}
+
+func (x *GetGroupFenceRequest) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
 	}
 	return ""
 }
@@ -2152,10 +2161,11 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\x0esender_user_id\x18\x04 \x01(\tR\fsenderUserId\x12\x12\n" +
 	"\x04skdm\x18\x05 \x01(\fR\x04skdm\"O\n" +
 	"\x15GetSenderKeysResponse\x126\n" +
-	"\x04keys\x18\x01 \x03(\v2\".groupmessaging.v1.SenderKeyRecordR\x04keys\"J\n" +
+	"\x04keys\x18\x01 \x03(\v2\".groupmessaging.v1.SenderKeyRecordR\x04keys\"g\n" +
 	"\x14GetGroupFenceRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"\x8b\x02\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
+	"\tdevice_id\x18\x03 \x01(\tR\bdeviceId\"\x8b\x02\n" +
 	"\x14PutSenderKeysRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x14\n" +
 	"\x05epoch\x18\x02 \x01(\x05R\x05epoch\x12)\n" +

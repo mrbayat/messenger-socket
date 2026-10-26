@@ -157,21 +157,25 @@ func (c *Client) GetSenderKeys(ctx context.Context, req groupmessaging.GetSender
 }
 
 // GetGroupFence implements port.GroupMessagingClient.
-// userID is the session caller; GMS requires an active member.
-func (c *Client) GetGroupFence(ctx context.Context, groupID, userID string) (groupmessaging.RosterFence, error) {
+// Membership-gated fence read; also upserts deviceID into group_devices.
+func (c *Client) GetGroupFence(ctx context.Context, groupID, userID, deviceID string) (groupmessaging.RosterFence, error) {
 	if groupID == "" {
 		return groupmessaging.RosterFence{}, errors.New("GetGroupFence: groupID is required")
 	}
 	if userID == "" {
 		return groupmessaging.RosterFence{}, errors.New("GetGroupFence: userID is required")
 	}
+	if deviceID == "" {
+		return groupmessaging.RosterFence{}, errors.New("GetGroupFence: deviceID is required")
+	}
 
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
 
 	resp, err := c.stub.GetGroupFence(ctx, &pb.GetGroupFenceRequest{
-		GroupId: groupID,
-		UserId:  userID,
+		GroupId:  groupID,
+		UserId:   userID,
+		DeviceId: deviceID,
 	})
 	if err != nil {
 		return groupmessaging.RosterFence{}, mapRPCError(err)

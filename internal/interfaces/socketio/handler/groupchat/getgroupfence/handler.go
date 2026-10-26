@@ -1,6 +1,10 @@
 // Package getgroupfence binds the group:fence Socket.IO event:
-// session identity → GMS GetGroupFence(groupId, userId) →
+// session identity → GMS GetGroupFence(groupId, userId, deviceId) →
 // group:fence:ack or enumeration-safe group:notfound.
+//
+// Fence is a member read and an upsert of this session device; the
+// ack deviceHash includes it. Inbound JSON stays { groupId } only —
+// deviceId never comes from the client payload.
 package getgroupfence
 
 import (
@@ -73,8 +77,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if !ok {
 		return nil
 	}
-	if session.UserID == "" {
-		slog.Warn("get-group-fence: malformed session (missing userId)",
+	if session.UserID == "" || session.DeviceID == "" {
+		slog.Warn("get-group-fence: malformed session (missing userId or deviceId)",
 			"socket_id", socketID)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
@@ -102,7 +106,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	groupID := payload.GroupID
-	result, err := h.uc.Execute(ctx, session.UserID, groupID)
+	result, err := h.uc.Execute(ctx, session.UserID, session.DeviceID, groupID)
 	if err != nil {
 		if errors.Is(err, port.ErrGRPCInvalidArgument) {
 			_ = h.errors.EmitBadRequest(ctx, socketID)

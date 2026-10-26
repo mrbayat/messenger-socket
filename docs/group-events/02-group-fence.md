@@ -7,8 +7,8 @@
 | | |
 |---|---|
 | جهت | شما → سرور |
-| پلتفرم | همه |
-| هویت | session (`userId` در gRPC؛ در JSON نیست) |
+| پلتفرم | همه (وب و موبایل) |
+| هویت | session (`userId` + `deviceId` در gRPC؛ در JSON نیست) |
 | Fence روی ورودی | ندارد |
 | Live به دیگران | ندارد |
 
@@ -18,6 +18,11 @@
 
 GMS را می‌خواند: `epoch`، `participantHash`، `deviceHash`، `userIds` اعضای فعال.
 لیست دستگاه برنمی‌گردد — فقط digest دستگاه‌ها.
+
+هم‌زمان دستگاه همین session را بعد از چک عضویت در `group_devices`
+upsert می‌کند؛ بنابراین `deviceHash` روی ack شما را هم شامل است.
+موبایل هنوز نباید `group:devices:register` بزند — ورود به roster
+دستگاه از همین `group:fence` کافی است.
 
 بدون این cache، send و edit و put-keys یا `BAD_REQUEST` می‌شوند یا
 `group:fence:mismatch`.
@@ -39,7 +44,7 @@ GMS را می‌خواند: `epoch`، `participantHash`، `deviceHash`، `userId
 { "groupId": "<UUIDv7>" }
 ```
 
-فقط همین. `epoch` / hash / `userId` نفرستید.
+فقط همین. `epoch` / hash / `userId` / `deviceId` نفرستید.
 
 نامعتبر → `BAD_REQUEST`.
 

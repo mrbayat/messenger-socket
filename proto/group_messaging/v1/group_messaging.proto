@@ -89,9 +89,11 @@ message GetSenderKeysResponse {
 }
 
 message GetGroupFenceRequest {
-  string group_id = 1;
-  // Set by the peer after API-key auth (gateway session).
-  string user_id  = 2; // caller; must be an active member
+  string group_id  = 1;
+  string user_id   = 2; // caller; must be an active member
+  // Session device. When set, upserted into group_devices after
+  // the membership check. Empty = read-only (no write).
+  string device_id = 3;
 }
 
 message PutSenderKeysRequest {

@@ -993,13 +993,15 @@ Blocking may also push a `user:presence:update` for the other party
 
 Call this **before** any group send so you have the current `epoch`,
 `participantHash`, and `deviceHash`. Identity is the session; send only
-`{ groupId }` (the gateway forwards session `userId` to group-messaging).
+`{ groupId }` (the gateway forwards session `userId` **and** `deviceId`
+to group-messaging; never put `deviceId` in the JSON). Fence also
+upserts this session device (web and mobile) so the ack `deviceHash`
+includes you — mobile still must **not** emit `group:devices:register`.
 
 - On `group:fence:ack`, cache `epoch` + `participantHash` + `deviceHash`
   (both hashes are 64-char lowercase hex) for the next send. `userIds`
   is never null. If `deviceHash` equals the cached value, the device set
-  did not change — do not poll a device list (that list RPC is not on
-  this gateway yet).
+  did not change — skip `group:devices:get`; if it changed, call it.
 - On `group:notfound` `{ groupId }` (`status: "success"`), do **not**
   retry the same id as if you were a member — the group is missing or
   you are not an active member. Same envelope family as `call:notfound`.

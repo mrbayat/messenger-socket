@@ -27,12 +27,14 @@ import (
 // PutSenderKeys, EditGroupMessage). GetSenderKeys misses are not
 // errors — omitted keys simply do not appear in Keys.
 //
-// GetGroupFence requires userID (session identity in the request
-// body after x-api-key auth). GMS returns FailedPrecondition
-// (GROUP_NOT_FOUND, no RosterFence detail) for a missing group_state
-// and PermissionDenied (NOT_GROUP_MEMBER) when the caller is not an
-// active member. Fence-mismatch FailedPrecondition still carries a
-// RosterFence detail and becomes FenceMismatchError (send/keys/edit).
+// GetGroupFence requires userID and deviceID (session identity in the
+// request body after x-api-key auth). GMS upserts that device into
+// group_devices after the membership check so the returned deviceHash
+// includes it. GMS returns FailedPrecondition (GROUP_NOT_FOUND, no
+// RosterFence detail) for a missing group_state and PermissionDenied
+// (NOT_GROUP_MEMBER) when the caller is not an active member.
+// Fence-mismatch FailedPrecondition still carries a RosterFence
+// detail and becomes FenceMismatchError (send/keys/edit).
 //
 // RegisterGroupDevice / GetGroupDevices share GetGroupFence's miss
 // surface (ErrGRPCFailedPrecondition / ErrGRPCPermissionDenied). They
@@ -89,7 +91,7 @@ import (
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)
-	GetGroupFence(ctx context.Context, groupID, userID string) (groupmessaging.RosterFence, error)
+	GetGroupFence(ctx context.Context, groupID, userID, deviceID string) (groupmessaging.RosterFence, error)
 	PutSenderKeys(ctx context.Context, req groupmessaging.PutSenderKeysRequest) (groupmessaging.PutSenderKeysResponse, error)
 	DeleteGroupMessage(ctx context.Context, req groupmessaging.DeleteRequest) (groupmessaging.DeleteResponse, error)
 	HideGroupMessages(ctx context.Context, req groupmessaging.HideRequest) (groupmessaging.HideResponse, error)

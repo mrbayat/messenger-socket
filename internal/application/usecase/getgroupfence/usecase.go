@@ -1,7 +1,9 @@
 // Package getgroupfence orchestrates the group:fence Socket.IO
-// read: GroupMessagingClient.GetGroupFence with session userID.
-// Membership is GMS-enforced. Enumeration-safe misses (unknown
-// group / non-member) collapse to NotFound on the wire.
+// call: GroupMessagingClient.GetGroupFence with session userID and
+// deviceID. Membership is GMS-enforced; when the caller is a member,
+// GMS also upserts this session device so the ack deviceHash includes
+// it. Enumeration-safe misses (unknown group / non-member) collapse
+// to NotFound on the wire.
 package getgroupfence
 
 import (
@@ -14,7 +16,7 @@ import (
 
 // UseCase is the interface the handler depends on.
 type UseCase interface {
-	Execute(ctx context.Context, userID, groupID string) (Result, error)
+	Execute(ctx context.Context, userID, deviceID, groupID string) (Result, error)
 }
 
 // Result is the use-case outcome. NotFound means emit group:notfound
@@ -43,8 +45,8 @@ func NewService(gms port.GroupMessagingClient) *Service {
 //   - ErrGRPCNotFound — if a peer ever returns NotFound
 //
 // InvalidArgument propagates for BAD_REQUEST; other errs → INTERNAL.
-func (s *Service) Execute(ctx context.Context, userID, groupID string) (Result, error) {
-	fence, err := s.gms.GetGroupFence(ctx, groupID, userID)
+func (s *Service) Execute(ctx context.Context, userID, deviceID, groupID string) (Result, error) {
+	fence, err := s.gms.GetGroupFence(ctx, groupID, userID, deviceID)
 	if err != nil {
 		if isFenceMiss(err) {
 			return Result{NotFound: true}, nil
