@@ -103,14 +103,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		h.emitError(ctx, socketID, codeInvalidPayload)
 		return nil
 	}
-	if len(blob) == 0 {
-		blob = []byte("[]")
-	}
+	conversations, clientState := splitBatchBlob(blob)
 
 	frame := response.Success(event.SyncDeviceBootstrapGetConversionsAck, conversionsData{
 		SessionID:     payload.SessionID,
 		BatchIndex:    *payload.BatchIndex,
-		Conversations: json.RawMessage(blob),
+		Conversations: conversations,
+		ClientState:   clientState,
 	})
 	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
 		slog.Warn("sync bootstrap:get:conversions: emit failed (best-effort)",
@@ -125,6 +124,36 @@ func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 		slog.Warn("sync bootstrap:get:conversions: error emit failed",
 			"socket_id", socketID, "code", code, "err", err)
 	}
+}
+
+// splitBatchBlob unpacks a Redis batch value into conversations (+
+// optional clientState). Legacy blobs are a bare conversations array;
+// newer blobs with clientState are {conversations, clientState}.
+func splitBatchBlob(blob []byte) (conversations, clientState json.RawMessage) {
+	if len(blob) == 0 {
+		return json.RawMessage("[]"), nil
+	}
+	trim := blob
+	for len(trim) > 0 && (trim[0] == ' ' || trim[0] == '\t' || trim[0] == '\n' || trim[0] == '\r') {
+		trim = trim[1:]
+	}
+	if len(trim) == 0 {
+		return json.RawMessage("[]"), nil
+	}
+	if trim[0] == '[' {
+		return json.RawMessage(blob), nil
+	}
+	var wrap struct {
+		Conversations json.RawMessage `json:"conversations"`
+		ClientState   json.RawMessage `json:"clientState"`
+	}
+	if err := json.Unmarshal(blob, &wrap); err != nil || len(wrap.Conversations) == 0 {
+		return json.RawMessage("[]"), nil
+	}
+	if len(wrap.ClientState) == 0 || string(wrap.ClientState) == "null" {
+		return wrap.Conversations, nil
+	}
+	return wrap.Conversations, wrap.ClientState
 }
 
 func decode(args []any) (getConversionsPayload, bool) {

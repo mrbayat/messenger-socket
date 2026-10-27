@@ -12,11 +12,13 @@ type getConversionsPayload struct {
 }
 
 // conversionsData is the data block of the success response that relays
-// the stored conversations blob for one batch.
+// the stored batch blob. Conversations is always present (array).
+// ClientState is included only when the mobile uploaded it on batch 1.
 type conversionsData struct {
 	SessionID     string          `json:"sessionId"`
 	BatchIndex    int             `json:"batchIndex"`
 	Conversations json.RawMessage `json:"conversations"`
+	ClientState   json.RawMessage `json:"clientState,omitempty"`
 }
 
 // syncErrorData is the data block of a sync:error frame.

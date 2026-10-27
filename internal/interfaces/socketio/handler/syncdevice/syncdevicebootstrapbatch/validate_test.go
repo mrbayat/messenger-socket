@@ -79,6 +79,23 @@ func TestUnit_EmptyConversations_ReturnNil(t *testing.T) {
 	assert.NoError(t, p.validate())
 }
 
+func TestUnit_ClientState_OptionalOnBatch1_ReturnNil(t *testing.T) {
+	p := validPayload()
+	p.BatchIndex = batchIndex(1)
+	p.ClientState = &clientState{Folders: "YWJj"}
+	assert.NoError(t, p.validate())
+
+	p = validPayload()
+	p.BatchIndex = batchIndex(1)
+	p.ClientState = &clientState{LockState: "YWJj"}
+	assert.NoError(t, p.validate())
+
+	p = validPayload()
+	p.BatchIndex = batchIndex(1)
+	p.ClientState = &clientState{Folders: "YWJj", LockState: "YWJj"}
+	assert.NoError(t, p.validate())
+}
+
 func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 
 	replyTo := "not-uuid"
@@ -203,6 +220,38 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 				p.Conversations[0].Messages[0].Timestamp = nil
 			},
 			contains: []string{"conversations[0].messages[0].timestamp: required"},
+		},
+		{
+			name: "client_state_not_on_batch_1",
+			mutate: func(p *batchPayload) {
+				p.BatchIndex = batchIndex(2)
+				p.ClientState = &clientState{Folders: "YWJj"}
+			},
+			contains: []string{"clientState: only allowed on batchIndex 1"},
+		},
+		{
+			name: "client_state_empty",
+			mutate: func(p *batchPayload) {
+				p.BatchIndex = batchIndex(1)
+				p.ClientState = &clientState{}
+			},
+			contains: []string{"clientState: at least one of folders or lockState is required"},
+		},
+		{
+			name: "client_state_invalid_folders",
+			mutate: func(p *batchPayload) {
+				p.BatchIndex = batchIndex(1)
+				p.ClientState = &clientState{Folders: "not-base64!!!"}
+			},
+			contains: []string{"clientState.folders: invalid-base64"},
+		},
+		{
+			name: "client_state_invalid_lock_state",
+			mutate: func(p *batchPayload) {
+				p.BatchIndex = batchIndex(1)
+				p.ClientState = &clientState{LockState: "@@@"}
+			},
+			contains: []string{"clientState.lockState: invalid-base64"},
 		},
 	}
 

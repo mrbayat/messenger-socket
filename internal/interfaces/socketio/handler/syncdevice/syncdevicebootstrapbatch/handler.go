@@ -119,15 +119,16 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if payload.Conversations == nil {
 		payload.Conversations = []conversation{}
 	}
-	// Serialize the conversations once for persistence (opaque blob).
-	convBlob, err := json.Marshal(payload.Conversations)
+	// Persist conversations alone (legacy array blob) unless clientState
+	// is set — then wrap so get:conversions can return both.
+	blob, err := marshalBatchBlob(payload.Conversations, payload.ClientState)
 	if err != nil {
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
-		return fmt.Errorf("sync bootstrap:batch: marshal conversations: %w", err)
+		return fmt.Errorf("sync bootstrap:batch: marshal batch: %w", err)
 	}
 	sess, outcome, err := h.bootstrap.AppendBatch(
 		ctx, payload.SessionID, payload.TargetDeviceID, session.DeviceID,
-		*payload.BatchIndex, len(payload.Conversations), convBlob)
+		*payload.BatchIndex, len(payload.Conversations), blob)
 	if err != nil {
 		// Infrastructure failure → INTERNAL_SERVER_ERROR via WithErrorRecovery.
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
@@ -198,6 +199,19 @@ func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 		slog.Warn("sync bootstrap:batch: error emit failed",
 			"socket_id", socketID, "code", code, "err", err)
 	}
+}
+
+// marshalBatchBlob encodes the Redis batch value. Without clientState the
+// blob is the conversations array (unchanged wire for get:conversions).
+// With clientState it is {conversations, clientState}.
+func marshalBatchBlob(conversations []conversation, state *clientState) ([]byte, error) {
+	if state == nil {
+		return json.Marshal(conversations)
+	}
+	return json.Marshal(persistedBatchBlob{
+		Conversations: conversations,
+		ClientState:   state,
+	})
 }
 
 // decode pulls args[0] and unmarshals it into the payload. Empty args is a

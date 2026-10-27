@@ -23,8 +23,28 @@ func (p batchPayload) validate() error {
 	} else if *p.BatchIndex < 0 {
 		errs = append(errs, errors.New("batchIndex: must be non-negative"))
 	}
+	if p.ClientState != nil {
+		if p.BatchIndex == nil || *p.BatchIndex != 1 {
+			errs = append(errs, errors.New("clientState: only allowed on batchIndex 1"))
+		}
+		errs = append(errs, p.ClientState.validate("clientState"))
+	}
 	for i, c := range p.Conversations {
 		errs = append(errs, c.validate(fmt.Sprintf("conversations[%d]", i)))
+	}
+	return errors.Join(errs...)
+}
+
+func (s clientState) validate(prefix string) error {
+	if s.Folders == "" && s.LockState == "" {
+		return fmt.Errorf("%s: at least one of folders or lockState is required", prefix)
+	}
+	var errs []error
+	if s.Folders != "" {
+		errs = append(errs, validate.Field(prefix+".folders", domainciphertext.Validate(s.Folders)))
+	}
+	if s.LockState != "" {
+		errs = append(errs, validate.Field(prefix+".lockState", domainciphertext.Validate(s.LockState)))
 	}
 	return errors.Join(errs...)
 }

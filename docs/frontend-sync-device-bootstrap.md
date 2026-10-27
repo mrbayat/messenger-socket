@@ -412,12 +412,16 @@ it as a hard deadline.
   "sessionId": "…",
   "targetDeviceId": "<web device id>",
   "batchIndex": 1,
+  "clientState": {
+    "folders": "optional standard-base64 ciphertext",
+    "lockState": "optional standard-base64 ciphertext"
+  },
   "conversations": [
     {
       "conversationId": "…",
       "receiverUserId": "…",
       "receiverDisplayName": "optional",
-      "folder": "optional standard-base64 ciphertext",
+      "folder": "optional (which folder this chat belongs to)",
       "receiverUnreadMessage": 0,
       "messages": [
         {
@@ -436,6 +440,21 @@ it as a hard deadline.
   ]
 }
 ```
+
+### `clientState` (optional, **batchIndex 1 only**)
+
+Encrypted user-level state for the new web device (folder catalog,
+lock password, …). Omit entirely on later batches.
+
+| Field | Rules |
+| --- | --- |
+| `clientState` | Optional object. **Only on `batchIndex == 1`**. If set, at least one of `folders` / `lockState` must be non-empty |
+| `folders` | Optional. If present, standard base64 ciphertext (same rules as message `ciphertext`) |
+| `lockState` | Optional. If present, standard base64 ciphertext |
+
+Gateway never decrypts. Stored with the batch; web reads it from
+`get:conversions:ack` for batch 1. More keys may be added later inside
+the same object.
 
 ### Conversation rules
 
@@ -559,7 +578,11 @@ and be **`in_progress`**. Missing batch blob → `INVALID_PAYLOAD`.
   "data": {
     "sessionId": "…",
     "batchIndex": 1,
-    "conversations": []
+    "conversations": [],
+    "clientState": {
+      "folders": "…",
+      "lockState": "…"
+    }
   }
 }
 ```
@@ -568,7 +591,8 @@ and be **`in_progress`**. Missing batch blob → `INVALID_PAYLOAD`.
 optional `receiverDisplayName` / `folder` / `messageStatus` /
 `replyToMessageId` when they were sent). Empty batch → `[]`.
 
-Decrypt / persist locally. Ciphertext stays opaque.
+`clientState` is present only when mobile sent it on **batch 1**;
+omitted otherwise. Decrypt / persist locally. Ciphertext stays opaque.
 
 ---
 
@@ -807,9 +831,30 @@ type BatchConversation = {
   conversationId: string;
   receiverUserId: string;
   receiverDisplayName?: string;
-  folder?: string; // optional standard-base64 ciphertext
+  folder?: string; // which folder this chat belongs to
   receiverUnreadMessage: number;
   messages: BatchMessage[];
+};
+
+/** Optional on batchIndex 1 only; ≥1 of folders/lockState required. */
+type ClientState = {
+  folders?: string; // standard-base64 ciphertext
+  lockState?: string; // standard-base64 ciphertext
+};
+
+type BootstrapBatch = {
+  sessionId: string;
+  targetDeviceId: string;
+  batchIndex: number;
+  clientState?: ClientState;
+  conversations: BatchConversation[];
+};
+
+type GetConversionsAck = {
+  sessionId: string;
+  batchIndex: number;
+  conversations: BatchConversation[];
+  clientState?: ClientState;
 };
 ```
 
