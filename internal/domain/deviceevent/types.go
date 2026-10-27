@@ -125,6 +125,11 @@ const (
 	// chat:folder:sync. Same string as the wire event.
 	EventTypeChatFolderSynced EventType = "chat:folder:sync"
 
+	// EventTypeChatLockStateSynced — companion fanout of
+	// chat:lock:state. Wire event is chat:lock:state:sync
+	// (distinct from the inbound chat:lock:state name).
+	EventTypeChatLockStateSynced EventType = "chat:lock:state:sync"
+
 	// EventTypeSessionLogout is the substrate-internal discriminator
 	// for SESSION_LOGOUT (auth / session-management asked this
 	// device to log out). Same string as the wire event name; the
@@ -395,6 +400,20 @@ type ChatArchivedPayload struct {
 // kept on the internal payload for observability and possible
 // future use.
 type ChatFolderSyncedPayload struct {
+	SenderDeviceID string `json:"senderDeviceId"`
+	Ciphertext     string `json:"ciphertext"`
+	SyncedAt       int64  `json:"syncedAt"`
+}
+
+// ChatLockStateSyncedPayload — INTERNAL per-device body for
+// EventTypeChatLockStateSynced. Companion-only fanout (every
+// recipient device belongs to the same user who initiated the
+// sync), so SenderUserID is omitted — implied by routing.
+//
+// Structural twin of ChatFolderSyncedPayload. Lock-state content
+// is encoded inside Ciphertext; the gateway never decrypts.
+// SyncedAt is kept internal; the wire transformer drops it.
+type ChatLockStateSyncedPayload struct {
 	SenderDeviceID string `json:"senderDeviceId"`
 	Ciphertext     string `json:"ciphertext"`
 	SyncedAt       int64  `json:"syncedAt"`

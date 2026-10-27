@@ -21,7 +21,7 @@ Frontend implementation guide for **group chat** (numbered, one file per event):
 | § | Content |
 |---|---|
 | 4 | Conventions: frames, pipeline, standard errors, throttling, recipient terms |
-| 5 | Index of all 61 inbound (client → server) events |
+| 5 | Index of all 62 inbound (client → server) events |
 | 6 | Each inbound event: input, validation, reply, pushes, errors |
 | 7 | Every server-push event: payload, recipients, trigger |
 | 8 | Offline replay (`DEVICE_EVENT_BATCH`) |
@@ -145,7 +145,7 @@ They are sent on `"message"` with `status: "error"` and `data: { code, message }
 | `event` / `data.code` | `data.message` | When |
 |---|---|---|
 | `BAD_REQUEST` | `The request was invalid.` | Undecodable or invalid payload |
-| `ACCESS_DENIED` | `You do not have permission to perform this action.` | `auth:access-token:resume` failure; `GET_MY_FULL_DEVICES` by a non-mobile role; `group:devices:register` by a mobile role; `group:delete:message` when any message in the batch was not sent by the session user (nothing is deleted); `group:edit:message` when the session user did not send the original body |
+| `ACCESS_DENIED` | `You do not have permission to perform this action.` | `auth:access-token:resume` failure; `GET_MY_FULL_DEVICES` by a non-mobile role; `chat:lock:state` by a non-mobile role; `group:devices:register` by a mobile role; `group:delete:message` when any message in the batch was not sent by the session user (nothing is deleted); `group:edit:message` when the session user did not send the original body |
 | `NOT_FOUND` | `The requested event is not registered.` | Unknown inbound event name |
 | `INTERNAL_SERVER_ERROR` | `An unexpected error occurred.` | Infrastructure failure or panic |
 | `auth:access-token:expired` (code `ACCESS_TOKEN_EXPIRED`) | `Your access token has expired.` | Per-event auth guard (§4.2) |
@@ -175,7 +175,7 @@ Delivery to sockets on other gateway nodes is transparent: directed routing is d
 
 ## 5. Inbound Event Index (client → server)
 
-All 61 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
+All 62 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
 
 | # | Event | Area | Lane | Reply to caller |
 |---|---|---|---|---|
@@ -217,29 +217,30 @@ All 61 inbound events registered by the gateway, grouped by area. "Reply" is the
 | 36 | `PIN_CHAT_SYNC` | Multi-device sync | chat | `PIN_CHAT_SYNC_ACK` |
 | 37 | `ARCHIVE_CHAT_SYNC` | Multi-device sync | chat | `ARCHIVE_CHAT_SYNC_ACK` |
 | 38 | `chat:folder:sync` | Multi-device sync | chat | `chat:folder:sync:ack` |
-| 39 | `chat:lock` | Chat lock | chat | `chat:lock:ack` (RouteToUser) |
-| 40 | `chat:unlock` | Chat lock | chat | `chat:unlock:ack` (RouteToUser) |
-| 41 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
-| 42 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
-| 43 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
-| 44 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
-| 45 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
-| 46 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
-| 47 | `call:start` | Call | call | `call:ringing` |
-| 48 | `call:rejected` | Call | call | — |
-| 49 | `call:ringing:accepted` | Call | call | — |
-| 50 | `call:accept` | Call | call | `call:accepted` |
-| 51 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
-| 52 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
-| 53 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
-| 54 | `call:produce` | Call | call | `call:produce:ack` |
-| 55 | `call:consume` | Call | call | `call:consume:ack` |
-| 56 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
-| 57 | `call:get:producers` | Call | call | `call:get:producers:ack` |
-| 58 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
-| 59 | `call:status` | Call | call | `call:status:ack` |
-| 60 | `call:reconnected` | Call | call | — |
-| 61 | `call:leaved` | Call | call | — |
+| 39 | `chat:lock:state` | Multi-device sync | chat | `chat:lock:state:ack` (mobile only) |
+| 40 | `chat:lock` | Chat lock | chat | `chat:lock:ack` (RouteToUser) |
+| 41 | `chat:unlock` | Chat lock | chat | `chat:unlock:ack` (RouteToUser) |
+| 42 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
+| 43 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
+| 44 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
+| 45 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
+| 46 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
+| 47 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
+| 48 | `call:start` | Call | call | `call:ringing` |
+| 49 | `call:rejected` | Call | call | — |
+| 50 | `call:ringing:accepted` | Call | call | — |
+| 51 | `call:accept` | Call | call | `call:accepted` |
+| 52 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
+| 53 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
+| 54 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
+| 55 | `call:produce` | Call | call | `call:produce:ack` |
+| 56 | `call:consume` | Call | call | `call:consume:ack` |
+| 57 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
+| 58 | `call:get:producers` | Call | call | `call:get:producers:ack` |
+| 59 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
+| 60 | `call:status` | Call | call | `call:status:ack` |
+| 61 | `call:reconnected` | Call | call | — |
+| 62 | `call:leaved` | Call | call | — |
 
 Unless stated otherwise:
 - a payload that cannot be decoded or fails validation returns `BAD_REQUEST`;
@@ -852,6 +853,7 @@ All of these carry end-to-end encrypted content per target device. Each pushed c
 | `PIN_CHAT_SYNC` | top-level array `[1..2]{ deviceId, ciphertext }` | `PIN_CHAT_SYNC_ACK` `{}` | `PIN_CHAT_SYNC` → own other devices |
 | `ARCHIVE_CHAT_SYNC` | top-level array `[1..2]{ deviceId, ciphertext }` | `ARCHIVE_CHAT_SYNC_ACK` `{}` | `ARCHIVE_CHAT_SYNC` → own other devices |
 | `chat:folder:sync` | top-level array `[1..2]{ deviceId, ciphertext }` | `chat:folder:sync:ack` `{}` | `chat:folder:sync` → own other devices |
+| `chat:lock:state` | top-level array `[1..2]{ deviceId, ciphertext }` (**mobile only**; web → `ACCESS_DENIED`) | `chat:lock:state:ack` `{}` | `chat:lock:state:sync` → own other devices |
 
 ### 6.8 New-device bootstrap (web device ← primary mobile device)
 
@@ -936,6 +938,7 @@ Events marked **(persisted)** carry `deviceEventSeq` as their first `data` field
 | `PIN_CHAT_SYNC` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `PIN_CHAT_SYNC` |
 | `ARCHIVE_CHAT_SYNC` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `ARCHIVE_CHAT_SYNC` |
 | `chat:folder:sync` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `chat:folder:sync` |
+| `chat:lock:state:sync` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `chat:lock:state` |
 | `DIRECT_MESSAGE_DELIVERED_CONFIRM` | `chatId, lastDeliveredMsgId` | Original sender's sessions | `DIRECT_MESSAGE_DELIVERED_ACK` (cursor advanced) |
 | `DIRECT_MESSAGE_SEEN` | `chatId, lastSeenMsgId` | Original sender's sessions | `DIRECT_MESSAGE_SEEN_ACK` (cursor advanced) |
 | `DIRECT_MESSAGE_SEEN_SYNC` | `chatId, lastSeenMsgId, deviceId` (the acking device) | All of the acking user's sessions | `DIRECT_MESSAGE_SEEN_ACK` (cursor advanced) |
@@ -1034,7 +1037,7 @@ How replay works:
   - `EDIT_DIRECT_MESSAGE`, `EDIT_DIRECT_MESSAGE_SYNC`
   - `DIRECT_MESSAGE_CLEAR_SYNC`, `DIRECT_MESSAGE_CHAT_DELETED`
   - `DIRECT_MESSAGE_DELETED_FOR_ME`, `DIRECT_MESSAGE_DELETED_FOR_EVERYONE`
-  - `PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`, `chat:folder:sync`
+  - `PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`, `chat:folder:sync`, `chat:lock:state:sync`
   - `SESSION_LOGOUT`, `user:sync:contacts`, `call:incoming:offline`
 - Page size and `hasMore` are decided by the DeviceEventStore.
 - While `hasMore` is true, send `DEVICE_SYNC_NEXT { lastDeviceEventSeq: nextSeq }`.

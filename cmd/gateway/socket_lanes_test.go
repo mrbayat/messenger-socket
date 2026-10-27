@@ -54,6 +54,7 @@ func TestSocketLanes_Assignments(t *testing.T) {
 	assert.Equal(t, lanes.ChatPin, table.LaneFor(event.PinChatSync))
 	assert.Equal(t, lanes.ChatPin, table.LaneFor(event.ArchiveChatSync))
 	assert.Equal(t, lanes.ChatPin, table.LaneFor(event.ChatFolderSync))
+	assert.Equal(t, lanes.ChatPin, table.LaneFor(event.ChatLockState))
 	assert.Equal(t, lanes.Presence, table.LaneFor(event.AppState))
 	assert.Equal(t, lanes.Presence, table.LaneFor(event.ChatTypingStart))
 	assert.Equal(t, lanes.Call, table.LaneFor(event.CallStart))

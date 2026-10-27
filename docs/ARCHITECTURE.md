@@ -152,7 +152,7 @@ The only HTTP routes are `GET /health` and the Socket.IO endpoint (see [`REST_AP
 | Event | When |
 |---|---|
 | `BAD_REQUEST` | Invalid payload (per handler) |
-| `ACCESS_DENIED` | `auth:access-token:resume` failure, `GET_MY_FULL_DEVICES` from a non-mobile role |
+| `ACCESS_DENIED` | `auth:access-token:resume` failure, `GET_MY_FULL_DEVICES` / `chat:lock:state` from a non-mobile role |
 | `NOT_FOUND` | Inbound event name not registered |
 | `INTERNAL_SERVER_ERROR` | Handler / middleware panic or infrastructure failure |
 | `auth:access-token:expired` (`code: ACCESS_TOKEN_EXPIRED`) | Per-event auth guard found an expired access token |
@@ -182,7 +182,7 @@ Installed per connection by `interfaces/socketio/handler/registrar.go` (`Install
 
 ### 4.3 Inbound Socket.IO events (client → server)
 
-All 61 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
+All 62 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
 
 #### Session, presence & devices
 | Event | Input | Output |
@@ -234,9 +234,10 @@ Client implementation order (one file per event): [`group-events/00-overview.md`
 | `DIRECT_MESSAGE_CLEAR_SYNC` | `{ chatId }`; `DeleteChatState` first, then the user's other devices; none ⇒ ACK only | `…_ACK`; `DIRECT_MESSAGE_CLEAR_SYNC` `{ chatId, deviceEventSeq }` to own devices |
 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | `{ chatId }`; `DeleteChatState` first, then the user's other devices; none ⇒ ACK only | `…_ACK`; `DIRECT_MESSAGE_CHAT_DELETED` `{ chatId, deviceEventSeq }` |
 | `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` / `chat:folder:sync` | top-level array `[1..2]` | `…_ACK` / `chat:folder:sync:ack`; same event to own devices |
+| `chat:lock:state` | top-level array `[1..2]` (**mobile only**) | `chat:lock:state:ack` `{}`; `chat:lock:state:sync` `{ deviceEventSeq, senderDeviceId, ciphertext }` to own other devices |
 | `chat:lock` / `chat:unlock` | `{ chatId }` | `chat:lock:ack` / `chat:unlock:ack` `{ chatId, deviceId }` via RouteToUser to own sessions |
 
-Device-event fan-out (send, edit, delete, clear, pin, archive, folder sync) is persisted first via `AppendBatch` and each emitted frame carries its `deviceEventSeq` (§7.1).
+Device-event fan-out (send, edit, delete, clear, pin, archive, folder sync, lock-state sync) is persisted first via `AppendBatch` and each emitted frame carries its `deviceEventSeq` (§7.1).
 
 #### Device bootstrap sync (new web device ← primary mobile device)
 | Event | Input | Output |

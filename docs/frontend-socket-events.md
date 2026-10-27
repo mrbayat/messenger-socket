@@ -15,6 +15,7 @@ Deeper extracts (same wire, more detail):
 
 - Groups (implementation order, one file per event): [`group-events/00-overview.md`](./group-events/00-overview.md)
 - Groups (management Kafka payloads): [`frontend-group-state-changed.md`](./frontend-group-state-changed.md)
+- Chat lock / unlock: [`frontend-chat-lock.md`](./frontend-chat-lock.md)
 - Device bootstrap (`sync:device:*`): [`frontend-sync-device-bootstrap.md`](./frontend-sync-device-bootstrap.md)
 - Call media path: [`frontend-call-join-with-webrtc-mute-toggle.md`](./frontend-call-join-with-webrtc-mute-toggle.md)
 - ICE restart: [`frontend-call-restart-ice.md`](./frontend-call-restart-ice.md)
@@ -91,7 +92,7 @@ name; outbound is inside `message`.
 | `call:reconnected` | I recovered mid-call | Tell other members |
 | `sync:device:bootstrap:accepted` | Mobile accepts bootstrap | Notify web |
 | `sync:device:bootstrap:session:info` | Query session | Same-name reply |
-| `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` / `chat:folder:sync` | Sync request | Companion fan-out (plus `deviceEventSeq`) |
+| `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` / `chat:folder:sync` / `chat:lock:state` | Sync request | Companion fan-out (plus `deviceEventSeq`) |
 
 ---
 
@@ -321,6 +322,7 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `PIN_CHAT_SYNC` | **top-level array** | `PIN_CHAT_SYNC_ACK` + fan-out |
 | `ARCHIVE_CHAT_SYNC` | **top-level array** | `ARCHIVE_CHAT_SYNC_ACK` + fan-out |
 | `chat:folder:sync` | **top-level array** | `chat:folder:sync:ack` + fan-out |
+| `chat:lock:state` | **top-level array** (mobile only; max 2) | `chat:lock:state:ack` `{}` + `chat:lock:state:sync` fan-out |
 | `chat:lock` | `{ chatId }` | `chat:lock:ack` `{ chatId, deviceId }` to own sessions |
 | `chat:unlock` | `{ chatId }` | `chat:unlock:ack` `{ chatId, deviceId }` to own sessions |
 | `sync:device:request_bootstrap` | none | `…:started` + mobile `…:requested` |
@@ -617,6 +619,7 @@ devices.
 | `PIN_CHAT_SYNC` | **top-level array** | `{}` | `PIN_CHAT_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
 | `ARCHIVE_CHAT_SYNC` | **top-level array** | `{}` | `ARCHIVE_CHAT_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
 | `chat:folder:sync` | **top-level array** | `{}` | `chat:folder:sync` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
+| `chat:lock:state` (**mobile only**) | **top-level array** `[1..2]` | `{}` (`chat:lock:state:ack`) | `chat:lock:state:sync` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
 
 The chat being pinned / archived, and folder titles / chat ids for
 `chat:folder:sync`, are **inside** each ciphertext; a cleared or
@@ -684,6 +687,12 @@ Listen for `chat:folder:sync` on other devices (and in
 `deviceEventSeq`. Same three wire fields as pin/archive — never send
 title / chatId in plaintext.
 
+`chat:lock:state` (**mobile only** — web gets `ACCESS_DENIED`): same
+1..2 top-level array shape as folder. Ack is `chat:lock:state:ack`
+`{}`. Companions receive **`chat:lock:state:sync`** (not the inbound
+name) with `{ deviceEventSeq, senderDeviceId, ciphertext }` — also in
+`DEVICE_EVENT_BATCH`. See [`frontend-chat-lock.md`](./frontend-chat-lock.md).
+
 ---
 
 ## 8. Offline replay (`DEVICE_EVENT_BATCH`)
@@ -721,7 +730,7 @@ title / chatId in plaintext.
 `EDIT_DIRECT_MESSAGE_SYNC`, `DIRECT_MESSAGE_DELETED_FOR_ME`,
 `DIRECT_MESSAGE_DELETED_FOR_EVERYONE`, `DIRECT_MESSAGE_CLEAR_SYNC`,
 `DIRECT_MESSAGE_CHAT_DELETED`, `PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`,
-`chat:folder:sync`,
+`chat:folder:sync`, `chat:lock:state:sync`,
 `SESSION_LOGOUT`, `user:sync:contacts`.
 
 `SESSION_LOGOUT` data is only `{ deviceEventSeq }`. Treat it as a
@@ -1347,7 +1356,8 @@ socket.on("rate_limit_exceeded", (body) => {
 `DIRECT_MESSAGE_DELIVERED_ACK`, `DIRECT_MESSAGE_SEEN_ACK`,  
 `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC`, `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`,  
 `DIRECT_MESSAGE_CLEAR_SYNC`, `DIRECT_MESSAGE_DELETE_CHAT_SYNC`,  
-`PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`, `chat:folder:sync`, `chat:lock`, `chat:unlock`,  
+`PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`, `chat:folder:sync`, `chat:lock:state`,
+`chat:lock`, `chat:unlock`,  
 `sync:device:request_bootstrap`, `sync:device:bootstrap:accepted`,  
 `sync:device:bootstrap:batch`, `sync:device:bootstrap:session:info`,  
 `sync:device:bootstrap:get:conversions`, `sync:device:bootstrap:completed`,  

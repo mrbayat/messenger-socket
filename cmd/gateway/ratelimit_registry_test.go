@@ -29,6 +29,7 @@ import (
 	chatfoldersynchandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatfoldersync"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatjoin"
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatleave"
+	chatlockstatesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatlockstatesync"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingstart"
 	lockchathandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/lockchat"
@@ -139,6 +140,7 @@ func productionRegistrars() []socketiohandler.Registrar {
 		&pinchatsynchandler.Handler{},
 		&archivechatsynchandler.Handler{},
 		&chatfoldersynchandler.Handler{},
+		&chatlockstatesynchandler.Handler{},
 		&userpresenceupdatehandler.Handler{},
 		&userpresencecontactshandler.Handler{},
 		&appstatehandler.Handler{},

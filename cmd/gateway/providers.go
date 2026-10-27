@@ -27,6 +27,7 @@ import (
 	callincomingpersistsvc "socket-gateway-service/internal/application/service/callincomingpersist"
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	chatfoldersyncsvc "socket-gateway-service/internal/application/service/chatfoldersync"
+	chatlockstatesyncsvc "socket-gateway-service/internal/application/service/chatlockstatesync"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
@@ -76,6 +77,7 @@ import (
 	chatfoldersynchandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatfoldersync"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatjoin"
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatleave"
+	chatlockstatesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatlockstatesync"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingstart"
 	lockchathandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/lockchat"
@@ -179,6 +181,7 @@ func provideRegistrars(
 	pcs *pinchatsynchandler.Handler,
 	acs *archivechatsynchandler.Handler,
 	cfs *chatfoldersynchandler.Handler,
+	cls *chatlockstatesynchandler.Handler,
 	upu *userpresenceupdatehandler.Handler,
 	upc *userpresencecontactshandler.Handler,
 	aps *appstatehandler.Handler,
@@ -210,7 +213,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, lck, ulk, pcs, acs, cfs, upu, upc, aps, dsn, gmd, gud, gmfd, ggf, gsm, gsk, psk, rgd, ggd, dgm, hgm, egm, cgm, mgr, ggu, lgm, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, lck, ulk, pcs, acs, cfs, cls, upu, upc, aps, dsn, gmd, gud, gmfd, ggf, gsm, gsk, psk, rgd, ggd, dgm, hgm, egm, cgm, mgr, ggu, lgm, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideMaxUnreadGroups maps group_messaging.max_unread_groups onto the
@@ -430,6 +433,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.PinChatSync:                        mutate,
 		event.ArchiveChatSync:                    mutate,
 		event.ChatFolderSync:                     mutate,
+		event.ChatLockState:                      mutate,
 		event.RegisterGroupDevice:                mutate,
 		event.DeleteGroupMessage:                 mutate,
 		event.HideGroupMessages:                  mutate,
@@ -560,6 +564,7 @@ func socketLaneTable() lanes.Table {
 		event.PinChatSync:      lanes.ChatPin,
 		event.ArchiveChatSync:  lanes.ChatPin,
 		event.ChatFolderSync:   lanes.ChatPin,
+		event.ChatLockState:    lanes.ChatPin,
 
 		// Direct-chat receipts: delivered and seen share one lane so their
 		// relative order is kept, apart from sends and edits.
@@ -697,6 +702,7 @@ func provideWireTransformerRegistry() (*wireregistrysvc.Registry, error) {
 		pinchatsyncsvc.WireMappings(),
 		archivechatsyncsvc.WireMappings(),
 		chatfoldersyncsvc.WireMappings(),
+		chatlockstatesyncsvc.WireMappings(),
 		sessionlogoutsvc.WireMappings(),
 		usersynccontactssvc.WireMappings(),
 		callincomingpersistsvc.WireMappings(),

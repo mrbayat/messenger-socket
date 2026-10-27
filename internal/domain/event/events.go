@@ -659,6 +659,17 @@ const (
 	// excluded.
 	ChatFolderSync    = "chat:folder:sync"
 	ChatFolderSyncAck = "chat:folder:sync:ack"
+
+	// ChatLockState — encrypted chat-lock state to companion
+	// devices. Top-level [{deviceId, ciphertext}] (1..2). Mobile
+	// only (user.mobile); web → ACCESS_DENIED. Persist one
+	// DeviceEventStore AppendBatch (event_type
+	// chat:lock:state:sync, no idempotency keys), ack {} as
+	// ChatLockStateAck, then emit ChatLockStateSync with
+	// store-assigned seqs. Originating device excluded.
+	ChatLockState     = "chat:lock:state"
+	ChatLockStateAck  = "chat:lock:state:ack"
+	ChatLockStateSync = "chat:lock:state:sync"
 )
 
 // Chat-typing events.

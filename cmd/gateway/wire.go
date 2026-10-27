@@ -31,6 +31,8 @@ import (
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	chatfoldersyncsvc "socket-gateway-service/internal/application/service/chatfoldersync"
 	chatfoldersyncpersistsvc "socket-gateway-service/internal/application/service/chatfoldersyncpersist"
+	chatlockstatesyncsvc "socket-gateway-service/internal/application/service/chatlockstatesync"
+	chatlockstatesyncpersistsvc "socket-gateway-service/internal/application/service/chatlockstatesyncpersist"
 	chatstateacksvc "socket-gateway-service/internal/application/service/chatstateack"
 	chatstatepublishersvc "socket-gateway-service/internal/application/service/chatstatepublisher"
 	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
@@ -148,6 +150,7 @@ import (
 	chatfoldersynchandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatfoldersync"
 	chatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatjoin"
 	chatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatleave"
+	chatlockstatesynchandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chatlockstatesync"
 	chattypingendhandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingend"
 	chattypingstarthandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/chattypingstart"
 	lockchathandler "socket-gateway-service/internal/interfaces/socketio/handler/chat/lockchat"
@@ -420,6 +423,13 @@ var handlersSet = wire.NewSet(
 	chatfoldersyncpersistsvc.NewService,
 
 	chatfoldersynchandler.NewHandler,
+
+	// chat:lock:state — twin of chat:folder:sync (mobile-only).
+	// Persist as chat:lock:state:sync; ack chat:lock:state:ack.
+	chatlockstatesyncsvc.NewService,
+	chatlockstatesyncpersistsvc.NewService,
+
+	chatlockstatesynchandler.NewHandler,
 
 	// DIRECT_MESSAGE_DELETE_CHAT_SYNC persists through
 	// DeviceEventStore AppendBatch (directmessagedeletechatpersist, no
