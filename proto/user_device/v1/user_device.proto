@@ -1,34 +1,38 @@
-// user-device-cache service contract — gateway → signal-keys-service
+// user-device service contract — gateway → signal-keys-service
 // gRPC client.
+//
+// Wire identity MUST match signal-keys-service's user_device.proto:
+//   package signalkeys.userdevice.v1
+//   service UserDeviceService
 //
 // Versioned at v1 — schema-breaking changes go to v2 alongside this
 // file rather than mutating the existing one, so peer services can
 // roll out independently. The Go output stays under
-// gen/user_device_cache/v1/ via `option go_package` so a future v2
+// gen/user_device/v1/ via `option go_package` so a future v2
 // ships alongside without renaming the Go import.
 //
 // Generated Go code lands at:
-//   internal/infrastructure/grpc/gen/user_device_cache/v1/
+//   internal/infrastructure/grpc/gen/user_device/v1/
 //
 // The server side of this contract is hosted by signal-keys-service
 // (which has its OWN go_package pointing into its own repo); this
 // proto's go_package below targets THIS project's gen-directory so
 // the gateway-side client compiles against its own generated stubs.
 //
-// CONTRACT: one RPC today (CacheUserDevices) that asks the
-// signal-keys-service to refresh its Redis cache of a user's
-// registered devices. Returns whether at least one device was
-// cached. No timestamps, no device metadata on the wire — the
-// command IS the refresh trigger; the server decides what to cache.
+// CONTRACT: gateway consumes CacheUserDevices today (asks
+// signal-keys to refresh its Redis cache of a user's registered
+// devices). The upstream service also exposes CountUserDevices /
+// LogoutWebDevice / DeleteUser; those are omitted here until a
+// gateway consumer needs them — adding an RPC is additive and
+// wire-compatible as long as package + service name stay aligned.
 syntax = "proto3";
 
-package signalkeys.userdevicecache.v1;
+package signalkeys.userdevice.v1;
 
-option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/user_device_cache/v1;userdevicecachev1";
+option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/user_device/v1;userdevicev1";
 
-// UserDeviceCacheService — gateway-side client for the signal-keys
-// service's user-device cache management.
-service UserDeviceCacheService {
+// UserDeviceService — signal-keys-service's user-device gRPC surface.
+service UserDeviceService {
   // CacheUserDevices asks the server to (re)populate its cache of
   // the given user's registered devices.
   rpc CacheUserDevices(CacheUserDevicesRequest) returns (CacheUserDevicesResponse);

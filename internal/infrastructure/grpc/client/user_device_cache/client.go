@@ -1,8 +1,9 @@
 // Package userdevicecache is the infrastructure-side adapter for the
-// signal-keys-service's UserDeviceCacheService. It wraps the
-// generated stub, translates between protobuf and the port's clean
-// Go return type, and applies a default per-call timeout from
-// config so callers without their own deadline still get one.
+// signal-keys-service's UserDeviceService (CacheUserDevices RPC).
+// It wraps the generated stub, translates between protobuf and the
+// port's clean Go return type, and applies a default per-call
+// timeout from config so callers without their own deadline still
+// get one.
 //
 // Errors from gRPC are translated through grpcinfra.MapError so the
 // application layer never sees google.golang.org/grpc/* types.
@@ -17,10 +18,8 @@
 // user_presence — same shape, different proto. One method today;
 // adding more is one wrapper per RPC.
 //
-// NO CONSUMERS: this client is registered in DI but is referenced
-// by zero call sites in handlers / services / lifecycle hooks.
-// Future phases will introduce consumers; today this is reusable
-// infrastructure only.
+// The DI / config key remains "user_device_cache" (hydration peer);
+// the wire service name is UserDeviceService, matching signal-keys.
 package userdevicecache
 
 import (
@@ -30,14 +29,14 @@ import (
 
 	"socket-gateway-service/internal/infrastructure/config"
 	grpcinfra "socket-gateway-service/internal/infrastructure/grpc"
-	pb "socket-gateway-service/internal/infrastructure/grpc/gen/user_device_cache/v1"
+	pb "socket-gateway-service/internal/infrastructure/grpc/gen/user_device/v1"
 	"socket-gateway-service/internal/infrastructure/grpc/manager"
 )
 
 // Client implements port.UserDeviceCacheClient on top of the
 // generated stub.
 type Client struct {
-	stub    pb.UserDeviceCacheServiceClient
+	stub    pb.UserDeviceServiceClient
 	timeout config.GRPCServiceConfig
 }
 
@@ -50,7 +49,7 @@ func New(m *manager.ConnectionManager, cfg config.GRPCConfig) (*Client, error) {
 		return nil, fmt.Errorf("user-device-cache client: %w", err)
 	}
 	return &Client{
-		stub:    pb.NewUserDeviceCacheServiceClient(conn),
+		stub:    pb.NewUserDeviceServiceClient(conn),
 		timeout: cfg.UserDeviceCache,
 	}, nil
 }

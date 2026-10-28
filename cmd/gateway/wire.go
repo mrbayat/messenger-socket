@@ -718,9 +718,8 @@ var grpcSet = wire.NewSet(
 	mediaclient.New,
 	wire.Bind(new(port.MediaClient), new(*mediaclient.Client)),
 
-	// UserDeviceCacheClient — gateway → signal-keys-service. Registered
-	// in DI but currently has ZERO consumers; future feature handlers
-	// will inject it. Reusable infrastructure only.
+	// UserDeviceCacheClient — gateway → signal-keys UserDeviceService
+	// (CacheUserDevices). Consumed by userdevicequery on Redis miss.
 	userdevicecacheclient.New,
 	wire.Bind(new(port.UserDeviceCacheClient), new(*userdevicecacheclient.Client)),
 

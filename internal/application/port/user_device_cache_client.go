@@ -3,9 +3,9 @@ package port
 import "context"
 
 // UserDeviceCacheClient is the application-side abstraction over the
-// signal-keys-service's UserDeviceCacheService. One method today —
-// CacheUserDevices — asking the server to refresh its Redis cache of
-// the given user's registered devices.
+// signal-keys-service's UserDeviceService.CacheUserDevices RPC —
+// asking the server to refresh its Redis cache of the given user's
+// registered devices.
 //
 // CONTRACT CHOICE: this port deliberately uses CLEAN GO TYPES rather
 // than exposing the generated protobuf request/response structs.
@@ -27,10 +27,9 @@ import "context"
 // port.ErrGRPCTimeout / ErrGRPCUnavailable / ErrGRPCUnauthenticated
 // / etc. works without an infrastructure import.
 //
-// CURRENT CONSUMERS: none. This port is wired through DI so a
-// future feature handler can inject it; today no application
-// service or handler calls CacheUserDevices. The infrastructure
-// is in place; consumers come in a later phase.
+// CURRENT CONSUMERS: userdevicequery (Redis miss → hydrate via
+// CacheUserDevices). The DI / config peer key remains
+// "user_device_cache"; the gRPC wire name is UserDeviceService.
 type UserDeviceCacheClient interface {
 	// CacheUserDevices asks the signal-keys-service to refresh its
 	// Redis cache of userID's registered devices. Returns true when

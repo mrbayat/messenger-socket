@@ -17,7 +17,7 @@ package keys
 //	user:{userID}:devices
 //
 // The cache value is a Redis HASH written by the signal-keys-service
-// via its UserDeviceCacheService.CacheUserDevices RPC:
+// via its UserDeviceService.CacheUserDevices RPC:
 //
 //	field = deviceID (opaque string)
 //	value = device-metadata JSON (deviceType, platform, …)
