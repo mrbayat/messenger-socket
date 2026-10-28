@@ -40,15 +40,15 @@ type persistedBatchBlob struct {
 // Redis key, so optional client fields ride along when sent.
 //
 // ReceiverDisplayName is optional (missing / empty OK; omitempty).
-// Folder is optional ciphertext (missing / empty OK; when present,
-// same base64 rules as message ciphertext).
+// FolderIds is optional (omit entirely OK). If present it must be a
+// non-empty array of UUIDv7 folder ids (empty [] is rejected).
 // ReceiverUnreadMessage is required (pointer so missing ≠ 0).
 // 0 is valid; negatives are rejected.
 type conversation struct {
 	ConversationID        string         `json:"conversationId"`
 	ReceiverUserID        string         `json:"receiverUserId"`
 	ReceiverDisplayName   string         `json:"receiverDisplayName,omitempty"`
-	Folder                string         `json:"folder,omitempty"`
+	FolderIds             []string       `json:"folderIds,omitempty"`
 	ReceiverUnreadMessage *int           `json:"receiverUnreadMessage"`
 	Messages              []batchMessage `json:"messages"`
 }

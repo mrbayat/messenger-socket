@@ -54,8 +54,14 @@ func (c conversation) validate(prefix string) error {
 		validate.Field(prefix+".conversationId", chatid.Validate(c.ConversationID)),
 		validate.UUIDv7(prefix+".receiverUserId", c.ReceiverUserID),
 	}
-	if c.Folder != "" {
-		errs = append(errs, validate.Field(prefix+".folder", domainciphertext.Validate(c.Folder)))
+	if c.FolderIds != nil {
+		if len(c.FolderIds) == 0 {
+			errs = append(errs, fmt.Errorf("%s.folderIds: required and must be non-empty", prefix))
+		} else {
+			for i, id := range c.FolderIds {
+				errs = append(errs, validate.UUIDv7(fmt.Sprintf("%s.folderIds[%d]", prefix, i), id))
+			}
+		}
 	}
 	if c.ReceiverUnreadMessage == nil {
 		errs = append(errs, fmt.Errorf("%s.receiverUnreadMessage: required", prefix))

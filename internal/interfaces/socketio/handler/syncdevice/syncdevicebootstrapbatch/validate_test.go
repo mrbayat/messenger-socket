@@ -55,12 +55,18 @@ func TestUnit_ValidPayload_ReturnNil(t *testing.T) {
 	assert.NoError(t, p.validate())
 }
 
-func TestUnit_Folder_OptionalCiphertext_ReturnNil(t *testing.T) {
-	for _, folder := range []string{"", "YWJj"} {
-		p := validPayload()
-		p.Conversations[0].Folder = folder
-		assert.NoError(t, p.validate())
-	}
+func TestUnit_FolderIds_OptionalNonEmptyUUIDv7_ReturnNil(t *testing.T) {
+	p := validPayload()
+	p.Conversations[0].FolderIds = nil
+	assert.NoError(t, p.validate())
+
+	p = validPayload()
+	p.Conversations[0].FolderIds = []string{validDeviceID}
+	assert.NoError(t, p.validate())
+
+	p = validPayload()
+	p.Conversations[0].FolderIds = []string{validDeviceID, validMessageID}
+	assert.NoError(t, p.validate())
 }
 
 func TestUnit_MessageStatus_OptionalAndEnum_ReturnNil(t *testing.T) {
@@ -152,11 +158,25 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 			contains: []string{"conversations[0].receiverUserId: must be a valid uuidv7"},
 		},
 		{
-			name: "invalid_folder_ciphertext",
+			name: "folder_ids_empty_array",
 			mutate: func(p *batchPayload) {
-				p.Conversations[0].Folder = "not-base64!!!"
+				p.Conversations[0].FolderIds = []string{}
 			},
-			contains: []string{"conversations[0].folder: invalid-base64"},
+			contains: []string{"conversations[0].folderIds: required and must be non-empty"},
+		},
+		{
+			name: "folder_ids_invalid_uuid",
+			mutate: func(p *batchPayload) {
+				p.Conversations[0].FolderIds = []string{"not-uuid"}
+			},
+			contains: []string{"conversations[0].folderIds[0]: must be a valid uuidv7"},
+		},
+		{
+			name: "folder_ids_second_invalid",
+			mutate: func(p *batchPayload) {
+				p.Conversations[0].FolderIds = []string{validDeviceID, "bad"}
+			},
+			contains: []string{"conversations[0].folderIds[1]: must be a valid uuidv7"},
 		},
 		{
 			name: "missing_receiver_unread_message",

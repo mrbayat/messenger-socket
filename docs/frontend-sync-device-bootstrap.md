@@ -421,7 +421,7 @@ it as a hard deadline.
       "conversationId": "…",
       "receiverUserId": "…",
       "receiverDisplayName": "optional",
-      "folder": "optional (which folder this chat belongs to)",
+      "folderIds": ["optional non-empty UUIDv7 array"],
       "receiverUnreadMessage": 0,
       "messages": [
         {
@@ -463,7 +463,7 @@ the same object.
 | `conversationId` | Required, length 20–100 |
 | `receiverUserId` | Required, UUIDv7 |
 | `receiverDisplayName` | Optional. Omit or empty is fine |
-| `folder` | Optional. Omit or empty is fine. If present, must be standard base64 ciphertext (same rules as message `ciphertext`) |
+| `folderIds` | Optional. Omit entirely is fine. If present, must be a **non-empty** array of UUIDv7 folder ids (`[]` rejected) |
 | `receiverUnreadMessage` | Required integer ≥ 0. `0` is valid. Missing / negative rejected |
 | `messages` | Array (may be empty) |
 | `conversations` | May be `[]`. Length must be ≤ `chatsBatchSize` |
@@ -588,7 +588,7 @@ and be **`in_progress`**. Missing batch blob → `INVALID_PAYLOAD`.
 ```
 
 `conversations` is the **same array** the mobile uploaded (including
-optional `receiverDisplayName` / `folder` / `messageStatus` /
+optional `receiverDisplayName` / `folderIds` / `messageStatus` /
 `replyToMessageId` when they were sent). Empty batch → `[]`.
 
 `clientState` is present only when mobile sent it on **batch 1**;
@@ -831,7 +831,7 @@ type BatchConversation = {
   conversationId: string;
   receiverUserId: string;
   receiverDisplayName?: string;
-  folder?: string; // which folder this chat belongs to
+  folderIds?: string[]; // omit OK; if set, non-empty UUIDv7[]
   receiverUnreadMessage: number;
   messages: BatchMessage[];
 };
