@@ -35,7 +35,7 @@ import (
 var idempotent = map[string]struct{}{
 	// user_presence — read RPCs.
 	userpresencev1.UserPresenceService_IsUserOnline_FullMethodName:  {},
-	userpresencev1.UserPresenceService_IsUsersOnline_FullMethodName: {},
+	userpresencev1.UserPresenceService_AreUsersOnline_FullMethodName: {},
 
 	// user_account — read-only lookups.
 	useraccountv1.UserAccountService_GetUserPrivacySettings_FullMethodName:      {},

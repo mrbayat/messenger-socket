@@ -18,7 +18,7 @@ import (
 func TestIsIdempotent_KnownIdempotent(t *testing.T) {
 	idempotentMethods := []string{
 		userpresencev1.UserPresenceService_IsUserOnline_FullMethodName,
-		userpresencev1.UserPresenceService_IsUsersOnline_FullMethodName,
+		userpresencev1.UserPresenceService_AreUsersOnline_FullMethodName,
 		useraccountv1.UserAccountService_GetUserPrivacySettings_FullMethodName,
 		useraccountv1.UserAccountService_GetUsersPrivacySettings_FullMethodName,
 		useraccountv1.UserAccountService_GetUserNotificationSettings_FullMethodName,

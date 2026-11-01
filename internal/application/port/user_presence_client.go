@@ -22,7 +22,7 @@ type UserPresenceClient interface {
 	IsUserOnline(ctx context.Context, req presence.IsUserOnlineRequest) (presence.IsUserOnlineResponse, error)
 
 	// AreUsersOnline checks online status for multiple users via the
-	// upstream IsUsersOnline batch RPC. The returned map is keyed by
+	// upstream AreUsersOnline batch RPC. The returned map is keyed by
 	// userID. Empty userIDs returns an empty non-nil map with no I/O.
 	AreUsersOnline(ctx context.Context, userIDs []string) (map[string]presence.IsUserOnlineResponse, error)
 }

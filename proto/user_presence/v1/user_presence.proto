@@ -6,7 +6,8 @@ package user_presence;
 // contract). The gateway keeps its own import path / package name so the
 // generated Go lands under gen/user_presence/v1 and existing imports stay
 // valid. The upstream user-presence service uses its own go_package
-// ("user-presence-service/proto") over the identical messages below.
+// ("user-presence-service/proto/generated/proto") over the identical
+// messages below.
 option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/user_presence/v1;user_presencev1";
 
 // User Presence Service
@@ -14,7 +15,7 @@ option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/use
 // gateway contract — those events are published on NATS instead of gRPC.
 service UserPresenceService {
   rpc IsUserOnline(IsUserOnlineRequest) returns (IsUserOnlineResponse);
-  rpc IsUsersOnline(IsUsersOnlineRequest) returns (IsUsersOnlineResponse);
+  rpc AreUsersOnline(AreUsersOnlineRequest) returns (AreUsersOnlineResponse);
 }
 
 // Is User Online
@@ -30,13 +31,13 @@ message IsUserOnlineResponse {
   string userId = 4;
 }
 
-// Is Users Online (batch)
-message IsUsersOnlineRequest {
+// Are Users Online (batch)
+message AreUsersOnlineRequest {
   // Presence is resolved for each id; results preserve request order.
   repeated string userIds = 1;
 }
 
-message IsUsersOnlineResponse {
+message AreUsersOnlineResponse {
   // results[i] corresponds to request.userIds[i]
   repeated IsUserOnlineResponse results = 1;
 }

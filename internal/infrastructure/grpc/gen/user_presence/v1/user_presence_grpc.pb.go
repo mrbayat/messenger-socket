@@ -19,8 +19,8 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	UserPresenceService_IsUserOnline_FullMethodName  = "/user_presence.UserPresenceService/IsUserOnline"
-	UserPresenceService_IsUsersOnline_FullMethodName = "/user_presence.UserPresenceService/IsUsersOnline"
+	UserPresenceService_IsUserOnline_FullMethodName   = "/user_presence.UserPresenceService/IsUserOnline"
+	UserPresenceService_AreUsersOnline_FullMethodName = "/user_presence.UserPresenceService/AreUsersOnline"
 )
 
 // UserPresenceServiceClient is the client API for UserPresenceService service.
@@ -32,7 +32,7 @@ const (
 // gateway contract — those events are published on NATS instead of gRPC.
 type UserPresenceServiceClient interface {
 	IsUserOnline(ctx context.Context, in *IsUserOnlineRequest, opts ...grpc.CallOption) (*IsUserOnlineResponse, error)
-	IsUsersOnline(ctx context.Context, in *IsUsersOnlineRequest, opts ...grpc.CallOption) (*IsUsersOnlineResponse, error)
+	AreUsersOnline(ctx context.Context, in *AreUsersOnlineRequest, opts ...grpc.CallOption) (*AreUsersOnlineResponse, error)
 }
 
 type userPresenceServiceClient struct {
@@ -53,10 +53,10 @@ func (c *userPresenceServiceClient) IsUserOnline(ctx context.Context, in *IsUser
 	return out, nil
 }
 
-func (c *userPresenceServiceClient) IsUsersOnline(ctx context.Context, in *IsUsersOnlineRequest, opts ...grpc.CallOption) (*IsUsersOnlineResponse, error) {
+func (c *userPresenceServiceClient) AreUsersOnline(ctx context.Context, in *AreUsersOnlineRequest, opts ...grpc.CallOption) (*AreUsersOnlineResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(IsUsersOnlineResponse)
-	err := c.cc.Invoke(ctx, UserPresenceService_IsUsersOnline_FullMethodName, in, out, cOpts...)
+	out := new(AreUsersOnlineResponse)
+	err := c.cc.Invoke(ctx, UserPresenceService_AreUsersOnline_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func (c *userPresenceServiceClient) IsUsersOnline(ctx context.Context, in *IsUse
 // gateway contract — those events are published on NATS instead of gRPC.
 type UserPresenceServiceServer interface {
 	IsUserOnline(context.Context, *IsUserOnlineRequest) (*IsUserOnlineResponse, error)
-	IsUsersOnline(context.Context, *IsUsersOnlineRequest) (*IsUsersOnlineResponse, error)
+	AreUsersOnline(context.Context, *AreUsersOnlineRequest) (*AreUsersOnlineResponse, error)
 	mustEmbedUnimplementedUserPresenceServiceServer()
 }
 
@@ -86,8 +86,8 @@ type UnimplementedUserPresenceServiceServer struct{}
 func (UnimplementedUserPresenceServiceServer) IsUserOnline(context.Context, *IsUserOnlineRequest) (*IsUserOnlineResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method IsUserOnline not implemented")
 }
-func (UnimplementedUserPresenceServiceServer) IsUsersOnline(context.Context, *IsUsersOnlineRequest) (*IsUsersOnlineResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method IsUsersOnline not implemented")
+func (UnimplementedUserPresenceServiceServer) AreUsersOnline(context.Context, *AreUsersOnlineRequest) (*AreUsersOnlineResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AreUsersOnline not implemented")
 }
 func (UnimplementedUserPresenceServiceServer) mustEmbedUnimplementedUserPresenceServiceServer() {}
 func (UnimplementedUserPresenceServiceServer) testEmbeddedByValue()                             {}
@@ -128,20 +128,20 @@ func _UserPresenceService_IsUserOnline_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
-func _UserPresenceService_IsUsersOnline_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(IsUsersOnlineRequest)
+func _UserPresenceService_AreUsersOnline_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AreUsersOnlineRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(UserPresenceServiceServer).IsUsersOnline(ctx, in)
+		return srv.(UserPresenceServiceServer).AreUsersOnline(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: UserPresenceService_IsUsersOnline_FullMethodName,
+		FullMethod: UserPresenceService_AreUsersOnline_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(UserPresenceServiceServer).IsUsersOnline(ctx, req.(*IsUsersOnlineRequest))
+		return srv.(UserPresenceServiceServer).AreUsersOnline(ctx, req.(*AreUsersOnlineRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -158,8 +158,8 @@ var UserPresenceService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _UserPresenceService_IsUserOnline_Handler,
 		},
 		{
-			MethodName: "IsUsersOnline",
-			Handler:    _UserPresenceService_IsUsersOnline_Handler,
+			MethodName: "AreUsersOnline",
+			Handler:    _UserPresenceService_AreUsersOnline_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

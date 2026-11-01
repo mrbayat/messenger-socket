@@ -63,7 +63,7 @@ func (c *Client) IsUserOnline(ctx context.Context, req presence.IsUserOnlineRequ
 }
 
 // AreUsersOnline implements port.UserPresenceClient via the upstream
-// IsUsersOnline batch RPC. Results are keyed by userID; when the
+// AreUsersOnline batch RPC. Results are keyed by userID; when the
 // response echoes userId it is preferred, otherwise the positional
 // request id is used (proto guarantees results[i] ↔ userIds[i]).
 func (c *Client) AreUsersOnline(ctx context.Context, userIDs []string) (map[string]presence.IsUserOnlineResponse, error) {
@@ -74,7 +74,7 @@ func (c *Client) AreUsersOnline(ctx context.Context, userIDs []string) (map[stri
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
 
-	resp, err := c.stub.IsUsersOnline(ctx, &pb.IsUsersOnlineRequest{
+	resp, err := c.stub.AreUsersOnline(ctx, &pb.AreUsersOnlineRequest{
 		UserIds: userIDs,
 	})
 	if err != nil {
