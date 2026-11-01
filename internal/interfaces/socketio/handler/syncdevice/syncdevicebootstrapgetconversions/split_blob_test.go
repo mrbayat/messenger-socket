@@ -20,11 +20,11 @@ func TestSplitBatchBlob_Empty(t *testing.T) {
 }
 
 func TestSplitBatchBlob_WrappedWithClientState(t *testing.T) {
-	raw := `{"conversations":[{"conversationId":"c1"}],"clientState":{"folders":"YWJj","lockState":"YWJj"}}`
+	raw := `{"conversations":[{"conversationId":"c1"}],"clientState":{"lockState":"YWJj"}}`
 	convs, state := splitBatchBlob([]byte(raw))
 	assert.JSONEq(t, `[{"conversationId":"c1"}]`, string(convs))
 	require.NotNil(t, state)
-	assert.JSONEq(t, `{"folders":"YWJj","lockState":"YWJj"}`, string(state))
+	assert.JSONEq(t, `{"lockState":"YWJj"}`, string(state))
 }
 
 func TestSplitBatchBlob_WrappedWithoutClientState(t *testing.T) {

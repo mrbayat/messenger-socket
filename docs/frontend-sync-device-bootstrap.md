@@ -413,8 +413,7 @@ it as a hard deadline.
   "targetDeviceId": "<web device id>",
   "batchIndex": 1,
   "clientState": {
-    "folders": "optional standard-base64 ciphertext",
-    "lockState": "optional standard-base64 ciphertext"
+    "lockState": "standard-base64 ciphertext"
   },
   "conversations": [
     {
@@ -443,14 +442,13 @@ it as a hard deadline.
 
 ### `clientState` (optional, **batchIndex 1 only**)
 
-Encrypted user-level state for the new web device (folder catalog,
-lock password, …). Omit entirely on later batches.
+Encrypted user-level state for the new web device (lock password).
+Omit entirely on later batches.
 
 | Field | Rules |
 | --- | --- |
-| `clientState` | Optional object. **Only on `batchIndex == 1`**. If set, at least one of `folders` / `lockState` must be non-empty |
-| `folders` | Optional. If present, standard base64 ciphertext (same rules as message `ciphertext`) |
-| `lockState` | Optional. If present, standard base64 ciphertext |
+| `clientState` | Optional object. **Only on `batchIndex == 1`**. If set, `lockState` is required |
+| `lockState` | Required when `clientState` is set. Standard base64 ciphertext (same rules as message `ciphertext`) |
 
 Gateway never decrypts. Stored with the batch; web reads it from
 `get:conversions:ack` for batch 1. More keys may be added later inside
@@ -580,7 +578,6 @@ and be **`in_progress`**. Missing batch blob → `INVALID_PAYLOAD`.
     "batchIndex": 1,
     "conversations": [],
     "clientState": {
-      "folders": "…",
       "lockState": "…"
     }
   }
@@ -836,10 +833,9 @@ type BatchConversation = {
   messages: BatchMessage[];
 };
 
-/** Optional on batchIndex 1 only; ≥1 of folders/lockState required. */
+/** Optional on batchIndex 1 only; lockState required when set. */
 type ClientState = {
-  folders?: string; // standard-base64 ciphertext
-  lockState?: string; // standard-base64 ciphertext
+  lockState: string; // standard-base64 ciphertext
 };
 
 type BootstrapBatch = {

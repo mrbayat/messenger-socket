@@ -27,7 +27,7 @@ func TestMarshalBatchBlob_WithoutClientState_IsBareArray(t *testing.T) {
 
 func TestMarshalBatchBlob_WithClientState_WrapsObject(t *testing.T) {
 	convs := []conversation{}
-	state := &clientState{Folders: "YWJj", LockState: "YWJj"}
+	state := &clientState{LockState: "YWJj"}
 	blob, err := marshalBatchBlob(convs, state)
 	require.NoError(t, err)
 	assert.Equal(t, byte('{'), blob[0])
@@ -35,7 +35,6 @@ func TestMarshalBatchBlob_WithClientState_WrapsObject(t *testing.T) {
 	var wrap persistedBatchBlob
 	require.NoError(t, json.Unmarshal(blob, &wrap))
 	assert.NotNil(t, wrap.ClientState)
-	assert.Equal(t, "YWJj", wrap.ClientState.Folders)
 	assert.Equal(t, "YWJj", wrap.ClientState.LockState)
 	assert.NotNil(t, wrap.Conversations)
 }

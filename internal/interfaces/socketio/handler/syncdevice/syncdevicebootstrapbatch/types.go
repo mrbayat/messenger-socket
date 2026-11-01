@@ -5,9 +5,9 @@ package syncdevicebootstrapbatch
 // BatchIndex is a *int so a MISSING field (nil) is distinguishable from a
 // legitimate 0 — the spec requires it present and non-negative.
 //
-// ClientState is optional E2EE client state (folder catalog, lock
-// password, …). When present it is allowed only on batchIndex 1 and
-// persists with the batch blob for web get:conversions.
+// ClientState is optional E2EE client state (lock password, …). When
+// present it is allowed only on batchIndex 1 and persists with the
+// batch blob for web get:conversions.
 type batchPayload struct {
 	SessionID      string         `json:"sessionId"`
 	TargetDeviceID string         `json:"targetDeviceId"`
@@ -17,13 +17,12 @@ type batchPayload struct {
 }
 
 // clientState is optional encrypted user state seeded to a new web
-// device on the first bootstrap batch. Each present field is opaque
+// device on the first bootstrap batch. LockState is opaque
 // standard-base64 ciphertext; the gateway never decrypts.
 //
 // Extensible: add new ciphertext keys here later. Validation today
-// requires at least one of Folders / LockState when the object is set.
+// requires LockState when the object is set.
 type clientState struct {
-	Folders   string `json:"folders,omitempty"`
 	LockState string `json:"lockState,omitempty"`
 }
 

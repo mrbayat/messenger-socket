@@ -36,17 +36,10 @@ func (p batchPayload) validate() error {
 }
 
 func (s clientState) validate(prefix string) error {
-	if s.Folders == "" && s.LockState == "" {
-		return fmt.Errorf("%s: at least one of folders or lockState is required", prefix)
+	if s.LockState == "" {
+		return fmt.Errorf("%s.lockState: required", prefix)
 	}
-	var errs []error
-	if s.Folders != "" {
-		errs = append(errs, validate.Field(prefix+".folders", domainciphertext.Validate(s.Folders)))
-	}
-	if s.LockState != "" {
-		errs = append(errs, validate.Field(prefix+".lockState", domainciphertext.Validate(s.LockState)))
-	}
-	return errors.Join(errs...)
+	return validate.Field(prefix+".lockState", domainciphertext.Validate(s.LockState))
 }
 
 func (c conversation) validate(prefix string) error {
