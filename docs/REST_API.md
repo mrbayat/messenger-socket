@@ -195,38 +195,39 @@ All 62 inbound events registered by the gateway, grouped by area. "Reply" is the
 | 14 | `group:keys:put` | Group | group | `group:keys:put:ack` |
 | 15 | `group:devices:register` | Group | group | `group:devices:register:ack` |
 | 16 | `group:devices:get` | Group | group | `group:devices:get:ack` |
-| 17 | `group:delete:message` | Group | group | `group:delete:message:ack` / `group:message:notfound` |
-| 18 | `group:delete:message:me` | Group | group | `group:delete:message:me:ack` |
-| 19 | `group:edit:message` | Group | group | `group:edit:message:ack` / `group:fence:mismatch` / `group:message:notfound` |
-| 20 | `group:clear:chat` | Group | group | `group:clear:chat:ack` |
-| 21 | `group:read:mark` | Group | group | `group:read:mark:sync` |
-| 22 | `group:unread:get` | Group | group | `group:unread:get:ack` |
-| 23 | `group:messages:list` | Group | group | `group:messages:list:ack` / `group:notfound` |
-| 24 | `CHAT_JOIN` | Chat | chat | `CHAT_JOIN_ACK` |
-| 25 | `CHAT_LEAVE` | Chat | chat | — |
-| 26 | `CHAT_TYPING_START` | Chat | presence | — |
-| 27 | `CHAT_TYPING_END` | Chat | presence | — |
-| 28 | `DIRECT_MESSAGE_SEND` | Direct message | chat | `DIRECT_MESSAGE_SEND_RESPONSE` |
-| 29 | `EDIT_DIRECT_MESSAGE` | Direct message | chat | `EDIT_DIRECT_MESSAGE_RESPONSE` |
-| 30 | `DIRECT_MESSAGE_DELIVERED_ACK` | Receipts | receipt | `DIRECT_MESSAGE_DELIVERED_ACK` |
-| 31 | `DIRECT_MESSAGE_SEEN_ACK` | Receipts | receipt | `DIRECT_MESSAGE_SEEN_ACK` |
-| 32 | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC_ACK` |
-| 33 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC_ACK` |
-| 34 | `DIRECT_MESSAGE_CLEAR_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_CLEAR_SYNC_ACK` |
-| 35 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` |
-| 36 | `PIN_CHAT_SYNC` | Multi-device sync | chat | `PIN_CHAT_SYNC_ACK` |
-| 37 | `ARCHIVE_CHAT_SYNC` | Multi-device sync | chat | `ARCHIVE_CHAT_SYNC_ACK` |
-| 38 | `chat:folder:sync` | Multi-device sync | chat | `chat:folder:sync:ack` |
-| 39 | `chat:lock:state` | Multi-device sync | chat | `chat:lock:state:ack` (mobile only) |
-| 40 | `chat:lock` | Chat lock | chat | `chat:lock:ack` (RouteToUser) |
-| 41 | `chat:unlock` | Chat lock | chat | `chat:unlock:ack` (RouteToUser) |
-| 42 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
-| 43 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
-| 44 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
-| 45 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
-| 46 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
-| 47 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
-| 48 | `call:start` | Call | call | `call:ringing` |
+| 17 | `group:members:online` | Group | group | `group:members:online:ack` / `group:notfound` |
+| 18 | `group:delete:message` | Group | group | `group:delete:message:ack` / `group:message:notfound` |
+| 19 | `group:delete:message:me` | Group | group | `group:delete:message:me:ack` |
+| 20 | `group:edit:message` | Group | group | `group:edit:message:ack` / `group:fence:mismatch` / `group:message:notfound` |
+| 21 | `group:clear:chat` | Group | group | `group:clear:chat:ack` |
+| 22 | `group:read:mark` | Group | group | `group:read:mark:sync` |
+| 23 | `group:unread:get` | Group | group | `group:unread:get:ack` |
+| 24 | `group:messages:list` | Group | group | `group:messages:list:ack` / `group:notfound` |
+| 25 | `CHAT_JOIN` | Chat | chat | `CHAT_JOIN_ACK` |
+| 26 | `CHAT_LEAVE` | Chat | chat | — |
+| 27 | `CHAT_TYPING_START` | Chat | presence | — |
+| 28 | `CHAT_TYPING_END` | Chat | presence | — |
+| 29 | `DIRECT_MESSAGE_SEND` | Direct message | chat | `DIRECT_MESSAGE_SEND_RESPONSE` |
+| 30 | `EDIT_DIRECT_MESSAGE` | Direct message | chat | `EDIT_DIRECT_MESSAGE_RESPONSE` |
+| 31 | `DIRECT_MESSAGE_DELIVERED_ACK` | Receipts | receipt | `DIRECT_MESSAGE_DELIVERED_ACK` |
+| 32 | `DIRECT_MESSAGE_SEEN_ACK` | Receipts | receipt | `DIRECT_MESSAGE_SEEN_ACK` |
+| 33 | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_ME_SYNC_ACK` |
+| 34 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC_ACK` |
+| 35 | `DIRECT_MESSAGE_CLEAR_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_CLEAR_SYNC_ACK` |
+| 36 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` |
+| 37 | `PIN_CHAT_SYNC` | Multi-device sync | chat | `PIN_CHAT_SYNC_ACK` |
+| 38 | `ARCHIVE_CHAT_SYNC` | Multi-device sync | chat | `ARCHIVE_CHAT_SYNC_ACK` |
+| 39 | `chat:folder:sync` | Multi-device sync | chat | `chat:folder:sync:ack` |
+| 40 | `chat:lock:state` | Multi-device sync | chat | `chat:lock:state:ack` (mobile only) |
+| 41 | `chat:lock` | Chat lock | chat | `chat:lock:ack` (RouteToUser) |
+| 42 | `chat:unlock` | Chat lock | chat | `chat:unlock:ack` (RouteToUser) |
+| 43 | `sync:device:request_bootstrap` | Bootstrap | default | `sync:device:bootstrap:started` |
+| 44 | `sync:device:bootstrap:accepted` | Bootstrap | default | `sync:device:bootstrap:start_transfer` |
+| 45 | `sync:device:bootstrap:batch` | Bootstrap | default | `sync:device:bootstrap:batch:ack` |
+| 46 | `sync:device:bootstrap:session:info` | Bootstrap | default | `sync:device:bootstrap:session:info` |
+| 47 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
+| 48 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
+| 49 | `call:start` | Call | call | `call:ringing` |
 | 49 | `call:rejected` | Call | call | — |
 | 50 | `call:ringing:accepted` | Call | call | — |
 | 51 | `call:accept` | Call | call | `call:accepted` |
@@ -529,6 +530,22 @@ Member read of `group_devices`. Identity is the session. **Any member** (web and
 - **Miss:** `group:notfound` `{ "groupId" }` status success (no `group_state` or not an active member). Empty list is **not** a miss.
 - **Errors:** undecodable / invalid `groupId` → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
 - Call after fence when `deviceHash` changed; skip when equal.
+
+#### `group:members:online`
+Count how many **other** active members are privacy-visible as `ONLINE` for the session user. Roster via `GetGroupMemberIDs` (requester excluded from the count); presence via `ResolveMany`. **Any member** (web and mobile). **No fan-out.** **No write.**
+
+- **Input:** `{ "groupId": "<UUIDv7>" }` only.
+- **Reply:** `group:members:online:ack`
+  ```json
+  {
+    "groupId": "<uuidv7>",
+    "onlineCount": 4
+  }
+  ```
+  `onlineCount` excludes the requester. Hidden / offline / privacy-denied members do not count. `0` is success (not a miss).
+- **Miss:** `group:notfound` `{ "groupId" }` status success (unknown group or not an active member).
+- **Errors:** undecodable / invalid `groupId` → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
+- Request/response only — not a live subscription.
 
 #### `group:delete:message`
 Append one DELETE control row per original group message, in a batch of 1..30. Identity is the session. **No fence.** Any platform. Does **not** delete the group.

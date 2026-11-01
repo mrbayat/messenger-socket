@@ -32,6 +32,7 @@
 | ۱۴ | [14-group-read-mark.md](./14-group-read-mark.md) | `group:read:mark` | شما → سرور |
 | ۱۵ | [15-group-unread-get.md](./15-group-unread-get.md) | `group:unread:get` | شما → سرور |
 | ۱۶ | [16-group-state-changed.md](./16-group-state-changed.md) | `group:state:changed` | سرور → شما |
+| ۱۷ | [17-group-members-online.md](./17-group-members-online.md) | `group:members:online` | شما → سرور |
 
 ساخت گروه، افزودن عضو، نقش و حذف گروه **ایونت inbound روی این gateway نیستند**.
 آن‌ها از سرویس group می‌آیند و اینجا فقط به صورت `group:state:changed` می‌رسند.
@@ -156,7 +157,7 @@ id پایدار پیام در UI همان `messageId` بدنه است (type 1).
 | `group:delete:message:me` / `group:clear:chat` | همان ack به **همهٔ sessionهای زندهٔ شما** (`RouteToUser`) |
 | `group:read:mark` | اگر watermark جلو رفت: `group:read:mark:sync` به sessionهای شما. ack جدا ندارد |
 | `group:keys:put` / `group:devices:register` | **هیچ** push به دیگران. بقیه با fence / keys:get می‌فهمند |
-| `group:fence` / `group:devices:get` / `group:keys:get` / `group:unread:get` / `group:messages:list` | فقط پاسخ به سوکت صدا‌زننده |
+| `group:fence` / `group:devices:get` / `group:members:online` / `group:keys:get` / `group:unread:get` / `group:messages:list` | فقط پاسخ به سوکت صدا‌زننده |
 
 ---
 

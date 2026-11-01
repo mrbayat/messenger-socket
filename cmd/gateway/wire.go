@@ -99,6 +99,7 @@ import (
 	editgroupmessageuc "socket-gateway-service/internal/application/usecase/editgroupmessage"
 	getgroupdevicesuc "socket-gateway-service/internal/application/usecase/getgroupdevices"
 	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
+	getgroupmembersonlineuc "socket-gateway-service/internal/application/usecase/getgroupmembersonline"
 	getgroupunreaduc "socket-gateway-service/internal/application/usecase/getgroupunread"
 	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
@@ -175,6 +176,7 @@ import (
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
+	getgroupmembersonlinehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmembersonline"
 	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
@@ -522,6 +524,12 @@ var handlersSet = wire.NewSet(
 	getgroupdevicesuc.NewService,
 	wire.Bind(new(getgroupdevicesuc.UseCase), new(*getgroupdevicesuc.Service)),
 	getgroupdeviceshandler.NewHandler,
+
+	// group:members:online — count privacy-visible ONLINE others via
+	// GetGroupMemberIDs + ResolveMany (requester excluded locally).
+	getgroupmembersonlineuc.NewService,
+	wire.Bind(new(getgroupmembersonlineuc.UseCase), new(*getgroupmembersonlineuc.Service)),
+	getgroupmembersonlinehandler.NewHandler,
 
 	// group:delete:message — append a DELETE control row for one group
 	// message. No fence, no fan-out. Not group-service delete-group.

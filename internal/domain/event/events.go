@@ -1018,6 +1018,18 @@ const (
 	// devices is never null.
 	GetGroupDevicesAck = "group:devices:get:ack"
 
+	// GetGroupMembersOnline is the client → server read of how many
+	// other group members are privacy-visible ONLINE for the session
+	// user. Roster via GroupInfo GetGroupMemberIDs (requester dropped
+	// locally); presence via PresenceResolver.ResolveMany. Any active
+	// member.
+	GetGroupMembersOnline = "group:members:online"
+
+	// GetGroupMembersOnlineAck is the server → originating-socket-only
+	// acknowledgement. Data: {"groupId","onlineCount"}. onlineCount
+	// excludes the requester; 0 is success (not a miss).
+	GetGroupMembersOnlineAck = "group:members:online:ack"
+
 	// DeleteGroupMessage is the client → server append of DELETE control
 	// rows for 1..30 original group messages (targetMessageIds). No
 	// fence. Not-owner for any body → ACCESS_DENIED for the whole batch.

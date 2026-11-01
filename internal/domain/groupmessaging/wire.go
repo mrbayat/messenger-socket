@@ -56,6 +56,14 @@ func ToGetFenceAckData(groupID string, fence RosterFence) GetFenceAckData {
 	}
 }
 
+// MembersOnlineAckData is the success data for group:members:online:ack.
+// OnlineCount is other members privacy-visible as ONLINE to the
+// requester (requester excluded). Zero is valid success.
+type MembersOnlineAckData struct {
+	GroupID     string `json:"groupId"`
+	OnlineCount int    `json:"onlineCount"`
+}
+
 // GetDevicesAckData is the success data for group:devices:get:ack.
 // Devices is never null. DeviceHash is lowercase hex (no 0x); the
 // JSON key is always present (not omitempty).

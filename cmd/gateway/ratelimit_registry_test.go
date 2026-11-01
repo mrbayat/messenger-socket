@@ -53,6 +53,7 @@ import (
 	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
+	getgroupmembersonlinehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmembersonline"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
@@ -154,6 +155,7 @@ func productionRegistrars() []socketiohandler.Registrar {
 		&putsenderkeyshandler.Handler{},
 		&registergroupdevicehandler.Handler{},
 		&getgroupdeviceshandler.Handler{},
+		&getgroupmembersonlinehandler.Handler{},
 		&deletegroupmessagehandler.Handler{},
 		&hidegroupmessagehandler.Handler{},
 		&editgroupmessagehandler.Handler{},
