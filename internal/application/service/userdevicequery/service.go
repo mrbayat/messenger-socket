@@ -359,6 +359,7 @@ func (s *Service) fetchDevices(ctx context.Context, key, userID string) ([]userd
 		// BOTH places — here and on UserDeviceInfo — and verify the
 		// producer writes it into the HASH value.
 		var meta struct {
+			DisplayName      string                     `json:"displayName"`
 			Platform         string                     `json:"platform"`
 			OS               string                     `json:"os"`
 			OSVersion        string                     `json:"osVersion"`
@@ -373,6 +374,7 @@ func (s *Service) fetchDevices(ctx context.Context, key, userID string) ([]userd
 		}
 		devices = append(devices, userdevice.UserDeviceInfo{
 			DeviceID:         deviceID,
+			DisplayName:      meta.DisplayName,
 			Platform:         meta.Platform,
 			OS:               meta.OS,
 			OSVersion:        meta.OSVersion,

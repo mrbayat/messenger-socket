@@ -39,6 +39,7 @@ type DeviceLocation struct {
 // new consumer to read.
 type UserDeviceInfo struct {
 	DeviceID         string          `json:"deviceId"`
+	DisplayName      string          `json:"displayName,omitempty"`
 	Platform         string          `json:"platform"`
 	OS               string          `json:"os"`
 	OSVersion        string          `json:"osVersion"`

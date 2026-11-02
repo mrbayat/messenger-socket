@@ -459,6 +459,7 @@ Self-lookup on `GET_USER_DEVICES` → `BAD_REQUEST`. Non-mobile
 ```json
 {
   "deviceId": "…",
+  "displayName": "optional",
   "platform": "…",
   "os": "…",
   "osVersion": "…",

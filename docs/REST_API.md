@@ -337,7 +337,7 @@ Refreshes the token expiry of a mobile session without reconnecting. It bypasses
 #### `GET_MY_FULL_DEVICES`
 - **Input:** none.
 - **Authorization:** caller role must be `user.mobile`; otherwise `ACCESS_DENIED`.
-- **Reply:** `GET_MY_FULL_DEVICES_ACK` `{ "devices": [{ "deviceId", "platform", "os", "osVersion", "screenResolution", "appVersion", "location", "lastActivity" }] }`. Only `Web` platform devices are listed.
+- **Reply:** `GET_MY_FULL_DEVICES_ACK` `{ "devices": [{ "deviceId", "displayName?", "platform", "os", "osVersion", "screenResolution", "appVersion", "location", "lastActivity" }] }`. Only `Web` platform devices are listed.
 
 #### `GET_USER_DEVICES`
 - **Input:** `{ "userId": "<UUIDv7>" }`. It must not be the caller's own id (`BAD_REQUEST`).

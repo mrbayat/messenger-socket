@@ -194,7 +194,7 @@ All 62 registered events. "Self" = the authenticated session; identity is never 
 | `user:presence:update` | `{ userId }` (UUIDv7) | `user:presence:update` `{ userId, presence{status, lastSeenAt, onlineDevices} }`. For self: `ONLINE` without calling the resolver |
 | `user:presence:contacts` | `{ userIds[] }` (1–20 UUIDv7) | `user:presence:contacts:ack` `{ presences[{userId, presence}] }` |
 | `GET_MY_DEVICES` | — | `GET_MY_DEVICES_ACK` `{ devices[] }` (own device excluded) |
-| `GET_MY_FULL_DEVICES` | — | `GET_MY_FULL_DEVICES_ACK` `{ devices[{deviceId, platform, os, osVersion, screenResolution, appVersion, location, lastActivity}] }` — mobile role only, else `ACCESS_DENIED` |
+| `GET_MY_FULL_DEVICES` | — | `GET_MY_FULL_DEVICES_ACK` `{ devices[{deviceId, displayName?, platform, os, osVersion, screenResolution, appVersion, location, lastActivity}] }` — mobile role only, else `ACCESS_DENIED` |
 | `GET_USER_DEVICES` | `{ userId }` (≠ self) | `GET_USER_DEVICES_ACK` `{ devices[] }` |
 | `DEVICE_SYNC_NEXT` | `{ lastDeviceEventSeq }` | `DEVICE_EVENT_BATCH` `{ events[], nextSeq, hasMore }` |
 
