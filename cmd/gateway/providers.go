@@ -102,9 +102,10 @@ import (
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
-	getgroupmembersonlinehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmembersonline"
 	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
+	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
+	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
@@ -190,13 +191,14 @@ func provideRegistrars(
 	gmd *getmydeviceshandler.Handler,
 	gud *getuserdeviceshandler.Handler,
 	gmfd *getmyfulldeviceshandler.Handler,
+	gj *groupchatjoinhandler.Handler,
+	gl *groupchatleavehandler.Handler,
 	ggf *getgroupfencehandler.Handler,
 	gsm *sendgroupmessagehandler.Handler,
 	gsk *getsenderkeyshandler.Handler,
 	psk *putsenderkeyshandler.Handler,
 	rgd *registergroupdevicehandler.Handler,
 	ggd *getgroupdeviceshandler.Handler,
-	gmo *getgroupmembersonlinehandler.Handler,
 	dgm *deletegroupmessagehandler.Handler,
 	hgm *hidegroupmessagehandler.Handler,
 	egm *editgroupmessagehandler.Handler,
@@ -215,7 +217,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, lck, ulk, pcs, acs, cfs, cls, upu, upc, aps, dsn, gmd, gud, gmfd, ggf, gsm, gsk, psk, rgd, ggd, gmo, dgm, hgm, egm, cgm, mgr, ggu, lgm, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, lck, ulk, pcs, acs, cfs, cls, upu, upc, aps, dsn, gmd, gud, gmfd, gj, gl, ggf, gsm, gsk, psk, rgd, ggd, dgm, hgm, egm, cgm, mgr, ggu, lgm, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideMaxUnreadGroups maps group_messaging.max_unread_groups onto the
@@ -452,20 +454,21 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.Heartbeat:                 signal,
 		event.AppState:                  signal, // publishes to NATS on every event
 		// Expensive reads (cache + gRPC).
-		event.GetMyDevices:          read,
-		event.GetUserDevices:        read,
-		event.GetMyFullDevices:      read,
-		event.GetGroupFence:         read,
-		event.GetSenderKeys:         read,
-		event.GetGroupDevices:       read,
-		event.GetGroupMembersOnline: withCost(read, 2), // roster + ResolveMany
-		event.GetGroupUnread:        withCost(read, 3), // batch of up to 30 groups; heaviest read
-		event.ListGroupMessages:     read,
-		event.DeviceSyncNext:        withCost(room, 2), // paging read; room cadence + cost 2
+		event.GetMyDevices:      read,
+		event.GetUserDevices:    read,
+		event.GetMyFullDevices:  read,
+		event.GetGroupFence:     read,
+		event.GetSenderKeys:     read,
+		event.GetGroupDevices:   read,
+		event.GetGroupUnread:    withCost(read, 3), // batch of up to 30 groups; heaviest read
+		event.ListGroupMessages: read,
+		event.DeviceSyncNext:    withCost(room, 2), // paging read; room cadence + cost 2
 
 		// Room / lifecycle.
 		event.ChatJoin:                room,
 		event.ChatLeave:               room,
+		event.GroupJoin:               room,              // open-group presence subscribe
+		event.GroupLeave:              room,              // close-group presence unsubscribe
 		identifyhandler.EventIdentify: withCost(room, 2), // connect handshake; gRPC + sync
 
 		// Auth-sensitive (in-band refresh — headroom so no refresh loop).
@@ -539,20 +542,21 @@ func socketLaneTable() lanes.Table {
 		// Group: group-messaging (GMS) — own FIFO so a slow fence/send
 		// cannot stall direct-chat, and group events stay ordered
 		// (send cannot overtake fence on the same socket).
-		event.GetGroupFence:         lanes.Group,
-		event.SendGroupMessage:      lanes.Group,
-		event.GetSenderKeys:         lanes.Group,
-		event.PutSenderKeys:         lanes.Group,
-		event.RegisterGroupDevice:   lanes.Group,
-		event.GetGroupDevices:       lanes.Group,
-		event.GetGroupMembersOnline: lanes.Group,
-		event.DeleteGroupMessage:    lanes.Group,
-		event.HideGroupMessages:     lanes.Group,
-		event.EditGroupMessage:      lanes.Group,
-		event.ClearGroupMessages:    lanes.Group,
-		event.MarkGroupRead:         lanes.Group,
-		event.GetGroupUnread:        lanes.Group,
-		event.ListGroupMessages:     lanes.Group,
+		event.GroupJoin:           lanes.Group,
+		event.GroupLeave:          lanes.Group,
+		event.GetGroupFence:       lanes.Group,
+		event.SendGroupMessage:    lanes.Group,
+		event.GetSenderKeys:       lanes.Group,
+		event.PutSenderKeys:       lanes.Group,
+		event.RegisterGroupDevice: lanes.Group,
+		event.GetGroupDevices:     lanes.Group,
+		event.DeleteGroupMessage:  lanes.Group,
+		event.HideGroupMessages:   lanes.Group,
+		event.EditGroupMessage:    lanes.Group,
+		event.ClearGroupMessages:  lanes.Group,
+		event.MarkGroupRead:       lanes.Group,
+		event.GetGroupUnread:      lanes.Group,
+		event.ListGroupMessages:   lanes.Group,
 
 		// ChatDelete: clear + delete-* syncs.
 		event.DirectMessageDeleteForMeSync:       lanes.ChatDelete,

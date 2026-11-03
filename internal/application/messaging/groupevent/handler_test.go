@@ -59,6 +59,14 @@ func (s *stubMembers) GetGroupMemberIDs(_ context.Context, groupID, excludeUserI
 	return out, nil
 }
 
+func (s *stubMembers) ListUserActiveGroups(context.Context, string) ([]string, error) {
+	return []string{}, nil
+}
+
+func (s *stubMembers) IsUserInGroup(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
 func testHandler(fanOut group.StateChangedFanOut) *groupevent.Handler {
 	return groupevent.NewHandler(fanOut, &stubMembers{})
 }

@@ -18,6 +18,8 @@ func TestAccountKeys(t *testing.T) {
 func TestGroupKeys(t *testing.T) {
 	assert.Equal(t, "group:info:g1", GroupInfo("g1"))
 	assert.Equal(t, "group:members:g1", GroupMembers("g1"))
+	assert.Equal(t, "user:groups:u1", UserActiveGroups("u1"))
+	assert.Equal(t, "_", UserActiveGroupsEmptySentinel)
 }
 
 func TestCallKeys(t *testing.T) {
@@ -43,6 +45,7 @@ func TestPresenceKeys(t *testing.T) {
 	assert.Equal(t, "presence:last_seen:u1", PresenceLastSeen("u1"))
 	assert.Equal(t, "presence:last_activity:d1", PresenceLastActivity("d1"))
 	assert.Equal(t, "presence:subs:u1", PresenceSubscribers("u1"))
+	assert.Equal(t, "presence:group:subs:g1", PresenceGroupSubscribers("g1"))
 }
 
 func TestUserDeviceKeys(t *testing.T) {

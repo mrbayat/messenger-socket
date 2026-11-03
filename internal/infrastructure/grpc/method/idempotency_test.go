@@ -24,6 +24,7 @@ func TestIsIdempotent_KnownIdempotent(t *testing.T) {
 		useraccountv1.UserAccountService_GetUserNotificationSettings_FullMethodName,
 		groupv1.GroupInternalService_GetGroupConfig_FullMethodName,
 		groupv1.GroupInternalService_GetGroupMembers_FullMethodName,
+		groupv1.GroupInternalService_ListUserActiveGroups_FullMethodName,
 		groupmessagingv1.GroupMessaging_SendGroupMessage_FullMethodName,
 		groupmessagingv1.GroupMessaging_GetSenderKeys_FullMethodName,
 		groupmessagingv1.GroupMessaging_GetGroupFence_FullMethodName,

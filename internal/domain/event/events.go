@@ -914,6 +914,21 @@ const (
 // Wire names follow the colon style of user:update:profile:picture /
 // group:state:changed / call:notfound — not SCREAMING_SNAKE.
 const (
+	// GroupJoin is the client → server "open this group" signal —
+	// group counterpart of CHAT_JOIN. Input {groupId}. After ack,
+	// async SubscribeGroup; roster / online-count land later.
+	GroupJoin = "group:chat:join"
+
+	// GroupJoinAck is the server → originating-socket-only
+	// acknowledgement. Data today: {"groupId"}.
+	GroupJoinAck = "group:chat:join:ack"
+
+	// GroupLeave is the client → server "close this group" signal —
+	// group counterpart of CHAT_LEAVE / symmetric of GroupJoin.
+	// Input {groupId}. No leave ack; when last-seen is open,
+	// async UnsubscribeGroup.
+	GroupLeave = "group:chat:leave"
+
 	// GetGroupFence is the client → server member read of the GMS
 	// roster fence (epoch + participant hash + device hash + active
 	// userIds) so the client can build the next send. It is not the
@@ -1018,17 +1033,20 @@ const (
 	// devices is never null.
 	GetGroupDevicesAck = "group:devices:get:ack"
 
-	// GetGroupMembersOnline is the client → server read of how many
-	// other group members are privacy-visible ONLINE for the session
-	// user. Roster via GroupInfo GetGroupMemberIDs (requester dropped
-	// locally); presence via PresenceResolver.ResolveMany. Any active
-	// member.
-	GetGroupMembersOnline = "group:members:online"
+	// GroupMembersOnline is the server → originating-socket-only
+	// snapshot of how many other members are online (emitted after
+	// group:chat:join when onlineCount > 0). Data:
+	// {"groupId","onlineCount"}. onlineCount excludes the requester;
+	// a zero count is not emitted.
+	GroupMembersOnline = "group:members:online"
 
-	// GetGroupMembersOnlineAck is the server → originating-socket-only
-	// acknowledgement. Data: {"groupId","onlineCount"}. onlineCount
-	// excludes the requester; 0 is success (not a miss).
-	GetGroupMembersOnlineAck = "group:members:online:ack"
+	// GroupPresenceUpdate is the server → group-presence-subscribers
+	// push when a member's connection state changes. Distinct from
+	// GroupMembersOnline (join snapshot). Clients adjust the online
+	// count: ONLINE → +1, OFFLINE → −1.
+	// Data: {"groupId","status"} (status = ONLINE|OFFLINE).
+	// Delivered via RouteToUsers to users in presence:group:subs:{groupId}.
+	GroupPresenceUpdate = "group:presence:update"
 
 	// DeleteGroupMessage is the client → server append of DELETE control
 	// rows for 1..30 original group messages (targetMessageIds). No

@@ -21,7 +21,7 @@ Frontend implementation guide for **group chat** (numbered, one file per event):
 | § | Content |
 |---|---|
 | 4 | Conventions: frames, pipeline, standard errors, throttling, recipient terms |
-| 5 | Index of all 62 inbound (client → server) events |
+| 5 | Index of all 63 inbound (client → server) events |
 | 6 | Each inbound event: input, validation, reply, pushes, errors |
 | 7 | Every server-push event: payload, recipients, trigger |
 | 8 | Offline replay (`DEVICE_EVENT_BATCH`) |
@@ -175,7 +175,7 @@ Delivery to sockets on other gateway nodes is transparent: directed routing is d
 
 ## 5. Inbound Event Index (client → server)
 
-All 62 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
+All 63 inbound events registered by the gateway, grouped by area. "Reply" is the event returned to the caller socket.
 
 | # | Event | Area | Lane | Reply to caller |
 |---|---|---|---|---|
@@ -189,13 +189,14 @@ All 62 inbound events registered by the gateway, grouped by area. "Reply" is the
 | 8 | `GET_MY_FULL_DEVICES` | Devices | default | `GET_MY_FULL_DEVICES_ACK` |
 | 9 | `GET_USER_DEVICES` | Devices | default | `GET_USER_DEVICES_ACK` |
 | 10 | `DEVICE_SYNC_NEXT` | Replay | default | `DEVICE_EVENT_BATCH` |
-| 11 | `group:fence` | Group | group | `group:fence:ack` |
-| 12 | `group:send:message` | Group | group | `group:send:message:ack` |
-| 13 | `group:keys:get` | Group | group | `group:keys:get:ack` |
-| 14 | `group:keys:put` | Group | group | `group:keys:put:ack` |
-| 15 | `group:devices:register` | Group | group | `group:devices:register:ack` |
-| 16 | `group:devices:get` | Group | group | `group:devices:get:ack` |
-| 17 | `group:members:online` | Group | group | `group:members:online:ack` / `group:notfound` |
+| 11 | `group:chat:join` | Group | group | `group:members:online` (async) / `group:notfound` |
+| 11b | `group:chat:leave` | Group | group | — / `group:notfound` |
+| 12 | `group:fence` | Group | group | `group:fence:ack` |
+| 13 | `group:send:message` | Group | group | `group:send:message:ack` |
+| 14 | `group:keys:get` | Group | group | `group:keys:get:ack` |
+| 15 | `group:keys:put` | Group | group | `group:keys:put:ack` |
+| 16 | `group:devices:register` | Group | group | `group:devices:register:ack` |
+| 17 | `group:devices:get` | Group | group | `group:devices:get:ack` |
 | 18 | `group:delete:message` | Group | group | `group:delete:message:ack` / `group:message:notfound` |
 | 19 | `group:delete:message:me` | Group | group | `group:delete:message:me:ack` |
 | 20 | `group:edit:message` | Group | group | `group:edit:message:ack` / `group:fence:mismatch` / `group:message:notfound` |
@@ -228,20 +229,20 @@ All 62 inbound events registered by the gateway, grouped by area. "Reply" is the
 | 47 | `sync:device:bootstrap:get:conversions` | Bootstrap | default | `sync:device:bootstrap:get:conversions:ack` |
 | 48 | `sync:device:bootstrap:completed` | Bootstrap | default | — |
 | 49 | `call:start` | Call | call | `call:ringing` |
-| 49 | `call:rejected` | Call | call | — |
-| 50 | `call:ringing:accepted` | Call | call | — |
-| 51 | `call:accept` | Call | call | `call:accepted` |
-| 52 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
-| 53 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
-| 54 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
-| 55 | `call:produce` | Call | call | `call:produce:ack` |
-| 56 | `call:consume` | Call | call | `call:consume:ack` |
-| 57 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
-| 58 | `call:get:producers` | Call | call | `call:get:producers:ack` |
-| 59 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
-| 60 | `call:status` | Call | call | `call:status:ack` |
-| 61 | `call:reconnected` | Call | call | — |
-| 62 | `call:leaved` | Call | call | — |
+| 50 | `call:rejected` | Call | call | — |
+| 51 | `call:ringing:accepted` | Call | call | — |
+| 52 | `call:accept` | Call | call | `call:accepted` |
+| 53 | `call:join:with-webrtc` | Call | call | `call:join:with-webrtc:ack` |
+| 54 | `call:connect:webrtc` | Call | call | `call:connect:webrtc:ack` |
+| 55 | `call:restart:ice` | Call | call | `call:restart:ice:ack` |
+| 56 | `call:produce` | Call | call | `call:produce:ack` |
+| 57 | `call:consume` | Call | call | `call:consume:ack` |
+| 58 | `call:set:preferred:layers` | Call | call | `call:set:preferred:layers:ack` |
+| 59 | `call:get:producers` | Call | call | `call:get:producers:ack` |
+| 60 | `call:mute:toggle` | Call | call | `call:mute:toggle:ack` |
+| 61 | `call:status` | Call | call | `call:status:ack` |
+| 62 | `call:reconnected` | Call | call | — |
+| 63 | `call:leaved` | Call | call | — |
 
 Unless stated otherwise:
 - a payload that cannot be decoded or fails validation returns `BAD_REQUEST`;
@@ -349,6 +350,26 @@ Refreshes the token expiry of a mobile session without reconnecting. It bypasses
 - **Errors:** a store failure returns `INTERNAL_SERVER_ERROR`.
 
 ### 6.3b Group reads
+
+#### `group:chat:join`
+Open-group signal (CHAT_JOIN counterpart). Validates `groupId`, then in parallel loads the roster via `GetGroupMemberIDs(groupId, "")` and the viewer's last-seen privacy via `LastSeenVisibilityClosed(userId)`. **No `group:chat:join:ack` yet.**
+
+- **Input:** `{ "groupId": "<UUIDv7>" }` only.
+- **Miss:** `group:notfound` `{ "groupId" }` with **status success** when the roster miss / caller is not an active member (enumeration-safe).
+- **Last-seen closed:** membership succeeds but no subscribe / members-online side effects (privacy gate).
+- **Side effects (only when last-seen is open; async, best-effort — do not block the inbound handler):**
+  1. `PresenceSubscriber.SubscribeGroup(groupId, userId)` (Redis TTL from `redis.ttl.presence_subscribers`)
+  2. `getgroupmembersonline.Execute(userId, targets)` → `group:members:online` `{ "groupId", "onlineCount" }` to the originating socket (`targets` = roster minus caller; no standalone inbound event)
+- **Errors:** undecodable / invalid `groupId` → `BAD_REQUEST`. Roster / privacy failure / missing session userId → `INTERNAL_SERVER_ERROR`. Missing session → silent noop.
+
+#### `group:chat:leave`
+Close-group signal (CHAT_LEAVE counterpart / symmetric of `group:chat:join`). Same parallel roster + last-seen privacy gates. **No leave ack and no members-online emit.**
+
+- **Input:** `{ "groupId": "<UUIDv7>" }` only.
+- **Miss:** `group:notfound` `{ "groupId" }` with **status success** when the roster miss / caller is not an active member (enumeration-safe).
+- **Last-seen closed:** membership succeeds but no unsubscribe side effect.
+- **Side effect (only when last-seen is open; async, best-effort):** `PresenceSubscriber.UnsubscribeGroup(groupId, userId)` (`SREM presence:group:subs:{groupId}`).
+- **Errors:** undecodable / invalid `groupId` → `BAD_REQUEST`. Roster / privacy failure / missing session userId → `INTERNAL_SERVER_ERROR`. Missing session → silent noop.
 
 #### `group:fence`
 Member read of the group-messaging-service roster fence so the client can build the next send. Identity is the session; inbound JSON is still `{ groupId }` only. The gateway places session `userId` **and** `deviceId` in the gRPC body. GMS requires an active member and, when `deviceId` is set, upserts that device into `group_devices` so the ack `deviceHash` includes it.
@@ -530,22 +551,6 @@ Member read of `group_devices`. Identity is the session. **Any member** (web and
 - **Miss:** `group:notfound` `{ "groupId" }` status success (no `group_state` or not an active member). Empty list is **not** a miss.
 - **Errors:** undecodable / invalid `groupId` → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
 - Call after fence when `deviceHash` changed; skip when equal.
-
-#### `group:members:online`
-Count how many **other** active members are privacy-visible as `ONLINE` for the session user. Roster via `GetGroupMemberIDs` (requester excluded from the count); presence via `ResolveMany`. **Any member** (web and mobile). **No fan-out.** **No write.**
-
-- **Input:** `{ "groupId": "<UUIDv7>" }` only.
-- **Reply:** `group:members:online:ack`
-  ```json
-  {
-    "groupId": "<uuidv7>",
-    "onlineCount": 4
-  }
-  ```
-  `onlineCount` excludes the requester. Hidden / offline / privacy-denied members do not count. `0` is success (not a miss).
-- **Miss:** `group:notfound` `{ "groupId" }` status success (unknown group or not an active member).
-- **Errors:** undecodable / invalid `groupId` → `BAD_REQUEST`. Downstream infra → `INTERNAL_SERVER_ERROR`.
-- Request/response only — not a live subscription.
 
 #### `group:delete:message`
 Append one DELETE control row per original group message, in a batch of 1..30. Identity is the session. **No fence.** Any platform. Does **not** delete the group.

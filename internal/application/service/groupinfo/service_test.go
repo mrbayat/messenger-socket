@@ -68,9 +68,11 @@ func (noopCache) SetNX(context.Context, string, []byte, time.Duration) (bool, er
 
 type stubCache struct {
 	noopCache
-	getFn     func(ctx context.Context, key string) ([]byte, bool, error)
-	existsFn  func(ctx context.Context, key string) (bool, error)
-	hGetAllFn func(ctx context.Context, key string) (map[string]string, error)
+	getFn       func(ctx context.Context, key string) ([]byte, bool, error)
+	existsFn    func(ctx context.Context, key string) (bool, error)
+	hGetAllFn   func(ctx context.Context, key string) (map[string]string, error)
+	sMembersFn  func(ctx context.Context, key string) ([]string, error)
+	sIsMemberFn func(ctx context.Context, key, member string) (bool, error)
 }
 
 func (c *stubCache) Get(ctx context.Context, key string) ([]byte, bool, error) {
@@ -94,11 +96,27 @@ func (c *stubCache) HGetAll(ctx context.Context, key string) (map[string]string,
 	return c.noopCache.HGetAll(ctx, key)
 }
 
+func (c *stubCache) SMembers(ctx context.Context, key string) ([]string, error) {
+	if c.sMembersFn != nil {
+		return c.sMembersFn(ctx, key)
+	}
+	return c.noopCache.SMembers(ctx, key)
+}
+
+func (c *stubCache) SIsMember(ctx context.Context, key, member string) (bool, error) {
+	if c.sIsMemberFn != nil {
+		return c.sIsMemberFn(ctx, key, member)
+	}
+	return c.noopCache.SIsMember(ctx, key, member)
+}
+
 type stubGroupClient struct {
 	configFn     func(ctx context.Context, groupID string) (group.Group, error)
 	configCalls  int
 	membersFn    func(ctx context.Context, groupID string) (group.MemberList, error)
 	membersCalls int
+	activeFn     func(ctx context.Context, userID string) ([]string, error)
+	activeCalls  int
 }
 
 func (c *stubGroupClient) GetGroupConfig(ctx context.Context, groupID string) (group.Group, error) {
@@ -115,6 +133,14 @@ func (c *stubGroupClient) GetGroupMembers(ctx context.Context, groupID string) (
 		return c.membersFn(ctx, groupID)
 	}
 	return group.MemberList{}, nil
+}
+
+func (c *stubGroupClient) ListUserActiveGroups(ctx context.Context, userID string) ([]string, error) {
+	c.activeCalls++
+	if c.activeFn != nil {
+		return c.activeFn(ctx, userID)
+	}
+	return []string{}, nil
 }
 
 func sampleGroup() group.Group {
@@ -397,4 +423,183 @@ func TestGetGroupMemberIDs_ExcludeUserID(t *testing.T) {
 	got, err := svc.GetGroupMemberIDs(context.Background(), "g1", "u2")
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"u1", "u3"}, got)
+}
+
+func TestListUserActiveGroups_EmptyUserID_ReturnsErrEmptyUserID(t *testing.T) {
+	svc := groupinfo.NewService(&stubCache{}, &stubGroupClient{})
+	_, err := svc.ListUserActiveGroups(context.Background(), "")
+	assert.ErrorIs(t, err, groupinfo.ErrEmptyUserID)
+}
+
+func TestListUserActiveGroups_CacheHit_SkipsGRPC(t *testing.T) {
+	client := &stubGroupClient{}
+	cache := &stubCache{
+		existsFn: func(_ context.Context, key string) (bool, error) {
+			assert.Equal(t, keys.UserActiveGroups("u1"), key)
+			return true, nil
+		},
+		sMembersFn: func(_ context.Context, key string) ([]string, error) {
+			assert.Equal(t, keys.UserActiveGroups("u1"), key)
+			return []string{"g1", "g2"}, nil
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.ListUserActiveGroups(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"g1", "g2"}, got)
+	assert.Equal(t, 0, client.activeCalls)
+}
+
+func TestListUserActiveGroups_CacheHitEmptySentinel_SkipsGRPC(t *testing.T) {
+	client := &stubGroupClient{}
+	cache := &stubCache{
+		existsFn: func(context.Context, string) (bool, error) { return true, nil },
+		sMembersFn: func(context.Context, string) ([]string, error) {
+			return []string{keys.UserActiveGroupsEmptySentinel}, nil
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.ListUserActiveGroups(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.NotNil(t, got)
+	assert.Equal(t, 0, client.activeCalls)
+}
+
+func TestListUserActiveGroups_CacheHitFiltersSentinelAmongGroups(t *testing.T) {
+	client := &stubGroupClient{}
+	cache := &stubCache{
+		existsFn: func(context.Context, string) (bool, error) { return true, nil },
+		sMembersFn: func(context.Context, string) ([]string, error) {
+			return []string{"g1", keys.UserActiveGroupsEmptySentinel, "g2"}, nil
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.ListUserActiveGroups(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"g1", "g2"}, got)
+	assert.Equal(t, 0, client.activeCalls)
+}
+
+func TestListUserActiveGroups_CacheMiss_FallsThroughToGRPC(t *testing.T) {
+	client := &stubGroupClient{
+		activeFn: func(_ context.Context, userID string) ([]string, error) {
+			assert.Equal(t, "u1", userID)
+			return []string{"g9", "g8"}, nil
+		},
+	}
+	svc := groupinfo.NewService(&stubCache{}, client)
+
+	got, err := svc.ListUserActiveGroups(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"g9", "g8"}, got)
+	assert.Equal(t, 1, client.activeCalls)
+}
+
+func TestListUserActiveGroups_CacheError_FallsThroughToGRPC(t *testing.T) {
+	client := &stubGroupClient{
+		activeFn: func(context.Context, string) ([]string, error) {
+			return []string{"g1"}, nil
+		},
+	}
+	cache := &stubCache{
+		existsFn: func(context.Context, string) (bool, error) {
+			return false, errors.New("redis down")
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.ListUserActiveGroups(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"g1"}, got)
+	assert.Equal(t, 1, client.activeCalls)
+}
+
+func TestListUserActiveGroups_SMembersError_FallsThroughToGRPC(t *testing.T) {
+	client := &stubGroupClient{
+		activeFn: func(context.Context, string) ([]string, error) {
+			return []string{"g1"}, nil
+		},
+	}
+	cache := &stubCache{
+		existsFn: func(context.Context, string) (bool, error) { return true, nil },
+		sMembersFn: func(context.Context, string) ([]string, error) {
+			return nil, errors.New("redis down")
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.ListUserActiveGroups(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"g1"}, got)
+	assert.Equal(t, 1, client.activeCalls)
+}
+
+func TestListUserActiveGroups_GRPCError_Propagates(t *testing.T) {
+	wantErr := errors.New("upstream down")
+	client := &stubGroupClient{
+		activeFn: func(context.Context, string) ([]string, error) {
+			return nil, wantErr
+		},
+	}
+	svc := groupinfo.NewService(&stubCache{}, client)
+
+	_, err := svc.ListUserActiveGroups(context.Background(), "u1")
+	assert.ErrorIs(t, err, wantErr)
+}
+
+func TestIsUserInGroup_EmptyIDs(t *testing.T) {
+	svc := groupinfo.NewService(&stubCache{}, &stubGroupClient{})
+	_, err := svc.IsUserInGroup(context.Background(), "", "g1")
+	assert.ErrorIs(t, err, groupinfo.ErrEmptyUserID)
+	_, err = svc.IsUserInGroup(context.Background(), "u1", "")
+	assert.ErrorIs(t, err, groupinfo.ErrEmptyGroupID)
+}
+
+func TestIsUserInGroup_SIsMember_OnlyUserActiveGroups(t *testing.T) {
+	client := &stubGroupClient{}
+	cache := &stubCache{
+		sIsMemberFn: func(_ context.Context, key, member string) (bool, error) {
+			assert.Equal(t, keys.UserActiveGroups("u1"), key)
+			assert.Equal(t, "g1", member)
+			return true, nil
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	ok, err := svc.IsUserInGroup(context.Background(), "u1", "g1")
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, 0, client.activeCalls)
+	assert.Equal(t, 0, client.membersCalls)
+	assert.Equal(t, 0, client.configCalls)
+}
+
+func TestIsUserInGroup_NotMember_ReturnsFalse(t *testing.T) {
+	cache := &stubCache{
+		sIsMemberFn: func(context.Context, string, string) (bool, error) {
+			return false, nil
+		},
+	}
+	svc := groupinfo.NewService(cache, &stubGroupClient{})
+
+	ok, err := svc.IsUserInGroup(context.Background(), "u1", "g1")
+	require.NoError(t, err)
+	assert.False(t, ok)
+}
+
+func TestIsUserInGroup_CacheError_Propagates(t *testing.T) {
+	wantErr := errors.New("redis down")
+	cache := &stubCache{
+		sIsMemberFn: func(context.Context, string, string) (bool, error) {
+			return false, wantErr
+		},
+	}
+	svc := groupinfo.NewService(cache, &stubGroupClient{})
+
+	_, err := svc.IsUserInGroup(context.Background(), "u1", "g1")
+	assert.ErrorIs(t, err, wantErr)
 }

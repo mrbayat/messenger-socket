@@ -67,9 +67,12 @@ func (noopCache) SetNX(context.Context, string, []byte, time.Duration) (bool, er
 
 type stubCache struct {
 	noopCache
-	hsetFn    func(ctx context.Context, key, field, value string, ttl time.Duration) error
-	hdelFn    func(ctx context.Context, key string, fields ...string) error
-	hgetAllFn func(ctx context.Context, key string) (map[string]string, error)
+	hsetFn           func(ctx context.Context, key, field, value string, ttl time.Duration) error
+	hdelFn           func(ctx context.Context, key string, fields ...string) error
+	hgetAllFn        func(ctx context.Context, key string) (map[string]string, error)
+	saddFn           func(ctx context.Context, items []port.SAddItem, ttl time.Duration) error
+	sremFn           func(ctx context.Context, key string, members ...string) error
+	smembersBatchFn  func(ctx context.Context, keys []string) ([][]string, error)
 }
 
 func (c *stubCache) HSetWithExpire(ctx context.Context, key, field, value string, ttl time.Duration) error {
@@ -89,6 +92,24 @@ func (c *stubCache) HGetAll(ctx context.Context, key string) (map[string]string,
 		return c.hgetAllFn(ctx, key)
 	}
 	return map[string]string{}, nil
+}
+func (c *stubCache) SAddWithExpireBatch(ctx context.Context, items []port.SAddItem, ttl time.Duration) error {
+	if c.saddFn != nil {
+		return c.saddFn(ctx, items, ttl)
+	}
+	return nil
+}
+func (c *stubCache) SRem(ctx context.Context, key string, members ...string) error {
+	if c.sremFn != nil {
+		return c.sremFn(ctx, key, members...)
+	}
+	return nil
+}
+func (c *stubCache) SMembersBatch(ctx context.Context, keys []string) ([][]string, error) {
+	if c.smembersBatchFn != nil {
+		return c.smembersBatchFn(ctx, keys)
+	}
+	return nil, nil
 }
 
 func TestSubscribe_ValidationErrors(t *testing.T) {
@@ -110,6 +131,24 @@ func TestSubscribe_WritesHashWithTTL(t *testing.T) {
 	require.NoError(t, svc.Subscribe(context.Background(), "watched", "dev", "sub-user"))
 }
 
+func TestSubscribeGroup_ValidationErrors(t *testing.T) {
+	svc := presencesubscriber.NewServiceWithTTL(&stubCache{}, 0)
+	assert.Error(t, svc.SubscribeGroup(context.Background(), "", "u"))
+	assert.Error(t, svc.SubscribeGroup(context.Background(), "g", ""))
+}
+
+func TestSubscribeGroup_WritesSetWithTTL(t *testing.T) {
+	cache := &stubCache{saddFn: func(_ context.Context, items []port.SAddItem, ttl time.Duration) error {
+		require.Len(t, items, 1)
+		assert.Equal(t, keys.PresenceGroupSubscribers("g1"), items[0].Key)
+		assert.Equal(t, []string{"u1"}, items[0].Members)
+		assert.Equal(t, time.Hour, ttl)
+		return nil
+	}}
+	svc := presencesubscriber.NewServiceWithTTL(cache, 0)
+	require.NoError(t, svc.SubscribeGroup(context.Background(), "g1", "u1"))
+}
+
 func TestUnsubscribe_ValidationAndCall(t *testing.T) {
 	svc := presencesubscriber.NewServiceWithTTL(&stubCache{}, 0)
 	assert.ErrorIs(t, svc.Unsubscribe(context.Background(), "", "d"), chat.ErrEmptyReceiverID)
@@ -121,6 +160,71 @@ func TestUnsubscribe_ValidationAndCall(t *testing.T) {
 		return nil
 	}}
 	require.NoError(t, presencesubscriber.NewServiceWithTTL(cache, 0).Unsubscribe(context.Background(), "w", "d"))
+}
+
+func TestUnsubscribeGroup_ValidationErrors(t *testing.T) {
+	svc := presencesubscriber.NewServiceWithTTL(&stubCache{}, 0)
+	assert.Error(t, svc.UnsubscribeGroup(context.Background(), "", "u"))
+	assert.Error(t, svc.UnsubscribeGroup(context.Background(), "g", ""))
+}
+
+func TestUnsubscribeGroup_RemovesMember(t *testing.T) {
+	cache := &stubCache{sremFn: func(_ context.Context, key string, members ...string) error {
+		assert.Equal(t, keys.PresenceGroupSubscribers("g1"), key)
+		assert.Equal(t, []string{"u1"}, members)
+		return nil
+	}}
+	svc := presencesubscriber.NewServiceWithTTL(cache, 0)
+	require.NoError(t, svc.UnsubscribeGroup(context.Background(), "g1", "u1"))
+}
+
+func TestUnsubscribeGroup_CacheError_Propagates(t *testing.T) {
+	boom := errors.New("redis")
+	cache := &stubCache{sremFn: func(context.Context, string, ...string) error {
+		return boom
+	}}
+	err := presencesubscriber.NewServiceWithTTL(cache, 0).UnsubscribeGroup(context.Background(), "g1", "u1")
+	assert.ErrorIs(t, err, boom)
+}
+
+func TestGroupSubscribers_EmptyInput_EmptyMap(t *testing.T) {
+	svc := presencesubscriber.NewServiceWithTTL(&stubCache{}, 0)
+	got, err := svc.GroupSubscribers(context.Background(), nil)
+	require.NoError(t, err)
+	assert.NotNil(t, got)
+	assert.Empty(t, got)
+
+	got, err = svc.GroupSubscribers(context.Background(), []string{"", ""})
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestGroupSubscribers_PipelinedBatch(t *testing.T) {
+	cache := &stubCache{smembersBatchFn: func(_ context.Context, ks []string) ([][]string, error) {
+		assert.Equal(t, []string{
+			keys.PresenceGroupSubscribers("g1"),
+			keys.PresenceGroupSubscribers("g2"),
+		}, ks)
+		return [][]string{
+			{"u1", "u2"},
+			nil, // missing key → treat as empty
+		}, nil
+	}}
+	svc := presencesubscriber.NewServiceWithTTL(cache, 0)
+	got, err := svc.GroupSubscribers(context.Background(), []string{"g1", "", "g2"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"u1", "u2"}, got["g1"])
+	assert.Empty(t, got["g2"])
+	assert.NotNil(t, got["g2"])
+}
+
+func TestGroupSubscribers_CacheError_Propagates(t *testing.T) {
+	boom := errors.New("redis")
+	cache := &stubCache{smembersBatchFn: func(context.Context, []string) ([][]string, error) {
+		return nil, boom
+	}}
+	_, err := presencesubscriber.NewServiceWithTTL(cache, 0).GroupSubscribers(context.Background(), []string{"g1"})
+	assert.ErrorIs(t, err, boom)
 }
 
 func TestSubscribers_EmptyWatched_ReturnsErr(t *testing.T) {

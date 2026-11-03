@@ -29,6 +29,9 @@ func (s *stubAccount) ReadReceiptsEnabledForBoth(context.Context, string, string
 func (s *stubAccount) PushNotificationsDisabled(context.Context, string) (bool, error) {
 	return false, nil
 }
+func (s *stubAccount) LastSeenVisibilityClosed(context.Context, string) (bool, error) {
+	return false, nil
+}
 func (s *stubAccount) GetUsersPrivacySettingsMany(ctx context.Context, userIDs []string) (map[string]account.UserPrivacySettings, error) {
 	if s.manyFn != nil {
 		return s.manyFn(ctx, userIDs)

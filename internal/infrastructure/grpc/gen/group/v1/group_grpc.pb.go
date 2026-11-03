@@ -25,8 +25,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	GroupInternalService_GetGroupConfig_FullMethodName  = "/group.v1.GroupInternalService/GetGroupConfig"
-	GroupInternalService_GetGroupMembers_FullMethodName = "/group.v1.GroupInternalService/GetGroupMembers"
+	GroupInternalService_GetGroupConfig_FullMethodName       = "/group.v1.GroupInternalService/GetGroupConfig"
+	GroupInternalService_GetGroupMembers_FullMethodName      = "/group.v1.GroupInternalService/GetGroupMembers"
+	GroupInternalService_ListUserActiveGroups_FullMethodName = "/group.v1.GroupInternalService/ListUserActiveGroups"
 )
 
 // GroupInternalServiceClient is the client API for GroupInternalService service.
@@ -45,6 +46,9 @@ type GroupInternalServiceClient interface {
 	// GetGroupMembers returns the full active roster for one group
 	// (no membership check).
 	GetGroupMembers(ctx context.Context, in *ListMembersRequest, opts ...grpc.CallOption) (*ListMembersResponse, error)
+	// ListUserActiveGroups returns active, non-deleted group ids for one
+	// user (no membership gate beyond the userId lookup).
+	ListUserActiveGroups(ctx context.Context, in *ListUserActiveGroupsRequest, opts ...grpc.CallOption) (*ListUserActiveGroupsResponse, error)
 }
 
 type groupInternalServiceClient struct {
@@ -75,6 +79,16 @@ func (c *groupInternalServiceClient) GetGroupMembers(ctx context.Context, in *Li
 	return out, nil
 }
 
+func (c *groupInternalServiceClient) ListUserActiveGroups(ctx context.Context, in *ListUserActiveGroupsRequest, opts ...grpc.CallOption) (*ListUserActiveGroupsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListUserActiveGroupsResponse)
+	err := c.cc.Invoke(ctx, GroupInternalService_ListUserActiveGroups_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GroupInternalServiceServer is the server API for GroupInternalService service.
 // All implementations must embed UnimplementedGroupInternalServiceServer
 // for forward compatibility.
@@ -91,6 +105,9 @@ type GroupInternalServiceServer interface {
 	// GetGroupMembers returns the full active roster for one group
 	// (no membership check).
 	GetGroupMembers(context.Context, *ListMembersRequest) (*ListMembersResponse, error)
+	// ListUserActiveGroups returns active, non-deleted group ids for one
+	// user (no membership gate beyond the userId lookup).
+	ListUserActiveGroups(context.Context, *ListUserActiveGroupsRequest) (*ListUserActiveGroupsResponse, error)
 	mustEmbedUnimplementedGroupInternalServiceServer()
 }
 
@@ -106,6 +123,9 @@ func (UnimplementedGroupInternalServiceServer) GetGroupConfig(context.Context, *
 }
 func (UnimplementedGroupInternalServiceServer) GetGroupMembers(context.Context, *ListMembersRequest) (*ListMembersResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetGroupMembers not implemented")
+}
+func (UnimplementedGroupInternalServiceServer) ListUserActiveGroups(context.Context, *ListUserActiveGroupsRequest) (*ListUserActiveGroupsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListUserActiveGroups not implemented")
 }
 func (UnimplementedGroupInternalServiceServer) mustEmbedUnimplementedGroupInternalServiceServer() {}
 func (UnimplementedGroupInternalServiceServer) testEmbeddedByValue()                              {}
@@ -164,6 +184,24 @@ func _GroupInternalService_GetGroupMembers_Handler(srv interface{}, ctx context.
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GroupInternalService_ListUserActiveGroups_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListUserActiveGroupsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GroupInternalServiceServer).ListUserActiveGroups(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GroupInternalService_ListUserActiveGroups_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GroupInternalServiceServer).ListUserActiveGroups(ctx, req.(*ListUserActiveGroupsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // GroupInternalService_ServiceDesc is the grpc.ServiceDesc for GroupInternalService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -178,6 +216,10 @@ var GroupInternalService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetGroupMembers",
 			Handler:    _GroupInternalService_GetGroupMembers_Handler,
+		},
+		{
+			MethodName: "ListUserActiveGroups",
+			Handler:    _GroupInternalService_ListUserActiveGroups_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

@@ -35,6 +35,11 @@ type UserAccountService interface {
 	// notifications off (PushNotificationsEnabled == false).
 	PushNotificationsDisabled(ctx context.Context, userID string) (bool, error)
 
+	// LastSeenVisibilityClosed reports whether userID has set
+	// LastSeenVisibility to nobody (fully closed). Any other value
+	// (everyone, contacts, unknown) is not closed.
+	LastSeenVisibilityClosed(ctx context.Context, userID string) (bool, error)
+
 	// GetUsersPrivacySettingsMany is the batch form of
 	// GetUserPrivacySettings: cache-first via GetMany, then a single
 	// batched gRPC call for misses. Empty userIDs returns an empty
@@ -189,4 +194,16 @@ func (s *Service) PushNotificationsDisabled(ctx context.Context, userID string) 
 		return false, err
 	}
 	return !settings.PushNotificationsEnabled, nil
+}
+
+// LastSeenVisibilityClosed composes the privacy-settings read into a
+// boolean answer: true only when LastSeenVisibility is nobody. Errors
+// (including ErrEmptyUserID) propagate verbatim; callers decide their
+// own degradation policy.
+func (s *Service) LastSeenVisibilityClosed(ctx context.Context, userID string) (bool, error) {
+	settings, err := s.GetUserPrivacySettings(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return settings.LastSeenVisibility == account.VisibilityNobody, nil
 }

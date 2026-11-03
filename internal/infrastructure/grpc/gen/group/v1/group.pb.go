@@ -616,6 +616,99 @@ func (x *ListMembersResponse) GetTotalCount() uint32 {
 	return 0
 }
 
+type ListUserActiveGroupsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// User UUID to look up.
+	UserId        string `protobuf:"bytes,1,opt,name=userId,proto3" json:"userId,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUserActiveGroupsRequest) Reset() {
+	*x = ListUserActiveGroupsRequest{}
+	mi := &file_group_v1_group_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUserActiveGroupsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUserActiveGroupsRequest) ProtoMessage() {}
+
+func (x *ListUserActiveGroupsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_group_v1_group_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUserActiveGroupsRequest.ProtoReflect.Descriptor instead.
+func (*ListUserActiveGroupsRequest) Descriptor() ([]byte, []int) {
+	return file_group_v1_group_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ListUserActiveGroupsRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+// ListUserActiveGroupsResponse is the set of active, non-deleted group
+// ids for the user.
+type ListUserActiveGroupsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Group UUIDs, ordered by groups.updated_at ASC then id ASC for a
+	// stable order.
+	GroupIds      []string `protobuf:"bytes,1,rep,name=groupIds,proto3" json:"groupIds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListUserActiveGroupsResponse) Reset() {
+	*x = ListUserActiveGroupsResponse{}
+	mi := &file_group_v1_group_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListUserActiveGroupsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListUserActiveGroupsResponse) ProtoMessage() {}
+
+func (x *ListUserActiveGroupsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_group_v1_group_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListUserActiveGroupsResponse.ProtoReflect.Descriptor instead.
+func (*ListUserActiveGroupsResponse) Descriptor() ([]byte, []int) {
+	return file_group_v1_group_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ListUserActiveGroupsResponse) GetGroupIds() []string {
+	if x != nil {
+		return x.GroupIds
+	}
+	return nil
+}
+
 var File_group_v1_group_proto protoreflect.FileDescriptor
 
 const file_group_v1_group_proto_rawDesc = "" +
@@ -662,7 +755,11 @@ const file_group_v1_group_proto_rawDesc = "" +
 	"\amembers\x18\x01 \x03(\v2\x15.group.v1.GroupMemberR\amembers\x12\x1e\n" +
 	"\n" +
 	"totalCount\x18\x02 \x01(\rR\n" +
-	"totalCount*V\n" +
+	"totalCount\"5\n" +
+	"\x1bListUserActiveGroupsRequest\x12\x16\n" +
+	"\x06userId\x18\x01 \x01(\tR\x06userId\":\n" +
+	"\x1cListUserActiveGroupsResponse\x12\x1a\n" +
+	"\bgroupIds\x18\x01 \x03(\tR\bgroupIds*V\n" +
 	"\x0fGroupMemberRole\x12!\n" +
 	"\x1dGROUP_MEMBER_ROLE_UNSPECIFIED\x10\x00\x12\t\n" +
 	"\x05OWNER\x10\x01\x12\t\n" +
@@ -673,10 +770,11 @@ const file_group_v1_group_proto_rawDesc = "" +
 	"\x1dGROUP_JOIN_POLICY_UNSPECIFIED\x10\x00\x12\x0f\n" +
 	"\vINVITE_ONLY\x10\x01\x12\n" +
 	"\n" +
-	"\x06ANYONE\x10\x022\xb7\x01\n" +
+	"\x06ANYONE\x10\x022\x9e\x02\n" +
 	"\x14GroupInternalService\x12O\n" +
 	"\x0eGetGroupConfig\x12\x1d.group.v1.GetGroupInfoRequest\x1a\x1e.group.v1.GetGroupInfoResponse\x12N\n" +
-	"\x0fGetGroupMembers\x12\x1c.group.v1.ListMembersRequest\x1a\x1d.group.v1.ListMembersResponseBJZHsocket-gateway-service/internal/infrastructure/grpc/gen/group/v1;groupv1b\x06proto3"
+	"\x0fGetGroupMembers\x12\x1c.group.v1.ListMembersRequest\x1a\x1d.group.v1.ListMembersResponse\x12e\n" +
+	"\x14ListUserActiveGroups\x12%.group.v1.ListUserActiveGroupsRequest\x1a&.group.v1.ListUserActiveGroupsResponseBJZHsocket-gateway-service/internal/infrastructure/grpc/gen/group/v1;groupv1b\x06proto3"
 
 var (
 	file_group_v1_group_proto_rawDescOnce sync.Once
@@ -691,33 +789,37 @@ func file_group_v1_group_proto_rawDescGZIP() []byte {
 }
 
 var file_group_v1_group_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_group_v1_group_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_group_v1_group_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_group_v1_group_proto_goTypes = []any{
-	(GroupMemberRole)(0),         // 0: group.v1.GroupMemberRole
-	(GroupJoinPolicy)(0),         // 1: group.v1.GroupJoinPolicy
-	(*GroupSettings)(nil),        // 2: group.v1.GroupSettings
-	(*Group)(nil),                // 3: group.v1.Group
-	(*GroupMember)(nil),          // 4: group.v1.GroupMember
-	(*GetGroupInfoRequest)(nil),  // 5: group.v1.GetGroupInfoRequest
-	(*GetGroupInfoResponse)(nil), // 6: group.v1.GetGroupInfoResponse
-	(*ListMembersRequest)(nil),   // 7: group.v1.ListMembersRequest
-	(*ListMembersResponse)(nil),  // 8: group.v1.ListMembersResponse
+	(GroupMemberRole)(0),                 // 0: group.v1.GroupMemberRole
+	(GroupJoinPolicy)(0),                 // 1: group.v1.GroupJoinPolicy
+	(*GroupSettings)(nil),                // 2: group.v1.GroupSettings
+	(*Group)(nil),                        // 3: group.v1.Group
+	(*GroupMember)(nil),                  // 4: group.v1.GroupMember
+	(*GetGroupInfoRequest)(nil),          // 5: group.v1.GetGroupInfoRequest
+	(*GetGroupInfoResponse)(nil),         // 6: group.v1.GetGroupInfoResponse
+	(*ListMembersRequest)(nil),           // 7: group.v1.ListMembersRequest
+	(*ListMembersResponse)(nil),          // 8: group.v1.ListMembersResponse
+	(*ListUserActiveGroupsRequest)(nil),  // 9: group.v1.ListUserActiveGroupsRequest
+	(*ListUserActiveGroupsResponse)(nil), // 10: group.v1.ListUserActiveGroupsResponse
 }
 var file_group_v1_group_proto_depIdxs = []int32{
-	1, // 0: group.v1.GroupSettings.joinPolicy:type_name -> group.v1.GroupJoinPolicy
-	2, // 1: group.v1.Group.groupSettings:type_name -> group.v1.GroupSettings
-	0, // 2: group.v1.GroupMember.role:type_name -> group.v1.GroupMemberRole
-	3, // 3: group.v1.GetGroupInfoResponse.group:type_name -> group.v1.Group
-	4, // 4: group.v1.ListMembersResponse.members:type_name -> group.v1.GroupMember
-	5, // 5: group.v1.GroupInternalService.GetGroupConfig:input_type -> group.v1.GetGroupInfoRequest
-	7, // 6: group.v1.GroupInternalService.GetGroupMembers:input_type -> group.v1.ListMembersRequest
-	6, // 7: group.v1.GroupInternalService.GetGroupConfig:output_type -> group.v1.GetGroupInfoResponse
-	8, // 8: group.v1.GroupInternalService.GetGroupMembers:output_type -> group.v1.ListMembersResponse
-	7, // [7:9] is the sub-list for method output_type
-	5, // [5:7] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	1,  // 0: group.v1.GroupSettings.joinPolicy:type_name -> group.v1.GroupJoinPolicy
+	2,  // 1: group.v1.Group.groupSettings:type_name -> group.v1.GroupSettings
+	0,  // 2: group.v1.GroupMember.role:type_name -> group.v1.GroupMemberRole
+	3,  // 3: group.v1.GetGroupInfoResponse.group:type_name -> group.v1.Group
+	4,  // 4: group.v1.ListMembersResponse.members:type_name -> group.v1.GroupMember
+	5,  // 5: group.v1.GroupInternalService.GetGroupConfig:input_type -> group.v1.GetGroupInfoRequest
+	7,  // 6: group.v1.GroupInternalService.GetGroupMembers:input_type -> group.v1.ListMembersRequest
+	9,  // 7: group.v1.GroupInternalService.ListUserActiveGroups:input_type -> group.v1.ListUserActiveGroupsRequest
+	6,  // 8: group.v1.GroupInternalService.GetGroupConfig:output_type -> group.v1.GetGroupInfoResponse
+	8,  // 9: group.v1.GroupInternalService.GetGroupMembers:output_type -> group.v1.ListMembersResponse
+	10, // 10: group.v1.GroupInternalService.ListUserActiveGroups:output_type -> group.v1.ListUserActiveGroupsResponse
+	8,  // [8:11] is the sub-list for method output_type
+	5,  // [5:8] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_group_v1_group_proto_init() }
@@ -732,7 +834,7 @@ func file_group_v1_group_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_group_v1_group_proto_rawDesc), len(file_group_v1_group_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

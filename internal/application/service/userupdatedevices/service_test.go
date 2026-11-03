@@ -49,7 +49,12 @@ type stubPresence struct {
 }
 
 func (s *stubPresence) Subscribe(context.Context, string, string, string) error { return nil }
-func (s *stubPresence) Unsubscribe(context.Context, string, string) error       { return nil }
+func (s *stubPresence) SubscribeGroup(context.Context, string, string) error   { return nil }
+func (s *stubPresence) Unsubscribe(context.Context, string, string) error      { return nil }
+func (s *stubPresence) UnsubscribeGroup(context.Context, string, string) error { return nil }
+func (s *stubPresence) GroupSubscribers(context.Context, []string) (map[string][]string, error) {
+	return nil, nil
+}
 func (s *stubPresence) Subscribers(_ context.Context, watchedUserID string) ([]presencesubscribersvc.Subscriber, error) {
 	s.watched = watchedUserID
 	if s.err != nil {

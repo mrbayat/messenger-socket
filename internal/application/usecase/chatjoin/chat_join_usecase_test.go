@@ -136,7 +136,12 @@ func (p *stubPresence) Subscribe(_ context.Context, watchedUserID, subscriberDev
 	p.mu.Unlock()
 	return p.subscribeErr
 }
-func (p *stubPresence) Unsubscribe(context.Context, string, string) error { return nil }
+func (p *stubPresence) SubscribeGroup(context.Context, string, string) error   { return nil }
+func (p *stubPresence) Unsubscribe(context.Context, string, string) error     { return nil }
+func (p *stubPresence) UnsubscribeGroup(context.Context, string, string) error { return nil }
+func (p *stubPresence) GroupSubscribers(context.Context, []string) (map[string][]string, error) {
+	return nil, nil
+}
 func (p *stubPresence) Subscribers(context.Context, string) ([]presencesubscribersvc.Subscriber, error) {
 	return nil, nil
 }

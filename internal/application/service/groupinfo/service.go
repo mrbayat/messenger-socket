@@ -1,6 +1,7 @@
 // Package groupinfo is the application-layer orchestration for group
-// reads. Cache-first on group:info:{groupID} / group:members:{groupID},
-// gRPC fallback via GroupInternalClient.
+// reads. Cache-first on group:info:{groupID} / group:members:{groupID}
+// / user:groups:{userID}, gRPC fallback via GroupInternalClient
+// (except IsUserInGroup — Redis-only).
 //
 // Onion: depends only on application ports (Cache, GroupInternalClient)
 // and on domain types. No infrastructure imports.
@@ -26,6 +27,17 @@ type GroupInfoService interface {
 	// result (e.g. the typing sender). Empty excludeUserID means no
 	// filter.
 	GetGroupMemberIDs(ctx context.Context, groupID, excludeUserID string) ([]string, error)
+
+	// ListUserActiveGroups returns active, non-deleted group ids for
+	// one user. Cache-first on user:groups:{userID} (Redis SET);
+	// miss falls through to GroupInternalClient.ListUserActiveGroups.
+	// Empty slice (never nil on success) when the user has no groups.
+	ListUserActiveGroups(ctx context.Context, userID string) ([]string, error)
+
+	// IsUserInGroup reports whether groupID is in the user's active
+	// groups SET (user:groups:{userID}). Redis-only — no gRPC
+	// fallback. Missing key / absent member → (false, nil).
+	IsUserInGroup(ctx context.Context, userID, groupID string) (bool, error)
 }
 
 // Service is the canonical implementation. Cache-first orchestration
@@ -89,6 +101,53 @@ func (s *Service) GetGroupMemberIDs(ctx context.Context, groupID, excludeUserID 
 	return withoutUserID(ids, excludeUserID), nil
 }
 
+// ListUserActiveGroups runs the cache-first read for one user's
+// active group ids.
+//
+// Sequence:
+//  1. Validate userID (fail fast before any I/O).
+//  2. Try Redis SET at user:groups:{userID}. Key present → return
+//     SMEMBERS with the empty-list sentinel "_" filtered out (a SET
+//     of only "_" means cached empty membership — do NOT gRPC).
+//  3. Miss / backend error → call ListUserActiveGroups and return
+//     its ids (or its error, unchanged).
+//
+// Cache writes are out of scope — group-service owns the SADD path
+// (including writing "_" when the user has no groups).
+func (s *Service) ListUserActiveGroups(ctx context.Context, userID string) ([]string, error) {
+	if userID == "" {
+		return nil, ErrEmptyUserID
+	}
+	if cached, hit := fetchActiveGroupIDs(ctx, s.cache, keys.UserActiveGroups(userID)); hit {
+		return cached, nil
+	}
+	ids, err := s.client.ListUserActiveGroups(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if ids == nil {
+		return []string{}, nil
+	}
+	return ids, nil
+}
+
+// IsUserInGroup checks membership via a single SISMEMBER on
+// user:groups:{userID} for groupID. No gRPC, no other Redis keys.
+//
+// Sequence:
+//  1. Validate userID and groupID (fail fast before any I/O).
+//  2. SISMEMBER user:groups:{userID} groupID.
+//  3. Return the boolean (missing key → false) or the cache error.
+func (s *Service) IsUserInGroup(ctx context.Context, userID, groupID string) (bool, error) {
+	if userID == "" {
+		return false, ErrEmptyUserID
+	}
+	if groupID == "" {
+		return false, ErrEmptyGroupID
+	}
+	return s.cache.SIsMember(ctx, keys.UserActiveGroups(userID), groupID)
+}
+
 // withoutUserID drops excludeUserID from ids. Empty exclude → ids unchanged.
 func withoutUserID(ids []string, excludeUserID string) []string {
 	if excludeUserID == "" || len(ids) == 0 {
@@ -139,6 +198,30 @@ func fetchMemberIDs(ctx context.Context, c port.Cache, key string) ([]string, bo
 		ids = append(ids, id)
 	}
 	return ids, true
+}
+
+// fetchActiveGroupIDs reads SET members at key. EXISTS distinguishes a
+// present set from a miss — SMembers alone cannot, because a missing
+// key also returns []. The empty-membership sentinel "_" is stripped
+// so callers see [] and never gRPC on a cached-empty hit. Cache errors
+// degrade to a miss so the caller can fall through to gRPC.
+func fetchActiveGroupIDs(ctx context.Context, c port.Cache, key string) ([]string, bool) {
+	exists, err := c.Exists(ctx, key)
+	if err != nil || !exists {
+		return nil, false
+	}
+	members, err := c.SMembers(ctx, key)
+	if err != nil {
+		return nil, false
+	}
+	out := make([]string, 0, len(members))
+	for _, id := range members {
+		if id == "" || id == keys.UserActiveGroupsEmptySentinel {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out, true
 }
 
 func memberIDs(list group.MemberList) []string {

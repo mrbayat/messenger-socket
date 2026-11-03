@@ -49,6 +49,11 @@ type stubPresence struct {
 }
 
 func (p *stubPresence) Subscribe(context.Context, string, string, string) error { return nil }
+func (p *stubPresence) SubscribeGroup(context.Context, string, string) error   { return nil }
+func (p *stubPresence) UnsubscribeGroup(context.Context, string, string) error { return nil }
+func (p *stubPresence) GroupSubscribers(context.Context, []string) (map[string][]string, error) {
+	return nil, nil
+}
 func (p *stubPresence) Unsubscribe(_ context.Context, watchedUserID, subscriberDeviceID string) error {
 	p.mu.Lock()
 	p.unsubscribeCalls = append(p.unsubscribeCalls, unsubscribeCall{watchedUserID, subscriberDeviceID})

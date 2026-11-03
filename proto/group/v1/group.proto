@@ -22,6 +22,10 @@ service GroupInternalService {
   // GetGroupMembers returns the full active roster for one group
   // (no membership check).
   rpc GetGroupMembers(ListMembersRequest) returns (ListMembersResponse);
+
+  // ListUserActiveGroups returns active, non-deleted group ids for one
+  // user (no membership gate beyond the userId lookup).
+  rpc ListUserActiveGroups(ListUserActiveGroupsRequest) returns (ListUserActiveGroupsResponse);
 }
 
 enum GroupMemberRole {
@@ -103,4 +107,17 @@ message ListMembersResponse {
   repeated GroupMember members = 1;
   // Total number of entries in members. Always equals members.length.
   uint32 totalCount = 2;
+}
+
+message ListUserActiveGroupsRequest {
+  // User UUID to look up.
+  string userId = 1;
+}
+
+// ListUserActiveGroupsResponse is the set of active, non-deleted group
+// ids for the user.
+message ListUserActiveGroupsResponse {
+  // Group UUIDs, ordered by groups.updated_at ASC then id ASC for a
+  // stable order.
+  repeated string groupIds = 1;
 }

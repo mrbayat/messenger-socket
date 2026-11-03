@@ -43,9 +43,22 @@ func PresenceLastActivity(deviceID string) string {
 //	presence:subs:{watchedUserID}
 //
 // Hash field = subscriberDeviceID, value = subscriberUserID.
-// The TTL (1h) is refreshed on every Subscribe by
-// presencesubscriber.Service — the presence-subscription mechanism
-// for PRESENCE_UPDATE fan-out.
+// The TTL (redis.ttl.presence_subscribers) is refreshed on every
+// Subscribe by presencesubscriber.Service — the presence-subscription
+// mechanism for PRESENCE_UPDATE fan-out.
 func PresenceSubscribers(watchedUserID string) string {
 	return presencePrefix + "subs:" + watchedUserID
+}
+
+// PresenceGroupSubscribers is the SET of users currently subscribed
+// to a group's presence scope (group:chat:join). Format:
+//
+//	presence:group:subs:{groupID}
+//
+// Members are subscriber user IDs. The TTL
+// (redis.ttl.presence_subscribers) is refreshed on every
+// SubscribeGroup by presencesubscriber.Service; UnsubscribeGroup
+// removes the member via SREM.
+func PresenceGroupSubscribers(groupID string) string {
+	return presencePrefix + "group:subs:" + groupID
 }

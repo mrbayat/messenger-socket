@@ -102,6 +102,8 @@ import (
 	getgroupmembersonlineuc "socket-gateway-service/internal/application/usecase/getgroupmembersonline"
 	getgroupunreaduc "socket-gateway-service/internal/application/usecase/getgroupunread"
 	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
+	groupchatjoinuc "socket-gateway-service/internal/application/usecase/groupchatjoin"
+	groupchatleaveuc "socket-gateway-service/internal/application/usecase/groupchatleave"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
 	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
@@ -176,9 +178,10 @@ import (
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
-	getgroupmembersonlinehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmembersonline"
 	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
+	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
+	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
@@ -488,6 +491,20 @@ var handlersSet = wire.NewSet(
 	// service call) so non-admin requests do zero downstream work.
 	getmyfulldeviceshandler.NewHandler,
 
+	// group:chat:join — open-group signal (CHAT_JOIN counterpart).
+	// Parallel roster + last-seen; when open: async SubscribeGroup +
+	// getgroupmembersonline → members:online:ack.
+	groupchatjoinuc.NewService,
+	wire.Bind(new(groupchatjoinuc.UseCase), new(*groupchatjoinuc.Service)),
+	groupchatjoinhandler.NewHandler,
+
+	// group:chat:leave — close-group signal (CHAT_LEAVE counterpart).
+	// Same gates as join; when last-seen open: async UnsubscribeGroup.
+	// No leave ack / members-online.
+	groupchatleaveuc.NewService,
+	wire.Bind(new(groupchatleaveuc.UseCase), new(*groupchatleaveuc.Service)),
+	groupchatleavehandler.NewHandler,
+
 	// group:fence — member read of the GMS roster fence.
 	// Session userId is placed in the gRPC body; GMS enforces
 	// active membership (NOT_GROUP_MEMBER / GROUP_NOT_FOUND).
@@ -525,11 +542,10 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(getgroupdevicesuc.UseCase), new(*getgroupdevicesuc.Service)),
 	getgroupdeviceshandler.NewHandler,
 
-	// group:members:online — count privacy-visible ONLINE others via
-	// GetGroupMemberIDs + ResolveMany (requester excluded locally).
+	// getgroupmembersonline usecase — shared by group:chat:join async
+	// push (no standalone inbound Socket.IO event).
 	getgroupmembersonlineuc.NewService,
 	wire.Bind(new(getgroupmembersonlineuc.UseCase), new(*getgroupmembersonlineuc.Service)),
-	getgroupmembersonlinehandler.NewHandler,
 
 	// group:delete:message — append a DELETE control row for one group
 	// message. No fence, no fan-out. Not group-service delete-group.

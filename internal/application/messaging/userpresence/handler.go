@@ -1,10 +1,14 @@
 // Package userpresence is the application-layer handler for the
 // presence.user NATS subject. On every inbound presence event
 // (ONLINE / OFFLINE for some userID), the handler routes a
-// PRESENCE_UPDATE socket frame to every device currently SUBSCRIBED
-// to that userID's presence.
+// PRESENCE_UPDATE socket frame along two independent paths:
 //
-// FAN-OUT FLOW:
+//   - handleChat  — devices subscribed via CHAT_JOIN
+//     (presence:subs:{userID} Hash)
+//   - handleGroup — users subscribed via group:chat:join
+//     (presence:group:subs:{groupID} SET); stubbed empty for now
+//
+// FAN-OUT FLOW (chat path today):
 //
 //  1. Decode + validate the envelope (same KafkaEnvelope shape the
 //     presence producer still emits; transport is NATS, schema is
@@ -37,8 +41,10 @@ import (
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
+	"socket-gateway-service/internal/application/service/groupinfo"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/groupmessaging"
 	"socket-gateway-service/internal/domain/messaging"
 )
 
@@ -51,10 +57,13 @@ type UserPresenceSubject string
 //
 //   - dispatch — directed-routing facade for RouteToDevice fan-out
 //   - presence — registry of (userId, deviceId) pairs watching a user
+//   - groups   — active-group roster (ListUserActiveGroups) for the
+//     group presence path
 //   - subject  — env-sourced NATS subject (default presence.user)
 type Handler struct {
 	dispatch dispatcher.Dispatcher
 	presence presencesubscribersvc.PresenceSubscriber
+	groups   groupinfo.GroupInfoService
 	subject  UserPresenceSubject
 }
 
@@ -63,11 +72,13 @@ type Handler struct {
 func NewHandler(
 	dispatch dispatcher.Dispatcher,
 	presence presencesubscribersvc.PresenceSubscriber,
+	groups groupinfo.GroupInfoService,
 	subject UserPresenceSubject,
 ) *Handler {
 	return &Handler{
 		dispatch: dispatch,
 		presence: presence,
+		groups:   groups,
 		subject:  subject,
 	}
 }
@@ -96,13 +107,9 @@ type presenceUpdateData struct {
 	LastSeenAt int64                    `json:"lastSeenAt"`
 }
 
-// Handle decodes + validates the envelope, then routes PRESENCE_UPDATE
-// to every device subscribed to the presence-changed user.
-//
-// Returns nil for every handled outcome (success, no subscribers,
-// subscriber-lookup failure, per-device route failures). Returns
-// non-nil ONLY for genuinely malformed inputs (decode + validation
-// errors) so the runner's structured log captures them.
+// Handle decodes + validates the envelope, then fans out along the
+// chat and group paths. Returns non-nil ONLY for genuinely malformed
+// inputs (decode + validation); both fan-out paths are best-effort.
 //
 // TODO(last-seen-privacy): apply privacy gating — users with
 // CONTACTS_ONLY / NOBODY last-seen visibility should not have their
@@ -120,28 +127,37 @@ func (h *Handler) Handle(ctx context.Context, _ string, value []byte) error {
 		return fmt.Errorf("user-presence: invalid payload: %w", err)
 	}
 
-	watchedUserID := env.Data.UserID
+	h.handleChat(ctx, env.Data)
+	h.handleGroup(ctx, env.Data)
+	return nil
+}
+
+// handleChat routes PRESENCE_UPDATE to every device subscribed via
+// CHAT_JOIN (presence:subs:{userID} Hash). Lookup / per-device route
+// failures are logged and swallowed.
+func (h *Handler) handleChat(ctx context.Context, data messaging.UserPresenceEventData) {
+	watchedUserID := data.UserID
 
 	subs, err := h.presence.Subscribers(ctx, watchedUserID)
 	if err != nil {
-		slog.Warn("user-presence: Subscribers lookup failed; skipping broadcast",
+		slog.Warn("user-presence: Subscribers lookup failed; skipping chat broadcast",
 			"kind", "nats", "scope", "user_presence",
 			"user_id", watchedUserID,
 			"err", err)
-		return nil
+		return
 	}
 	if len(subs) == 0 {
-		slog.Debug("user-presence: user has no subscribers; nothing to emit",
+		slog.Debug("user-presence: user has no chat subscribers; nothing to emit",
 			"kind", "nats", "scope", "user_presence",
 			"user_id", watchedUserID,
-			"status", string(env.Data.Status))
-		return nil
+			"status", string(data.Status))
+		return
 	}
 
 	payload := response.Success(event.PresenceUpdate, presenceUpdateData{
 		UserID:     watchedUserID,
-		Status:     env.Data.Status,
-		LastSeenAt: env.Data.LastSeenAt,
+		Status:     data.Status,
+		LastSeenAt: data.LastSeenAt,
 	})
 
 	var failed int
@@ -157,14 +173,91 @@ func (h *Handler) Handle(ctx context.Context, _ string, value []byte) error {
 		}
 	}
 
-	slog.Info("user-presence: PRESENCE_UPDATE fan-out completed",
+	slog.Info("user-presence: PRESENCE_UPDATE chat fan-out completed",
 		"kind", "nats", "scope", "user_presence",
 		"user_id", watchedUserID,
-		"status", string(env.Data.Status),
-		"last_seen_at", env.Data.LastSeenAt,
+		"status", string(data.Status),
+		"last_seen_at", data.LastSeenAt,
 		"subscriber_count", len(subs),
 		"failed_count", failed)
-	return nil
+}
+
+// handleGroup notifies group:chat:join subscribers that a member's
+// presence changed. Loads the changed user's active groups, pulls
+// every group's presence subscribers in one pipelined round-trip,
+// then RouteToUsers a group:presence:update frame per group
+// ({groupId, status}; ONLINE → clients +1, OFFLINE → −1). The
+// presence-changed user is excluded from recipients.
+func (h *Handler) handleGroup(ctx context.Context, data messaging.UserPresenceEventData) {
+	groupIDs, err := h.groups.ListUserActiveGroups(ctx, data.UserID)
+	if err != nil {
+		slog.Warn("user-presence: ListUserActiveGroups failed; skipping group broadcast",
+			"kind", "nats", "scope", "user_presence",
+			"user_id", data.UserID,
+			"err", err)
+		return
+	}
+
+	byGroup, err := h.presence.GroupSubscribers(ctx, groupIDs)
+	if err != nil {
+		slog.Warn("user-presence: GroupSubscribers failed; skipping group broadcast",
+			"kind", "nats", "scope", "user_presence",
+			"user_id", data.UserID,
+			"group_count", len(groupIDs),
+			"err", err)
+		return
+	}
+
+	status := string(data.Status)
+	var routed, failed int
+	for groupID, subscribers := range byGroup {
+		recipients := excludeUserID(subscribers, data.UserID)
+		if len(recipients) == 0 {
+			continue
+		}
+		payload := response.Success(event.GroupPresenceUpdate, groupmessaging.GroupPresenceUpdateData{
+			GroupID: groupID,
+			Status:  status,
+		})
+		if err := h.dispatch.RouteToUsers(ctx, recipients, payload); err != nil {
+			failed++
+			slog.Warn("user-presence: group:presence:update route failed; continuing",
+				"kind", "nats", "scope", "user_presence",
+				"user_id", data.UserID,
+				"group_id", groupID,
+				"recipient_count", len(recipients),
+				"err", err)
+			continue
+		}
+		routed++
+	}
+
+	slog.Info("user-presence: group:presence:update fan-out completed",
+		"kind", "nats", "scope", "user_presence",
+		"user_id", data.UserID,
+		"status", status,
+		"group_count", len(byGroup),
+		"routed_groups", routed,
+		"failed_groups", failed)
+}
+
+func excludeUserID(ids []string, userID string) []string {
+	if len(ids) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(ids))
+	seen := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if id == "" || id == userID {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
 }
 
 // validateUserPresenceEvent is the minimal required-fields + enum

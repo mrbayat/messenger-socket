@@ -40,6 +40,39 @@ type GroupRef struct {
 	GroupID string `json:"groupId"`
 }
 
+// GroupChatJoinPayload is the inbound JSON for group:chat:join.
+// Identity is never taken from the payload — only groupId.
+type GroupChatJoinPayload struct {
+	GroupID string `json:"groupId"`
+}
+
+// Validate trims groupId and checks UUIDv7. On success GroupID holds
+// the trimmed value.
+func (p *GroupChatJoinPayload) Validate() error {
+	p.GroupID = strings.TrimSpace(p.GroupID)
+	return validate.UUIDv7("groupId", p.GroupID)
+}
+
+// GroupChatLeavePayload is the inbound JSON for group:chat:leave.
+// Same shape as join — identity is never taken from the payload.
+type GroupChatLeavePayload struct {
+	GroupID string `json:"groupId"`
+}
+
+// Validate trims groupId and checks UUIDv7. On success GroupID holds
+// the trimmed value.
+func (p *GroupChatLeavePayload) Validate() error {
+	p.GroupID = strings.TrimSpace(p.GroupID)
+	return validate.UUIDv7("groupId", p.GroupID)
+}
+
+// GroupJoinAckData is the success data for group:chat:join:ack.
+// Skeleton phase carries only groupId; later fields (onlineCount,
+// presence, …) land here without renaming the ack event.
+type GroupJoinAckData struct {
+	GroupID string `json:"groupId"`
+}
+
 // ToGetFenceAckData maps a RosterFence onto the socket ack shape.
 // ParticipantHash and DeviceHash are lowercase hex; nil UserIDs become [].
 func ToGetFenceAckData(groupID string, fence RosterFence) GetFenceAckData {
@@ -56,12 +89,22 @@ func ToGetFenceAckData(groupID string, fence RosterFence) GetFenceAckData {
 	}
 }
 
-// MembersOnlineAckData is the success data for group:members:online:ack.
-// OnlineCount is other members privacy-visible as ONLINE to the
-// requester (requester excluded). Zero is valid success.
-type MembersOnlineAckData struct {
+// MembersOnlineData is the success data for group:members:online
+// (join snapshot). OnlineCount is other members privacy-visible as
+// ONLINE to the requester (requester excluded). Emitted only when
+// OnlineCount > 0.
+type MembersOnlineData struct {
 	GroupID     string `json:"groupId"`
 	OnlineCount int    `json:"onlineCount"`
+}
+
+// GroupPresenceUpdateData is the server-push data for
+// group:presence:update when a member goes ONLINE (+1) or OFFLINE (−1)
+// for viewers subscribed via group:chat:join. Status is the messaging
+// presence enum string ("ONLINE" | "OFFLINE").
+type GroupPresenceUpdateData struct {
+	GroupID string `json:"groupId"`
+	Status  string `json:"status"`
 }
 
 // GetDevicesAckData is the success data for group:devices:get:ack.

@@ -18,6 +18,7 @@
 | ۰۰ | همین فایل | کلیات | — |
 | ۰۱ | [01-errors.md](./01-errors.md) | خطاها و missهای مشترک | سرور → شما |
 | ۰۲ | [02-group-fence.md](./02-group-fence.md) | `group:fence` | شما → سرور |
+| — | — | `group:chat:join` / `group:chat:leave` (حضور گروه؛ جزئیات بعدی) | شما → سرور |
 | ۰۳ | [03-group-devices-register.md](./03-group-devices-register.md) | `group:devices:register` | شما → سرور (فقط وب) |
 | ۰۴ | [04-group-devices-get.md](./04-group-devices-get.md) | `group:devices:get` | شما → سرور |
 | ۰۵ | [05-group-keys-put.md](./05-group-keys-put.md) | `group:keys:put` | شما → سرور |
@@ -32,8 +33,6 @@
 | ۱۴ | [14-group-read-mark.md](./14-group-read-mark.md) | `group:read:mark` | شما → سرور |
 | ۱۵ | [15-group-unread-get.md](./15-group-unread-get.md) | `group:unread:get` | شما → سرور |
 | ۱۶ | [16-group-state-changed.md](./16-group-state-changed.md) | `group:state:changed` | سرور → شما |
-| ۱۷ | [17-group-members-online.md](./17-group-members-online.md) | `group:members:online` | شما → سرور |
-
 ساخت گروه، افزودن عضو، نقش و حذف گروه **ایونت inbound روی این gateway نیستند**.
 آن‌ها از سرویس group می‌آیند و اینجا فقط به صورت `group:state:changed` می‌رسند.
 لیست پوشه‌های چت شخصی با `chat:folder:sync` (رمزنگاری‌شده روی دستگاه‌های خود کاربر) همگام می‌شود، نه با inbound گروهی.
@@ -157,7 +156,7 @@ id پایدار پیام در UI همان `messageId` بدنه است (type 1).
 | `group:delete:message:me` / `group:clear:chat` | همان ack به **همهٔ sessionهای زندهٔ شما** (`RouteToUser`) |
 | `group:read:mark` | اگر watermark جلو رفت: `group:read:mark:sync` به sessionهای شما. ack جدا ندارد |
 | `group:keys:put` / `group:devices:register` | **هیچ** push به دیگران. بقیه با fence / keys:get می‌فهمند |
-| `group:fence` / `group:devices:get` / `group:members:online` / `group:keys:get` / `group:unread:get` / `group:messages:list` | فقط پاسخ به سوکت صدا‌زننده |
+| `group:fence` / `group:devices:get` / `group:keys:get` / `group:unread:get` / `group:messages:list` | فقط پاسخ به سوکت صدا‌زننده |
 
 ---
 

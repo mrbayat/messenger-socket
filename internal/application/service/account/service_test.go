@@ -508,3 +508,69 @@ func TestPushNotificationsDisabled_EmptyUserID_ReturnsErr(t *testing.T) {
 	assert.ErrorIs(t, err, account.ErrEmptyUserID)
 	assert.Equal(t, 0, client.notifCalls)
 }
+
+func TestLastSeenVisibilityClosed_FromGRPC(t *testing.T) {
+	for name, tc := range map[string]struct {
+		visibility domainaccount.Visibility
+		wantClosed bool
+	}{
+		"nobody closed":      {visibility: domainaccount.VisibilityNobody, wantClosed: true},
+		"everyone open":      {visibility: domainaccount.VisibilityEveryone, wantClosed: false},
+		"contacts open":      {visibility: domainaccount.VisibilityContacts, wantClosed: false},
+		"empty not closed":   {visibility: domainaccount.Visibility(""), wantClosed: false},
+		"unknown not closed": {visibility: domainaccount.Visibility("friends"), wantClosed: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &stubAccountClient{
+				privacyFn: func(context.Context, string) (domainaccount.UserPrivacySettings, error) {
+					return domainaccount.UserPrivacySettings{LastSeenVisibility: tc.visibility}, nil
+				},
+			}
+			svc := account.NewService(&stubCache{}, client)
+
+			closed, err := svc.LastSeenVisibilityClosed(context.Background(), "u1")
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantClosed, closed)
+			assert.Equal(t, 1, client.privacyCalls)
+		})
+	}
+}
+
+func TestLastSeenVisibilityClosed_CacheHit_SkipsGRPC(t *testing.T) {
+	want := domainaccount.UserPrivacySettings{LastSeenVisibility: domainaccount.VisibilityNobody}
+	raw, err := json.Marshal(want)
+	require.NoError(t, err)
+	client := &stubAccountClient{}
+	cache := &stubCache{getFn: func(context.Context, string) ([]byte, bool, error) {
+		return raw, true, nil
+	}}
+	svc := account.NewService(cache, client)
+
+	closed, err := svc.LastSeenVisibilityClosed(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.True(t, closed)
+	assert.Equal(t, 0, client.privacyCalls)
+}
+
+func TestLastSeenVisibilityClosed_UpstreamError_Propagates(t *testing.T) {
+	boom := errors.New("upstream")
+	client := &stubAccountClient{
+		privacyFn: func(context.Context, string) (domainaccount.UserPrivacySettings, error) {
+			return domainaccount.UserPrivacySettings{}, boom
+		},
+	}
+	svc := account.NewService(&stubCache{}, client)
+
+	closed, err := svc.LastSeenVisibilityClosed(context.Background(), "u1")
+	assert.ErrorIs(t, err, boom)
+	assert.False(t, closed)
+}
+
+func TestLastSeenVisibilityClosed_EmptyUserID_ReturnsErr(t *testing.T) {
+	client := &stubAccountClient{}
+	svc := account.NewService(&stubCache{}, client)
+
+	_, err := svc.LastSeenVisibilityClosed(context.Background(), "")
+	assert.ErrorIs(t, err, account.ErrEmptyUserID)
+	assert.Equal(t, 0, client.privacyCalls)
+}

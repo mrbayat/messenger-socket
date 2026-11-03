@@ -99,6 +99,29 @@ func (c *Client) GetGroupMembers(ctx context.Context, groupID string) (group.Mem
 	return out, nil
 }
 
+// ListUserActiveGroups implements port.GroupInternalClient.
+func (c *Client) ListUserActiveGroups(ctx context.Context, userID string) ([]string, error) {
+	if userID == "" {
+		return nil, errors.New("ListUserActiveGroups: userID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.ListUserActiveGroups(ctx, &pb.ListUserActiveGroupsRequest{UserId: userID})
+	if err != nil {
+		return nil, grpcinfra.MapError(err)
+	}
+
+	ids := resp.GetGroupIds()
+	if ids == nil {
+		return []string{}, nil
+	}
+	out := make([]string, len(ids))
+	copy(out, ids)
+	return out, nil
+}
+
 func mapGroup(g *pb.Group) group.Group {
 	if g == nil {
 		return group.Group{}

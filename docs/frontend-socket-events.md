@@ -275,8 +275,9 @@ Socket stays connected. If you used `emitWithAck`, the ack is
    spec lists them: e.g. `GET_USER_DEVICES.userId`, bootstrap `targetDeviceId`).
 7. Treat `ciphertext` as opaque. Never log it.
 8. Fire-and-forget inbound (no success ACK): `CHAT_LEAVE`,
-   `CHAT_TYPING_START`, `CHAT_TYPING_END`, `auth:access-token:resume`
-   (success), `sync:device:bootstrap:completed`, `call:reconnected`
+   `group:chat:join`, `group:chat:leave`, `CHAT_TYPING_START`,
+   `CHAT_TYPING_END`, `auth:access-token:resume` (success),
+   `sync:device:bootstrap:completed`, `call:reconnected`
    (no ack to sender).
 
 ---
@@ -298,13 +299,15 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `GET_USER_DEVICES` | `{ userId }` (not self) | `GET_USER_DEVICES_ACK` `{ devices[] }` |
 | `GET_MY_FULL_DEVICES` | none | `GET_MY_FULL_DEVICES_ACK` `{ devices[] }` (mobile only) |
 | `DEVICE_SYNC_NEXT` | `{ lastDeviceEventSeq }` | `DEVICE_EVENT_BATCH` |
+| `group:chat:join` | `{ groupId }` (UUIDv7) | when last-seen open: async `group:members:online` `{ groupId, onlineCount }`; closed → no side effects; miss → `group:notfound` (no join ack yet) |
+| `group:chat:leave` | `{ groupId }` (UUIDv7) | when last-seen open: async `UnsubscribeGroup`; closed → no side effects; miss → `group:notfound` (no leave ack) |
+| — (server push) | — | `group:presence:update` `{ groupId, status }` to group presence subscribers (`ONLINE` → +1, `OFFLINE` → −1) |
 | `group:fence` | `{ groupId }` (UUIDv7) | `group:fence:ack` `{ groupId, epoch, participantHash, deviceHash, userIds[] }`; miss → `group:notfound` `{ groupId }` (status success) |
 | `group:send:message` | `{ groupId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:send:message:ack` `{ groupId, messageId, clientMessageId, sentAtMs, epoch, userIds }`; then `group:receive:message` to the roster's live sessions; miss → `group:notfound`; fence reject → `group:fence:mismatch` |
 | `group:keys:get` | `{ queries[{groupId, senderDeviceId, epoch}] }` | `group:keys:get:ack` `{ keys[] }` (hits only; empty `[]` ok) |
 | `group:keys:put` | `{ groupId, epoch, participantHash, distributions[1..64] }` | `group:keys:put:ack` `{ groupId, epoch, written }`; miss → `group:notfound`; fence reject → `group:fence:mismatch` (no `clientMessageId`) |
 | `group:devices:register` | `{ groupId }` (UUIDv7; **web only**) | `group:devices:register:ack` (same fence JSON as `group:fence:ack`); miss → `group:notfound`; mobile → `ACCESS_DENIED` |
 | `group:devices:get` | `{ groupId }` (UUIDv7; any member) | `group:devices:get:ack` `{ groupId, devices[], deviceHash }`; miss → `group:notfound` |
-| `group:members:online` | `{ groupId }` (UUIDv7; any member) | `group:members:online:ack` `{ groupId, onlineCount }` (others ONLINE after privacy; requester excluded); miss → `group:notfound` |
 | `group:delete:message` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:ack` `{ groupId, targetMessageIds, userIds }` (all deleted); then `group:receive:message` per deleted id when `userIds` non-empty; miss → `group:message:notfound` `{ groupId, targetMessageIds }`; any not-owned → `ACCESS_DENIED` (nothing deleted) |
 | `group:delete:message:me` | `{ groupId, targetMessageIds[1..30] }` (TIMEUUIDs) | `group:delete:message:me:ack` `{ groupId, targetMessageIds, deviceId }` to all of your live sessions (delete-for-me; always on a valid batch) |
 | `group:edit:message` | `{ groupId, targetMessageId, clientMessageId, epoch, participantHash, ciphertext, distributions? }` | `group:edit:message:ack` `{ …, userIds }`; then `group:receive:message` to the roster; fence reject → `group:fence:mismatch`; unknown original → `group:message:notfound`; not owner → `ACCESS_DENIED` |
@@ -1077,23 +1080,6 @@ list + hash.
   a miss).
 - On `group:notfound`, do not retry as a member.
 
-### `group:members:online` (client → server)
-
-**Any platform.** How many **other** members look ONLINE to you
-(privacy-aware). Requester is excluded from the count.
-
-- Send only `{ groupId }`. Identity is the session.
-- On `group:members:online:ack`, use `onlineCount` (integer ≥ 0).
-  Hidden / offline / privacy-denied members do **not** count.
-- `onlineCount: 0` is success (solo group or nobody visible online).
-- On `group:notfound`, do not retry as a member.
-- Not a live subscription — re-query when you need a fresh count.
-  Per-user presence changes still arrive via `user:presence:update`
-  if subscribed.
-- Do not expect SKDMs in this ack. Use `group:keys:put` (or send
-  `distributions`) to hand SKDMs to new devices.
-- Unregister is not on this gateway.
-
 ### `group:keys:put` (client → server)
 
 Upsert SKDMs for recipient devices without sending a chat message. Any
@@ -1363,9 +1349,9 @@ socket.on("rate_limit_exceeded", (body) => {
 `CHAT_JOIN`, `CHAT_LEAVE`, `CHAT_TYPING_START`, `CHAT_TYPING_END`,  
 `user:presence:update`, `user:presence:contacts`,  
 `GET_MY_DEVICES`, `GET_USER_DEVICES`, `GET_MY_FULL_DEVICES`,  
-`DEVICE_SYNC_NEXT`, `group:fence`, `group:send:message`, `group:keys:get`,
+`DEVICE_SYNC_NEXT`, `group:chat:join`, `group:chat:leave`, `group:fence`, `group:send:message`, `group:keys:get`,
 `group:keys:put`,
-`group:devices:register`, `group:devices:get`, `group:members:online`,
+`group:devices:register`, `group:devices:get`,
 `group:delete:message`,
 `group:delete:message:me`, `group:edit:message`, `group:clear:chat`,
 `group:read:mark`, `group:unread:get`, `group:messages:list`,  

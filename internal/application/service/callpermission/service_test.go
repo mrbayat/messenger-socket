@@ -38,6 +38,9 @@ func (s *stubAccount) ReadReceiptsEnabledForBoth(context.Context, string, string
 func (s *stubAccount) PushNotificationsDisabled(context.Context, string) (bool, error) {
 	return false, nil
 }
+func (s *stubAccount) LastSeenVisibilityClosed(context.Context, string) (bool, error) {
+	return false, nil
+}
 func (s *stubAccount) GetUsersPrivacySettingsMany(context.Context, []string) (map[string]account.UserPrivacySettings, error) {
 	return nil, errors.New("callpermission must use GetUserPrivacySettings")
 }

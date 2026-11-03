@@ -8,29 +8,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/usecase/getgroupmembersonline"
-	"socket-gateway-service/internal/domain/group"
 	"socket-gateway-service/internal/domain/presence"
 )
-
-type stubGroups struct {
-	calls  int
-	roster []string
-	err    error
-}
-
-func (s *stubGroups) GetGroupInfo(context.Context, string) (group.Group, error) {
-	return group.Group{}, errors.New("unused")
-}
-
-func (s *stubGroups) GetGroupMemberIDs(_ context.Context, _, _ string) ([]string, error) {
-	s.calls++
-	if s.err != nil {
-		return nil, s.err
-	}
-	return append([]string(nil), s.roster...), nil
-}
 
 type stubPresence struct {
 	viewer  string
@@ -62,62 +42,35 @@ func offline() presence.ResolvedPresence {
 	return presence.ResolvedPresence{Status: &st}
 }
 
-func TestExecute_CountsVisibleOnlineExcludingSelf(t *testing.T) {
-	groups := &stubGroups{roster: []string{"u1", "u2", "u3", "u4"}}
+func TestExecute_CountsVisibleOnline(t *testing.T) {
 	pres := &stubPresence{out: map[string]presence.ResolvedPresence{
 		"u2": online(),
 		"u3": offline(),
 		"u4": {}, // hidden
 	}}
-	svc := getgroupmembersonline.NewService(groups, pres)
+	svc := getgroupmembersonline.NewService(pres)
 
-	got, err := svc.Execute(context.Background(), "u1", "g1")
+	got, err := svc.Execute(context.Background(), "u1", []string{"u2", "u3", "u4"})
 	require.NoError(t, err)
-	assert.False(t, got.NotFound)
 	assert.Equal(t, 1, got.OnlineCount)
 	assert.Equal(t, "u1", pres.viewer)
 	assert.Equal(t, []string{"u2", "u3", "u4"}, pres.targets)
-	assert.Equal(t, 1, groups.calls)
 }
 
-func TestExecute_NonMember_NotFound(t *testing.T) {
-	groups := &stubGroups{roster: []string{"u2", "u3"}}
-	svc := getgroupmembersonline.NewService(groups, &stubPresence{})
+func TestExecute_EmptyTargets_ZeroCount(t *testing.T) {
+	pres := &stubPresence{}
+	svc := getgroupmembersonline.NewService(pres)
 
-	got, err := svc.Execute(context.Background(), "u1", "g1")
+	got, err := svc.Execute(context.Background(), "u1", nil)
 	require.NoError(t, err)
-	assert.True(t, got.NotFound)
-	assert.Equal(t, 0, got.OnlineCount)
-	assert.Equal(t, 1, groups.calls)
-}
-
-func TestExecute_EmptyOthers_ZeroCount(t *testing.T) {
-	groups := &stubGroups{roster: []string{"u1"}}
-	pres := &stubPresence{out: map[string]presence.ResolvedPresence{}}
-	svc := getgroupmembersonline.NewService(groups, pres)
-
-	got, err := svc.Execute(context.Background(), "u1", "g1")
-	require.NoError(t, err)
-	assert.False(t, got.NotFound)
 	assert.Equal(t, 0, got.OnlineCount)
 	assert.Empty(t, pres.targets)
-	assert.Equal(t, 1, groups.calls)
-}
-
-func TestExecute_GroupMiss_NotFound(t *testing.T) {
-	groups := &stubGroups{err: port.ErrGRPCNotFound}
-	svc := getgroupmembersonline.NewService(groups, &stubPresence{})
-
-	got, err := svc.Execute(context.Background(), "u1", "g1")
-	require.NoError(t, err)
-	assert.True(t, got.NotFound)
 }
 
 func TestExecute_ResolveManyError_Propagates(t *testing.T) {
-	groups := &stubGroups{roster: []string{"u1", "u2"}}
 	boom := errors.New("presence down")
-	svc := getgroupmembersonline.NewService(groups, &stubPresence{err: boom})
+	svc := getgroupmembersonline.NewService(&stubPresence{err: boom})
 
-	_, err := svc.Execute(context.Background(), "u1", "g1")
+	_, err := svc.Execute(context.Background(), "u1", []string{"u2"})
 	assert.ErrorIs(t, err, boom)
 }
