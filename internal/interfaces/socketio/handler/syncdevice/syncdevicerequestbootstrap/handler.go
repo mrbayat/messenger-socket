@@ -199,7 +199,7 @@ func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstraps
 		},
 	})
 
-	if err := h.dispatch.RouteToDevice(ctx, sess.UserID, sess.PrimaryDeviceID, frame); err != nil {
+	if err := h.dispatch.RouteToUser(ctx, sess.UserID, frame); err != nil {
 		fmt.Println(" eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee ", err)
 		slog.Warn("sync request_bootstrap: notify primary device failed (best-effort)",
 			"session_id", sess.SessionID,
