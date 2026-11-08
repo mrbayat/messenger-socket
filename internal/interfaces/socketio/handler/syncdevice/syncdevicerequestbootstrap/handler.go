@@ -181,7 +181,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 //   - Best-effort: a notify failure is logged and swallowed; it must
 //     not affect the web client's started ack.
 func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstrapsvc.Session) {
-	fmt.Println(" ccccccccccccccccccccccccccccccccccc ")
+	fmt.Println(" ccccccccccccccccccccccccccccccccccc ", sess.PrimaryDeviceID)
+	fmt.Println(" ccccccccccccccccccccccccccccccccccc ", sess.PrimaryStatus)
 	if sess.PrimaryDeviceID == "" {
 		return
 	}
