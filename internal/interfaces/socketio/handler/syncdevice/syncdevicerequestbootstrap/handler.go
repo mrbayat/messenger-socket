@@ -183,10 +183,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstrapsvc.Session) {
 	fmt.Println(" ccccccccccccccccccccccccccccccccccc ", sess.PrimaryDeviceID)
 	fmt.Println(" ccccccccccccccccccccccccccccccccccc ", sess.PrimaryStatus)
-	if sess.PrimaryDeviceID == "" {
-		return
-	}
-	fmt.Println(" dddddddddddddddddddddddddddd ")
+
 	frame := response.Success(event.SyncDeviceBootstrapRequested, bootstrapRequestedData{
 		SessionID:      sess.SessionID,
 		TargetDeviceID: sess.DeviceID, // the requesting web device
