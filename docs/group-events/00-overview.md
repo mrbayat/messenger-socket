@@ -18,7 +18,7 @@
 | ۰۰ | همین فایل | کلیات | — |
 | ۰۱ | [01-errors.md](./01-errors.md) | خطاها و missهای مشترک | سرور → شما |
 | ۰۲ | [02-group-fence.md](./02-group-fence.md) | `group:fence` | شما → سرور |
-| — | — | `group:chat:join` / `group:chat:leave` (حضور گروه؛ جزئیات بعدی) | شما → سرور |
+| ۱۷ | [17-group-online-presence.md](./17-group-online-presence.md) | `group:chat:join` / `leave` / `group:members:online` / `group:presence:update` | شما ↔ سرور |
 | ۰۳ | [03-group-devices-register.md](./03-group-devices-register.md) | `group:devices:register` | شما → سرور (فقط وب) |
 | ۰۴ | [04-group-devices-get.md](./04-group-devices-get.md) | `group:devices:get` | شما → سرور |
 | ۰۵ | [05-group-keys-put.md](./05-group-keys-put.md) | `group:keys:put` | شما → سرور |
