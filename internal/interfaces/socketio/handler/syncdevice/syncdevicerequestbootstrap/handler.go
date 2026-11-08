@@ -185,7 +185,7 @@ func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstraps
 	if sess.PrimaryDeviceID == "" {
 		return
 	}
-
+	fmt.Println(" dddddddddddddddddddddddddddd ")
 	frame := response.Success(event.SyncDeviceBootstrapRequested, bootstrapRequestedData{
 		SessionID:      sess.SessionID,
 		TargetDeviceID: sess.DeviceID, // the requesting web device
@@ -199,7 +199,7 @@ func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstraps
 	})
 
 	if err := h.dispatch.RouteToDevice(ctx, sess.UserID, sess.PrimaryDeviceID, frame); err != nil {
-		fmt.Println(" dddddddddddddddddddddddddddddddd ", err)
+		fmt.Println(" eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee ", err)
 		slog.Warn("sync request_bootstrap: notify primary device failed (best-effort)",
 			"session_id", sess.SessionID,
 			"primary_device_id", sess.PrimaryDeviceID,
