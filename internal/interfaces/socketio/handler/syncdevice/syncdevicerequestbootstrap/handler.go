@@ -120,7 +120,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		return nil
 	}
 
-	fmt.Println(" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ")
 	// (2) Admin gate. Bootstrap is intended ONLY for normal user
 	// (web) devices; an admin/primary device must not bootstrap.
 	if socketsession.IsMobile(session.Role) {
@@ -144,7 +143,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		// client-fault outcomes only.
 		return fmt.Errorf("sync request_bootstrap: %w", err)
 	}
-	fmt.Println(" bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb ")
 	// (4) Phase 3 — notify the user's primary (mobile) device if it is
 	// online. Best-effort: a notify failure must never affect the web
 	// client's started ack below.
@@ -181,9 +179,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 //   - Best-effort: a notify failure is logged and swallowed; it must
 //     not affect the web client's started ack.
 func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstrapsvc.Session) {
-	fmt.Println(" ccccccccccccccccccccccccccccccccccc ", sess.PrimaryDeviceID)
-	fmt.Println(" ccccccccccccccccccccccccccccccccccc ", sess.PrimaryStatus)
-
 	frame := response.Success(event.SyncDeviceBootstrapRequested, bootstrapRequestedData{
 		SessionID:      sess.SessionID,
 		TargetDeviceID: sess.DeviceID, // the requesting web device
@@ -197,7 +192,6 @@ func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstraps
 	})
 
 	if err := h.dispatch.RouteToUser(ctx, sess.UserID, frame); err != nil {
-		fmt.Println(" eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee ", err)
 		slog.Warn("sync request_bootstrap: notify primary device failed (best-effort)",
 			"session_id", sess.SessionID,
 			"primary_device_id", sess.PrimaryDeviceID,
