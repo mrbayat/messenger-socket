@@ -2,257 +2,196 @@ package archivechatsync
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"sync"
 	"testing"
+	"time"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/internal/application/service/archivechatsync"
-	"socket-gateway-service/internal/application/service/archivechatsyncpersist"
-	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/socketsession"
-	"socket-gateway-service/internal/domain/deviceeventstore"
+	"socket-gateway-service/internal/domain/chat/archivechat"
 	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/messagestate"
+	domainresponse "socket-gateway-service/internal/domain/response"
 	"socket-gateway-service/internal/domain/routing"
 )
 
-// recorder is the single ordered log shared by every fake, so tests can
-// assert the cross-dependency order (append → ack → emits).
-type recorder struct {
-	mu      sync.Mutex
-	entries []string
-	acks    []map[string]any
-	emits   map[string]map[string]any
-}
-
-func (r *recorder) add(entry string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.entries = append(r.entries, entry)
-}
-
-func (r *recorder) log() []string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return append([]string(nil), r.entries...)
-}
-
-func toMap(v any) map[string]any {
-	b, err := json.Marshal(v)
-	if err != nil {
-		panic(err)
-	}
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
-		panic(err)
-	}
-	return m
-}
-
-type fakeRouter struct{ rec *recorder }
-
-func (f *fakeRouter) EmitLocal(_ context.Context, _ string, payload any) error {
-	f.rec.mu.Lock()
-	f.rec.acks = append(f.rec.acks, toMap(payload))
-	f.rec.mu.Unlock()
-	f.rec.add("ack")
-	return nil
-}
-func (f *fakeRouter) RouteToUser(context.Context, string, any) error    { return nil }
-func (f *fakeRouter) RouteToUsers(context.Context, []string, any) error { return nil }
-func (f *fakeRouter) Route(context.Context, routing.OutboundMessage) (routing.DeliveryOutcome, error) {
-	return routing.DeliveryOutcome{}, nil
-}
-func (f *fakeRouter) RouteToDevice(_ context.Context, userID, deviceID string, payload any) error {
-	wire := toMap(payload)
-	key := "emit:" + userID + ":" + deviceID
-	f.rec.mu.Lock()
-	f.rec.emits[key] = wire
-	f.rec.mu.Unlock()
-	f.rec.add(key)
-	return nil
-}
-
-type fakeStore struct {
-	rec     *recorder
-	err     error
-	entries []deviceeventstore.AppendEntry
-}
-
-func (s *fakeStore) LoadBatch(context.Context, string, int64) (port.LoadBatchResult, error) {
-	return port.LoadBatchResult{}, errors.New("not used")
-}
-
-func (s *fakeStore) AppendBatch(_ context.Context, entries []deviceeventstore.AppendEntry) ([]deviceeventstore.AppendedEvent, error) {
-	s.rec.add("append")
-	s.entries = append([]deviceeventstore.AppendEntry(nil), entries...)
-	if s.err != nil {
-		return nil, s.err
-	}
-	out := make([]deviceeventstore.AppendedEvent, len(entries))
-	for i, e := range entries {
-		out[i] = deviceeventstore.AppendedEvent{DeviceID: e.DeviceID, DeviceSeq: int64(500 + i)}
-	}
-	return out, nil
-}
-
-type fakeErrors struct{ rec *recorder }
-
-func (f fakeErrors) EmitBadRequest(context.Context, string) error {
-	f.rec.add("bad_request")
-	return nil
-}
-func (f fakeErrors) EmitInternalError(context.Context, string) error {
-	f.rec.add("internal_error")
-	return nil
-}
-func (f fakeErrors) EmitNotFound(context.Context, string) error     { return nil }
-func (f fakeErrors) EmitAccessDenied(context.Context, string) error { return nil }
-func (f fakeErrors) EmitAccessTokenExpired(context.Context, string) error {
-	return nil
-}
-
-const socketID = "sock-1"
-
-var (
-	compDev1  = uuid.Must(uuid.NewV7()).String()
-	compDev2  = uuid.Must(uuid.NewV7()).String()
-	originDev = uuid.Must(uuid.NewV7()).String()
-	userID    = "user-1"
+const (
+	testSocketID = "sock-1"
+	testUserID   = "01900000-0000-7000-8000-0000000000a1"
+	testDeviceID = "device-1"
+	testChatID   = "chat-0000000000000000000001"
 )
 
-type fixture struct {
-	h     *Handler
-	rec   *recorder
-	store *fakeStore
+func validArgs(archived bool) []any {
+	return []any{map[string]any{
+		"chatId":   testChatID,
+		"archived": archived,
+	}}
 }
 
-func newFixture(storeErr error) fixture {
-	rec := &recorder{emits: map[string]map[string]any{}}
-	router := &fakeRouter{rec: rec}
-	store := &fakeStore{rec: rec, err: storeErr}
-	ed := eventdispatcher.NewService(router)
-	persist := archivechatsyncpersist.NewService(store, archivechatsync.NewService(ed))
-	sessions := socketsession.NewSocketSessionStore()
-	sessions.Set(socketID, socketsession.UserSessionData{UserID: userID, DeviceID: originDev})
+func TestArchiveChatSync_Success_SetsAndFansOut(t *testing.T) {
+	h, dispatch, states, _ := newTestHandler()
 
-	h := NewHandler(
-		persist,
-		router,
-		fakeErrors{rec: rec},
-		sessions,
-	)
-	return fixture{h: h, rec: rec, store: store}
+	require.NoError(t, h.handle(context.Background(), testSocketID, validArgs(true)))
+
+	require.Len(t, states.archiveCalls, 1)
+	assert.Equal(t, archiveCall{
+		userID: testUserID, chatID: testChatID, archived: true,
+	}, states.archiveCalls[0])
+
+	assert.Zero(t, dispatch.localCalls)
+	require.Len(t, dispatch.userCalls, 1)
+	assert.Equal(t, testUserID, dispatch.userCalls[0].userID)
+	fanout, ok := dispatch.userCalls[0].payload.(domainresponse.ResponsePayload[archivechat.ArchiveChatSyncEvent])
+	require.True(t, ok, "fanout type %T", dispatch.userCalls[0].payload)
+	assert.Equal(t, event.ArchiveChatSync, fanout.Event)
+	assert.Equal(t, archivechat.ArchiveChatSyncEvent{
+		ChatID: testChatID, Archived: true, DeviceID: testDeviceID,
+	}, fanout.Data)
 }
 
-func ct(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+func TestArchiveChatSync_Unarchive_PassesFalse(t *testing.T) {
+	h, _, states, _ := newTestHandler()
 
-// archivePayload builds the TOP-LEVEL array inbound shape.
-func archivePayload(deviceIDs ...string) []any {
-	items := make([]any, 0, len(deviceIDs))
-	for _, d := range deviceIDs {
-		items = append(items, map[string]any{"deviceId": d, "ciphertext": ct("ct-" + d)})
-	}
-	return items
+	require.NoError(t, h.handle(context.Background(), testSocketID, validArgs(false)))
+
+	require.Len(t, states.archiveCalls, 1)
+	assert.False(t, states.archiveCalls[0].archived)
 }
 
-func TestDecode_TopLevelArray(t *testing.T) {
-	raw := `[{"deviceId":"d1","ciphertext":"c1"},{"deviceId":"d2","ciphertext":"c2"}]`
-	for name, arg := range map[string]any{
-		"string":  raw,
-		"bytes":   []byte(raw),
-		"decoded": archivePayload("d1", "d2"),
-	} {
-		t.Run(name, func(t *testing.T) {
-			p, ok := decode([]any{arg})
-			require.True(t, ok)
-			require.Len(t, p, 2)
-			assert.Equal(t, "d1", p[0].DeviceID)
-			assert.Equal(t, "d2", p[1].DeviceID)
-		})
-	}
+func TestArchiveChatSync_InvalidPayload_BadRequestNoSet(t *testing.T) {
+	h, dispatch, states, errs := newTestHandler()
 
-	_, ok := decode([]any{map[string]any{"deviceId": "d1", "ciphertext": "c1"}})
-	assert.False(t, ok, "an object is not the array inbound shape")
+	require.NoError(t, h.handle(context.Background(), testSocketID, []any{map[string]any{
+		"chatId": "short", "archived": true,
+	}}))
+
+	assert.Equal(t, 1, errs.badRequests)
+	assert.Empty(t, states.archiveCalls)
+	assert.Zero(t, dispatch.localCalls)
+	assert.Empty(t, dispatch.userCalls)
 }
 
-func TestHandle_Success_AppendThenAckThenEmit(t *testing.T) {
-	f := newFixture(nil)
+func TestArchiveChatSync_SetFailure_ReturnsError(t *testing.T) {
+	h, dispatch, states, _ := newTestHandler()
+	states.err = errors.New("grpc down")
 
-	require.NoError(t, f.h.handle(context.Background(), socketID, []any{archivePayload(compDev1, compDev2)}))
-
-	log := f.rec.log()
-	require.Equal(t, []string{"append", "ack"}, log[:2], "one AppendBatch, then the ack")
-	assert.ElementsMatch(t, []string{
-		"emit:" + userID + ":" + compDev1,
-		"emit:" + userID + ":" + compDev2,
-	}, log[2:])
-
-	require.Len(t, f.store.entries, 2)
-	for _, e := range f.store.entries {
-		assert.Equal(t, userID, e.UserID)
-		assert.Equal(t, "ARCHIVE_CHAT_SYNC", e.EventType)
-		assert.Empty(t, e.IdempotencyKey)
-		var raw map[string]any
-		require.NoError(t, json.Unmarshal(e.Payload, &raw))
-		assert.Contains(t, raw, "archivedAt", "archivedAt is persisted")
-	}
-
-	ack := f.rec.acks[0]
-	assert.Equal(t, event.ArchiveChatSyncAck, ack["event"])
-	assert.Equal(t, map[string]any{}, ack["data"])
-
-	wire := f.rec.emits["emit:"+userID+":"+compDev2]
-	assert.Equal(t, "ARCHIVE_CHAT_SYNC", wire["event"])
-	assert.Equal(t, map[string]any{
-		"deviceEventSeq": float64(501),
-		"senderDeviceId": originDev,
-		"ciphertext":     ct("ct-" + compDev2),
-	}, wire["data"], "exactly the three wire fields; no archivedAt, no chatId")
+	err := h.handle(context.Background(), testSocketID, validArgs(true))
+	require.Error(t, err)
+	assert.Zero(t, dispatch.localCalls)
+	assert.Empty(t, dispatch.userCalls)
+	assert.Len(t, states.archiveCalls, 1)
 }
 
-func TestHandle_AppendFailure_NoAckNoEmit(t *testing.T) {
-	f := newFixture(port.ErrGRPCUnavailable)
+func TestArchiveChatSync_FanoutFailure_StillSucceeds(t *testing.T) {
+	h, dispatch, _, _ := newTestHandler()
+	dispatch.userErr = errors.New("route failed")
 
-	err := f.h.handle(context.Background(), socketID, []any{archivePayload(compDev1, compDev2)})
-	require.Error(t, err, "returned error becomes INTERNAL_SERVER_ERROR in WithErrorRecovery")
-	assert.ErrorIs(t, err, port.ErrGRPCUnavailable)
-
-	assert.Equal(t, []string{"append"}, f.rec.log())
-	assert.Empty(t, f.rec.acks)
-	assert.Empty(t, f.rec.emits)
+	require.NoError(t, h.handle(context.Background(), testSocketID, validArgs(true)))
+	assert.Zero(t, dispatch.localCalls)
+	require.Len(t, dispatch.userCalls, 1)
 }
 
-func TestHandle_OriginatingDeviceExcluded(t *testing.T) {
-	f := newFixture(nil)
+func TestArchiveChatSync_NoSession_NoOp(t *testing.T) {
+	h, dispatch, states, _ := newTestHandler()
+	h.sessions = &stubSessions{m: map[string]socketsession.UserSessionData{}}
 
-	require.NoError(t, f.h.handle(context.Background(), socketID, []any{archivePayload(originDev, compDev1)}))
-
-	assert.Equal(t, []string{"append", "ack", "emit:" + userID + ":" + compDev1}, f.rec.log())
-	require.Len(t, f.store.entries, 1)
-	assert.Equal(t, compDev1, f.store.entries[0].DeviceID)
+	require.NoError(t, h.handle(context.Background(), testSocketID, validArgs(true)))
+	assert.Empty(t, states.archiveCalls)
+	assert.Zero(t, dispatch.localCalls)
 }
 
-func TestHandle_OnlyOriginatingDevice_AckWithoutRPC(t *testing.T) {
-	f := newFixture(nil)
-
-	require.NoError(t, f.h.handle(context.Background(), socketID, []any{archivePayload(originDev)}))
-
-	assert.Equal(t, []string{"ack"}, f.rec.log())
-	assert.Empty(t, f.store.entries)
-	assert.Equal(t, map[string]any{}, f.rec.acks[0]["data"])
+func newTestHandler() (*Handler, *stubDispatcher, *fakeChatStates, *stubErrors) {
+	dispatch := &stubDispatcher{}
+	states := &fakeChatStates{}
+	errs := &stubErrors{}
+	sessions := &stubSessions{m: map[string]socketsession.UserSessionData{
+		testSocketID: {UserID: testUserID, DeviceID: testDeviceID},
+	}}
+	h := NewHandler(states, dispatch, errs, sessions)
+	return h, dispatch, states, errs
 }
 
-func TestHandle_InvalidPayload_BadRequestOnly(t *testing.T) {
-	f := newFixture(nil)
-
-	require.NoError(t, f.h.handle(context.Background(), socketID, []any{[]any{}}))
-
-	assert.Equal(t, []string{"bad_request"}, f.rec.log())
+type archiveCall struct {
+	userID, chatID string
+	archived       bool
 }
+
+type fakeChatStates struct {
+	archiveCalls []archiveCall
+	err          error
+}
+
+func (f *fakeChatStates) GetChatStates(context.Context, string, int64) (messagestate.ChatStatesPage, error) {
+	panic("unexpected")
+}
+func (f *fakeChatStates) GetChatState(context.Context, string, string) (messagestate.ChatState, error) {
+	panic("unexpected")
+}
+func (f *fakeChatStates) DeleteChatState(context.Context, string, string) error { panic("unexpected") }
+func (f *fakeChatStates) PinChatMessage(context.Context, string, string, string, string) error {
+	panic("unexpected")
+}
+func (f *fakeChatStates) UnpinChatMessage(context.Context, string, string, string, string) error {
+	panic("unexpected")
+}
+func (f *fakeChatStates) LockChat(context.Context, string, string) error   { panic("unexpected") }
+func (f *fakeChatStates) UnlockChat(context.Context, string, string) error { panic("unexpected") }
+func (f *fakeChatStates) SetChatPinned(context.Context, string, string, bool) error {
+	panic("unexpected")
+}
+func (f *fakeChatStates) SetChatArchived(_ context.Context, userID, chatID string, archived bool) error {
+	f.archiveCalls = append(f.archiveCalls, archiveCall{userID, chatID, archived})
+	return f.err
+}
+
+type stubDispatcher struct {
+	localCalls int
+	userCalls  []userCall
+	userErr    error
+}
+
+type userCall struct {
+	userID  string
+	payload any
+}
+
+func (d *stubDispatcher) EmitLocal(context.Context, string, any) error {
+	d.localCalls++
+	return nil
+}
+func (d *stubDispatcher) RouteToUser(_ context.Context, userID string, payload any) error {
+	d.userCalls = append(d.userCalls, userCall{userID, payload})
+	return d.userErr
+}
+func (d *stubDispatcher) RouteToUsers(context.Context, []string, any) error { return nil }
+func (d *stubDispatcher) RouteToDevice(context.Context, string, string, any) error { return nil }
+func (d *stubDispatcher) Route(context.Context, routing.OutboundMessage) (routing.DeliveryOutcome, error) {
+	return routing.DeliveryOutcome{}, nil
+}
+
+type stubSessions struct {
+	m map[string]socketsession.UserSessionData
+}
+
+func (s *stubSessions) Get(id string) (socketsession.UserSessionData, bool) {
+	v, ok := s.m[id]
+	return v, ok
+}
+func (s *stubSessions) Set(string, socketsession.UserSessionData)     {}
+func (s *stubSessions) Delete(string)                                {}
+func (s *stubSessions) UpdateTokenExpireTime(string, time.Time) bool { return false }
+func (s *stubSessions) SetActive(string, bool) (changed, found bool) { return false, false }
+
+type stubErrors struct{ badRequests int }
+
+func (e *stubErrors) EmitBadRequest(context.Context, string) error {
+	e.badRequests++
+	return nil
+}
+func (e *stubErrors) EmitInternalError(context.Context, string) error      { return nil }
+func (e *stubErrors) EmitNotFound(context.Context, string) error           { return nil }
+func (e *stubErrors) EmitAccessDenied(context.Context, string) error       { return nil }
+func (e *stubErrors) EmitAccessTokenExpired(context.Context, string) error { return nil }

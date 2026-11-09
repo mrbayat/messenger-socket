@@ -1,10 +1,12 @@
 package pinchat
 
-import "socket-gateway-service/internal/domain/validate"
+import (
+	"socket-gateway-service/internal/domain/chat/chatid"
+	"socket-gateway-service/internal/domain/validate"
+)
 
-// Validate checks the per-device ciphertext list. Pure; the error text
-// is server-side only.
+// Validate checks chatId. Pinned may be true or false. Pure; error
+// text is server-side only.
 func (p PinChatSyncPayload) Validate() error {
-	return validate.DeviceCiphertexts("payload", len(p), MinPinChatSyncCiphertextsPerEvent, MaxPinChatSyncCiphertextsPerEvent,
-		func(i int) (string, string) { return p[i].DeviceID, p[i].Ciphertext })
+	return validate.Field("chatId", chatid.Validate(p.ChatID))
 }

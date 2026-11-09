@@ -122,6 +122,12 @@ func (f *fakeChatStates) UnlockChat(_ context.Context, userID, chatID string) er
 	f.unlockCalls = append(f.unlockCalls, unlockCall{userID, chatID})
 	return f.err
 }
+func (f *fakeChatStates) SetChatArchived(context.Context, string, string, bool) error {
+	panic("unexpected SetChatArchived")
+}
+func (f *fakeChatStates) SetChatPinned(context.Context, string, string, bool) error {
+	panic("unexpected SetChatPinned")
+}
 
 type stubDispatcher struct {
 	mu        sync.Mutex

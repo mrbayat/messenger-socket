@@ -1,70 +1,21 @@
-// Package archivechat holds the domain types for the
-// ARCHIVE_CHAT_SYNC event family — archiving a chat across the
-// originating user's companion devices.
-//
-// Structural twin of internal/domain/chat/pinchat/pin_chat_sync.go:
-// top-level array DTO (no wrapping object, no chatId at the wire
-// level — the chat is encoded inside each device's ciphertext),
-// per-device ciphertext bounds 1-2, companion-only fanout with
-// originating-device exclusion. The rows are persisted through
-// DeviceEventStore AppendBatch (archivechatsyncpersist) and emitted
-// with the store-assigned seqs via the wire transformer.
+// Package archivechat holds domain types for ARCHIVE_CHAT_SYNC: set
+// this user's chat-list archive flag, then notify their own devices.
 //
 // Pure Go — no infrastructure imports.
 package archivechat
 
-// Per-device ciphertext count bounds for one ARCHIVE_CHAT_SYNC
-// request. Mirrors pinchat.MinPinChatSyncCiphertextsPerEvent /
-// MaxPinChatSyncCiphertextsPerEvent. Archive chat sync caps at 2
-// companion ciphertexts per request.
-const (
-	MinArchiveChatSyncCiphertextsPerEvent = 1
-	MaxArchiveChatSyncCiphertextsPerEvent = 2
-)
-
-// ArchiveChatSyncDeviceCiphertext is one per-device ciphertext in
-// the ARCHIVE_CHAT_SYNC payload. The payload itself is a flat
-// TOP-LEVEL JSON ARRAY of these items — there is no wrapping
-// object and no chatId at the wire level.
-//
-// The chat being archived is encoded INSIDE the ciphertext (which
-// the client decrypts to learn which chat to archive). The
-// gateway routes the ciphertexts and does not need to know which
-// chat is affected.
-type ArchiveChatSyncDeviceCiphertext struct {
-	DeviceID   string `json:"deviceId"`
-	Ciphertext string `json:"ciphertext"`
+// ArchiveChatSyncPayload is the inbound DTO ({chatId, archived}).
+// The authenticated session user owns the chat-state row.
+type ArchiveChatSyncPayload struct {
+	ChatID   string `json:"chatId"`
+	Archived bool   `json:"archived"`
 }
 
-// ArchiveChatSyncPayload is the INBOUND DTO — a named alias for
-// the top-level JSON array. Naming it explicitly (vs. inlining
-// []ArchiveChatSyncDeviceCiphertext) keeps the validator and
-// dispatcher signatures self-documenting and matches the pin-chat
-// sibling.
-//
-// Go's encoding/json handles top-level arrays natively when the
-// target is a slice type — `json.Unmarshal(raw, &payload)` works
-// on this alias the same as on a struct.
-type ArchiveChatSyncPayload []ArchiveChatSyncDeviceCiphertext
-
-// ArchiveChatSyncAckPayload is the ACK payload sent back to the
-// originating socket. EMPTY by spec — marshals to {} via the
-// zero-field struct. A named type (vs. inline `struct{}{}`)
-// documents the intent and gives a stable spot to add fields if
-// the contract ever evolves. Mirrors pinchat.PinChatSyncAckPayload
-// exactly.
-type ArchiveChatSyncAckPayload struct{}
-
-// ArchiveChatSyncDispatchInput is what the handler hands to the
-// archivechatsyncpersist orchestrator.
-//
-// UserID owns every persisted row (companion-only fanout).
-// OriginatingDeviceID is the device that submitted the request (the
-// authenticated socket session's deviceId); any entry whose DeviceID
-// matches it is skipped — the originating device already applied the
-// archive locally — and it populates the payload's SenderDeviceID.
-type ArchiveChatSyncDispatchInput struct {
-	UserID              string
-	OriginatingDeviceID string
-	Ciphertexts         []ArchiveChatSyncDeviceCiphertext
+// ArchiveChatSyncEvent is the RouteToUser fan-out payload. DeviceID is
+// the device that changed the flag. No separate ACK — the
+// originating device receives this fan-out too.
+type ArchiveChatSyncEvent struct {
+	ChatID   string `json:"chatId"`
+	Archived bool   `json:"archived"`
+	DeviceID string `json:"deviceId"`
 }

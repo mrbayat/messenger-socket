@@ -60,6 +60,13 @@ func (f *fakeChatStateClient) LockChat(context.Context, string, string) error {
 func (f *fakeChatStateClient) UnlockChat(context.Context, string, string) error {
 	panic("identify must not call UnlockChat")
 }
+func (f *fakeChatStateClient) SetChatArchived(context.Context, string, string, bool) error {
+	panic("unexpected SetChatArchived")
+}
+func (f *fakeChatStateClient) SetChatPinned(context.Context, string, string, bool) error {
+	panic("unexpected SetChatPinned")
+}
+
 
 const (
 	userID      = "user-1"
@@ -70,7 +77,7 @@ const (
 func TestFetchChatStates_MapsEveryField(t *testing.T) {
 	c := &fakeChatStateClient{page: messagestate.ChatStatesPage{
 		States: []messagestate.ChatState{
-			{ChatID: "chat-b", PeerSeenMsgID: "ps-b", PeerDeliveredMsgID: "pd-b", MySeenMsgID: "ms-b", MyDeliveredMsgID: "md-b", UnreadCount: 7, PinnedMsgIDs: []string{"pin-b"}, Locked: true},
+			{ChatID: "chat-b", PeerSeenMsgID: "ps-b", PeerDeliveredMsgID: "pd-b", MySeenMsgID: "ms-b", MyDeliveredMsgID: "md-b", UnreadCount: 7, PinnedMsgIDs: []string{"pin-b"}, Locked: true, Archived: true, Pinned: true},
 			{ChatID: "chat-a", PeerSeenMsgID: "ps-a", PeerDeliveredMsgID: "pd-a", MySeenMsgID: "ms-a", MyDeliveredMsgID: "md-a", UnreadCount: 0},
 		},
 		NextUpdatedAfterMs: serverToken,
@@ -79,7 +86,7 @@ func TestFetchChatStates_MapsEveryField(t *testing.T) {
 	got, next := fetchChatStates(context.Background(), c, userID, clientToken)
 
 	assert.Equal(t, []IdentifyAckChatState{
-		{ChatID: "chat-b", PeerSeenMsgID: "ps-b", PeerDeliveredMsgID: "pd-b", MySeenMsgID: "ms-b", MyDeliveredMsgID: "md-b", UnreadCount: 7, PinnedMsgIDs: []string{"pin-b"}, Locked: true},
+		{ChatID: "chat-b", PeerSeenMsgID: "ps-b", PeerDeliveredMsgID: "pd-b", MySeenMsgID: "ms-b", MyDeliveredMsgID: "md-b", UnreadCount: 7, PinnedMsgIDs: []string{"pin-b"}, Locked: true, Archived: true, Pinned: true},
 		{ChatID: "chat-a", PeerSeenMsgID: "ps-a", PeerDeliveredMsgID: "pd-a", MySeenMsgID: "ms-a", MyDeliveredMsgID: "md-a", UnreadCount: 0, PinnedMsgIDs: []string{}, Locked: false},
 	}, got)
 	assert.Equal(t, serverToken, next)

@@ -28,12 +28,14 @@ import (
 //     without keys), DIRECT_MESSAGE_DELETE_CHAT_SYNC
 //     (directmessagedeletechatpersist, without keys),
 //     DIRECT_MESSAGE_CLEAR_SYNC (directmessageclearpersist, stored as
-//     DIRECT_MESSAGE_CLEARED, without keys), PIN_CHAT_SYNC
-//     (pinchatsyncpersist, without keys), ARCHIVE_CHAT_SYNC
-//     (archivechatsyncpersist, without keys), user:sync:contacts
+//     DIRECT_MESSAGE_CLEARED, without keys), user:sync:contacts
 //     (usersynccontacts, Kafka-triggered, without keys) and
 //     SESSION_LOGOUT (sessionlogout, Kafka-triggered, without keys).
-//     Every production device event now persists through AppendBatch.
+//     Live PIN_CHAT_SYNC / ARCHIVE_CHAT_SYNC no longer AppendBatch —
+//     they write chat-state flags and RouteToUser plaintext; historical
+//     ciphertext rows remain LoadBatch-replayable via WireMappings.
+//     Every production device event that still uses the store persists
+//     through AppendBatch.
 type DeviceEventStoreClient interface {
 	// LoadBatch returns one page of persisted device events whose
 	// device_seq is strictly greater than deviceEventSeq. HasMore is

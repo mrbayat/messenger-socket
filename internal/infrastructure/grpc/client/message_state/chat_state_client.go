@@ -220,6 +220,50 @@ func (c *ChatStateClient) UnlockChat(ctx context.Context, userID, chatID string)
 	return nil
 }
 
+// SetChatArchived implements port.ChatStateClient.
+func (c *ChatStateClient) SetChatArchived(ctx context.Context, userID, chatID string, archived bool) error {
+	if userID == "" {
+		return fmt.Errorf("%w: SetChatArchived: userID is required", port.ErrGRPCInvalidArgument)
+	}
+	if chatID == "" {
+		return fmt.Errorf("%w: SetChatArchived: chatID is required", port.ErrGRPCInvalidArgument)
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	if _, err := c.stub.SetChatArchived(ctx, &grpcpb.SetChatArchivedRequest{
+		UserId:   userID,
+		ChatId:   chatID,
+		Archived: archived,
+	}); err != nil {
+		return grpcinfra.MapError(err)
+	}
+	return nil
+}
+
+// SetChatPinned implements port.ChatStateClient.
+func (c *ChatStateClient) SetChatPinned(ctx context.Context, userID, chatID string, pinned bool) error {
+	if userID == "" {
+		return fmt.Errorf("%w: SetChatPinned: userID is required", port.ErrGRPCInvalidArgument)
+	}
+	if chatID == "" {
+		return fmt.Errorf("%w: SetChatPinned: chatID is required", port.ErrGRPCInvalidArgument)
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	if _, err := c.stub.SetChatPinned(ctx, &grpcpb.SetChatPinnedRequest{
+		UserId: userID,
+		ChatId: chatID,
+		Pinned: pinned,
+	}); err != nil {
+		return grpcinfra.MapError(err)
+	}
+	return nil
+}
+
 func toDomainChatState(s *grpcpb.ChatState) domain.ChatState {
 	pinned := s.GetPinnedMsgIds()
 	if pinned == nil {
@@ -234,6 +278,8 @@ func toDomainChatState(s *grpcpb.ChatState) domain.ChatState {
 		UnreadCount:        s.GetUnreadCount(),
 		PinnedMsgIDs:       pinned,
 		Locked:             s.GetLocked(),
+		Archived:           s.GetArchived(),
+		Pinned:             s.GetPinned(),
 	}
 }
 

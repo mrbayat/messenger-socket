@@ -47,6 +47,8 @@ func TestIsIdempotent_KnownIdempotent(t *testing.T) {
 		messagestatev1.ChatStateService_UnpinChatMessage_FullMethodName,
 		messagestatev1.ChatStateService_LockChat_FullMethodName,
 		messagestatev1.ChatStateService_UnlockChat_FullMethodName,
+		messagestatev1.ChatStateService_SetChatArchived_FullMethodName,
+		messagestatev1.ChatStateService_SetChatPinned_FullMethodName,
 		mediav1.MediaService_GetProducers_FullMethodName,
 		mediav1.MediaService_CoturnConfig_FullMethodName,
 		mediav1.MediaService_LeaveRoom_FullMethodName,

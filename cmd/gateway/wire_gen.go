@@ -28,8 +28,6 @@ import (
 	"socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	ratelimitapp "socket-gateway-service/internal/application/ratelimit"
 	"socket-gateway-service/internal/application/service/account"
-	"socket-gateway-service/internal/application/service/archivechatsync"
-	"socket-gateway-service/internal/application/service/archivechatsyncpersist"
 	"socket-gateway-service/internal/application/service/callendednotification"
 	"socket-gateway-service/internal/application/service/callincomingnotification"
 	"socket-gateway-service/internal/application/service/callincomingpersist"
@@ -67,8 +65,6 @@ import (
 	"socket-gateway-service/internal/application/service/notificationdispatcher"
 	"socket-gateway-service/internal/application/service/notificationhandler"
 	"socket-gateway-service/internal/application/service/notificationpublisher"
-	"socket-gateway-service/internal/application/service/pinchatsync"
-	"socket-gateway-service/internal/application/service/pinchatsyncpersist"
 	"socket-gateway-service/internal/application/service/presenceresolver"
 	"socket-gateway-service/internal/application/service/privacypolicy"
 	"socket-gateway-service/internal/application/service/sessionlogout"
@@ -483,12 +479,8 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	unpinchatmessageHandler := unpinchatmessage.NewHandler(chatStateClient, routingDispatcher, socketerrorService, socketSessionStore)
 	lockchatHandler := lockchat.NewHandler(chatStateClient, routingDispatcher, socketerrorService, socketSessionStore)
 	unlockchatHandler := unlockchat.NewHandler(chatStateClient, routingDispatcher, socketerrorService, socketSessionStore)
-	pinchatsyncService := pinchatsync.NewService(eventdispatcherService)
-	pinchatsyncpersistService := pinchatsyncpersist.NewService(deviceeventstoreClient, pinchatsyncService)
-	pinchatsyncHandler := pinchatsync2.NewHandler(pinchatsyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)
-	archivechatsyncService := archivechatsync.NewService(eventdispatcherService)
-	archivechatsyncpersistService := archivechatsyncpersist.NewService(deviceeventstoreClient, archivechatsyncService)
-	archivechatsyncHandler := archivechatsync2.NewHandler(archivechatsyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)
+	pinchatsyncHandler := pinchatsync2.NewHandler(chatStateClient, routingDispatcher, socketerrorService, socketSessionStore)
+	archivechatsyncHandler := archivechatsync2.NewHandler(chatStateClient, routingDispatcher, socketerrorService, socketSessionStore)
 	chatfoldersyncService := chatfoldersync.NewService(eventdispatcherService)
 	chatfoldersyncpersistService := chatfoldersyncpersist.NewService(deviceeventstoreClient, chatfoldersyncService)
 	chatfoldersyncHandler := chatfoldersync2.NewHandler(chatfoldersyncpersistService, routingDispatcher, socketerrorService, socketSessionStore)

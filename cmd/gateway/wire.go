@@ -21,8 +21,6 @@ import (
 	"socket-gateway-service/internal/application/port"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
-	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
-	archivechatsyncpersistsvc "socket-gateway-service/internal/application/service/archivechatsyncpersist"
 	callendednotificationsvc "socket-gateway-service/internal/application/service/callendednotification"
 	callincomingnotificationsvc "socket-gateway-service/internal/application/service/callincomingnotification"
 	callincomingpersistsvc "socket-gateway-service/internal/application/service/callincomingpersist"
@@ -63,8 +61,6 @@ import (
 	notificationdispatchersvc "socket-gateway-service/internal/application/service/notificationdispatcher"
 	notificationhandlersvc "socket-gateway-service/internal/application/service/notificationhandler"
 	notificationpublishersvc "socket-gateway-service/internal/application/service/notificationpublisher"
-	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
-	pinchatsyncpersistsvc "socket-gateway-service/internal/application/service/pinchatsyncpersist"
 	presenceresolversvc "socket-gateway-service/internal/application/service/presenceresolver"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	privacypolicysvc "socket-gateway-service/internal/application/service/privacypolicy"
@@ -396,30 +392,14 @@ var handlersSet = wire.NewSet(
 	// chat:unlock — structural twin of chat:lock (UnlockChat RPC).
 	unlockchathandler.NewHandler,
 
-	// PIN_CHAT_SYNC — structural twin of DIRECT_MESSAGE_CLEAR_SYNC.
-	// Top-level array DTO, companion-only fanout via the substrate,
-	// originating-device exclusion handler-side, per-event wire
-	// transformer.
-
-	// PIN_CHAT_SYNC persists through DeviceEventStore AppendBatch
-	// (pinchatsyncpersist, no idempotency keys) and emits with the
-	// store-assigned seqs — no Redis INCR / Kafka on this path.
-	pinchatsyncsvc.NewService,
-	pinchatsyncpersistsvc.NewService,
-
+	// PIN_CHAT_SYNC — SetChatPinned then RouteToUser
+	// {chatId, pinned, deviceId}. Replay-only WireMappings remain
+	// for historical ciphertext rows.
 	pinchatsynchandler.NewHandler,
 
-	// ARCHIVE_CHAT_SYNC — structural twin of PIN_CHAT_SYNC.
-	// Same flow, same substrate integration, same wire shape —
-	// only the semantic intent (archive vs pin) and the
-	// internal/external identifiers differ.
-
-	// ARCHIVE_CHAT_SYNC persists through DeviceEventStore AppendBatch
-	// (archivechatsyncpersist, no idempotency keys) and emits with the
-	// store-assigned seqs — no Redis INCR / Kafka on this path.
-	archivechatsyncsvc.NewService,
-	archivechatsyncpersistsvc.NewService,
-
+	// ARCHIVE_CHAT_SYNC — SetChatArchived then RouteToUser
+	// {chatId, archived, deviceId}. Replay-only WireMappings remain
+	// for historical ciphertext rows.
 	archivechatsynchandler.NewHandler,
 
 	// chat:folder:sync — structural twin of ARCHIVE_CHAT_SYNC.

@@ -216,8 +216,8 @@ All 63 inbound events registered by the gateway, grouped by area. "Reply" is the
 | 34 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC_ACK` |
 | 35 | `DIRECT_MESSAGE_CLEAR_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_CLEAR_SYNC_ACK` |
 | 36 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | Multi-device sync | chat | `DIRECT_MESSAGE_DELETE_CHAT_SYNC_ACK` |
-| 37 | `PIN_CHAT_SYNC` | Multi-device sync | chat | `PIN_CHAT_SYNC_ACK` |
-| 38 | `ARCHIVE_CHAT_SYNC` | Multi-device sync | chat | `ARCHIVE_CHAT_SYNC_ACK` |
+| 37 | `PIN_CHAT_SYNC` | List flag (`SetChatPinned`) | chat | same event via `RouteToUser` (includes origin) |
+| 38 | `ARCHIVE_CHAT_SYNC` | List flag (`SetChatArchived`) | chat | same event via `RouteToUser` (includes origin) |
 | 39 | `chat:folder:sync` | Multi-device sync | chat | `chat:folder:sync:ack` |
 | 40 | `chat:lock:state` | Multi-device sync | chat | `chat:lock:state:ack` (mobile only) |
 | 41 | `chat:lock` | Chat lock | chat | `chat:lock:ack` (RouteToUser) |
@@ -872,8 +872,8 @@ All of these carry end-to-end encrypted content per target device. Each pushed c
 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | `{ "chatId", "receiverId", "messages": [1..5]{ deviceId, isSenderCompanion, ciphertext } }` | `…_ACK` `{ chatId }` | `DIRECT_MESSAGE_DELETED_FOR_EVERYONE` → receiver devices + own other devices |
 | `DIRECT_MESSAGE_CLEAR_SYNC` | `{ chatId (required) }`. `DeleteChatState` on message-state runs first (failure ⇒ `INTERNAL_SERVER_ERROR`), then the server resolves the caller's other devices; none ⇒ ACK only, nothing stored or emitted | `…_ACK` `{}` | `DIRECT_MESSAGE_CLEAR_SYNC` → own other devices |
 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | `{ chatId (required) }`. `DeleteChatState` on message-state runs first (failure ⇒ `INTERNAL_SERVER_ERROR`), then the server resolves the caller's other devices; none ⇒ ACK only, nothing stored or emitted | `…_ACK` `{}` | `DIRECT_MESSAGE_CHAT_DELETED` → own other devices |
-| `PIN_CHAT_SYNC` | top-level array `[1..2]{ deviceId, ciphertext }` | `PIN_CHAT_SYNC_ACK` `{}` | `PIN_CHAT_SYNC` → own other devices |
-| `ARCHIVE_CHAT_SYNC` | top-level array `[1..2]{ deviceId, ciphertext }` | `ARCHIVE_CHAT_SYNC_ACK` `{}` | `ARCHIVE_CHAT_SYNC` → own other devices |
+| `PIN_CHAT_SYNC` | `{ chatId, pinned }` → `SetChatPinned` | none (origin gets fan-out) | `PIN_CHAT_SYNC` `{ chatId, pinned, deviceId }` → all own devices |
+| `ARCHIVE_CHAT_SYNC` | `{ chatId, archived }` → `SetChatArchived` | none (origin gets fan-out) | `ARCHIVE_CHAT_SYNC` `{ chatId, archived, deviceId }` → all own devices |
 | `chat:folder:sync` | top-level array `[1..2]{ deviceId, ciphertext }` | `chat:folder:sync:ack` `{}` | `chat:folder:sync` → own other devices |
 | `chat:lock:state` | top-level array `[1..2]{ deviceId, ciphertext }` (**mobile only**; web → `ACCESS_DENIED`) | `chat:lock:state:ack` `{}` | `chat:lock:state:sync` → own other devices |
 
@@ -957,8 +957,8 @@ Events marked **(persisted)** carry `deviceEventSeq` as their first `data` field
 | `DIRECT_MESSAGE_DELETED_FOR_EVERYONE` (persisted) | `deviceEventSeq, chatId, ciphertext, senderId, senderDeviceId` | Receiver devices + own other devices | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` |
 | `DIRECT_MESSAGE_CLEAR_SYNC` (persisted) | `deviceEventSeq, chatId` | Own other devices | `DIRECT_MESSAGE_CLEAR_SYNC` |
 | `DIRECT_MESSAGE_CHAT_DELETED` (persisted) | `deviceEventSeq, chatId` | Own other devices | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` |
-| `PIN_CHAT_SYNC` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `PIN_CHAT_SYNC` |
-| `ARCHIVE_CHAT_SYNC` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `ARCHIVE_CHAT_SYNC` |
+| `PIN_CHAT_SYNC` (live) | `chatId, pinned, deviceId` | All own devices (incl. origin) | `PIN_CHAT_SYNC` — not DeviceEventStore; offline via `chatStates.pinned` |
+| `ARCHIVE_CHAT_SYNC` (live) | `chatId, archived, deviceId` | All own devices (incl. origin) | `ARCHIVE_CHAT_SYNC` — not DeviceEventStore; offline via `chatStates.archived` |
 | `chat:folder:sync` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `chat:folder:sync` |
 | `chat:lock:state:sync` (persisted) | `deviceEventSeq, senderDeviceId, ciphertext` | Own other devices | `chat:lock:state` |
 | `DIRECT_MESSAGE_DELIVERED_CONFIRM` | `chatId, lastDeliveredMsgId` | Original sender's sessions | `DIRECT_MESSAGE_DELIVERED_ACK` (cursor advanced) |
@@ -1059,7 +1059,7 @@ How replay works:
   - `EDIT_DIRECT_MESSAGE`, `EDIT_DIRECT_MESSAGE_SYNC`
   - `DIRECT_MESSAGE_CLEAR_SYNC`, `DIRECT_MESSAGE_CHAT_DELETED`
   - `DIRECT_MESSAGE_DELETED_FOR_ME`, `DIRECT_MESSAGE_DELETED_FOR_EVERYONE`
-  - `PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`, `chat:folder:sync`, `chat:lock:state:sync`
+  - `chat:folder:sync`, `chat:lock:state:sync` (plus any remaining pre-cutover `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` ciphertext rows)
   - `SESSION_LOGOUT`, `user:sync:contacts`, `call:incoming:offline`
 - Page size and `hasMore` are decided by the DeviceEventStore.
 - While `hasMore` is true, send `DEVICE_SYNC_NEXT { lastDeviceEventSeq: nextSeq }`.

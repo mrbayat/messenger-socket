@@ -8,7 +8,8 @@ package messagestate
 // My* is how far my own devices got with messages sent TO me. An empty
 // id means that cursor has never moved. PinnedMsgIDs are the messages
 // currently pinned in the chat; empty / nil means nothing is pinned.
-// Locked is whether this user locked the chat.
+// Locked / Archived / Pinned are this user's list flags for the chat
+// itself (pinning the chat is not the same as pinning a message).
 type ChatState struct {
 	ChatID             string
 	PeerSeenMsgID      string
@@ -18,6 +19,8 @@ type ChatState struct {
 	UnreadCount        int64
 	PinnedMsgIDs       []string
 	Locked             bool
+	Archived           bool
+	Pinned             bool
 }
 
 // ChatStatesPage is one GetChatStates answer.

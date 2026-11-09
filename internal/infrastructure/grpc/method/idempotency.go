@@ -83,6 +83,8 @@ var idempotent = map[string]struct{}{
 	messagestatev1.ChatStateService_UnpinChatMessage_FullMethodName: {},
 	messagestatev1.ChatStateService_LockChat_FullMethodName:         {},
 	messagestatev1.ChatStateService_UnlockChat_FullMethodName:       {},
+	messagestatev1.ChatStateService_SetChatArchived_FullMethodName:  {},
+	messagestatev1.ChatStateService_SetChatPinned_FullMethodName:    {},
 
 	// media — reads and idempotent mutations.
 	mediav1.MediaService_GetProducers_FullMethodName:               {},

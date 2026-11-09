@@ -8,8 +8,9 @@
 // (DIRECT_MESSAGE_SEND, EDIT_DIRECT_MESSAGE,
 // DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC,
 // DIRECT_MESSAGE_DELETE_FOR_ME_SYNC, DIRECT_MESSAGE_DELETE_CHAT_SYNC,
-// DIRECT_MESSAGE_CLEAR_SYNC, PIN_CHAT_SYNC, ARCHIVE_CHAT_SYNC,
-// user:sync:contacts, SESSION_LOGOUT); the caller then hands the
+// DIRECT_MESSAGE_CLEAR_SYNC, user:sync:contacts, SESSION_LOGOUT;
+// live PIN_CHAT_SYNC / ARCHIVE_CHAT_SYNC no longer use this path);
+// the caller then hands the
 // store-assigned device_seq of each device to EmitAssigned, which
 // builds the envelope, applies the wire transformer, and routes it.
 // The dispatcher therefore neither allocates seqs nor persists, and

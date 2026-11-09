@@ -44,4 +44,13 @@ type ChatStateClient interface {
 	// UnlockChat sets locked=false on that user's chat-state row only.
 	// Not locked is success.
 	UnlockChat(ctx context.Context, userID, chatID string) error
+
+	// SetChatArchived sets whether this user has archived the chat.
+	// Setting the same value again is success.
+	SetChatArchived(ctx context.Context, userID, chatID string, archived bool) error
+
+	// SetChatPinned sets whether this user has pinned the chat itself
+	// in their chat list (not a pinned message). Setting the same
+	// value again is success.
+	SetChatPinned(ctx context.Context, userID, chatID string, pinned bool) error
 }

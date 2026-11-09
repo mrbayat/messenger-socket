@@ -138,6 +138,13 @@ func (f *fakeChatStates) LockChat(context.Context, string, string) error {
 func (f *fakeChatStates) UnlockChat(context.Context, string, string) error {
 	panic("unexpected UnlockChat")
 }
+func (f *fakeChatStates) SetChatArchived(context.Context, string, string, bool) error {
+	panic("unexpected SetChatArchived")
+}
+func (f *fakeChatStates) SetChatPinned(context.Context, string, string, bool) error {
+	panic("unexpected SetChatPinned")
+}
+
 
 // fakeDevices implements only GetOtherUserDeviceIDs; the embedded nil
 // interface panics on any other method.

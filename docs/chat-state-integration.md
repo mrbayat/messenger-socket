@@ -11,10 +11,12 @@
   - هر `DIRECT_MESSAGE_SEND` ِ موفق و block‌نشده یک `chat-message-new` برای گیرنده می‌فرستد تا unread ِ او بالا برود.
 - gateway **از** `message-state-service` فقط از راه **gRPC** (`ChatStateService`) می‌خواند:
   - `GetChatState` برای بررسی تکرار در مسیر ack.
-  - `GetChatStates` برای `chatStates` در `IDENTIFY_ACK`، با توکن delta (شامل `pinnedMsgIds[]` و `locked`).
+  - `GetChatStates` برای `chatStates` در `IDENTIFY_ACK`، با توکن delta (شامل `pinnedMsgIds[]`، `locked`، `archived`، `pinned`).
   - `DeleteChatState` هنگام clear/delete chat.
   - `PinChatMessage` / `UnpinChatMessage` روی port و handlerهای سوکت `directchat:pin:message` / `directchat:unpin:message` وصل‌اند (unpin هم `messageId` می‌گیرد؛ پین چندتایی است).
   - `LockChat` / `UnlockChat` روی port و handlerهای سوکت `chat:lock` / `chat:unlock` (بعد از RPC موفق، ack با `{chatId, deviceId}` از راه `RouteToUser` به دستگاه‌های خود کاربر).
+  - `SetChatArchived` روی handler سوکت `ARCHIVE_CHAT_SYNC` وصل است (`{chatId, archived}` → gRPC → fan-out `{chatId, archived, deviceId}` به دستگاه‌های خود کاربر).
+  - `SetChatPinned` روی handler سوکت `PIN_CHAT_SYNC` وصل است (`{chatId, pinned}` → gRPC → fan-out `{chatId, pinned, deviceId}` به دستگاه‌های خود کاربر).
 - gateway هیچ state ِ message-state را در Redis نمی‌خواند و نمی‌نویسد. تنها کلید Redis ِ مرتبط، `dm:msgid:*` است که مال خودِ gateway است (بخش ۶).
 
 ---

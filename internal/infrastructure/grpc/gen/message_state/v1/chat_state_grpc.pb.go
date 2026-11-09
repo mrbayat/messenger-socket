@@ -34,6 +34,8 @@ const (
 	ChatStateService_UnpinChatMessage_FullMethodName = "/messagestate.v1.ChatStateService/UnpinChatMessage"
 	ChatStateService_LockChat_FullMethodName         = "/messagestate.v1.ChatStateService/LockChat"
 	ChatStateService_UnlockChat_FullMethodName       = "/messagestate.v1.ChatStateService/UnlockChat"
+	ChatStateService_SetChatArchived_FullMethodName  = "/messagestate.v1.ChatStateService/SetChatArchived"
+	ChatStateService_SetChatPinned_FullMethodName    = "/messagestate.v1.ChatStateService/SetChatPinned"
 )
 
 // ChatStateServiceClient is the client API for ChatStateService service.
@@ -66,6 +68,10 @@ type ChatStateServiceClient interface {
 	// participant is left alone. Unlocking a chat that is not locked
 	// is success.
 	UnlockChat(ctx context.Context, in *UnlockChatRequest, opts ...grpc.CallOption) (*UnlockChatResponse, error)
+	// SetChatArchived sets whether this user has archived the chat.
+	SetChatArchived(ctx context.Context, in *SetChatArchivedRequest, opts ...grpc.CallOption) (*SetChatArchivedResponse, error)
+	// SetChatPinned sets whether this user has pinned the chat itself.
+	SetChatPinned(ctx context.Context, in *SetChatPinnedRequest, opts ...grpc.CallOption) (*SetChatPinnedResponse, error)
 }
 
 type chatStateServiceClient struct {
@@ -146,6 +152,26 @@ func (c *chatStateServiceClient) UnlockChat(ctx context.Context, in *UnlockChatR
 	return out, nil
 }
 
+func (c *chatStateServiceClient) SetChatArchived(ctx context.Context, in *SetChatArchivedRequest, opts ...grpc.CallOption) (*SetChatArchivedResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetChatArchivedResponse)
+	err := c.cc.Invoke(ctx, ChatStateService_SetChatArchived_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *chatStateServiceClient) SetChatPinned(ctx context.Context, in *SetChatPinnedRequest, opts ...grpc.CallOption) (*SetChatPinnedResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetChatPinnedResponse)
+	err := c.cc.Invoke(ctx, ChatStateService_SetChatPinned_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ChatStateServiceServer is the server API for ChatStateService service.
 // All implementations must embed UnimplementedChatStateServiceServer
 // for forward compatibility.
@@ -176,6 +202,10 @@ type ChatStateServiceServer interface {
 	// participant is left alone. Unlocking a chat that is not locked
 	// is success.
 	UnlockChat(context.Context, *UnlockChatRequest) (*UnlockChatResponse, error)
+	// SetChatArchived sets whether this user has archived the chat.
+	SetChatArchived(context.Context, *SetChatArchivedRequest) (*SetChatArchivedResponse, error)
+	// SetChatPinned sets whether this user has pinned the chat itself.
+	SetChatPinned(context.Context, *SetChatPinnedRequest) (*SetChatPinnedResponse, error)
 	mustEmbedUnimplementedChatStateServiceServer()
 }
 
@@ -206,6 +236,12 @@ func (UnimplementedChatStateServiceServer) LockChat(context.Context, *LockChatRe
 }
 func (UnimplementedChatStateServiceServer) UnlockChat(context.Context, *UnlockChatRequest) (*UnlockChatResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method UnlockChat not implemented")
+}
+func (UnimplementedChatStateServiceServer) SetChatArchived(context.Context, *SetChatArchivedRequest) (*SetChatArchivedResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetChatArchived not implemented")
+}
+func (UnimplementedChatStateServiceServer) SetChatPinned(context.Context, *SetChatPinnedRequest) (*SetChatPinnedResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method SetChatPinned not implemented")
 }
 func (UnimplementedChatStateServiceServer) mustEmbedUnimplementedChatStateServiceServer() {}
 func (UnimplementedChatStateServiceServer) testEmbeddedByValue()                          {}
@@ -354,6 +390,42 @@ func _ChatStateService_UnlockChat_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ChatStateService_SetChatArchived_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetChatArchivedRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatStateServiceServer).SetChatArchived(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatStateService_SetChatArchived_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatStateServiceServer).SetChatArchived(ctx, req.(*SetChatArchivedRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ChatStateService_SetChatPinned_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetChatPinnedRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatStateServiceServer).SetChatPinned(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatStateService_SetChatPinned_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatStateServiceServer).SetChatPinned(ctx, req.(*SetChatPinnedRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ChatStateService_ServiceDesc is the grpc.ServiceDesc for ChatStateService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -388,6 +460,14 @@ var ChatStateService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UnlockChat",
 			Handler:    _ChatStateService_UnlockChat_Handler,
+		},
+		{
+			MethodName: "SetChatArchived",
+			Handler:    _ChatStateService_SetChatArchived_Handler,
+		},
+		{
+			MethodName: "SetChatPinned",
+			Handler:    _ChatStateService_SetChatPinned_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

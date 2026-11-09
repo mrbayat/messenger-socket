@@ -50,12 +50,10 @@ validate → block check → یک AppendBatch → اگر موفق بود: ack �
 | Clear: handler | `internal/interfaces/socketio/handler/directchat/directmessageclearsync/handler.go` |
 | **Clear: orchestrator (persist + emit)** | `internal/application/service/directmessageclearpersist/service.go` |
 | Clear: targets + emit (فقط companionها) | `internal/application/service/directmessageclearsync/{dispatcher.go,wire.go}` |
-| Pin: handler | `internal/interfaces/socketio/handler/directchat/pinchatsync/handler.go` (دامین: `internal/domain/chat/pinchat`) |
-| **Pin: orchestrator (persist + emit)** | `internal/application/service/pinchatsyncpersist/service.go` |
-| Pin: targets + emit (فقط companionها) | `internal/application/service/pinchatsync/{dispatcher.go,wire.go}` |
-| Archive: handler | `internal/interfaces/socketio/handler/directchat/archivechatsync/handler.go` (دامین: `internal/domain/chat/archivechat`) |
-| **Archive: orchestrator (persist + emit)** | `internal/application/service/archivechatsyncpersist/service.go` |
-| Archive: targets + emit (فقط companionها) | `internal/application/service/archivechatsync/{dispatcher.go,wire.go}` |
+| Pin: handler | `internal/interfaces/socketio/handler/directchat/pinchatsync/handler.go` (دامین: `internal/domain/chat/pinchat`) — `SetChatPinned` + `RouteToUser` |
+| Pin: replay-only wire | `internal/application/service/pinchatsync/wire.go` (historical ciphertext rows) |
+| Archive: handler | `internal/interfaces/socketio/handler/directchat/archivechatsync/handler.go` (دامین: `internal/domain/chat/archivechat`) — `SetChatArchived` + `RouteToUser` |
+| Archive: replay-only wire | `internal/application/service/archivechatsync/wire.go` (historical ciphertext rows) |
 | Contacts: هندلر کافکا (`user-contacts-updated`) | `internal/application/messaging/usercontactsupdated/handler.go` |
 | **Contacts: resolve + persist + emit** | `internal/application/service/usersynccontacts/{service.go,wire.go}` (پورت: `internal/domain/contact.SyncFanOut`) |
 | Logout: هندلر کافکا (`user.sessions.logout_requested`) | `internal/application/messaging/usersessionslogoutrequested/handler.go` |
@@ -406,41 +404,30 @@ validate → session → DeleteChatState(user, chatId) → GetOtherUserDeviceIDs
 - deviceId خالی یا برابر originating رد می‌شود (دفاعی) و تکرار ⇒ فقط یک ردیف. پاسخ با ایندکس تطبیق داده می‌شود و ناجوری خطاست.
 - emit با `UniformDeviceUserIDs(..., session.UserID)` انجام می‌شود.
 
-### ۶.۱۰ `PIN_CHAT_SYNC` (فاز ۷)
+### ۶.۱۰ `PIN_CHAT_SYNC` (فاز ۷ — cutover)
 
-کپی clear با orchestrator جدای `pinchatsyncpersist` (دامین در `pinchat`، نه `directmessage`). inbound آرایه‌ی سطح‌بالا بدون `chatId` است و ack خالی `{}`:
-
-```text
-validate → session → یک pinnedAt برای کل batch → یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
-```
-
-- **برخلاف clear، یک اسم:** inbound، `event_type` در store (`deviceevent.EventTypeChatPinned`) و `event` روی wire همه `PIN_CHAT_SYNC` هستند. ack هم `PIN_CHAT_SYNC_ACK` است.
-- **persist قبل از ack.** شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (قبلاً فقط warn بود).
-- **بدون idempotency key.** retry یعنی ردیف تازه با seq تازه (و `pinnedAt` تازه).
-- **بدون `chatId`.** **block check ندارد.** نه Redis INCR، نه Kafka.
-- payload ذخیره‌شده JSON همان `ChatPinnedPayload` است: `{senderDeviceId, ciphertext, pinnedAt}`. `pinnedAt` یک `UnixMilli` واحد برای همه‌ی ردیف‌های یک درخواست است و **فقط در store** می‌ماند. wire همان سه فیلد است: `{deviceEventSeq, senderDeviceId, ciphertext}` (در realtime و replay یکسان).
-- `user_id` همیشه کاربر session است. اگر session user خالی باشد هیچ مقصدی ساخته نمی‌شود.
-- آیتم originating و آیتم با deviceId یا ciphertext خالی رد می‌شود. اگر مقصدی نماند، RPC زده نمی‌شود و فقط ack `{}` می‌رود.
-- تکرار deviceId ⇒ فقط اولی persist می‌شود. پاسخ با ایندکس تطبیق داده می‌شود و ناجوری خطاست.
-- emit با `UniformDeviceUserIDs(..., session.UserID)` انجام می‌شود.
-
-### ۶.۱۱ `ARCHIVE_CHAT_SYNC` (فاز ۸)
-
-کپی pin با orchestrator جدای `archivechatsyncpersist` (دامین در `archivechat`). inbound آرایه‌ی سطح‌بالا بدون `chatId` است و ack خالی `{}`:
+دیگر DeviceEventStore نیست. مثل `chat:lock`: plaintext flag روی
+message-state، بعد fan-out زنده.
 
 ```text
-validate → session → یک archivedAt برای کل batch → یک AppendBatch → اگر موفق بود: ack {} → emit با seq برگشتی از store
+decode {chatId, pinned} → validate → session → SetChatPinned → RouteToUser PIN_CHAT_SYNC {chatId, pinned, deviceId}
 ```
 
-- **یک اسم:** inbound، `event_type` در store (`deviceevent.EventTypeChatArchived`) و `event` روی wire همه `ARCHIVE_CHAT_SYNC` هستند. ack هم `ARCHIVE_CHAT_SYNC_ACK` است.
-- **persist قبل از ack.** شکست store یا پاسخ ناجور ⇒ `INTERNAL_SERVER_ERROR`، بدون ack موفق و بدون emit. شکست خود ack بعد از persist هم حالا خطا برمی‌گرداند (emit قبلش انجام می‌شود).
-- **بدون idempotency key.** retry یعنی ردیف تازه با seq تازه (و `archivedAt` تازه).
-- **بدون `chatId`.** **block check ندارد.** نه Redis INCR، نه Kafka.
-- payload ذخیره‌شده JSON همان `ChatArchivedPayload` است: `{senderDeviceId, ciphertext, archivedAt}`. `archivedAt` یک `UnixMilli` واحد برای همه‌ی ردیف‌های یک درخواست است و **فقط در store** می‌ماند. wire همان سه فیلد است: `{deviceEventSeq, senderDeviceId, ciphertext}` (در realtime و replay یکسان).
-- `user_id` همیشه کاربر session است. اگر session user خالی باشد هیچ مقصدی ساخته نمی‌شود.
-- آیتم originating و آیتم با deviceId یا ciphertext خالی رد می‌شود. اگر مقصدی نماند، RPC زده نمی‌شود و فقط ack `{}` می‌رود.
-- تکرار deviceId ⇒ فقط اولی persist می‌شود. پاسخ با ایندکس تطبیق داده می‌شود و ناجوری خطاست.
-- emit با `UniformDeviceUserIDs(..., session.UserID)` انجام می‌شود.
+- inbound / outbound همان اسم `PIN_CHAT_SYNC`؛ ACK جدا نیست (origin هم fan-out را می‌گیرد).
+- شکست `SetChatPinned` ⇒ `INTERNAL_SERVER_ERROR`، بدون fan-out. همان مقدار دوباره ⇒ موفق (idempotent).
+- fan-out best-effort است؛ آفلاین از `IDENTIFY_ACK.chatStates.pinned` برمی‌گردد.
+- `WireMappings` فقط برای ردیف‌های ciphertext قدیمی در store (replay) مانده است.
+
+### ۶.۱۱ `ARCHIVE_CHAT_SYNC` (فاز ۸ — cutover)
+
+جفت ساختاری pin با `SetChatArchived` و `chatStates.archived`:
+
+```text
+decode {chatId, archived} → validate → session → SetChatArchived → RouteToUser ARCHIVE_CHAT_SYNC {chatId, archived, deviceId}
+```
+
+- همان قوانین pin؛ ACK جدا نیست؛ DeviceEventStore برای ترافیک زنده استفاده نمی‌شود.
+- `WireMappings` فقط replay ردیف‌های ciphertext قدیمی را نگه می‌دارد.
 
 ### ۶.۱۲ `user:sync:contacts` (فاز ۹)
 

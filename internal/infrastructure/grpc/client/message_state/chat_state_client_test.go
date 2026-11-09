@@ -29,9 +29,11 @@ type fakeChatStateStub struct {
 	gotDelete *grpcpb.DeleteChatStateRequest
 	gotPin    *grpcpb.PinChatMessageRequest
 	gotUnpin  *grpcpb.UnpinChatMessageRequest
-	gotLock   *grpcpb.LockChatRequest
-	gotUnlock *grpcpb.UnlockChatRequest
-	calls     int
+	gotLock     *grpcpb.LockChatRequest
+	gotUnlock   *grpcpb.UnlockChatRequest
+	gotArchived *grpcpb.SetChatArchivedRequest
+	gotPinned   *grpcpb.SetChatPinnedRequest
+	calls       int
 
 	hadDeadline bool
 	deadline    time.Time
@@ -103,6 +105,24 @@ func (f *fakeChatStateStub) UnlockChat(ctx context.Context, in *grpcpb.UnlockCha
 	return &grpcpb.UnlockChatResponse{}, nil
 }
 
+func (f *fakeChatStateStub) SetChatArchived(ctx context.Context, in *grpcpb.SetChatArchivedRequest, _ ...grpc.CallOption) (*grpcpb.SetChatArchivedResponse, error) {
+	f.record(ctx)
+	f.gotArchived = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &grpcpb.SetChatArchivedResponse{}, nil
+}
+
+func (f *fakeChatStateStub) SetChatPinned(ctx context.Context, in *grpcpb.SetChatPinnedRequest, _ ...grpc.CallOption) (*grpcpb.SetChatPinnedResponse, error) {
+	f.record(ctx)
+	f.gotPinned = in
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &grpcpb.SetChatPinnedResponse{}, nil
+}
+
 func newChatStateTestClient(stub grpcpb.ChatStateServiceClient) *ChatStateClient {
 	return &ChatStateClient{stub: stub, timeout: time.Second}
 }
@@ -117,6 +137,8 @@ func fullState(chatID string, n int64) *grpcpb.ChatState {
 		UnreadCount:        n,
 		PinnedMsgIds:       []string{chatID + "-pinned"},
 		Locked:             true,
+		Archived:           true,
+		Pinned:             true,
 	}
 }
 
@@ -130,6 +152,8 @@ func fullDomainState(chatID string, n int64) domain.ChatState {
 		UnreadCount:        n,
 		PinnedMsgIDs:       []string{chatID + "-pinned"},
 		Locked:             true,
+		Archived:           true,
+		Pinned:             true,
 	}
 }
 
@@ -299,6 +323,30 @@ func TestUnlockChat_MapsRequest(t *testing.T) {
 	assert.Equal(t, "c1", stub.gotUnlock.GetChatId())
 }
 
+func TestSetChatArchived_MapsRequest(t *testing.T) {
+	stub := &fakeChatStateStub{}
+	c := newChatStateTestClient(stub)
+
+	require.NoError(t, c.SetChatArchived(context.Background(), "u1", "c1", true))
+
+	assert.Equal(t, 1, stub.calls)
+	assert.Equal(t, "u1", stub.gotArchived.GetUserId())
+	assert.Equal(t, "c1", stub.gotArchived.GetChatId())
+	assert.True(t, stub.gotArchived.GetArchived())
+}
+
+func TestSetChatPinned_MapsRequest(t *testing.T) {
+	stub := &fakeChatStateStub{}
+	c := newChatStateTestClient(stub)
+
+	require.NoError(t, c.SetChatPinned(context.Background(), "u1", "c1", true))
+
+	assert.Equal(t, 1, stub.calls)
+	assert.Equal(t, "u1", stub.gotPinned.GetUserId())
+	assert.Equal(t, "c1", stub.gotPinned.GetChatId())
+	assert.True(t, stub.gotPinned.GetPinned())
+}
+
 func TestChatStateClient_InvalidInputFailsWithoutCallingStub(t *testing.T) {
 	cases := []struct {
 		name string
@@ -359,6 +407,18 @@ func TestChatStateClient_InvalidInputFailsWithoutCallingStub(t *testing.T) {
 		{"UnlockChat empty chatID", func(c *ChatStateClient) error {
 			return c.UnlockChat(context.Background(), "u1", "")
 		}},
+		{"SetChatArchived empty userID", func(c *ChatStateClient) error {
+			return c.SetChatArchived(context.Background(), "", "c1", true)
+		}},
+		{"SetChatArchived empty chatID", func(c *ChatStateClient) error {
+			return c.SetChatArchived(context.Background(), "u1", "", true)
+		}},
+		{"SetChatPinned empty userID", func(c *ChatStateClient) error {
+			return c.SetChatPinned(context.Background(), "", "c1", true)
+		}},
+		{"SetChatPinned empty chatID", func(c *ChatStateClient) error {
+			return c.SetChatPinned(context.Background(), "u1", "", true)
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -407,6 +467,12 @@ func TestChatStateClient_GRPCErrorsMapToPortSentinels(t *testing.T) {
 		}},
 		{"UnlockChat", func(c *ChatStateClient) error {
 			return c.UnlockChat(context.Background(), "u1", "c1")
+		}},
+		{"SetChatArchived", func(c *ChatStateClient) error {
+			return c.SetChatArchived(context.Background(), "u1", "c1", true)
+		}},
+		{"SetChatPinned", func(c *ChatStateClient) error {
+			return c.SetChatPinned(context.Background(), "u1", "c1", true)
 		}},
 	}
 	for _, m := range methods {
@@ -458,6 +524,14 @@ func TestChatStateClient_DefaultDeadlineWhenCallerHasNone(t *testing.T) {
 	stub.hadDeadline = false
 	require.NoError(t, c.UnlockChat(context.Background(), "u1", "c1"))
 	assert.True(t, stub.hadDeadline, "UnlockChat: default timeout applied")
+
+	stub.hadDeadline = false
+	require.NoError(t, c.SetChatArchived(context.Background(), "u1", "c1", true))
+	assert.True(t, stub.hadDeadline, "SetChatArchived: default timeout applied")
+
+	stub.hadDeadline = false
+	require.NoError(t, c.SetChatPinned(context.Background(), "u1", "c1", false))
+	assert.True(t, stub.hadDeadline, "SetChatPinned: default timeout applied")
 }
 
 func TestChatStateClient_CallerDeadlineIsKept(t *testing.T) {
@@ -500,6 +574,14 @@ func TestChatStateClient_CallerDeadlineIsKept(t *testing.T) {
 	require.NoError(t, c.UnlockChat(ctx, "u1", "c1"))
 	require.True(t, stub.hadDeadline)
 	assert.True(t, stub.deadline.Equal(want), "UnlockChat: deadline %v, want the caller's %v", stub.deadline, want)
+
+	require.NoError(t, c.SetChatArchived(ctx, "u1", "c1", true))
+	require.True(t, stub.hadDeadline)
+	assert.True(t, stub.deadline.Equal(want), "SetChatArchived: deadline %v, want the caller's %v", stub.deadline, want)
+
+	require.NoError(t, c.SetChatPinned(ctx, "u1", "c1", false))
+	require.True(t, stub.hadDeadline)
+	assert.True(t, stub.deadline.Equal(want), "SetChatPinned: deadline %v, want the caller's %v", stub.deadline, want)
 }
 
 // --- end to end over bufconn -------------------------------------------

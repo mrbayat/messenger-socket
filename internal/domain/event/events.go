@@ -602,53 +602,24 @@ const (
 	UnlockChatAck = "chat:unlock:ack"
 )
 
-// Chat-pin sync events. Structural twin of the
-// DIRECT_MESSAGE_CLEAR_SYNC pair — top-level array DTO,
-// companion-only fanout, originating-device excluded, substrate-
-// driven device_seq + persistence.
+// Chat-pin / archive sync events — SetChatPinned / SetChatArchived
+// on message-state-service, then plaintext RouteToUser fan-out.
 const (
-	// PinChatSync is sent by the originating device when the user
-	// pins a chat on that device. Payload is a TOP-LEVEL JSON
-	// ARRAY of per-device {deviceId, ciphertext} entries — no
-	// wrapping object, no chatId at the wire level. The chat
-	// being pinned is encoded INSIDE each device's ciphertext
-	// (the client decrypts to learn which chat to pin). The
-	// gateway routes the ciphertexts; it does not need to know
-	// which chat is affected.
-	//
-	// The per-device events are persisted in ONE DeviceEventStore
-	// AppendBatch (store event_type PIN_CHAT_SYNC, no idempotency
-	// keys) before the ack, then emitted with the store-assigned
-	// deviceEventSeq; no Kafka. The "is this chat pinned right
-	// now?" state is owned by a separate read model. Companion-only
-	// — same targets as DirectMessageClearSync with a different
-	// intent.
+	// PinChatSync inbound: {chatId, pinned}. Outbound fan-out adds
+	// deviceId (the device that changed the flag). Offline recovery
+	// is IDENTIFY chatStates.pinned.
 	PinChatSync = "PIN_CHAT_SYNC"
 
-	// PinChatSyncAck acknowledges receipt of a PIN_CHAT_SYNC
-	// request to the originating socket. Empty payload by spec —
-	// data is {}. The originating client already knows what it
-	// asked to pin; the ack just confirms the gateway accepted
-	// the request.
+	// PinChatSyncAck is retained for wire compatibility with older
+	// clients; the live handler does not emit it.
 	PinChatSyncAck = "PIN_CHAT_SYNC_ACK"
 
-	// ArchiveChatSync is the structural twin of PinChatSync — same
-	// top-level array DTO, same companion-only fanout via the
-	// substrate, same originating-device exclusion, same wire
-	// transformer shape. Different semantic intent: pins toggle
-	// the chat's pinned state; archives toggle its archived state.
-	// The chat being archived is encoded INSIDE each device's
-	// ciphertext; the gateway never decrypts.
-	//
-	// The per-device events are persisted in ONE DeviceEventStore
-	// AppendBatch (store event_type ARCHIVE_CHAT_SYNC, no
-	// idempotency keys) before the ack, then emitted with the
-	// store-assigned deviceEventSeq; no Kafka.
+	// ArchiveChatSync inbound: {chatId, archived}. Outbound fan-out
+	// adds deviceId. Structural twin of PinChatSync.
 	ArchiveChatSync = "ARCHIVE_CHAT_SYNC"
 
-	// ArchiveChatSyncAck acknowledges receipt of an
-	// ARCHIVE_CHAT_SYNC request. Empty payload by spec — data is
-	// {}. Mirrors PinChatSyncAck exactly.
+	// ArchiveChatSyncAck is retained for wire compatibility with
+	// older clients; the live handler does not emit it.
 	ArchiveChatSyncAck = "ARCHIVE_CHAT_SYNC_ACK"
 
 	// ChatFolderSync — encrypted chat-folder snapshot to companion

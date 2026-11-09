@@ -43,6 +43,12 @@ service ChatStateService {
   // participant is left alone. Unlocking a chat that is not locked
   // is success.
   rpc UnlockChat(UnlockChatRequest) returns (UnlockChatResponse);
+
+  // SetChatArchived sets whether this user has archived the chat.
+  rpc SetChatArchived(SetChatArchivedRequest) returns (SetChatArchivedResponse);
+
+  // SetChatPinned sets whether this user has pinned the chat itself.
+  rpc SetChatPinned(SetChatPinnedRequest) returns (SetChatPinnedResponse);
 }
 
 message GetChatStatesRequest {
@@ -106,6 +112,23 @@ message UnlockChatRequest {
 
 message UnlockChatResponse {}
 
+message SetChatArchivedRequest {
+  string user_id  = 1;
+  string chat_id  = 2;
+  bool   archived = 3;
+}
+
+message SetChatArchivedResponse {}
+
+message SetChatPinnedRequest {
+  string user_id = 1;
+  string chat_id = 2;
+  // Pins the chat in the user's list. This is not a pinned message.
+  bool pinned = 3;
+}
+
+message SetChatPinnedResponse {}
+
 message ChatState {
   string chat_id               = 1;
   string peer_seen_msg_id      = 2;
@@ -116,4 +139,7 @@ message ChatState {
   repeated string pinned_msg_ids = 7;
   // locked is this user's lock on the chat, not a pinned message.
   bool locked = 8;
+  bool archived = 9;
+  // The chat is pinned in this user's list.
+  bool pinned = 10;
 }

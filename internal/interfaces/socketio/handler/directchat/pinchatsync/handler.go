@@ -1,41 +1,11 @@
-// Package pinchatsync contains the Socket.IO event handler for
-// PIN_CHAT_SYNC — the originating-device endpoint for cross-device
-// pin-chat synchronisation.
+// Package pinchatsync handles PIN_CHAT_SYNC: decode {chatId, pinned} →
+// SetChatPinned → RouteToUser plaintext {chatId, pinned, deviceId} to
+// every live session of that user (including origin — no separate ACK).
+// Same value again is success. Route failures are best-effort (logged);
+// offline clients recover from IDENTIFY chatStates.pinned.
 //
-// Structural twin of directmessageclearsync's handler. The flow:
-//
-//  1. Decode a TOP-LEVEL JSON ARRAY of per-device {deviceId,
-//     ciphertext} entries → BAD_REQUEST on failure. There is NO
-//     wrapping object and NO chatId at the wire level.
-//
-//  2. Validate → BAD_REQUEST on failure (no detail leaks; the
-//     validation error is observability-only).
-//
-//  3. Capture the authenticated session (UserID + DeviceID). The
-//     registry-wide auth middleware guarantees the session is
-//     present; the defensive !ok branch covers the disconnect-
-//     cleanup race.
-//
-//  4. Persist: ONE DeviceEventStore AppendBatch with one
-//     PIN_CHAT_SYNC row per companion device of the user (user_id =
-//     session user), the originating device excluded, all sharing
-//     one pinnedAt. No idempotency keys. Failure → return an error,
-//     which the WithErrorRecovery wrapper turns into
-//     INTERNAL_SERVER_ERROR: no success ack and no emit; a client
-//     retry appends fresh rows. No target left → no RPC.
-//
-//  5. ACK the originating socket with an EMPTY payload ({}) — the
-//     events are durable at this point. No chatId, no metadata.
-//
-//  6. Emit every event with its store-assigned deviceEventSeq.
-//     Best-effort: replay recovers a failed emit.
-//
-// Only the user's OWN devices are targets; the chat partner is not.
-//
-// Handler-recovery contract: handle() returns nil for every HANDLED
-// outcome (success, validation rejection). Non-nil — a persist or ack
-// failure — is translated by WithErrorRecovery into
-// INTERNAL_SERVER_ERROR without exposing the cause to the client.
+// handle() returns nil for handled outcomes; SetChatPinned failure
+// becomes INTERNAL_SERVER_ERROR via WithErrorRecovery.
 package pinchatsync
 
 import (
@@ -48,9 +18,9 @@ import (
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	"socket-gateway-service/internal/application/service/pinchatsyncpersist"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/chat/pinchat"
 	"socket-gateway-service/internal/domain/event"
@@ -59,45 +29,32 @@ import (
 )
 
 // Handler implements handler.Registrar for PIN_CHAT_SYNC.
-// Stateless beyond its injected dependencies:
-//
-//   - persist   — one AppendBatch for all companion devices, then the
-//     emit with the store-assigned seqs.
-//   - dispatch  — EmitLocal for the ACK back to the originating
-//     socket.
-//   - errors    — centralised SocketErrorResponder for the
-//     BAD_REQUEST path (and indirectly, via the
-//     WithErrorRecovery wrapper, for INTERNAL_SERVER_ERROR).
-//   - sessions  — per-socket session store; provides the
-//     authenticated UserID + DeviceID.
 type Handler struct {
-	persist  *pinchatsyncpersist.Service
-	dispatch dispatcher.Dispatcher
-	errors   domainsocketio.SocketErrorResponder
-	sessions socketsession.SocketSessionStore
+	chatStates port.ChatStateClient
+	dispatch   dispatcher.Dispatcher
+	errors     domainsocketio.SocketErrorResponder
+	sessions   socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler from its dependencies.
 func NewHandler(
-	persist *pinchatsyncpersist.Service,
+	chatStates port.ChatStateClient,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		persist:  persist,
-		dispatch: dispatch,
-		errors:   errors,
-		sessions: sessions,
+		chatStates: chatStates,
+		dispatch:   dispatch,
+		errors:     errors,
+		sessions:   sessions,
 	}
 }
 
 // Event returns the event-name constant this handler binds to.
 func (Handler) Event() string { return event.PinChatSync }
 
-// Bind installs the listener on s, wrapped by WithErrorRecovery so
-// any panic or unexpected non-nil return translates into an
-// INTERNAL_SERVER_ERROR emit to the originating socket.
+// Bind installs the listener on s, wrapped by WithErrorRecovery.
 func (h *Handler) Bind(s *socket.Socket) {
 	socketID := string(s.Id())
 	wrapped := socketiohandler.WithErrorRecovery(h.handle, h.errors, h.Event())
@@ -114,10 +71,6 @@ func (h *Handler) Bind(s *socket.Socket) {
 	})
 }
 
-// handle is the inner handler body. Returns nil for every HANDLED
-// outcome (success, validation rejection); non-nil only for a persist
-// or ack failure (the wrapper translates it into
-// INTERNAL_SERVER_ERROR).
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, decodeOK := decode(args)
 	if !decodeOK {
@@ -136,70 +89,50 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	// Identity from the per-socket session store. The registry-
-	// wide auth middleware guarantees the entry is present; the
-	// !ok branch covers the disconnect-cleanup race.
 	session, ok := h.sessions.Get(socketID)
 	if !ok {
 		return nil
 	}
 
-	persisted, err := h.persist.Persist(ctx, pinchat.PinChatSyncDispatchInput{
-		UserID:              session.UserID,
-		OriginatingDeviceID: session.DeviceID,
-		Ciphertexts:         payload,
+	if err := h.chatStates.SetChatPinned(ctx, session.UserID, payload.ChatID, payload.Pinned); err != nil {
+		return fmt.Errorf("pin-chat-sync: set pinned: %w", err)
+	}
+
+	notify := response.Success(event.PinChatSync, pinchat.PinChatSyncEvent{
+		ChatID:   payload.ChatID,
+		Pinned:   payload.Pinned,
+		DeviceID: session.DeviceID,
 	})
-	if err != nil {
-		return fmt.Errorf("pin-chat-sync: persist: %w", err)
+	if routeErr := h.dispatch.RouteToUser(ctx, session.UserID, notify); routeErr != nil {
+		slog.Error("pin-chat-sync: fanout failed (best-effort; pin is durable)",
+			"chat_id", payload.ChatID,
+			"user_id", session.UserID,
+			"err", routeErr)
 	}
 
-	// The events are durable now, so they are emitted even if the ack
-	// emit fails; replay would deliver them anyway. The ack payload is
-	// the zero-field struct; marshals to {}.
-	ackErr := h.dispatch.EmitLocal(
-		ctx,
-		socketID,
-		response.Success(event.PinChatSyncAck, pinchat.PinChatSyncAckPayload{}),
-	)
-	h.persist.Emit(ctx, persisted)
-
-	if ackErr != nil {
-		return fmt.Errorf("pin-chat-sync: emit ack: %w", ackErr)
-	}
 	return nil
 }
 
-// decode pulls the first event argument out of Socket.IO's
-// variadic args and unmarshals it into the DTO. Supports JSON
-// arrays as top-level payloads (Go's encoding/json handles a
-// slice target natively), JSON.stringify (string / []byte), or
-// decoded []any (default branch round-trips via Marshal+Unmarshal).
-// Returns false on any decode failure so the caller surfaces a
-// single BAD_REQUEST rather than partial state.
 func decode(args []any) (pinchat.PinChatSyncPayload, bool) {
 	var p pinchat.PinChatSyncPayload
 	if len(args) == 0 {
 		return p, false
 	}
+	var raw []byte
 	switch v := args[0].(type) {
 	case string:
-		if err := json.Unmarshal([]byte(v), &p); err != nil {
-			return p, false
-		}
-		return p, true
+		raw = []byte(v)
 	case []byte:
-		if err := json.Unmarshal(v, &p); err != nil {
-			return p, false
-		}
-		return p, true
+		raw = v
 	default:
-		raw, err := json.Marshal(v)
+		var err error
+		raw, err = json.Marshal(v)
 		if err != nil {
 			return p, false
 		}
-		if err := json.Unmarshal(raw, &p); err != nil {
-			return p, false
-		}
-		return p, true
 	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return p, false
+	}
+	return p, true
 }

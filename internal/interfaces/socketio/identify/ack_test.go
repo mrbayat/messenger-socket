@@ -11,7 +11,7 @@ import (
 
 // goldenAckJSON locks the IDENTIFY_ACK data block: key names and key
 // order. Any change here is a wire change for every client.
-const goldenAckJSON = `{"profile":{"id":"user-golden"},"config":{"socket":{"timestamp":1760000000,"heartbeatIntervalMilliSeconds":30500,"initialDelayMilliseconds":1000,"maxDelayMilliseconds":30000,"backoffMultiplier":1.5,"jitterPercentage":20,"maxAttempts":10},"contacts":{"maxPhoneNumbers":500},"chat":{"directMessageEditWindowMinutes":15},"call":{"incomingMissedAfterSeconds":45}},"devices":["device-2","device-3"],"messageStates":[],"chatStates":[{"chatId":"chat-a","peerSeenMsgId":"ps-a","peerDeliveredMsgId":"pd-a","mySeenMsgId":"ms-a","myDeliveredMsgId":"md-a","unreadCount":3,"pinnedMsgIds":[],"locked":false},{"chatId":"chat-b","peerSeenMsgId":"ps-b","peerDeliveredMsgId":"pd-b","mySeenMsgId":"ms-b","myDeliveredMsgId":"md-b","unreadCount":7,"pinnedMsgIds":[],"locked":false}],"chatStatesNextUpdatedAfterMs":1760000060000}`
+const goldenAckJSON = `{"profile":{"id":"user-golden"},"config":{"socket":{"timestamp":1760000000,"heartbeatIntervalMilliSeconds":30500,"initialDelayMilliseconds":1000,"maxDelayMilliseconds":30000,"backoffMultiplier":1.5,"jitterPercentage":20,"maxAttempts":10},"contacts":{"maxPhoneNumbers":500},"chat":{"directMessageEditWindowMinutes":15},"call":{"incomingMissedAfterSeconds":45}},"devices":["device-2","device-3"],"messageStates":[],"chatStates":[{"chatId":"chat-a","peerSeenMsgId":"ps-a","peerDeliveredMsgId":"pd-a","mySeenMsgId":"ms-a","myDeliveredMsgId":"md-a","unreadCount":3,"pinnedMsgIds":[],"locked":false,"archived":false,"pinned":false},{"chatId":"chat-b","peerSeenMsgId":"ps-b","peerDeliveredMsgId":"pd-b","mySeenMsgId":"ms-b","myDeliveredMsgId":"md-b","unreadCount":7,"pinnedMsgIds":[],"locked":false,"archived":false,"pinned":false}],"chatStatesNextUpdatedAfterMs":1760000060000}`
 
 func TestIdentifyAckData_GoldenJSON(t *testing.T) {
 	ack := IdentifyAckData{
@@ -146,5 +146,7 @@ func TestIdentifyAckChatState_JSONKeepsEmptyFields(t *testing.T) {
 		"unreadCount":        float64(0),
 		"pinnedMsgIds":       []any{},
 		"locked":             false,
+		"archived":           false,
+		"pinned":             false,
 	}, got)
 }

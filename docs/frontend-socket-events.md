@@ -92,7 +92,8 @@ name; outbound is inside `message`.
 | `call:reconnected` | I recovered mid-call | Tell other members |
 | `sync:device:bootstrap:accepted` | Mobile accepts bootstrap | Notify web |
 | `sync:device:bootstrap:session:info` | Query session | Same-name reply |
-| `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` / `chat:folder:sync` / `chat:lock:state` | Sync request | Companion fan-out (plus `deviceEventSeq`) |
+| `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` | Set list flag | `RouteToUser` plaintext fan-out (includes origin) |
+| `chat:folder:sync` / `chat:lock:state` | Sync request | Companion fan-out (plus `deviceEventSeq`) |
 
 ---
 
@@ -166,7 +167,9 @@ Roles on the wire:
         "myDeliveredMsgId": "",
         "unreadCount": 3,
         "pinnedMsgIds": [],
-        "locked": false
+        "locked": false,
+        "archived": false,
+        "pinned": false
       }
     ],
     "chatStatesNextUpdatedAfterMs": 1760000060000
@@ -182,6 +185,8 @@ Roles on the wire:
   two consecutive `IDENTIFY`s; that is normal.
 - `peer*` = ticks on your messages; `my*` and `unreadCount` = state of
   messages sent to you. An empty id means that cursor has not moved yet.
+- `locked` / `archived` / `pinned` are **your** list flags for that chat
+  (not the peer's). Offline recovery for lock / pin / archive uses these.
 - Store `chatStatesNextUpdatedAfterMs` and send it on your next `IDENTIFY`.
   The value is opaque: do not compare it with a clock or change it.
 - Drive heartbeat from `heartbeatIntervalMilliSeconds`.
@@ -323,8 +328,8 @@ Socket stays connected. If you used `emitWithAck`, the ack is
 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | `{ chatId, receiverId, messages[] }` | `…_ACK` + dual fan-out |
 | `DIRECT_MESSAGE_CLEAR_SYNC` | `{ chatId }` | `…_ACK` + companion fan-out |
 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | `{ chatId }` | `…_ACK` + companion fan-out |
-| `PIN_CHAT_SYNC` | **top-level array** | `PIN_CHAT_SYNC_ACK` + fan-out |
-| `ARCHIVE_CHAT_SYNC` | **top-level array** | `ARCHIVE_CHAT_SYNC_ACK` + fan-out |
+| `PIN_CHAT_SYNC` | `{ chatId, pinned }` | same event via `RouteToUser` `{ chatId, pinned, deviceId }` (includes origin; no separate ACK) |
+| `ARCHIVE_CHAT_SYNC` | `{ chatId, archived }` | same event via `RouteToUser` `{ chatId, archived, deviceId }` (includes origin; no separate ACK) |
 | `chat:folder:sync` | **top-level array** | `chat:folder:sync:ack` + fan-out |
 | `chat:lock:state` | **top-level array** (mobile only; max 2) | `chat:lock:state:ack` `{}` + `chat:lock:state:sync` fan-out |
 | `chat:lock` | `{ chatId }` | `chat:lock:ack` `{ chatId, deviceId }` to own sessions |
@@ -621,16 +626,25 @@ devices.
 | `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC` | `{ chatId, receiverId, messages: [{ deviceId, isSenderCompanion, ciphertext }] }` (1–5) | `{ chatId }` | `DIRECT_MESSAGE_DELETED_FOR_EVERYONE` `{ chatId, ciphertext, senderId, senderDeviceId, deviceEventSeq }` |
 | `DIRECT_MESSAGE_CLEAR_SYNC` | `{ chatId }` | `{}` | `DIRECT_MESSAGE_CLEAR_SYNC` `{ chatId, deviceEventSeq }` |
 | `DIRECT_MESSAGE_DELETE_CHAT_SYNC` | `{ chatId }` | `{}` | `DIRECT_MESSAGE_CHAT_DELETED` `{ chatId, deviceEventSeq }` |
-| `PIN_CHAT_SYNC` | **top-level array** | `{}` | `PIN_CHAT_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
-| `ARCHIVE_CHAT_SYNC` | **top-level array** | `{}` | `ARCHIVE_CHAT_SYNC` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
+| `PIN_CHAT_SYNC` | `{ chatId, pinned }` | none (origin gets the fan-out) | `PIN_CHAT_SYNC` `{ chatId, pinned, deviceId }` to **all** of your devices |
+| `ARCHIVE_CHAT_SYNC` | `{ chatId, archived }` | none (origin gets the fan-out) | `ARCHIVE_CHAT_SYNC` `{ chatId, archived, deviceId }` to **all** of your devices |
 | `chat:folder:sync` | **top-level array** | `{}` | `chat:folder:sync` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
 | `chat:lock:state` (**mobile only**) | **top-level array** `[1..2]` | `{}` (`chat:lock:state:ack`) | `chat:lock:state:sync` `{ senderDeviceId, ciphertext, deviceEventSeq }` |
 
-The chat being pinned / archived, and folder titles / chat ids for
-`chat:folder:sync`, are **inside** each ciphertext; a cleared or
-deleted chat comes as plain `chatId`. The originating device is
-excluded from fan-out. Never send title / chatId / folderId in
-plaintext on `chat:folder:sync`.
+`PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` are plaintext list-flag RPCs
+(like `chat:lock` / `chat:unlock`): the server writes
+`SetChatPinned` / `SetChatArchived` in message-state-service, then
+fans out the same event name with `{ chatId, pinned|archived, deviceId }`
+via `RouteToUser` (origin included — no separate ACK). They are **not**
+stored in DeviceEventStore; offline devices recover from
+`IDENTIFY_ACK.chatStates.pinned` / `.archived`. Historical pre-cutover
+ciphertext rows may still appear in `DEVICE_EVENT_BATCH` as
+`{ senderDeviceId, ciphertext, deviceEventSeq }` until drained.
+
+Folder titles / chat ids for `chat:folder:sync` stay **inside** each
+ciphertext. A cleared or deleted chat comes as plain `chatId`. The
+originating device is excluded from folder / lock-state fan-out. Never
+send title / chatId / folderId in plaintext on `chat:folder:sync`.
 
 `DIRECT_MESSAGE_DELETE_FOR_EVERYONE_SYNC`: the `{ chatId }` ACK is sent
 only after the server has stored the tombstones. If you get
@@ -670,27 +684,27 @@ nothing was stored. No dedupe: every retry is delivered again with a new
 `deviceEventSeq`. Your other devices receive it as
 `event: "DIRECT_MESSAGE_CLEAR_SYNC"` with `{ chatId, deviceEventSeq }`.
 
-`PIN_CHAT_SYNC`: same rules as clear. The `{}` ACK is sent only after
-the server has stored the companion events; on `INTERNAL_SERVER_ERROR`
-nothing was accepted. No dedupe: every retry is delivered again with a
-new `deviceEventSeq`. The outbound is still `event: "PIN_CHAT_SYNC"` with
-the same three fields `{ deviceEventSeq, senderDeviceId, ciphertext }` —
-no `chatId`, no timestamp.
+`PIN_CHAT_SYNC`: emit `{ chatId, pinned }` (`chatId` required). On
+success the server persists via `SetChatPinned` (idempotent: same value
+again succeeds) and fans out `event: "PIN_CHAT_SYNC"` with
+`{ chatId, pinned, deviceId }` to **all** of your live sessions,
+including the origin — there is no separate ACK and no
+`deviceEventSeq`. On `INTERNAL_SERVER_ERROR` the flag was not written
+and nothing was fanned out; retry is safe. Offline devices pick up the
+flag from `IDENTIFY_ACK.chatStates.pinned`.
 
-`ARCHIVE_CHAT_SYNC`: same rules as pin. The `{}` ACK is sent only after
-the server has stored the companion events; on `INTERNAL_SERVER_ERROR`
-nothing was accepted. No dedupe: every retry is delivered again with a
-new `deviceEventSeq`. The outbound is still `event: "ARCHIVE_CHAT_SYNC"`
-with the same three fields `{ deviceEventSeq, senderDeviceId, ciphertext }`
-— no `chatId`, no timestamp.
+`ARCHIVE_CHAT_SYNC`: same shape and rules as pin — emit
+`{ chatId, archived }`; live fan-out is `event: "ARCHIVE_CHAT_SYNC"`
+with `{ chatId, archived, deviceId }` (origin included). Persist via
+`SetChatArchived`. Offline recovery via
+`IDENTIFY_ACK.chatStates.archived`.
 
 `chat:folder:sync`: emit a 1..2 top-level array of
 `{ deviceId, ciphertext }`; ack is `chat:folder:sync:ack` with `{}`.
 Listen for `chat:folder:sync` on other devices (and in
 `DEVICE_EVENT_BATCH`); decrypt `ciphertext` locally; use
 `senderDeviceId` to ignore your own device; dedupe / last-write via
-`deviceEventSeq`. Same three wire fields as pin/archive — never send
-title / chatId in plaintext.
+`deviceEventSeq`. Never send title / chatId in plaintext.
 
 `chat:lock:state` (**mobile only** — web gets `ACCESS_DENIED`): same
 1..2 top-level array shape as folder. Ack is `chat:lock:state:ack`
@@ -734,9 +748,13 @@ name) with `{ deviceEventSeq, senderDeviceId, ciphertext }` — also in
 `DIRECT_MESSAGE_DELIVERED`, `DIRECT_MESSAGE_SYNC`, `EDIT_DIRECT_MESSAGE`,
 `EDIT_DIRECT_MESSAGE_SYNC`, `DIRECT_MESSAGE_DELETED_FOR_ME`,
 `DIRECT_MESSAGE_DELETED_FOR_EVERYONE`, `DIRECT_MESSAGE_CLEAR_SYNC`,
-`DIRECT_MESSAGE_CHAT_DELETED`, `PIN_CHAT_SYNC`, `ARCHIVE_CHAT_SYNC`,
-`chat:folder:sync`, `chat:lock:state:sync`,
+`DIRECT_MESSAGE_CHAT_DELETED`, `chat:folder:sync`, `chat:lock:state:sync`,
 `SESSION_LOGOUT`, `user:sync:contacts`.
+
+Pre-cutover `PIN_CHAT_SYNC` / `ARCHIVE_CHAT_SYNC` ciphertext rows may
+still appear in replay batches with `{ senderDeviceId, ciphertext,
+deviceEventSeq }` until drained; live pin/archive traffic does **not**
+use DeviceEventStore.
 
 `SESSION_LOGOUT` data is only `{ deviceEventSeq }`. Treat it as a
 trigger: clear local session and go to login. The server stores the

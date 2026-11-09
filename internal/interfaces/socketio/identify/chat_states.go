@@ -51,6 +51,8 @@ func fetchChatStates(ctx context.Context, client port.ChatStateClient, userID st
 			UnreadCount:        st.UnreadCount,
 			PinnedMsgIDs:       pinned,
 			Locked:             st.Locked,
+			Archived:           st.Archived,
+			Pinned:             st.Pinned,
 		})
 	}
 	return out, page.NextUpdatedAfterMs
