@@ -159,7 +159,7 @@ grpc:
     insecure: true
   group:
     host: localhost
-    port: 80
+    port: 50051
     timeout: 5s
     keepalive_time: 30s
     keepalive_timeout: 10s
