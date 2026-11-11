@@ -37,7 +37,7 @@ func (p batchPayload) validate() error {
 
 func (s clientState) validate(prefix string) error {
 	if s.LockState == "" {
-		return fmt.Errorf("%s.lockState: required", prefix)
+		return nil
 	}
 	return validate.Field(prefix+".lockState", domainciphertext.Validate(s.LockState))
 }

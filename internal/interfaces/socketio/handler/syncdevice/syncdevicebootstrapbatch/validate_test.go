@@ -92,6 +92,13 @@ func TestUnit_ClientState_OptionalOnBatch1_ReturnNil(t *testing.T) {
 	assert.NoError(t, p.validate())
 }
 
+func TestUnit_ClientState_EmptyLockState_ReturnNil(t *testing.T) {
+	p := validPayload()
+	p.BatchIndex = batchIndex(1)
+	p.ClientState = &clientState{}
+	assert.NoError(t, p.validate())
+}
+
 func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 
 	replyTo := "not-uuid"
@@ -238,14 +245,6 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 				p.ClientState = &clientState{LockState: "YWJj"}
 			},
 			contains: []string{"clientState: only allowed on batchIndex 1"},
-		},
-		{
-			name: "client_state_empty",
-			mutate: func(p *batchPayload) {
-				p.BatchIndex = batchIndex(1)
-				p.ClientState = &clientState{}
-			},
-			contains: []string{"clientState.lockState: required"},
 		},
 		{
 			name: "client_state_invalid_lock_state",

@@ -447,8 +447,8 @@ Omit entirely on later batches.
 
 | Field | Rules |
 | --- | --- |
-| `clientState` | Optional object. **Only on `batchIndex == 1`**. If set, `lockState` is required |
-| `lockState` | Required when `clientState` is set. Standard base64 ciphertext (same rules as message `ciphertext`) |
+| `clientState` | Optional object. **Only on `batchIndex == 1`** |
+| `lockState` | Optional. When non-empty, standard base64 ciphertext (same rules as message `ciphertext`); empty / omitted is OK |
 
 Gateway never decrypts. Stored with the batch; web reads it from
 `get:conversions:ack` for batch 1. More keys may be added later inside
@@ -833,9 +833,9 @@ type BatchConversation = {
   messages: BatchMessage[];
 };
 
-/** Optional on batchIndex 1 only; lockState required when set. */
+/** Optional on batchIndex 1 only; lockState may be empty / omitted. */
 type ClientState = {
-  lockState: string; // standard-base64 ciphertext
+  lockState?: string; // standard-base64 ciphertext when present
 };
 
 type BootstrapBatch = {

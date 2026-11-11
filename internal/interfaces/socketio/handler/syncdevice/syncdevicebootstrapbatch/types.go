@@ -17,11 +17,11 @@ type batchPayload struct {
 }
 
 // clientState is optional encrypted user state seeded to a new web
-// device on the first bootstrap batch. LockState is opaque
-// standard-base64 ciphertext; the gateway never decrypts.
+// device on the first bootstrap batch. LockState is optional opaque
+// standard-base64 ciphertext (empty OK); the gateway never decrypts.
 //
-// Extensible: add new ciphertext keys here later. Validation today
-// requires LockState when the object is set.
+// Extensible: add new ciphertext keys here later. When LockState is
+// non-empty it must be valid standard base64.
 type clientState struct {
 	LockState string `json:"lockState,omitempty"`
 }
