@@ -21,7 +21,7 @@ import (
 
 // Client implements port.UserAccountClient on top of the generated stub.
 type Client struct {
-	stub    pb.UserAccountServiceClient
+	stub    pb.UserAccountInternalServiceClient
 	timeout config.GRPCServiceConfig
 }
 
@@ -34,7 +34,7 @@ func New(m *manager.ConnectionManager, cfg config.GRPCConfig) (*Client, error) {
 		return nil, fmt.Errorf("user-account client: %w", err)
 	}
 	return &Client{
-		stub:    pb.NewUserAccountServiceClient(conn),
+		stub:    pb.NewUserAccountInternalServiceClient(conn),
 		timeout: cfg.UserAccount,
 	}, nil
 }

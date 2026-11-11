@@ -38,9 +38,9 @@ var idempotent = map[string]struct{}{
 	userpresencev1.UserPresenceService_AreUsersOnline_FullMethodName: {},
 
 	// user_account — read-only lookups.
-	useraccountv1.UserAccountService_GetUserPrivacySettings_FullMethodName:      {},
-	useraccountv1.UserAccountService_GetUsersPrivacySettings_FullMethodName:     {},
-	useraccountv1.UserAccountService_GetUserNotificationSettings_FullMethodName: {},
+	useraccountv1.UserAccountInternalService_GetUserPrivacySettings_FullMethodName:      {},
+	useraccountv1.UserAccountInternalService_GetUsersPrivacySettings_FullMethodName:     {},
+	useraccountv1.UserAccountInternalService_GetUserNotificationSettings_FullMethodName: {},
 
 	// group — GroupInternalService reads (no membership gate; s2s).
 	groupv1.GroupInternalService_GetGroupConfig_FullMethodName:       {},

@@ -325,7 +325,7 @@ Connection management: `internal/infrastructure/grpc/manager/`. Eight peers are 
 | Peer (`grpc.<peer>`) | RPCs called by this gateway |
 |---|---|
 | `user_presence` | `IsUserOnline`, `AreUsersOnline` |
-| `user_account` | `GetUserPrivacySettings`, `GetUsersPrivacySettings`, `GetUserNotificationSettings` |
+| `user_account` (`UserAccountInternalService`) | `GetUserPrivacySettings`, `GetUsersPrivacySettings`, `GetUserNotificationSettings` |
 | `media` (SFU) | `CreateRoom`, `CreateWebRtcTransport`, `ConnectWebRtcTransport`, `RestartIce`, `Produce`, `Consume`, `SetConsumerPreferredLayers`, `GetProducers`, `MuteProducer`, `UnmuteProducer`, `CoturnConfig`, `LeaveRoom` (`EndRoom` has a client wrapper but no caller) |
 | `user_device_cache` (peer → signal-keys `UserDeviceService`) | `CacheUserDevices` |
 | `device_event_store` | `AppendBatch`, `LoadBatch` |

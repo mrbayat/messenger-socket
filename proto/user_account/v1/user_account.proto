@@ -1,37 +1,28 @@
-// user_account service contract.
+// user-account internal service contract — gateway → user-account-service.
 //
-// Versioned at v1 in the Go output via go_package; the protobuf package
-// itself drops the suffix to match the upstream service's wire identity
-// (the wire service name is `<package>.<Service>`, so the suffix matters
-// for routing — see the Phase 6 fix that hit this exact issue).
+// The body mirrors the upstream UserAccountInternalService proto exactly;
+// only go_package differs. The proto package and service name are the wire
+// contract (/user_account.internal.UserAccountInternalService/...), so a
+// change here without the same change on the server breaks every call with
+// Unimplemented and no compile error.
 syntax = "proto3";
 
-package user_account;
+package user_account.internal;
 
 option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/user_account/v1;user_accountv1";
 
-// UserAccountService provides methods for managing user account data.
-service UserAccountService {
-  // GetUserPrivacySettings retrieves privacy settings for a specific user.
-  rpc GetUserPrivacySettings(GetUserPrivacySettingsRequest)
-      returns (GetUserPrivacySettingsResponse);
-
-  // GetUsersPrivacySettings retrieves privacy settings for a list of users.
-  rpc GetUsersPrivacySettings(GetUsersPrivacySettingsRequest)
-      returns (GetUsersPrivacySettingsResponse);
-
-  // GetUserNotificationSettings retrieves notification settings for a
-  // specific user.
-  rpc GetUserNotificationSettings(GetUserNotificationSettingsRequest)
-      returns (GetUserNotificationSettingsResponse);
+// UserAccountInternalService is for microservice-to-microservice calls only.
+// Not gateway-exposed. Auth: metadata x-api-key.
+service UserAccountInternalService {
+  rpc GetUserPrivacySettings(GetUserPrivacySettingsRequest) returns (GetUserPrivacySettingsResponse);
+  rpc GetUsersPrivacySettings(GetUsersPrivacySettingsRequest) returns (GetUsersPrivacySettingsResponse);
+  rpc GetUserNotificationSettings(GetUserNotificationSettingsRequest) returns (GetUserNotificationSettingsResponse);
 }
 
-// Request to get user privacy settings.
 message GetUserPrivacySettingsRequest {
   string userId = 1;
 }
 
-// Response containing user privacy settings.
 message GetUserPrivacySettingsResponse {
   string userId = 1;
   string lastSeenVisibility = 2;
@@ -43,22 +34,18 @@ message GetUserPrivacySettingsResponse {
   bool twoStepVerificationPinEnabled = 8;
 }
 
-// Request to get privacy settings for multiple users.
 message GetUsersPrivacySettingsRequest {
   repeated string userIds = 1;
 }
 
-// Response containing privacy settings for multiple users.
 message GetUsersPrivacySettingsResponse {
   repeated GetUserPrivacySettingsResponse settings = 1;
 }
 
-// Request to get user notification settings.
 message GetUserNotificationSettingsRequest {
   string userId = 1;
 }
 
-// Response containing user notification settings.
 message GetUserNotificationSettingsResponse {
   reserved 3 to 9;
   reserved "soundEnabled", "vibrationEnabled", "showPreview", "muteAllChats",

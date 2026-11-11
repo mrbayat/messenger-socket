@@ -19,9 +19,9 @@ func TestIsIdempotent_KnownIdempotent(t *testing.T) {
 	idempotentMethods := []string{
 		userpresencev1.UserPresenceService_IsUserOnline_FullMethodName,
 		userpresencev1.UserPresenceService_AreUsersOnline_FullMethodName,
-		useraccountv1.UserAccountService_GetUserPrivacySettings_FullMethodName,
-		useraccountv1.UserAccountService_GetUsersPrivacySettings_FullMethodName,
-		useraccountv1.UserAccountService_GetUserNotificationSettings_FullMethodName,
+		useraccountv1.UserAccountInternalService_GetUserPrivacySettings_FullMethodName,
+		useraccountv1.UserAccountInternalService_GetUsersPrivacySettings_FullMethodName,
+		useraccountv1.UserAccountInternalService_GetUserNotificationSettings_FullMethodName,
 		groupv1.GroupInternalService_GetGroupConfig_FullMethodName,
 		groupv1.GroupInternalService_GetGroupMembers_FullMethodName,
 		groupv1.GroupInternalService_ListUserActiveGroups_FullMethodName,
