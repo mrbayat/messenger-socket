@@ -28,6 +28,9 @@ service GroupMessaging {
   rpc MarkGroupRead(MarkGroupReadRequest) returns (MarkGroupReadResponse);
   rpc GetGroupUnread(GetGroupUnreadRequest) returns (GetGroupUnreadResponse);
   rpc ListGroupMessages(ListGroupMessagesRequest) returns (ListGroupMessagesResponse);
+  rpc AckGroupMessageDelivered(AckGroupMessageDeliveredRequest) returns (AckGroupMessageDeliveredResponse);
+  rpc AckGroupMessageRead(AckGroupMessageReadRequest) returns (AckGroupMessageReadResponse);
+  rpc GetGroupMessageReceipts(GetGroupMessageReceiptsRequest) returns (GetGroupMessageReceiptsResponse);
 }
 
 message SendGroupMessageRequest {
@@ -276,6 +279,74 @@ message GroupMessageRecord {
 message ListGroupMessagesResponse {
   repeated GroupMessageRecord items = 1; // never null
   bool has_more = 2;
+}
+
+message AckGroupMessageDeliveredRequest {
+  string group_id = 1;
+  // 1..messaging.max_hide_targets. Dedup first-seen.
+  repeated string message_ids = 2;
+  // Recipient; set by the gateway after x-api-key auth.
+  string user_id = 3;
+}
+
+message AckDeliveredItem {
+  string message_id = 1;              // canonical; empty on bad id
+  bool   applied = 2;                 // true only if delivered_at newly set
+  int32  delivered_count = 3;         // summary after this item; 0 on error
+  int32  expected_recipient_count = 4;
+  reserved 5;
+  reserved "status";
+  string error = 6;                   // empty = ok for that item
+}
+
+message AckGroupMessageDeliveredResponse {
+  repeated AckDeliveredItem items = 1; // never null; first-seen order
+}
+
+message AckGroupMessageReadRequest {
+  string group_id = 1;
+  // 1..messaging.max_hide_targets. Dedup first-seen.
+  repeated string message_ids = 2;
+  // Reader; set by the gateway after x-api-key auth.
+  string user_id = 3;
+}
+
+message AckReadItem {
+  string message_id = 1;              // canonical; empty on bad id
+  bool   applied = 2;                 // true only if read_at newly set
+  int32  delivered_count = 3;         // derived; 0 on error
+  int32  read_count = 4;              // derived; 0 on error
+  int32  expected_recipient_count = 5;
+  reserved 6;
+  reserved "status";
+  string error = 7;                   // empty = ok
+}
+
+message AckGroupMessageReadResponse {
+  repeated AckReadItem items = 1; // never null; first-seen order
+}
+
+message GetGroupMessageReceiptsRequest {
+  string group_id   = 1;
+  string message_id = 2; // TIMEUUID of the body row
+  // Caller; gateway session after x-api-key. Must be the message sender.
+  string user_id    = 3;
+}
+
+message GroupMessageReceiptEntry {
+  string user_id         = 1; // recipient, canonical
+  int64  delivered_at_ms = 2; // 0 if not delivered yet
+  int64  read_at_ms      = 3; // 0 if not read yet
+}
+
+message GetGroupMessageReceiptsResponse {
+  string message_id = 1;
+  reserved 2, 3, 4, 5;
+  reserved "expected_recipient_count", "delivered_count", "read_count", "status";
+  // Recipients who delivered or read this message. Members who never
+  // acknowledged are omitted. read_at_ms 0 means delivered but not read.
+  // Never null.
+  repeated GroupMessageReceiptEntry receipts = 6;
 }
 
 // Attached as google.golang.org/grpc/status details on FailedPrecondition.

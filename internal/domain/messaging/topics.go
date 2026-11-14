@@ -143,6 +143,16 @@ const (
 	// and group.settings_updated fan out to the live roster.
 	TopicGroupEvents = "group.events"
 
+	// TopicGroupMessaging carries group-messaging-service receipt
+	// ticks when an Ack crosses the group-wide delivered/read
+	// threshold. One topic, one action
+	// (ActionGroupMessageReceiptStatus); Delivered vs Read is
+	// discriminated by data.status (see group_receipt_status.go).
+	// Kafka key is senderUserId. Consumer fans out
+	// group:message:delivered / group:message:read to every device of
+	// the sender via DeviceEventStore Correlate (usersynccontacts shape).
+	TopicGroupMessaging = "group-messaging"
+
 	// TopicMessageDeliveryMiss is the directed-routing miss hand-off
 	// to the durable/offline path. The gateway publishes one JSON
 	// DeliveryMiss record per unroutable/undeliverable real-time

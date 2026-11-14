@@ -75,6 +75,13 @@ import (
 // not an empty page. Limit 0 means the GMS default. Only
 // InvalidArgument is a client fault; a miss is FailedPrecondition.
 //
+// AckGroupMessageDelivered / AckGroupMessageRead are per-message
+// receipt upserts for userID (recipient / reader). Item-level errors
+// ride on the success response; Applied is true only on first write.
+// GetGroupMessageReceipts is a sender-only read of who delivered or
+// read one body message. Members who never acknowledged are omitted.
+// No socket consumers yet (port + adapter only).
+//
 // CURRENT CONSUMERS: getgroupfence (group:fence → GetGroupFence),
 // sendgroupmessage (group:send:message → SendGroupMessage),
 // getsenderkeys (group:keys:get → GetSenderKeys),
@@ -102,4 +109,7 @@ type GroupMessagingClient interface {
 	GetGroupDevices(ctx context.Context, groupID, userID string) (groupmessaging.GetGroupDevicesResult, error)
 	GetGroupUnread(ctx context.Context, req groupmessaging.UnreadRequest) (groupmessaging.UnreadResponse, error)
 	ListGroupMessages(ctx context.Context, req groupmessaging.ListRequest) (groupmessaging.ListResponse, error)
+	AckGroupMessageDelivered(ctx context.Context, req groupmessaging.AckDeliveredRequest) (groupmessaging.AckDeliveredResponse, error)
+	AckGroupMessageRead(ctx context.Context, req groupmessaging.AckReadRequest) (groupmessaging.AckReadResponse, error)
+	GetGroupMessageReceipts(ctx context.Context, req groupmessaging.ReceiptsRequest) (groupmessaging.ReceiptsResponse, error)
 }

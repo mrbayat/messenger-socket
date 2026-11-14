@@ -2048,6 +2048,554 @@ func (x *ListGroupMessagesResponse) GetHasMore() bool {
 	return false
 }
 
+type AckGroupMessageDeliveredRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	GroupId string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	// 1..messaging.max_hide_targets. Dedup first-seen.
+	MessageIds []string `protobuf:"bytes,2,rep,name=message_ids,json=messageIds,proto3" json:"message_ids,omitempty"`
+	// Recipient; set by the gateway after x-api-key auth.
+	UserId        string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AckGroupMessageDeliveredRequest) Reset() {
+	*x = AckGroupMessageDeliveredRequest{}
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AckGroupMessageDeliveredRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AckGroupMessageDeliveredRequest) ProtoMessage() {}
+
+func (x *AckGroupMessageDeliveredRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AckGroupMessageDeliveredRequest.ProtoReflect.Descriptor instead.
+func (*AckGroupMessageDeliveredRequest) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *AckGroupMessageDeliveredRequest) GetGroupId() string {
+	if x != nil {
+		return x.GroupId
+	}
+	return ""
+}
+
+func (x *AckGroupMessageDeliveredRequest) GetMessageIds() []string {
+	if x != nil {
+		return x.MessageIds
+	}
+	return nil
+}
+
+func (x *AckGroupMessageDeliveredRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+type AckDeliveredItem struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	MessageId              string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`                 // canonical; empty on bad id
+	Applied                bool                   `protobuf:"varint,2,opt,name=applied,proto3" json:"applied,omitempty"`                                     // true only if delivered_at newly set
+	DeliveredCount         int32                  `protobuf:"varint,3,opt,name=delivered_count,json=deliveredCount,proto3" json:"delivered_count,omitempty"` // summary after this item; 0 on error
+	ExpectedRecipientCount int32                  `protobuf:"varint,4,opt,name=expected_recipient_count,json=expectedRecipientCount,proto3" json:"expected_recipient_count,omitempty"`
+	Error                  string                 `protobuf:"bytes,6,opt,name=error,proto3" json:"error,omitempty"` // empty = ok for that item
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *AckDeliveredItem) Reset() {
+	*x = AckDeliveredItem{}
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AckDeliveredItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AckDeliveredItem) ProtoMessage() {}
+
+func (x *AckDeliveredItem) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AckDeliveredItem.ProtoReflect.Descriptor instead.
+func (*AckDeliveredItem) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *AckDeliveredItem) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *AckDeliveredItem) GetApplied() bool {
+	if x != nil {
+		return x.Applied
+	}
+	return false
+}
+
+func (x *AckDeliveredItem) GetDeliveredCount() int32 {
+	if x != nil {
+		return x.DeliveredCount
+	}
+	return 0
+}
+
+func (x *AckDeliveredItem) GetExpectedRecipientCount() int32 {
+	if x != nil {
+		return x.ExpectedRecipientCount
+	}
+	return 0
+}
+
+func (x *AckDeliveredItem) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type AckGroupMessageDeliveredResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*AckDeliveredItem    `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"` // never null; first-seen order
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AckGroupMessageDeliveredResponse) Reset() {
+	*x = AckGroupMessageDeliveredResponse{}
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AckGroupMessageDeliveredResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AckGroupMessageDeliveredResponse) ProtoMessage() {}
+
+func (x *AckGroupMessageDeliveredResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AckGroupMessageDeliveredResponse.ProtoReflect.Descriptor instead.
+func (*AckGroupMessageDeliveredResponse) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *AckGroupMessageDeliveredResponse) GetItems() []*AckDeliveredItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type AckGroupMessageReadRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	GroupId string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	// 1..messaging.max_hide_targets. Dedup first-seen.
+	MessageIds []string `protobuf:"bytes,2,rep,name=message_ids,json=messageIds,proto3" json:"message_ids,omitempty"`
+	// Reader; set by the gateway after x-api-key auth.
+	UserId        string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AckGroupMessageReadRequest) Reset() {
+	*x = AckGroupMessageReadRequest{}
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AckGroupMessageReadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AckGroupMessageReadRequest) ProtoMessage() {}
+
+func (x *AckGroupMessageReadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AckGroupMessageReadRequest.ProtoReflect.Descriptor instead.
+func (*AckGroupMessageReadRequest) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *AckGroupMessageReadRequest) GetGroupId() string {
+	if x != nil {
+		return x.GroupId
+	}
+	return ""
+}
+
+func (x *AckGroupMessageReadRequest) GetMessageIds() []string {
+	if x != nil {
+		return x.MessageIds
+	}
+	return nil
+}
+
+func (x *AckGroupMessageReadRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+type AckReadItem struct {
+	state                  protoimpl.MessageState `protogen:"open.v1"`
+	MessageId              string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`                 // canonical; empty on bad id
+	Applied                bool                   `protobuf:"varint,2,opt,name=applied,proto3" json:"applied,omitempty"`                                     // true only if read_at newly set
+	DeliveredCount         int32                  `protobuf:"varint,3,opt,name=delivered_count,json=deliveredCount,proto3" json:"delivered_count,omitempty"` // derived; 0 on error
+	ReadCount              int32                  `protobuf:"varint,4,opt,name=read_count,json=readCount,proto3" json:"read_count,omitempty"`                // derived; 0 on error
+	ExpectedRecipientCount int32                  `protobuf:"varint,5,opt,name=expected_recipient_count,json=expectedRecipientCount,proto3" json:"expected_recipient_count,omitempty"`
+	Error                  string                 `protobuf:"bytes,7,opt,name=error,proto3" json:"error,omitempty"` // empty = ok
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
+}
+
+func (x *AckReadItem) Reset() {
+	*x = AckReadItem{}
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AckReadItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AckReadItem) ProtoMessage() {}
+
+func (x *AckReadItem) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AckReadItem.ProtoReflect.Descriptor instead.
+func (*AckReadItem) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *AckReadItem) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *AckReadItem) GetApplied() bool {
+	if x != nil {
+		return x.Applied
+	}
+	return false
+}
+
+func (x *AckReadItem) GetDeliveredCount() int32 {
+	if x != nil {
+		return x.DeliveredCount
+	}
+	return 0
+}
+
+func (x *AckReadItem) GetReadCount() int32 {
+	if x != nil {
+		return x.ReadCount
+	}
+	return 0
+}
+
+func (x *AckReadItem) GetExpectedRecipientCount() int32 {
+	if x != nil {
+		return x.ExpectedRecipientCount
+	}
+	return 0
+}
+
+func (x *AckReadItem) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+type AckGroupMessageReadResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*AckReadItem         `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"` // never null; first-seen order
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AckGroupMessageReadResponse) Reset() {
+	*x = AckGroupMessageReadResponse{}
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AckGroupMessageReadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AckGroupMessageReadResponse) ProtoMessage() {}
+
+func (x *AckGroupMessageReadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AckGroupMessageReadResponse.ProtoReflect.Descriptor instead.
+func (*AckGroupMessageReadResponse) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *AckGroupMessageReadResponse) GetItems() []*AckReadItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type GetGroupMessageReceiptsRequest struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	GroupId   string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	MessageId string                 `protobuf:"bytes,2,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"` // TIMEUUID of the body row
+	// Caller; gateway session after x-api-key. Must be the message sender.
+	UserId        string `protobuf:"bytes,3,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGroupMessageReceiptsRequest) Reset() {
+	*x = GetGroupMessageReceiptsRequest{}
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGroupMessageReceiptsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGroupMessageReceiptsRequest) ProtoMessage() {}
+
+func (x *GetGroupMessageReceiptsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGroupMessageReceiptsRequest.ProtoReflect.Descriptor instead.
+func (*GetGroupMessageReceiptsRequest) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *GetGroupMessageReceiptsRequest) GetGroupId() string {
+	if x != nil {
+		return x.GroupId
+	}
+	return ""
+}
+
+func (x *GetGroupMessageReceiptsRequest) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *GetGroupMessageReceiptsRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+type GroupMessageReceiptEntry struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`                         // recipient, canonical
+	DeliveredAtMs int64                  `protobuf:"varint,2,opt,name=delivered_at_ms,json=deliveredAtMs,proto3" json:"delivered_at_ms,omitempty"` // 0 if not delivered yet
+	ReadAtMs      int64                  `protobuf:"varint,3,opt,name=read_at_ms,json=readAtMs,proto3" json:"read_at_ms,omitempty"`                // 0 if not read yet
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GroupMessageReceiptEntry) Reset() {
+	*x = GroupMessageReceiptEntry{}
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GroupMessageReceiptEntry) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GroupMessageReceiptEntry) ProtoMessage() {}
+
+func (x *GroupMessageReceiptEntry) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GroupMessageReceiptEntry.ProtoReflect.Descriptor instead.
+func (*GroupMessageReceiptEntry) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *GroupMessageReceiptEntry) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *GroupMessageReceiptEntry) GetDeliveredAtMs() int64 {
+	if x != nil {
+		return x.DeliveredAtMs
+	}
+	return 0
+}
+
+func (x *GroupMessageReceiptEntry) GetReadAtMs() int64 {
+	if x != nil {
+		return x.ReadAtMs
+	}
+	return 0
+}
+
+type GetGroupMessageReceiptsResponse struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	MessageId string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	// Recipients who delivered or read this message. Members who never
+	// acknowledged are omitted. read_at_ms 0 means delivered but not read.
+	// Never null.
+	Receipts      []*GroupMessageReceiptEntry `protobuf:"bytes,6,rep,name=receipts,proto3" json:"receipts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetGroupMessageReceiptsResponse) Reset() {
+	*x = GetGroupMessageReceiptsResponse{}
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetGroupMessageReceiptsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetGroupMessageReceiptsResponse) ProtoMessage() {}
+
+func (x *GetGroupMessageReceiptsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetGroupMessageReceiptsResponse.ProtoReflect.Descriptor instead.
+func (*GetGroupMessageReceiptsResponse) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{39}
+}
+
+func (x *GetGroupMessageReceiptsResponse) GetMessageId() string {
+	if x != nil {
+		return x.MessageId
+	}
+	return ""
+}
+
+func (x *GetGroupMessageReceiptsResponse) GetReceipts() []*GroupMessageReceiptEntry {
+	if x != nil {
+		return x.Receipts
+	}
+	return nil
+}
+
 // Attached as google.golang.org/grpc/status details on FailedPrecondition.
 // Also the success body of GetGroupFence and RegisterGroupDevice.
 // current_device_hash is the SHA-256 of active device IDs (not users).
@@ -2063,7 +2611,7 @@ type RosterFence struct {
 
 func (x *RosterFence) Reset() {
 	*x = RosterFence{}
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[31]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2075,7 +2623,7 @@ func (x *RosterFence) String() string {
 func (*RosterFence) ProtoMessage() {}
 
 func (x *RosterFence) ProtoReflect() protoreflect.Message {
-	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[31]
+	mi := &file_group_messaging_v1_group_messaging_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2088,7 +2636,7 @@ func (x *RosterFence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RosterFence.ProtoReflect.Descriptor instead.
 func (*RosterFence) Descriptor() ([]byte, []int) {
-	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{31}
+	return file_group_messaging_v1_group_messaging_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *RosterFence) GetCurrentEpoch() int32 {
@@ -2277,13 +2825,57 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\x11target_message_id\x18\b \x01(\tR\x0ftargetMessageId\"s\n" +
 	"\x19ListGroupMessagesResponse\x12;\n" +
 	"\x05items\x18\x01 \x03(\v2%.groupmessaging.v1.GroupMessageRecordR\x05items\x12\x19\n" +
-	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"\xb7\x01\n" +
+	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"v\n" +
+	"\x1fAckGroupMessageDeliveredRequest\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x1f\n" +
+	"\vmessage_ids\x18\x02 \x03(\tR\n" +
+	"messageIds\x12\x17\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\"\xd2\x01\n" +
+	"\x10AckDeliveredItem\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x18\n" +
+	"\aapplied\x18\x02 \x01(\bR\aapplied\x12'\n" +
+	"\x0fdelivered_count\x18\x03 \x01(\x05R\x0edeliveredCount\x128\n" +
+	"\x18expected_recipient_count\x18\x04 \x01(\x05R\x16expectedRecipientCount\x12\x14\n" +
+	"\x05error\x18\x06 \x01(\tR\x05errorJ\x04\b\x05\x10\x06R\x06status\"]\n" +
+	" AckGroupMessageDeliveredResponse\x129\n" +
+	"\x05items\x18\x01 \x03(\v2#.groupmessaging.v1.AckDeliveredItemR\x05items\"q\n" +
+	"\x1aAckGroupMessageReadRequest\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x1f\n" +
+	"\vmessage_ids\x18\x02 \x03(\tR\n" +
+	"messageIds\x12\x17\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\"\xec\x01\n" +
+	"\vAckReadItem\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x18\n" +
+	"\aapplied\x18\x02 \x01(\bR\aapplied\x12'\n" +
+	"\x0fdelivered_count\x18\x03 \x01(\x05R\x0edeliveredCount\x12\x1d\n" +
+	"\n" +
+	"read_count\x18\x04 \x01(\x05R\treadCount\x128\n" +
+	"\x18expected_recipient_count\x18\x05 \x01(\x05R\x16expectedRecipientCount\x12\x14\n" +
+	"\x05error\x18\a \x01(\tR\x05errorJ\x04\b\x06\x10\aR\x06status\"S\n" +
+	"\x1bAckGroupMessageReadResponse\x124\n" +
+	"\x05items\x18\x01 \x03(\v2\x1e.groupmessaging.v1.AckReadItemR\x05items\"s\n" +
+	"\x1eGetGroupMessageReceiptsRequest\x12\x19\n" +
+	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x02 \x01(\tR\tmessageId\x12\x17\n" +
+	"\auser_id\x18\x03 \x01(\tR\x06userId\"y\n" +
+	"\x18GroupMessageReceiptEntry\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\x12&\n" +
+	"\x0fdelivered_at_ms\x18\x02 \x01(\x03R\rdeliveredAtMs\x12\x1c\n" +
+	"\n" +
+	"read_at_ms\x18\x03 \x01(\x03R\breadAtMs\"\xe0\x01\n" +
+	"\x1fGetGroupMessageReceiptsResponse\x12\x1d\n" +
+	"\n" +
+	"message_id\x18\x01 \x01(\tR\tmessageId\x12G\n" +
+	"\breceipts\x18\x06 \x03(\v2+.groupmessaging.v1.GroupMessageReceiptEntryR\breceiptsJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06R\x18expected_recipient_countR\x0fdelivered_countR\n" +
+	"read_countR\x06status\"\xb7\x01\n" +
 	"\vRosterFence\x12#\n" +
 	"\rcurrent_epoch\x18\x01 \x01(\x05R\fcurrentEpoch\x128\n" +
 	"\x18current_participant_hash\x18\x02 \x01(\fR\x16currentParticipantHash\x12\x19\n" +
 	"\buser_ids\x18\x03 \x03(\tR\auserIds\x12.\n" +
-	"\x13current_device_hash\x18\x04 \x01(\fR\x11currentDeviceHash2\xed\n" +
-	"\n" +
+	"\x13current_device_hash\x18\x04 \x01(\fR\x11currentDeviceHash2\xec\r\n" +
 	"\x0eGroupMessaging\x12k\n" +
 	"\x10SendGroupMessage\x12*.groupmessaging.v1.SendGroupMessageRequest\x1a+.groupmessaging.v1.SendGroupMessageResponse\x12b\n" +
 	"\rGetSenderKeys\x12'.groupmessaging.v1.GetSenderKeysRequest\x1a(.groupmessaging.v1.GetSenderKeysResponse\x12X\n" +
@@ -2297,7 +2889,10 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\x12ClearGroupMessages\x12,.groupmessaging.v1.ClearGroupMessagesRequest\x1a-.groupmessaging.v1.ClearGroupMessagesResponse\x12b\n" +
 	"\rMarkGroupRead\x12'.groupmessaging.v1.MarkGroupReadRequest\x1a(.groupmessaging.v1.MarkGroupReadResponse\x12e\n" +
 	"\x0eGetGroupUnread\x12(.groupmessaging.v1.GetGroupUnreadRequest\x1a).groupmessaging.v1.GetGroupUnreadResponse\x12n\n" +
-	"\x11ListGroupMessages\x12+.groupmessaging.v1.ListGroupMessagesRequest\x1a,.groupmessaging.v1.ListGroupMessagesResponseB]Z[socket-gateway-service/internal/infrastructure/grpc/gen/group_messaging/v1;groupmessagingv1b\x06proto3"
+	"\x11ListGroupMessages\x12+.groupmessaging.v1.ListGroupMessagesRequest\x1a,.groupmessaging.v1.ListGroupMessagesResponse\x12\x83\x01\n" +
+	"\x18AckGroupMessageDelivered\x122.groupmessaging.v1.AckGroupMessageDeliveredRequest\x1a3.groupmessaging.v1.AckGroupMessageDeliveredResponse\x12t\n" +
+	"\x13AckGroupMessageRead\x12-.groupmessaging.v1.AckGroupMessageReadRequest\x1a..groupmessaging.v1.AckGroupMessageReadResponse\x12\x80\x01\n" +
+	"\x17GetGroupMessageReceipts\x121.groupmessaging.v1.GetGroupMessageReceiptsRequest\x1a2.groupmessaging.v1.GetGroupMessageReceiptsResponseB]Z[socket-gateway-service/internal/infrastructure/grpc/gen/group_messaging/v1;groupmessagingv1b\x06proto3"
 
 var (
 	file_group_messaging_v1_group_messaging_proto_rawDescOnce sync.Once
@@ -2311,40 +2906,49 @@ func file_group_messaging_v1_group_messaging_proto_rawDescGZIP() []byte {
 	return file_group_messaging_v1_group_messaging_proto_rawDescData
 }
 
-var file_group_messaging_v1_group_messaging_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_group_messaging_v1_group_messaging_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_group_messaging_v1_group_messaging_proto_goTypes = []any{
-	(*SendGroupMessageRequest)(nil),    // 0: groupmessaging.v1.SendGroupMessageRequest
-	(*DeviceEnvelope)(nil),             // 1: groupmessaging.v1.DeviceEnvelope
-	(*SendGroupMessageResponse)(nil),   // 2: groupmessaging.v1.SendGroupMessageResponse
-	(*SenderKeyQuery)(nil),             // 3: groupmessaging.v1.SenderKeyQuery
-	(*GetSenderKeysRequest)(nil),       // 4: groupmessaging.v1.GetSenderKeysRequest
-	(*SenderKeyRecord)(nil),            // 5: groupmessaging.v1.SenderKeyRecord
-	(*GetSenderKeysResponse)(nil),      // 6: groupmessaging.v1.GetSenderKeysResponse
-	(*GetGroupFenceRequest)(nil),       // 7: groupmessaging.v1.GetGroupFenceRequest
-	(*PutSenderKeysRequest)(nil),       // 8: groupmessaging.v1.PutSenderKeysRequest
-	(*PutSenderKeysResponse)(nil),      // 9: groupmessaging.v1.PutSenderKeysResponse
-	(*DeleteGroupMessageRequest)(nil),  // 10: groupmessaging.v1.DeleteGroupMessageRequest
-	(*DeleteMessageItem)(nil),          // 11: groupmessaging.v1.DeleteMessageItem
-	(*DeleteGroupMessageResponse)(nil), // 12: groupmessaging.v1.DeleteGroupMessageResponse
-	(*EditGroupMessageRequest)(nil),    // 13: groupmessaging.v1.EditGroupMessageRequest
-	(*EditGroupMessageResponse)(nil),   // 14: groupmessaging.v1.EditGroupMessageResponse
-	(*RegisterGroupDeviceRequest)(nil), // 15: groupmessaging.v1.RegisterGroupDeviceRequest
-	(*GetGroupDevicesRequest)(nil),     // 16: groupmessaging.v1.GetGroupDevicesRequest
-	(*GroupDevice)(nil),                // 17: groupmessaging.v1.GroupDevice
-	(*GetGroupDevicesResponse)(nil),    // 18: groupmessaging.v1.GetGroupDevicesResponse
-	(*HideGroupMessagesRequest)(nil),   // 19: groupmessaging.v1.HideGroupMessagesRequest
-	(*HideGroupMessagesResponse)(nil),  // 20: groupmessaging.v1.HideGroupMessagesResponse
-	(*ClearGroupMessagesRequest)(nil),  // 21: groupmessaging.v1.ClearGroupMessagesRequest
-	(*ClearGroupMessagesResponse)(nil), // 22: groupmessaging.v1.ClearGroupMessagesResponse
-	(*MarkGroupReadRequest)(nil),       // 23: groupmessaging.v1.MarkGroupReadRequest
-	(*MarkGroupReadResponse)(nil),      // 24: groupmessaging.v1.MarkGroupReadResponse
-	(*GetGroupUnreadRequest)(nil),      // 25: groupmessaging.v1.GetGroupUnreadRequest
-	(*GroupUnread)(nil),                // 26: groupmessaging.v1.GroupUnread
-	(*GetGroupUnreadResponse)(nil),     // 27: groupmessaging.v1.GetGroupUnreadResponse
-	(*ListGroupMessagesRequest)(nil),   // 28: groupmessaging.v1.ListGroupMessagesRequest
-	(*GroupMessageRecord)(nil),         // 29: groupmessaging.v1.GroupMessageRecord
-	(*ListGroupMessagesResponse)(nil),  // 30: groupmessaging.v1.ListGroupMessagesResponse
-	(*RosterFence)(nil),                // 31: groupmessaging.v1.RosterFence
+	(*SendGroupMessageRequest)(nil),          // 0: groupmessaging.v1.SendGroupMessageRequest
+	(*DeviceEnvelope)(nil),                   // 1: groupmessaging.v1.DeviceEnvelope
+	(*SendGroupMessageResponse)(nil),         // 2: groupmessaging.v1.SendGroupMessageResponse
+	(*SenderKeyQuery)(nil),                   // 3: groupmessaging.v1.SenderKeyQuery
+	(*GetSenderKeysRequest)(nil),             // 4: groupmessaging.v1.GetSenderKeysRequest
+	(*SenderKeyRecord)(nil),                  // 5: groupmessaging.v1.SenderKeyRecord
+	(*GetSenderKeysResponse)(nil),            // 6: groupmessaging.v1.GetSenderKeysResponse
+	(*GetGroupFenceRequest)(nil),             // 7: groupmessaging.v1.GetGroupFenceRequest
+	(*PutSenderKeysRequest)(nil),             // 8: groupmessaging.v1.PutSenderKeysRequest
+	(*PutSenderKeysResponse)(nil),            // 9: groupmessaging.v1.PutSenderKeysResponse
+	(*DeleteGroupMessageRequest)(nil),        // 10: groupmessaging.v1.DeleteGroupMessageRequest
+	(*DeleteMessageItem)(nil),                // 11: groupmessaging.v1.DeleteMessageItem
+	(*DeleteGroupMessageResponse)(nil),       // 12: groupmessaging.v1.DeleteGroupMessageResponse
+	(*EditGroupMessageRequest)(nil),          // 13: groupmessaging.v1.EditGroupMessageRequest
+	(*EditGroupMessageResponse)(nil),         // 14: groupmessaging.v1.EditGroupMessageResponse
+	(*RegisterGroupDeviceRequest)(nil),       // 15: groupmessaging.v1.RegisterGroupDeviceRequest
+	(*GetGroupDevicesRequest)(nil),           // 16: groupmessaging.v1.GetGroupDevicesRequest
+	(*GroupDevice)(nil),                      // 17: groupmessaging.v1.GroupDevice
+	(*GetGroupDevicesResponse)(nil),          // 18: groupmessaging.v1.GetGroupDevicesResponse
+	(*HideGroupMessagesRequest)(nil),         // 19: groupmessaging.v1.HideGroupMessagesRequest
+	(*HideGroupMessagesResponse)(nil),        // 20: groupmessaging.v1.HideGroupMessagesResponse
+	(*ClearGroupMessagesRequest)(nil),        // 21: groupmessaging.v1.ClearGroupMessagesRequest
+	(*ClearGroupMessagesResponse)(nil),       // 22: groupmessaging.v1.ClearGroupMessagesResponse
+	(*MarkGroupReadRequest)(nil),             // 23: groupmessaging.v1.MarkGroupReadRequest
+	(*MarkGroupReadResponse)(nil),            // 24: groupmessaging.v1.MarkGroupReadResponse
+	(*GetGroupUnreadRequest)(nil),            // 25: groupmessaging.v1.GetGroupUnreadRequest
+	(*GroupUnread)(nil),                      // 26: groupmessaging.v1.GroupUnread
+	(*GetGroupUnreadResponse)(nil),           // 27: groupmessaging.v1.GetGroupUnreadResponse
+	(*ListGroupMessagesRequest)(nil),         // 28: groupmessaging.v1.ListGroupMessagesRequest
+	(*GroupMessageRecord)(nil),               // 29: groupmessaging.v1.GroupMessageRecord
+	(*ListGroupMessagesResponse)(nil),        // 30: groupmessaging.v1.ListGroupMessagesResponse
+	(*AckGroupMessageDeliveredRequest)(nil),  // 31: groupmessaging.v1.AckGroupMessageDeliveredRequest
+	(*AckDeliveredItem)(nil),                 // 32: groupmessaging.v1.AckDeliveredItem
+	(*AckGroupMessageDeliveredResponse)(nil), // 33: groupmessaging.v1.AckGroupMessageDeliveredResponse
+	(*AckGroupMessageReadRequest)(nil),       // 34: groupmessaging.v1.AckGroupMessageReadRequest
+	(*AckReadItem)(nil),                      // 35: groupmessaging.v1.AckReadItem
+	(*AckGroupMessageReadResponse)(nil),      // 36: groupmessaging.v1.AckGroupMessageReadResponse
+	(*GetGroupMessageReceiptsRequest)(nil),   // 37: groupmessaging.v1.GetGroupMessageReceiptsRequest
+	(*GroupMessageReceiptEntry)(nil),         // 38: groupmessaging.v1.GroupMessageReceiptEntry
+	(*GetGroupMessageReceiptsResponse)(nil),  // 39: groupmessaging.v1.GetGroupMessageReceiptsResponse
+	(*RosterFence)(nil),                      // 40: groupmessaging.v1.RosterFence
 }
 var file_group_messaging_v1_group_messaging_proto_depIdxs = []int32{
 	1,  // 0: groupmessaging.v1.SendGroupMessageRequest.distributions:type_name -> groupmessaging.v1.DeviceEnvelope
@@ -2356,37 +2960,46 @@ var file_group_messaging_v1_group_messaging_proto_depIdxs = []int32{
 	17, // 6: groupmessaging.v1.GetGroupDevicesResponse.devices:type_name -> groupmessaging.v1.GroupDevice
 	26, // 7: groupmessaging.v1.GetGroupUnreadResponse.items:type_name -> groupmessaging.v1.GroupUnread
 	29, // 8: groupmessaging.v1.ListGroupMessagesResponse.items:type_name -> groupmessaging.v1.GroupMessageRecord
-	0,  // 9: groupmessaging.v1.GroupMessaging.SendGroupMessage:input_type -> groupmessaging.v1.SendGroupMessageRequest
-	4,  // 10: groupmessaging.v1.GroupMessaging.GetSenderKeys:input_type -> groupmessaging.v1.GetSenderKeysRequest
-	7,  // 11: groupmessaging.v1.GroupMessaging.GetGroupFence:input_type -> groupmessaging.v1.GetGroupFenceRequest
-	8,  // 12: groupmessaging.v1.GroupMessaging.PutSenderKeys:input_type -> groupmessaging.v1.PutSenderKeysRequest
-	10, // 13: groupmessaging.v1.GroupMessaging.DeleteGroupMessage:input_type -> groupmessaging.v1.DeleteGroupMessageRequest
-	13, // 14: groupmessaging.v1.GroupMessaging.EditGroupMessage:input_type -> groupmessaging.v1.EditGroupMessageRequest
-	15, // 15: groupmessaging.v1.GroupMessaging.RegisterGroupDevice:input_type -> groupmessaging.v1.RegisterGroupDeviceRequest
-	16, // 16: groupmessaging.v1.GroupMessaging.GetGroupDevices:input_type -> groupmessaging.v1.GetGroupDevicesRequest
-	19, // 17: groupmessaging.v1.GroupMessaging.HideGroupMessages:input_type -> groupmessaging.v1.HideGroupMessagesRequest
-	21, // 18: groupmessaging.v1.GroupMessaging.ClearGroupMessages:input_type -> groupmessaging.v1.ClearGroupMessagesRequest
-	23, // 19: groupmessaging.v1.GroupMessaging.MarkGroupRead:input_type -> groupmessaging.v1.MarkGroupReadRequest
-	25, // 20: groupmessaging.v1.GroupMessaging.GetGroupUnread:input_type -> groupmessaging.v1.GetGroupUnreadRequest
-	28, // 21: groupmessaging.v1.GroupMessaging.ListGroupMessages:input_type -> groupmessaging.v1.ListGroupMessagesRequest
-	2,  // 22: groupmessaging.v1.GroupMessaging.SendGroupMessage:output_type -> groupmessaging.v1.SendGroupMessageResponse
-	6,  // 23: groupmessaging.v1.GroupMessaging.GetSenderKeys:output_type -> groupmessaging.v1.GetSenderKeysResponse
-	31, // 24: groupmessaging.v1.GroupMessaging.GetGroupFence:output_type -> groupmessaging.v1.RosterFence
-	9,  // 25: groupmessaging.v1.GroupMessaging.PutSenderKeys:output_type -> groupmessaging.v1.PutSenderKeysResponse
-	12, // 26: groupmessaging.v1.GroupMessaging.DeleteGroupMessage:output_type -> groupmessaging.v1.DeleteGroupMessageResponse
-	14, // 27: groupmessaging.v1.GroupMessaging.EditGroupMessage:output_type -> groupmessaging.v1.EditGroupMessageResponse
-	31, // 28: groupmessaging.v1.GroupMessaging.RegisterGroupDevice:output_type -> groupmessaging.v1.RosterFence
-	18, // 29: groupmessaging.v1.GroupMessaging.GetGroupDevices:output_type -> groupmessaging.v1.GetGroupDevicesResponse
-	20, // 30: groupmessaging.v1.GroupMessaging.HideGroupMessages:output_type -> groupmessaging.v1.HideGroupMessagesResponse
-	22, // 31: groupmessaging.v1.GroupMessaging.ClearGroupMessages:output_type -> groupmessaging.v1.ClearGroupMessagesResponse
-	24, // 32: groupmessaging.v1.GroupMessaging.MarkGroupRead:output_type -> groupmessaging.v1.MarkGroupReadResponse
-	27, // 33: groupmessaging.v1.GroupMessaging.GetGroupUnread:output_type -> groupmessaging.v1.GetGroupUnreadResponse
-	30, // 34: groupmessaging.v1.GroupMessaging.ListGroupMessages:output_type -> groupmessaging.v1.ListGroupMessagesResponse
-	22, // [22:35] is the sub-list for method output_type
-	9,  // [9:22] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	32, // 9: groupmessaging.v1.AckGroupMessageDeliveredResponse.items:type_name -> groupmessaging.v1.AckDeliveredItem
+	35, // 10: groupmessaging.v1.AckGroupMessageReadResponse.items:type_name -> groupmessaging.v1.AckReadItem
+	38, // 11: groupmessaging.v1.GetGroupMessageReceiptsResponse.receipts:type_name -> groupmessaging.v1.GroupMessageReceiptEntry
+	0,  // 12: groupmessaging.v1.GroupMessaging.SendGroupMessage:input_type -> groupmessaging.v1.SendGroupMessageRequest
+	4,  // 13: groupmessaging.v1.GroupMessaging.GetSenderKeys:input_type -> groupmessaging.v1.GetSenderKeysRequest
+	7,  // 14: groupmessaging.v1.GroupMessaging.GetGroupFence:input_type -> groupmessaging.v1.GetGroupFenceRequest
+	8,  // 15: groupmessaging.v1.GroupMessaging.PutSenderKeys:input_type -> groupmessaging.v1.PutSenderKeysRequest
+	10, // 16: groupmessaging.v1.GroupMessaging.DeleteGroupMessage:input_type -> groupmessaging.v1.DeleteGroupMessageRequest
+	13, // 17: groupmessaging.v1.GroupMessaging.EditGroupMessage:input_type -> groupmessaging.v1.EditGroupMessageRequest
+	15, // 18: groupmessaging.v1.GroupMessaging.RegisterGroupDevice:input_type -> groupmessaging.v1.RegisterGroupDeviceRequest
+	16, // 19: groupmessaging.v1.GroupMessaging.GetGroupDevices:input_type -> groupmessaging.v1.GetGroupDevicesRequest
+	19, // 20: groupmessaging.v1.GroupMessaging.HideGroupMessages:input_type -> groupmessaging.v1.HideGroupMessagesRequest
+	21, // 21: groupmessaging.v1.GroupMessaging.ClearGroupMessages:input_type -> groupmessaging.v1.ClearGroupMessagesRequest
+	23, // 22: groupmessaging.v1.GroupMessaging.MarkGroupRead:input_type -> groupmessaging.v1.MarkGroupReadRequest
+	25, // 23: groupmessaging.v1.GroupMessaging.GetGroupUnread:input_type -> groupmessaging.v1.GetGroupUnreadRequest
+	28, // 24: groupmessaging.v1.GroupMessaging.ListGroupMessages:input_type -> groupmessaging.v1.ListGroupMessagesRequest
+	31, // 25: groupmessaging.v1.GroupMessaging.AckGroupMessageDelivered:input_type -> groupmessaging.v1.AckGroupMessageDeliveredRequest
+	34, // 26: groupmessaging.v1.GroupMessaging.AckGroupMessageRead:input_type -> groupmessaging.v1.AckGroupMessageReadRequest
+	37, // 27: groupmessaging.v1.GroupMessaging.GetGroupMessageReceipts:input_type -> groupmessaging.v1.GetGroupMessageReceiptsRequest
+	2,  // 28: groupmessaging.v1.GroupMessaging.SendGroupMessage:output_type -> groupmessaging.v1.SendGroupMessageResponse
+	6,  // 29: groupmessaging.v1.GroupMessaging.GetSenderKeys:output_type -> groupmessaging.v1.GetSenderKeysResponse
+	40, // 30: groupmessaging.v1.GroupMessaging.GetGroupFence:output_type -> groupmessaging.v1.RosterFence
+	9,  // 31: groupmessaging.v1.GroupMessaging.PutSenderKeys:output_type -> groupmessaging.v1.PutSenderKeysResponse
+	12, // 32: groupmessaging.v1.GroupMessaging.DeleteGroupMessage:output_type -> groupmessaging.v1.DeleteGroupMessageResponse
+	14, // 33: groupmessaging.v1.GroupMessaging.EditGroupMessage:output_type -> groupmessaging.v1.EditGroupMessageResponse
+	40, // 34: groupmessaging.v1.GroupMessaging.RegisterGroupDevice:output_type -> groupmessaging.v1.RosterFence
+	18, // 35: groupmessaging.v1.GroupMessaging.GetGroupDevices:output_type -> groupmessaging.v1.GetGroupDevicesResponse
+	20, // 36: groupmessaging.v1.GroupMessaging.HideGroupMessages:output_type -> groupmessaging.v1.HideGroupMessagesResponse
+	22, // 37: groupmessaging.v1.GroupMessaging.ClearGroupMessages:output_type -> groupmessaging.v1.ClearGroupMessagesResponse
+	24, // 38: groupmessaging.v1.GroupMessaging.MarkGroupRead:output_type -> groupmessaging.v1.MarkGroupReadResponse
+	27, // 39: groupmessaging.v1.GroupMessaging.GetGroupUnread:output_type -> groupmessaging.v1.GetGroupUnreadResponse
+	30, // 40: groupmessaging.v1.GroupMessaging.ListGroupMessages:output_type -> groupmessaging.v1.ListGroupMessagesResponse
+	33, // 41: groupmessaging.v1.GroupMessaging.AckGroupMessageDelivered:output_type -> groupmessaging.v1.AckGroupMessageDeliveredResponse
+	36, // 42: groupmessaging.v1.GroupMessaging.AckGroupMessageRead:output_type -> groupmessaging.v1.AckGroupMessageReadResponse
+	39, // 43: groupmessaging.v1.GroupMessaging.GetGroupMessageReceipts:output_type -> groupmessaging.v1.GetGroupMessageReceiptsResponse
+	28, // [28:44] is the sub-list for method output_type
+	12, // [12:28] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_group_messaging_v1_group_messaging_proto_init() }
@@ -2400,7 +3013,7 @@ func file_group_messaging_v1_group_messaging_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_group_messaging_v1_group_messaging_proto_rawDesc), len(file_group_messaging_v1_group_messaging_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   32,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

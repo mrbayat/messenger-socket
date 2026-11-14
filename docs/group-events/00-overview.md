@@ -33,6 +33,7 @@
 | ۱۴ | [14-group-read-mark.md](./14-group-read-mark.md) | `group:read:mark` | شما → سرور |
 | ۱۵ | [15-group-unread-get.md](./15-group-unread-get.md) | `group:unread:get` | شما → سرور |
 | ۱۶ | [16-group-state-changed.md](./16-group-state-changed.md) | `group:state:changed` | سرور → شما |
+| ۱۸ | [18-group-message-receipt.md](./18-group-message-receipt.md) | `group:message:delivered` / `group:message:read` | سرور → دستگاه‌های فرستنده |
 ساخت گروه، افزودن عضو، نقش و حذف گروه **ایونت inbound روی این gateway نیستند**.
 آن‌ها از سرویس group می‌آیند و اینجا فقط به صورت `group:state:changed` می‌رسند.
 لیست پوشه‌های چت شخصی با `chat:folder:sync` (رمزنگاری‌شده روی دستگاه‌های خود کاربر) همگام می‌شود، نه با inbound گروهی.

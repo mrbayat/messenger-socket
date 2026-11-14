@@ -9,6 +9,7 @@ import (
 	"github.com/matfagroup/otelkit/logkit"
 
 	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
+	groupreceiptstatushandler "socket-gateway-service/internal/application/messaging/groupreceiptstatus"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
@@ -40,6 +41,7 @@ import (
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
+	groupmessagereceiptsvc "socket-gateway-service/internal/application/service/groupmessagereceipt"
 	sessionlogoutsvc "socket-gateway-service/internal/application/service/sessionlogout"
 	usersynccontactssvc "socket-gateway-service/internal/application/service/usersynccontacts"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
@@ -713,6 +715,7 @@ func provideWireTransformerRegistry() (*wireregistrysvc.Registry, error) {
 		chatlockstatesyncsvc.WireMappings(),
 		sessionlogoutsvc.WireMappings(),
 		usersynccontactssvc.WireMappings(),
+		groupmessagereceiptsvc.WireMappings(),
 		callincomingpersistsvc.WireMappings(),
 	}
 	for _, mappings := range all {
@@ -737,8 +740,9 @@ func provideTopicHandlers(
 	sn *sendnotificationconsumer.Consumer,
 	uppe *userprofilepictureeventshandler.Handler,
 	ge *groupeventhandler.Handler,
+	grs *groupreceiptstatushandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, kbol, udc, uslr, sn, uppe, ge}
+	return []port.TopicHandler{uc, ub, uas, kbol, udc, uslr, sn, uppe, ge, grs}
 }
 
 // provideSubjectHandlers collects every NATS subject handler so the

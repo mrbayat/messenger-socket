@@ -206,6 +206,78 @@ type ListResponse struct {
 	HasMore bool
 }
 
+// AckDeliveredRequest is the domain input for AckGroupMessageDelivered.
+// UserID is the recipient (session user); no device id is sent.
+type AckDeliveredRequest struct {
+	GroupID    string
+	MessageIDs []string
+	UserID     string
+}
+
+// AckDeliveredItem is one message outcome. Error is empty on success;
+// MessageID is empty on a bad id.
+type AckDeliveredItem struct {
+	MessageID              string
+	Applied                bool
+	DeliveredCount         int32
+	ExpectedRecipientCount int32
+	Error                  string
+}
+
+// AckDeliveredResponse is the domain output of AckGroupMessageDelivered.
+// Items is never nil; first-seen order after dedup.
+type AckDeliveredResponse struct {
+	Items []AckDeliveredItem
+}
+
+// AckReadRequest is the domain input for AckGroupMessageRead.
+// UserID is the reader (session user); no device id is sent.
+type AckReadRequest struct {
+	GroupID    string
+	MessageIDs []string
+	UserID     string
+}
+
+// AckReadItem is one message outcome. Error is empty on success;
+// MessageID is empty on a bad id.
+type AckReadItem struct {
+	MessageID              string
+	Applied                bool
+	DeliveredCount         int32
+	ReadCount              int32
+	ExpectedRecipientCount int32
+	Error                  string
+}
+
+// AckReadResponse is the domain output of AckGroupMessageRead.
+// Items is never nil; first-seen order after dedup.
+type AckReadResponse struct {
+	Items []AckReadItem
+}
+
+// ReceiptsRequest is the domain input for GetGroupMessageReceipts.
+// UserID must be the message sender (session user).
+type ReceiptsRequest struct {
+	GroupID   string
+	MessageID string
+	UserID    string
+}
+
+// ReceiptEntry is one recipient who delivered and/or read the message.
+// ReadAtMs 0 means delivered but not read.
+type ReceiptEntry struct {
+	UserID        string
+	DeliveredAtMs int64
+	ReadAtMs      int64
+}
+
+// ReceiptsResponse is the domain output of GetGroupMessageReceipts.
+// Recipients who never acknowledged are omitted. Receipts is never nil.
+type ReceiptsResponse struct {
+	MessageID string
+	Receipts  []ReceiptEntry
+}
+
 // EditRequest is the domain input for EditGroupMessage.
 type EditRequest struct {
 	GroupID         string

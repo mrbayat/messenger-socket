@@ -17,10 +17,6 @@
 //
 // Structural sibling of internal/infrastructure/grpc/client/
 // user_device_cache — same shape, different proto.
-//
-// Consumers: getgroupfence, sendgroupmessage, and getsenderkeys use
-// GetGroupFence / SendGroupMessage / GetSenderKeys. RegisterGroupDevice
-// and GetGroupDevices have no callers this phase.
 package groupmessagingclient
 
 import (
@@ -532,6 +528,134 @@ func (c *Client) ListGroupMessages(ctx context.Context, req groupmessaging.ListR
 		})
 	}
 	return groupmessaging.ListResponse{Items: items, HasMore: resp.GetHasMore()}, nil
+}
+
+// AckGroupMessageDelivered implements port.GroupMessagingClient.
+// Per-message receipt upsert for the recipient. Items is never nil.
+func (c *Client) AckGroupMessageDelivered(ctx context.Context, req groupmessaging.AckDeliveredRequest) (groupmessaging.AckDeliveredResponse, error) {
+	if req.GroupID == "" {
+		return groupmessaging.AckDeliveredResponse{}, errors.New("AckGroupMessageDelivered: GroupID is required")
+	}
+	if len(req.MessageIDs) == 0 {
+		return groupmessaging.AckDeliveredResponse{}, errors.New("AckGroupMessageDelivered: MessageIDs is required")
+	}
+	if req.UserID == "" {
+		return groupmessaging.AckDeliveredResponse{}, errors.New("AckGroupMessageDelivered: UserID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.AckGroupMessageDelivered(ctx, &pb.AckGroupMessageDeliveredRequest{
+		GroupId:    req.GroupID,
+		MessageIds: copyStrings(req.MessageIDs),
+		UserId:     req.UserID,
+	})
+	if err != nil {
+		return groupmessaging.AckDeliveredResponse{}, mapRPCError(err)
+	}
+
+	src := resp.GetItems()
+	items := make([]groupmessaging.AckDeliveredItem, 0, len(src))
+	for _, it := range src {
+		if it == nil {
+			continue
+		}
+		items = append(items, groupmessaging.AckDeliveredItem{
+			MessageID:              it.GetMessageId(),
+			Applied:                it.GetApplied(),
+			DeliveredCount:         it.GetDeliveredCount(),
+			ExpectedRecipientCount: it.GetExpectedRecipientCount(),
+			Error:                  it.GetError(),
+		})
+	}
+	return groupmessaging.AckDeliveredResponse{Items: items}, nil
+}
+
+// AckGroupMessageRead implements port.GroupMessagingClient.
+// Per-message receipt upsert for the reader. Items is never nil.
+func (c *Client) AckGroupMessageRead(ctx context.Context, req groupmessaging.AckReadRequest) (groupmessaging.AckReadResponse, error) {
+	if req.GroupID == "" {
+		return groupmessaging.AckReadResponse{}, errors.New("AckGroupMessageRead: GroupID is required")
+	}
+	if len(req.MessageIDs) == 0 {
+		return groupmessaging.AckReadResponse{}, errors.New("AckGroupMessageRead: MessageIDs is required")
+	}
+	if req.UserID == "" {
+		return groupmessaging.AckReadResponse{}, errors.New("AckGroupMessageRead: UserID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.AckGroupMessageRead(ctx, &pb.AckGroupMessageReadRequest{
+		GroupId:    req.GroupID,
+		MessageIds: copyStrings(req.MessageIDs),
+		UserId:     req.UserID,
+	})
+	if err != nil {
+		return groupmessaging.AckReadResponse{}, mapRPCError(err)
+	}
+
+	src := resp.GetItems()
+	items := make([]groupmessaging.AckReadItem, 0, len(src))
+	for _, it := range src {
+		if it == nil {
+			continue
+		}
+		items = append(items, groupmessaging.AckReadItem{
+			MessageID:              it.GetMessageId(),
+			Applied:                it.GetApplied(),
+			DeliveredCount:         it.GetDeliveredCount(),
+			ReadCount:              it.GetReadCount(),
+			ExpectedRecipientCount: it.GetExpectedRecipientCount(),
+			Error:                  it.GetError(),
+		})
+	}
+	return groupmessaging.AckReadResponse{Items: items}, nil
+}
+
+// GetGroupMessageReceipts implements port.GroupMessagingClient.
+// Sender-only read; Receipts is never nil.
+func (c *Client) GetGroupMessageReceipts(ctx context.Context, req groupmessaging.ReceiptsRequest) (groupmessaging.ReceiptsResponse, error) {
+	if req.GroupID == "" {
+		return groupmessaging.ReceiptsResponse{}, errors.New("GetGroupMessageReceipts: GroupID is required")
+	}
+	if req.MessageID == "" {
+		return groupmessaging.ReceiptsResponse{}, errors.New("GetGroupMessageReceipts: MessageID is required")
+	}
+	if req.UserID == "" {
+		return groupmessaging.ReceiptsResponse{}, errors.New("GetGroupMessageReceipts: UserID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.GetGroupMessageReceipts(ctx, &pb.GetGroupMessageReceiptsRequest{
+		GroupId:   req.GroupID,
+		MessageId: req.MessageID,
+		UserId:    req.UserID,
+	})
+	if err != nil {
+		return groupmessaging.ReceiptsResponse{}, mapRPCError(err)
+	}
+
+	src := resp.GetReceipts()
+	receipts := make([]groupmessaging.ReceiptEntry, 0, len(src))
+	for _, r := range src {
+		if r == nil {
+			continue
+		}
+		receipts = append(receipts, groupmessaging.ReceiptEntry{
+			UserID:        r.GetUserId(),
+			DeliveredAtMs: r.GetDeliveredAtMs(),
+			ReadAtMs:      r.GetReadAtMs(),
+		})
+	}
+	return groupmessaging.ReceiptsResponse{
+		MessageID: resp.GetMessageId(),
+		Receipts:  receipts,
+	}, nil
 }
 
 // mapRPCError decodes a RosterFence FailedPrecondition detail into

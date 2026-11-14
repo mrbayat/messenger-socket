@@ -16,6 +16,7 @@ package main
 import (
 	"context"
 	"socket-gateway-service/internal/application/messaging/groupevent"
+	"socket-gateway-service/internal/application/messaging/groupreceiptstatus"
 	"socket-gateway-service/internal/application/messaging/keybundleopklow"
 	"socket-gateway-service/internal/application/messaging/mediaevent"
 	"socket-gateway-service/internal/application/messaging/sendnotification"
@@ -61,6 +62,7 @@ import (
 	"socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/service/groupinfo"
+	"socket-gateway-service/internal/application/service/groupmessagereceipt"
 	"socket-gateway-service/internal/application/service/groupstatechanged"
 	"socket-gateway-service/internal/application/service/notificationdispatcher"
 	"socket-gateway-service/internal/application/service/notificationhandler"
@@ -393,7 +395,9 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	userpresenceHandler := userpresence2.NewHandler(routingDispatcher, presencesubscriberService, groupinfoService, userPresenceSubject)
 	groupstatechangedService := groupstatechanged.NewService(routingDispatcher)
 	groupeventHandler := groupevent.NewHandler(groupstatechangedService, groupinfoService)
-	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer, userprofilepictureeventsHandler, groupeventHandler)
+	groupmessagereceiptService := groupmessagereceipt.NewService(deviceeventstoreClient, eventdispatcherService, userdevicequeryService)
+	groupreceiptstatusHandler := groupreceiptstatus.NewHandler(groupmessagereceiptService)
+	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, sendnotificationConsumer, userprofilepictureeventsHandler, groupeventHandler, groupreceiptstatusHandler)
 	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
 	v3 := provideSubjectHandlers(userpresenceHandler, mediaeventHandler)
 	natsConsumerRunner := natsinfra.NewConsumerRunner(natsClient, natsConfig, v3)

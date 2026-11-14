@@ -30,19 +30,22 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	GroupMessaging_SendGroupMessage_FullMethodName    = "/groupmessaging.v1.GroupMessaging/SendGroupMessage"
-	GroupMessaging_GetSenderKeys_FullMethodName       = "/groupmessaging.v1.GroupMessaging/GetSenderKeys"
-	GroupMessaging_GetGroupFence_FullMethodName       = "/groupmessaging.v1.GroupMessaging/GetGroupFence"
-	GroupMessaging_PutSenderKeys_FullMethodName       = "/groupmessaging.v1.GroupMessaging/PutSenderKeys"
-	GroupMessaging_DeleteGroupMessage_FullMethodName  = "/groupmessaging.v1.GroupMessaging/DeleteGroupMessage"
-	GroupMessaging_EditGroupMessage_FullMethodName    = "/groupmessaging.v1.GroupMessaging/EditGroupMessage"
-	GroupMessaging_RegisterGroupDevice_FullMethodName = "/groupmessaging.v1.GroupMessaging/RegisterGroupDevice"
-	GroupMessaging_GetGroupDevices_FullMethodName     = "/groupmessaging.v1.GroupMessaging/GetGroupDevices"
-	GroupMessaging_HideGroupMessages_FullMethodName   = "/groupmessaging.v1.GroupMessaging/HideGroupMessages"
-	GroupMessaging_ClearGroupMessages_FullMethodName  = "/groupmessaging.v1.GroupMessaging/ClearGroupMessages"
-	GroupMessaging_MarkGroupRead_FullMethodName       = "/groupmessaging.v1.GroupMessaging/MarkGroupRead"
-	GroupMessaging_GetGroupUnread_FullMethodName      = "/groupmessaging.v1.GroupMessaging/GetGroupUnread"
-	GroupMessaging_ListGroupMessages_FullMethodName   = "/groupmessaging.v1.GroupMessaging/ListGroupMessages"
+	GroupMessaging_SendGroupMessage_FullMethodName         = "/groupmessaging.v1.GroupMessaging/SendGroupMessage"
+	GroupMessaging_GetSenderKeys_FullMethodName            = "/groupmessaging.v1.GroupMessaging/GetSenderKeys"
+	GroupMessaging_GetGroupFence_FullMethodName            = "/groupmessaging.v1.GroupMessaging/GetGroupFence"
+	GroupMessaging_PutSenderKeys_FullMethodName            = "/groupmessaging.v1.GroupMessaging/PutSenderKeys"
+	GroupMessaging_DeleteGroupMessage_FullMethodName       = "/groupmessaging.v1.GroupMessaging/DeleteGroupMessage"
+	GroupMessaging_EditGroupMessage_FullMethodName         = "/groupmessaging.v1.GroupMessaging/EditGroupMessage"
+	GroupMessaging_RegisterGroupDevice_FullMethodName      = "/groupmessaging.v1.GroupMessaging/RegisterGroupDevice"
+	GroupMessaging_GetGroupDevices_FullMethodName          = "/groupmessaging.v1.GroupMessaging/GetGroupDevices"
+	GroupMessaging_HideGroupMessages_FullMethodName        = "/groupmessaging.v1.GroupMessaging/HideGroupMessages"
+	GroupMessaging_ClearGroupMessages_FullMethodName       = "/groupmessaging.v1.GroupMessaging/ClearGroupMessages"
+	GroupMessaging_MarkGroupRead_FullMethodName            = "/groupmessaging.v1.GroupMessaging/MarkGroupRead"
+	GroupMessaging_GetGroupUnread_FullMethodName           = "/groupmessaging.v1.GroupMessaging/GetGroupUnread"
+	GroupMessaging_ListGroupMessages_FullMethodName        = "/groupmessaging.v1.GroupMessaging/ListGroupMessages"
+	GroupMessaging_AckGroupMessageDelivered_FullMethodName = "/groupmessaging.v1.GroupMessaging/AckGroupMessageDelivered"
+	GroupMessaging_AckGroupMessageRead_FullMethodName      = "/groupmessaging.v1.GroupMessaging/AckGroupMessageRead"
+	GroupMessaging_GetGroupMessageReceipts_FullMethodName  = "/groupmessaging.v1.GroupMessaging/GetGroupMessageReceipts"
 )
 
 // GroupMessagingClient is the client API for GroupMessaging service.
@@ -62,6 +65,9 @@ type GroupMessagingClient interface {
 	MarkGroupRead(ctx context.Context, in *MarkGroupReadRequest, opts ...grpc.CallOption) (*MarkGroupReadResponse, error)
 	GetGroupUnread(ctx context.Context, in *GetGroupUnreadRequest, opts ...grpc.CallOption) (*GetGroupUnreadResponse, error)
 	ListGroupMessages(ctx context.Context, in *ListGroupMessagesRequest, opts ...grpc.CallOption) (*ListGroupMessagesResponse, error)
+	AckGroupMessageDelivered(ctx context.Context, in *AckGroupMessageDeliveredRequest, opts ...grpc.CallOption) (*AckGroupMessageDeliveredResponse, error)
+	AckGroupMessageRead(ctx context.Context, in *AckGroupMessageReadRequest, opts ...grpc.CallOption) (*AckGroupMessageReadResponse, error)
+	GetGroupMessageReceipts(ctx context.Context, in *GetGroupMessageReceiptsRequest, opts ...grpc.CallOption) (*GetGroupMessageReceiptsResponse, error)
 }
 
 type groupMessagingClient struct {
@@ -202,6 +208,36 @@ func (c *groupMessagingClient) ListGroupMessages(ctx context.Context, in *ListGr
 	return out, nil
 }
 
+func (c *groupMessagingClient) AckGroupMessageDelivered(ctx context.Context, in *AckGroupMessageDeliveredRequest, opts ...grpc.CallOption) (*AckGroupMessageDeliveredResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AckGroupMessageDeliveredResponse)
+	err := c.cc.Invoke(ctx, GroupMessaging_AckGroupMessageDelivered_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *groupMessagingClient) AckGroupMessageRead(ctx context.Context, in *AckGroupMessageReadRequest, opts ...grpc.CallOption) (*AckGroupMessageReadResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(AckGroupMessageReadResponse)
+	err := c.cc.Invoke(ctx, GroupMessaging_AckGroupMessageRead_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *groupMessagingClient) GetGroupMessageReceipts(ctx context.Context, in *GetGroupMessageReceiptsRequest, opts ...grpc.CallOption) (*GetGroupMessageReceiptsResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetGroupMessageReceiptsResponse)
+	err := c.cc.Invoke(ctx, GroupMessaging_GetGroupMessageReceipts_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // GroupMessagingServer is the server API for GroupMessaging service.
 // All implementations must embed UnimplementedGroupMessagingServer
 // for forward compatibility.
@@ -219,6 +255,9 @@ type GroupMessagingServer interface {
 	MarkGroupRead(context.Context, *MarkGroupReadRequest) (*MarkGroupReadResponse, error)
 	GetGroupUnread(context.Context, *GetGroupUnreadRequest) (*GetGroupUnreadResponse, error)
 	ListGroupMessages(context.Context, *ListGroupMessagesRequest) (*ListGroupMessagesResponse, error)
+	AckGroupMessageDelivered(context.Context, *AckGroupMessageDeliveredRequest) (*AckGroupMessageDeliveredResponse, error)
+	AckGroupMessageRead(context.Context, *AckGroupMessageReadRequest) (*AckGroupMessageReadResponse, error)
+	GetGroupMessageReceipts(context.Context, *GetGroupMessageReceiptsRequest) (*GetGroupMessageReceiptsResponse, error)
 	mustEmbedUnimplementedGroupMessagingServer()
 }
 
@@ -267,6 +306,15 @@ func (UnimplementedGroupMessagingServer) GetGroupUnread(context.Context, *GetGro
 }
 func (UnimplementedGroupMessagingServer) ListGroupMessages(context.Context, *ListGroupMessagesRequest) (*ListGroupMessagesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListGroupMessages not implemented")
+}
+func (UnimplementedGroupMessagingServer) AckGroupMessageDelivered(context.Context, *AckGroupMessageDeliveredRequest) (*AckGroupMessageDeliveredResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AckGroupMessageDelivered not implemented")
+}
+func (UnimplementedGroupMessagingServer) AckGroupMessageRead(context.Context, *AckGroupMessageReadRequest) (*AckGroupMessageReadResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method AckGroupMessageRead not implemented")
+}
+func (UnimplementedGroupMessagingServer) GetGroupMessageReceipts(context.Context, *GetGroupMessageReceiptsRequest) (*GetGroupMessageReceiptsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetGroupMessageReceipts not implemented")
 }
 func (UnimplementedGroupMessagingServer) mustEmbedUnimplementedGroupMessagingServer() {}
 func (UnimplementedGroupMessagingServer) testEmbeddedByValue()                        {}
@@ -523,6 +571,60 @@ func _GroupMessaging_ListGroupMessages_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GroupMessaging_AckGroupMessageDelivered_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AckGroupMessageDeliveredRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GroupMessagingServer).AckGroupMessageDelivered(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GroupMessaging_AckGroupMessageDelivered_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GroupMessagingServer).AckGroupMessageDelivered(ctx, req.(*AckGroupMessageDeliveredRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GroupMessaging_AckGroupMessageRead_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AckGroupMessageReadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GroupMessagingServer).AckGroupMessageRead(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GroupMessaging_AckGroupMessageRead_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GroupMessagingServer).AckGroupMessageRead(ctx, req.(*AckGroupMessageReadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _GroupMessaging_GetGroupMessageReceipts_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetGroupMessageReceiptsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GroupMessagingServer).GetGroupMessageReceipts(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GroupMessaging_GetGroupMessageReceipts_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GroupMessagingServer).GetGroupMessageReceipts(ctx, req.(*GetGroupMessageReceiptsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // GroupMessaging_ServiceDesc is the grpc.ServiceDesc for GroupMessaging service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -581,6 +683,18 @@ var GroupMessaging_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListGroupMessages",
 			Handler:    _GroupMessaging_ListGroupMessages_Handler,
+		},
+		{
+			MethodName: "AckGroupMessageDelivered",
+			Handler:    _GroupMessaging_AckGroupMessageDelivered_Handler,
+		},
+		{
+			MethodName: "AckGroupMessageRead",
+			Handler:    _GroupMessaging_AckGroupMessageRead_Handler,
+		},
+		{
+			MethodName: "GetGroupMessageReceipts",
+			Handler:    _GroupMessaging_GetGroupMessageReceipts_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

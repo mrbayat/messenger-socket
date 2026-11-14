@@ -1105,6 +1105,19 @@ const (
 	// ListGroupMessagesAck is the server → originating-socket-only
 	// reply carrying {groupId, items, hasMore}. items is never null.
 	ListGroupMessagesAck = "group:messages:list:ack"
+
+	// GroupMessageDelivered is the server → every device of the
+	// original sender when Kafka receipt status is 1 (all expected
+	// recipients have delivered_at). Persisted via DeviceEventStore
+	// so offline devices receive it on replay. Data:
+	// {"deviceEventSeq","groupId","messageId","status","expectedRecipientCount","timestamp"}.
+	GroupMessageDelivered = "group:message:delivered"
+
+	// GroupMessageRead is the server → every device of the original
+	// sender when Kafka receipt status is 2 (all expected recipients
+	// have read_at). Same persist/replay path and data shape as
+	// GroupMessageDelivered.
+	GroupMessageRead = "group:message:read"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

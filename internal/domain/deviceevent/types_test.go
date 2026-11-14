@@ -27,6 +27,8 @@ func TestEventTypeWireConstants(t *testing.T) {
 		{EventTypeChatLockStateSynced, "chat:lock:state:sync"},
 		{EventTypeSessionLogout, "SESSION_LOGOUT"},
 		{EventTypeUserSyncContacts, "user:sync:contacts"},
+		{EventTypeGroupMessageDelivered, "group:message:delivered"},
+		{EventTypeGroupMessageRead, "group:message:read"},
 		{EventTypeCallIncoming, "call:incoming"},
 		{EventTypeCallIncomingOffline, "call:incoming:offline"},
 	}
@@ -53,6 +55,8 @@ func TestEventTypesAreUnique(t *testing.T) {
 		EventTypeChatLockStateSynced,
 		EventTypeSessionLogout,
 		EventTypeUserSyncContacts,
+		EventTypeGroupMessageDelivered,
+		EventTypeGroupMessageRead,
 		EventTypeCallIncoming,
 		EventTypeCallIncomingOffline,
 	}

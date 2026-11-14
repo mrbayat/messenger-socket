@@ -8,6 +8,7 @@ import (
 	"github.com/google/wire"
 
 	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
+	groupreceiptstatushandler "socket-gateway-service/internal/application/messaging/groupreceiptstatus"
 	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
@@ -57,6 +58,7 @@ import (
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	groupinfosvc "socket-gateway-service/internal/application/service/groupinfo"
+	groupmessagereceiptsvc "socket-gateway-service/internal/application/service/groupmessagereceipt"
 	groupstatechangedsvc "socket-gateway-service/internal/application/service/groupstatechanged"
 	notificationdispatchersvc "socket-gateway-service/internal/application/service/notificationdispatcher"
 	notificationhandlersvc "socket-gateway-service/internal/application/service/notificationhandler"
@@ -78,6 +80,7 @@ import (
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	domaincontact "socket-gateway-service/internal/domain/contact"
 	domaingroup "socket-gateway-service/internal/domain/group"
+	domaingroupmessaging "socket-gateway-service/internal/domain/groupmessaging"
 	domainnotification "socket-gateway-service/internal/domain/notification"
 	domainsession "socket-gateway-service/internal/domain/session"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -821,6 +824,10 @@ var kafkaConsumerSet = wire.NewSet(
 	// to remaining members. group.deleted fans out group.deleted
 	// to memberIds.
 	groupeventhandler.NewHandler,
+	// GROUP-MESSAGING receipt ticks. One topic/action; delivered vs
+	// read via data.status. Handler decodes and delegates to
+	// ReceiptStatusFanOut (sender RouteToUser).
+	groupreceiptstatushandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )
@@ -870,6 +877,13 @@ var applicationServicesSet = wire.NewSet(
 	// → DevicesChangedFanOut.
 	groupstatechangedsvc.NewService,
 	wire.Bind(new(domaingroup.StateChangedFanOut), new(*groupstatechangedsvc.Service)),
+
+	// ReceiptStatusFanOut — Kafka group-messaging receipt ticks →
+	// group:message:delivered / group:message:read to every device of
+	// the sender via DeviceEventStore Correlate (same shape as
+	// usercontactsupdated → usersynccontacts).
+	groupmessagereceiptsvc.NewService,
+	wire.Bind(new(domaingroupmessaging.ReceiptStatusFanOut), new(*groupmessagereceiptsvc.Service)),
 
 	userblocksvc.NewService,
 	wire.Bind(new(userblocksvc.UserBlockService), new(*userblocksvc.Service)),

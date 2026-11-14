@@ -144,6 +144,20 @@ const (
 	// field. Persisted so an offline device receives it on replay.
 	EventTypeUserSyncContacts EventType = "user:sync:contacts"
 
+	// EventTypeGroupMessageDelivered is the substrate-internal
+	// discriminator for group:message:delivered (group-wide delivered
+	// tick for the sender). Same string as the wire event name; the
+	// transformer in groupmessagereceipt/wire.go owns the wire `event`
+	// field. Persisted so an offline sender device receives it on replay.
+	EventTypeGroupMessageDelivered EventType = "group:message:delivered"
+
+	// EventTypeGroupMessageRead is the substrate-internal discriminator
+	// for group:message:read (group-wide read tick for the sender).
+	// Same string as the wire event name; the transformer in
+	// groupmessagereceipt/wire.go owns the wire `event` field.
+	// Persisted so an offline sender device receives it on replay.
+	EventTypeGroupMessageRead EventType = "group:message:read"
+
 	// EventTypeCallIncoming is the realtime discriminator for
 	// call:incoming (CALL_START rang one callee device). Same string as
 	// the wire event name; the transformer in callincomingpersist/wire.go
@@ -435,6 +449,18 @@ type UserSyncContactsPayload struct {
 	Contacts       []UserSyncContact `json:"contacts"`
 	RemoveContacts []string          `json:"removeContacts"`
 	ChangeType     string            `json:"changeType"`
+}
+
+// GroupMessageReceiptPayload is the INTERNAL per-device body for
+// EventTypeGroupMessageDelivered and EventTypeGroupMessageRead.
+// Every sender device gets the same payload. Status is 1 (delivered)
+// or 2 (read). TimestampMs is the Kafka envelope time as Unix ms.
+type GroupMessageReceiptPayload struct {
+	GroupID                string `json:"groupId"`
+	MessageID              string `json:"messageId"`
+	Status                 uint8  `json:"status"`
+	ExpectedRecipientCount int    `json:"expectedRecipientCount"`
+	TimestampMs            int64  `json:"timestampMs"`
 }
 
 // CallIncomingPayload is the INTERNAL per-device body for
