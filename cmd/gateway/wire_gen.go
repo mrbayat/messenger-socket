@@ -98,6 +98,7 @@ import (
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	ackgroupmessagedelivereduc "socket-gateway-service/internal/application/usecase/ackgroupmessagedelivered"
 	ackgroupmessagereaduc "socket-gateway-service/internal/application/usecase/ackgroupmessageread"
+	getgroupmessageinfouc "socket-gateway-service/internal/application/usecase/getgroupmessageinfo"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
 	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
 	markgroupreaduc "socket-gateway-service/internal/application/usecase/markgroupread"
@@ -179,6 +180,7 @@ import (
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	ackgroupmessagedeliveredhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessagedelivered"
 	ackgroupmessagereadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessageread"
+	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
@@ -561,6 +563,8 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	ackgroupmessagedeliveredHandler := ackgroupmessagedeliveredhandler.NewHandler(socketSessionStore, ackgroupmessagedeliveredService, routingDispatcher, socketerrorService)
 	ackgroupmessagereadService := ackgroupmessagereaduc.NewService(groupMessagingClient)
 	ackgroupmessagereadHandler := ackgroupmessagereadhandler.NewHandler(socketSessionStore, ackgroupmessagereadService, routingDispatcher, socketerrorService)
+	getgroupmessageinfoService := getgroupmessageinfouc.NewService(groupMessagingClient)
+	getgroupmessageinfoHandler := getgroupmessageinfohandler.NewHandler(socketSessionStore, getgroupmessageinfoService, routingDispatcher, socketerrorService)
 	bootstrapConfig := config.BootstrapCfg(configConfig)
 	chatsBatchSize := provideChatsBatchSize(bootstrapConfig)
 	devicebootstrapService := provideDeviceBootstrap(client, adminonlinedeviceService, uuiDv7Generator, chatsBatchSize, redisTTLConfig)
@@ -585,7 +589,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	mobileAccessVerifier := jwtinfra.NewMobileAccessVerifier(jwtConfig.MobileAccessSecret)
 	resumeAccessTokenUseCase := resumeaccesstokenuc.NewUseCase(mobileAccessVerifier, socketSessionStore)
 	resumeAccessTokenHandler := resumeaccesstokenhandler.NewHandler(resumeAccessTokenUseCase, socketerrorService)
-	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinwithwebrtcHandler, callconnectwebrtcHandler, callrestarticeHandler, callproduceHandler, callconsumeHandler, callsetpreferredlayersHandler, callgetproducersHandler, callmutetoggleHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatmessageHandler, unpinchatmessageHandler, lockchatHandler, unlockchatHandler, pinchatsyncHandler, archivechatsyncHandler, chatfoldersyncHandler, chatlockstatesyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, appstateHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, groupchatjoinHandler, groupchatleaveHandler, getgroupfenceHandler, sendgroupmessageHandler, getsenderkeysHandler, putsenderkeysHandler, registergroupdeviceHandler, getgroupdevicesHandler, deletegroupmessageHandler, hidegroupmessageHandler, editgroupmessageHandler, cleargroupmessagesHandler, markgroupreadHandler, getgroupunreadHandler, listgroupmessagesHandler, ackgroupmessagedeliveredHandler, ackgroupmessagereadHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapsessioninfoHandler, syncdevicebootstrapgetconversionsHandler, syncdevicebootstrapcompletedHandler, identifyHandler, resumeAccessTokenHandler)
+	v2 := provideRegistrars(heartbeatHandler, chatjoinHandler, chatleaveHandler, chattypingstartHandler, chattypingendHandler, callstartHandler, callrejectHandler, callringingacceptedHandler, callacceptHandler, calljoinwithwebrtcHandler, callconnectwebrtcHandler, callrestarticeHandler, callproduceHandler, callconsumeHandler, callsetpreferredlayersHandler, callgetproducersHandler, callmutetoggleHandler, callstatusHandler, callreconnectedHandler, callleavedHandler, directmessagesendHandler, directmessagedeliveredackHandler, directmessageseenackHandler, directmessagedeleteformesyncHandler, directmessagedeleteforeveryonesyncHandler, directmessageclearsyncHandler, directmessagedeletechatsyncHandler, editdirectmessageHandler, pinchatmessageHandler, unpinchatmessageHandler, lockchatHandler, unlockchatHandler, pinchatsyncHandler, archivechatsyncHandler, chatfoldersyncHandler, chatlockstatesyncHandler, userpresenceupdateHandler, userpresencecontactsHandler, appstateHandler, devicesyncnextHandler, getmydevicesHandler, getuserdevicesHandler, getmyfulldevicesHandler, groupchatjoinHandler, groupchatleaveHandler, getgroupfenceHandler, sendgroupmessageHandler, getsenderkeysHandler, putsenderkeysHandler, registergroupdeviceHandler, getgroupdevicesHandler, deletegroupmessageHandler, hidegroupmessageHandler, editgroupmessageHandler, cleargroupmessagesHandler, markgroupreadHandler, getgroupunreadHandler, listgroupmessagesHandler, ackgroupmessagedeliveredHandler, ackgroupmessagereadHandler, getgroupmessageinfoHandler, syncdevicerequestbootstrapHandler, syncdevicebootstrapacceptedHandler, syncdevicebootstrapbatchHandler, syncdevicebootstrapsessioninfoHandler, syncdevicebootstrapgetconversionsHandler, syncdevicebootstrapcompletedHandler, identifyHandler, resumeAccessTokenHandler)
 	authConfig := config.AuthCfg(configConfig)
 	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, authConfig.AccessTokenExpiryGracePeriod)
 	// HAND-EDIT (cutover step 2): Deregister replaces RoomJoiner on disconnect.

@@ -1060,3 +1060,53 @@ func ToAckReadAckData(groupID string, items []AckReadItem) AckReadAckData {
 func (p *AckReadPayload) Validate() error {
 	return validateAckMessageIDs(&p.GroupID, &p.MessageIDs)
 }
+
+// ReceiptsPayload is the inbound JSON for group:message:info.
+// Identity is never taken from the payload.
+type ReceiptsPayload struct {
+	GroupID   string `json:"groupId"`
+	MessageID string `json:"messageId"`
+}
+
+// ReceiptsAckItem is one recipient on group:message:info:ack.
+// ReadAtMs 0 means delivered but not read.
+type ReceiptsAckItem struct {
+	UserID        string `json:"userId"`
+	DeliveredAtMs int64  `json:"deliveredAtMs"`
+	ReadAtMs      int64  `json:"readAtMs"`
+}
+
+// ReceiptsAckData is the success data for group:message:info:ack.
+// Receipts is never null.
+type ReceiptsAckData struct {
+	GroupID   string            `json:"groupId"`
+	MessageID string            `json:"messageId"`
+	Receipts  []ReceiptsAckItem `json:"receipts"`
+}
+
+// ToReceiptsAckData maps the GMS response onto the socket ack.
+func ToReceiptsAckData(groupID, messageID string, receipts []ReceiptEntry) ReceiptsAckData {
+	out := make([]ReceiptsAckItem, 0, len(receipts))
+	for _, r := range receipts {
+		out = append(out, ReceiptsAckItem{
+			UserID:        r.UserID,
+			DeliveredAtMs: r.DeliveredAtMs,
+			ReadAtMs:      r.ReadAtMs,
+		})
+	}
+	return ReceiptsAckData{
+		GroupID:   groupID,
+		MessageID: messageID,
+		Receipts:  out,
+	}
+}
+
+// Validate trims groupId (UUIDv7) and messageId (TIMEUUID).
+func (p *ReceiptsPayload) Validate() error {
+	p.GroupID = strings.TrimSpace(p.GroupID)
+	if err := validate.UUIDv7("groupId", p.GroupID); err != nil {
+		return err
+	}
+	p.MessageID = strings.TrimSpace(p.MessageID)
+	return validate.TIMEUUID("messageId", p.MessageID)
+}

@@ -95,7 +95,8 @@ import (
 // getgroupunread (group:unread:get → GetGroupUnread),
 // listgroupmessages (group:messages:list → ListGroupMessages),
 // ackgroupmessagedelivered (group:message:delivered → AckGroupMessageDelivered),
-// and ackgroupmessageread (group:message:read → AckGroupMessageRead).
+// ackgroupmessageread (group:message:read → AckGroupMessageRead), and
+// getgroupmessageinfo (group:message:info → GetGroupMessageReceipts).
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)

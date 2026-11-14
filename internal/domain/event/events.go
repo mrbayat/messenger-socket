@@ -1134,6 +1134,17 @@ const (
 	// reply after the client inbound GroupMessageRead. Data:
 	// {"groupId","items"} where items mirrors the GMS per-id outcome.
 	GroupMessageReadAck = "group:message:read:ack"
+
+	// GroupMessageInfo is the client → server sender-only read of
+	// who delivered / read one body message. Payload:
+	// {groupId, messageId}. Calls GMS GetGroupMessageReceipts;
+	// identity is session userId. Originating socket only.
+	GroupMessageInfo = "group:message:info"
+
+	// GroupMessageInfoAck is the server → originating-socket reply
+	// after GroupMessageInfo. Data:
+	// {"groupId","messageId","receipts"} where receipts is never null.
+	GroupMessageInfoAck = "group:message:info:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

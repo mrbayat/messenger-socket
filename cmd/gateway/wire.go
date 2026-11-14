@@ -106,6 +106,7 @@ import (
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	ackgroupmessagedelivereduc "socket-gateway-service/internal/application/usecase/ackgroupmessagedelivered"
 	ackgroupmessagereaduc "socket-gateway-service/internal/application/usecase/ackgroupmessageread"
+	getgroupmessageinfouc "socket-gateway-service/internal/application/usecase/getgroupmessageinfo"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
 	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
 	markgroupreaduc "socket-gateway-service/internal/application/usecase/markgroupread"
@@ -185,6 +186,7 @@ import (
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	ackgroupmessagedeliveredhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessagedelivered"
 	ackgroupmessagereadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessageread"
+	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
@@ -589,6 +591,12 @@ var handlersSet = wire.NewSet(
 	ackgroupmessagereaduc.NewService,
 	wire.Bind(new(ackgroupmessagereaduc.UseCase), new(*ackgroupmessagereaduc.Service)),
 	ackgroupmessagereadhandler.NewHandler,
+
+	// group:message:info — sender-only receipt detail → GMS
+	// GetGroupMessageReceipts; originating-socket ack only.
+	getgroupmessageinfouc.NewService,
+	wire.Bind(new(getgroupmessageinfouc.UseCase), new(*getgroupmessageinfouc.Service)),
+	getgroupmessageinfohandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the
