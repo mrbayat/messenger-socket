@@ -80,7 +80,6 @@ import (
 // ride on the success response; Applied is true only on first write.
 // GetGroupMessageReceipts is a sender-only read of who delivered or
 // read one body message. Members who never acknowledged are omitted.
-// No socket consumers yet (port + adapter only).
 //
 // CURRENT CONSUMERS: getgroupfence (group:fence → GetGroupFence),
 // sendgroupmessage (group:send:message → SendGroupMessage),
@@ -93,8 +92,9 @@ import (
 // editgroupmessage (group:edit:message → EditGroupMessage),
 // cleargroupmessages (group:clear:chat → ClearGroupMessages),
 // markgroupread (group:read:mark → MarkGroupRead),
-// getgroupunread (group:unread:get → GetGroupUnread), and
-// listgroupmessages (group:messages:list → ListGroupMessages).
+// getgroupunread (group:unread:get → GetGroupUnread),
+// listgroupmessages (group:messages:list → ListGroupMessages), and
+// ackgroupmessagedelivered (group:message:delivered → AckGroupMessageDelivered).
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)

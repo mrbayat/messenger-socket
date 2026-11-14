@@ -104,6 +104,7 @@ import (
 	groupchatjoinuc "socket-gateway-service/internal/application/usecase/groupchatjoin"
 	groupchatleaveuc "socket-gateway-service/internal/application/usecase/groupchatleave"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
+	ackgroupmessagedelivereduc "socket-gateway-service/internal/application/usecase/ackgroupmessagedelivered"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
 	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
 	markgroupreaduc "socket-gateway-service/internal/application/usecase/markgroupread"
@@ -181,6 +182,7 @@ import (
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
+	ackgroupmessagedeliveredhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessagedelivered"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
@@ -573,6 +575,12 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(listgroupmessagesuc.UseCase), new(*listgroupmessagesuc.Service)),
 	provideMaxListPage,
 	listgroupmessageshandler.NewHandler,
+
+	// group:message:delivered — recipient delivered batch → GMS
+	// AckGroupMessageDelivered; originating-socket ack only.
+	ackgroupmessagedelivereduc.NewService,
+	wire.Bind(new(ackgroupmessagedelivereduc.UseCase), new(*ackgroupmessagedelivereduc.Service)),
+	ackgroupmessagedeliveredhandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

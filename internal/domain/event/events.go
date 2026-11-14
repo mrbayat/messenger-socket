@@ -1118,6 +1118,19 @@ const (
 	// have read_at). Same persist/replay path and data shape as
 	// GroupMessageDelivered.
 	GroupMessageRead = "group:message:read"
+
+	// AckGroupMessageDelivered is the client → server receipt write:
+	// the session user delivered the listed body message ids in one
+	// group. Payload: {groupId, messageIds}. Calls GMS
+	// AckGroupMessageDelivered; identity is session userId.
+	// Same wire name as GroupMessageDelivered (Kafka → sender); the
+	// inbound On() and outbound Emit() share the string by design.
+	AckGroupMessageDelivered = "group:message:delivered"
+
+	// AckGroupMessageDeliveredAck is the server → originating-socket
+	// reply after AckGroupMessageDelivered. Data:
+	// {"groupId","items"} where items mirrors the GMS per-id outcome.
+	AckGroupMessageDeliveredAck = "group:message:delivered:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

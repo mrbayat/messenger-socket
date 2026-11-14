@@ -815,6 +815,10 @@ func (p *PutKeysPayload) Envelopes() []DeviceEnvelope {
 // maxDeleteTargets matches GMS messaging.max_delete_targets.
 const maxDeleteTargets = 30
 
+// maxAckTargets matches GMS messaging.max_hide_targets (Ack delivered /
+// read batch size).
+const maxAckTargets = 30
+
 // DeletePayload is the inbound JSON for group:delete:message.
 // Identity is never taken from the payload. No fence fields.
 type DeletePayload struct {
@@ -933,4 +937,73 @@ func ToPutKeysFenceMismatchData(groupID string, fence RosterFence) PutKeysFenceM
 		DeviceHash:      ack.DeviceHash,
 		UserIDs:         ack.UserIDs,
 	}
+}
+
+// AckDeliveredPayload is the inbound JSON for group:message:delivered.
+// Identity is never taken from the payload.
+type AckDeliveredPayload struct {
+	GroupID    string   `json:"groupId"`
+	MessageIDs []string `json:"messageIds"`
+}
+
+// AckDeliveredAckItem is one per-id outcome on group:message:delivered:ack.
+type AckDeliveredAckItem struct {
+	MessageID              string `json:"messageId"`
+	Applied                bool   `json:"applied"`
+	DeliveredCount         int32  `json:"deliveredCount"`
+	ExpectedRecipientCount int32  `json:"expectedRecipientCount"`
+	Error                  string `json:"error"`
+}
+
+// AckDeliveredAckData is the success data for group:message:delivered:ack.
+// Items is never null.
+type AckDeliveredAckData struct {
+	GroupID string                `json:"groupId"`
+	Items   []AckDeliveredAckItem `json:"items"`
+}
+
+// ToAckDeliveredAckData maps the GMS batch onto the socket ack.
+func ToAckDeliveredAckData(groupID string, items []AckDeliveredItem) AckDeliveredAckData {
+	out := make([]AckDeliveredAckItem, 0, len(items))
+	for _, it := range items {
+		out = append(out, AckDeliveredAckItem{
+			MessageID:              it.MessageID,
+			Applied:                it.Applied,
+			DeliveredCount:         it.DeliveredCount,
+			ExpectedRecipientCount: it.ExpectedRecipientCount,
+			Error:                  it.Error,
+		})
+	}
+	return AckDeliveredAckData{GroupID: groupID, Items: out}
+}
+
+// Validate trims groupId (UUIDv7) and every messageId (TIMEUUID),
+// dedups first-seen, and requires 1..maxAckTargets unique ids.
+func (p *AckDeliveredPayload) Validate() error {
+	p.GroupID = strings.TrimSpace(p.GroupID)
+	if err := validate.UUIDv7("groupId", p.GroupID); err != nil {
+		return err
+	}
+	if len(p.MessageIDs) == 0 {
+		return fmt.Errorf("messageIds: length must be 1..%d (got 0)", maxAckTargets)
+	}
+
+	seen := make(map[string]struct{}, len(p.MessageIDs))
+	unique := make([]string, 0, len(p.MessageIDs))
+	for i, raw := range p.MessageIDs {
+		id := strings.TrimSpace(raw)
+		if err := validate.TIMEUUID(fmt.Sprintf("messageIds[%d]", i), id); err != nil {
+			return err
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if n := len(unique); n > maxAckTargets {
+		return fmt.Errorf("messageIds: length must be 1..%d (got %d)", maxAckTargets, n)
+	}
+	p.MessageIDs = unique
+	return nil
 }
