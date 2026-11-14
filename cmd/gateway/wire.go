@@ -105,6 +105,7 @@ import (
 	groupchatleaveuc "socket-gateway-service/internal/application/usecase/groupchatleave"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	ackgroupmessagedelivereduc "socket-gateway-service/internal/application/usecase/ackgroupmessagedelivered"
+	ackgroupmessagereaduc "socket-gateway-service/internal/application/usecase/ackgroupmessageread"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
 	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
 	markgroupreaduc "socket-gateway-service/internal/application/usecase/markgroupread"
@@ -183,6 +184,7 @@ import (
 	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	ackgroupmessagedeliveredhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessagedelivered"
+	ackgroupmessagereadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessageread"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
@@ -581,6 +583,12 @@ var handlersSet = wire.NewSet(
 	ackgroupmessagedelivereduc.NewService,
 	wire.Bind(new(ackgroupmessagedelivereduc.UseCase), new(*ackgroupmessagedelivereduc.Service)),
 	ackgroupmessagedeliveredhandler.NewHandler,
+
+	// group:message:read — reader read batch → GMS
+	// AckGroupMessageRead; originating-socket ack only.
+	ackgroupmessagereaduc.NewService,
+	wire.Bind(new(ackgroupmessagereaduc.UseCase), new(*ackgroupmessagereaduc.Service)),
+	ackgroupmessagereadhandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

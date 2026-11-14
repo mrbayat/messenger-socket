@@ -819,6 +819,38 @@ const maxDeleteTargets = 30
 // read batch size).
 const maxAckTargets = 30
 
+// validateAckMessageIDs trims groupId (UUIDv7) and every messageId
+// (TIMEUUID), dedups first-seen, and requires 1..maxAckTargets unique
+// ids. On success groupID and messageIDs hold the trimmed unique list.
+func validateAckMessageIDs(groupID *string, messageIDs *[]string) error {
+	*groupID = strings.TrimSpace(*groupID)
+	if err := validate.UUIDv7("groupId", *groupID); err != nil {
+		return err
+	}
+	if len(*messageIDs) == 0 {
+		return fmt.Errorf("messageIds: length must be 1..%d (got 0)", maxAckTargets)
+	}
+
+	seen := make(map[string]struct{}, len(*messageIDs))
+	unique := make([]string, 0, len(*messageIDs))
+	for i, raw := range *messageIDs {
+		id := strings.TrimSpace(raw)
+		if err := validate.TIMEUUID(fmt.Sprintf("messageIds[%d]", i), id); err != nil {
+			return err
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if n := len(unique); n > maxAckTargets {
+		return fmt.Errorf("messageIds: length must be 1..%d (got %d)", maxAckTargets, n)
+	}
+	*messageIDs = unique
+	return nil
+}
+
 // DeletePayload is the inbound JSON for group:delete:message.
 // Identity is never taken from the payload. No fence fields.
 type DeletePayload struct {
@@ -980,30 +1012,51 @@ func ToAckDeliveredAckData(groupID string, items []AckDeliveredItem) AckDelivere
 // Validate trims groupId (UUIDv7) and every messageId (TIMEUUID),
 // dedups first-seen, and requires 1..maxAckTargets unique ids.
 func (p *AckDeliveredPayload) Validate() error {
-	p.GroupID = strings.TrimSpace(p.GroupID)
-	if err := validate.UUIDv7("groupId", p.GroupID); err != nil {
-		return err
-	}
-	if len(p.MessageIDs) == 0 {
-		return fmt.Errorf("messageIds: length must be 1..%d (got 0)", maxAckTargets)
-	}
+	return validateAckMessageIDs(&p.GroupID, &p.MessageIDs)
+}
 
-	seen := make(map[string]struct{}, len(p.MessageIDs))
-	unique := make([]string, 0, len(p.MessageIDs))
-	for i, raw := range p.MessageIDs {
-		id := strings.TrimSpace(raw)
-		if err := validate.TIMEUUID(fmt.Sprintf("messageIds[%d]", i), id); err != nil {
-			return err
-		}
-		if _, dup := seen[id]; dup {
-			continue
-		}
-		seen[id] = struct{}{}
-		unique = append(unique, id)
+// AckReadPayload is the inbound JSON for group:message:read.
+// Identity is never taken from the payload.
+type AckReadPayload struct {
+	GroupID    string   `json:"groupId"`
+	MessageIDs []string `json:"messageIds"`
+}
+
+// AckReadAckItem is one per-id outcome on group:message:read:ack.
+type AckReadAckItem struct {
+	MessageID              string `json:"messageId"`
+	Applied                bool   `json:"applied"`
+	DeliveredCount         int32  `json:"deliveredCount"`
+	ReadCount              int32  `json:"readCount"`
+	ExpectedRecipientCount int32  `json:"expectedRecipientCount"`
+	Error                  string `json:"error"`
+}
+
+// AckReadAckData is the success data for group:message:read:ack.
+// Items is never null.
+type AckReadAckData struct {
+	GroupID string           `json:"groupId"`
+	Items   []AckReadAckItem `json:"items"`
+}
+
+// ToAckReadAckData maps the GMS batch onto the socket ack.
+func ToAckReadAckData(groupID string, items []AckReadItem) AckReadAckData {
+	out := make([]AckReadAckItem, 0, len(items))
+	for _, it := range items {
+		out = append(out, AckReadAckItem{
+			MessageID:              it.MessageID,
+			Applied:                it.Applied,
+			DeliveredCount:         it.DeliveredCount,
+			ReadCount:              it.ReadCount,
+			ExpectedRecipientCount: it.ExpectedRecipientCount,
+			Error:                  it.Error,
+		})
 	}
-	if n := len(unique); n > maxAckTargets {
-		return fmt.Errorf("messageIds: length must be 1..%d (got %d)", maxAckTargets, n)
-	}
-	p.MessageIDs = unique
-	return nil
+	return AckReadAckData{GroupID: groupID, Items: out}
+}
+
+// Validate trims groupId (UUIDv7) and every messageId (TIMEUUID),
+// dedups first-seen, and requires 1..maxAckTargets unique ids.
+func (p *AckReadPayload) Validate() error {
+	return validateAckMessageIDs(&p.GroupID, &p.MessageIDs)
 }

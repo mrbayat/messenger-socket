@@ -49,7 +49,7 @@ func NewHandler(
 }
 
 // Event returns the inbound Socket.IO event name.
-func (Handler) Event() string { return event.AckGroupMessageDelivered }
+func (Handler) Event() string { return event.GroupMessageDelivered }
 
 // Bind installs the listener on s. WithErrorRecovery translates a
 // panic / non-nil return into INTERNAL_SERVER_ERROR.
@@ -116,7 +116,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return err
 	}
 
-	ack := response.Success(event.AckGroupMessageDeliveredAck,
+	ack := response.Success(event.GroupMessageDeliveredAck,
 		groupmessaging.ToAckDeliveredAckData(groupID, result.Items))
 	if emitErr := h.dispatch.EmitLocal(ctx, socketID, ack); emitErr != nil {
 		slog.Warn("group-message-delivered: ack emit failed",

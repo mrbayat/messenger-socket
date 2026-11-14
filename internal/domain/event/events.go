@@ -1106,31 +1106,34 @@ const (
 	// reply carrying {groupId, items, hasMore}. items is never null.
 	ListGroupMessagesAck = "group:messages:list:ack"
 
-	// GroupMessageDelivered is the server → every device of the
-	// original sender when Kafka receipt status is 1 (all expected
-	// recipients have delivered_at). Persisted via DeviceEventStore
-	// so offline devices receive it on replay. Data:
-	// {"deviceEventSeq","groupId","messageId","status","expectedRecipientCount","timestamp"}.
+	// GroupMessageDelivered is the shared wire name for delivery
+	// receipts:
+	//   - client → server: batch ack of delivered body message ids
+	//     ({groupId, messageIds}) → GMS AckGroupMessageDelivered
+	//   - server → every device of the original sender: Kafka
+	//     receipt status 1 fan-out (groupreceiptstatus), persisted
+	//     via DeviceEventStore. Fan-out data:
+	//     {"deviceEventSeq","groupId","messageId","status",
+	//      "expectedRecipientCount","timestamp"}.
 	GroupMessageDelivered = "group:message:delivered"
 
-	// GroupMessageRead is the server → every device of the original
-	// sender when Kafka receipt status is 2 (all expected recipients
-	// have read_at). Same persist/replay path and data shape as
-	// GroupMessageDelivered.
+	// GroupMessageDeliveredAck is the server → originating-socket
+	// reply after the client inbound GroupMessageDelivered. Data:
+	// {"groupId","items"} where items mirrors the GMS per-id outcome.
+	GroupMessageDeliveredAck = "group:message:delivered:ack"
+
+	// GroupMessageRead is the shared wire name for read receipts:
+	//   - client → server: batch ack of read body message ids
+	//     ({groupId, messageIds}) → GMS AckGroupMessageRead
+	//   - server → every device of the original sender: Kafka
+	//     receipt status 2 fan-out (groupreceiptstatus). Same
+	//     persist/replay path and data shape as GroupMessageDelivered.
 	GroupMessageRead = "group:message:read"
 
-	// AckGroupMessageDelivered is the client → server receipt write:
-	// the session user delivered the listed body message ids in one
-	// group. Payload: {groupId, messageIds}. Calls GMS
-	// AckGroupMessageDelivered; identity is session userId.
-	// Same wire name as GroupMessageDelivered (Kafka → sender); the
-	// inbound On() and outbound Emit() share the string by design.
-	AckGroupMessageDelivered = "group:message:delivered"
-
-	// AckGroupMessageDeliveredAck is the server → originating-socket
-	// reply after AckGroupMessageDelivered. Data:
+	// GroupMessageReadAck is the server → originating-socket
+	// reply after the client inbound GroupMessageRead. Data:
 	// {"groupId","items"} where items mirrors the GMS per-id outcome.
-	AckGroupMessageDeliveredAck = "group:message:delivered:ack"
+	GroupMessageReadAck = "group:message:read:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry
