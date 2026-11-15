@@ -38,6 +38,7 @@ type AckConfig struct {
 	ContactsMaxPhoneNumbers int
 
 	DirectMessageEditWindowMinutes int
+	GroupMessageInfoWindowDays     int
 
 	CallIncomingMissedAfterSeconds int
 }
@@ -73,8 +74,11 @@ type IdentifyAckContactsConfig struct {
 // IdentifyAckChatConfig is the chat-feature config advertised on
 // IDENTIFY_ACK.config.chat. DirectMessageEditWindowMinutes is how many
 // minutes after sending a DIRECT message its sender may still edit it.
+// GroupMessageInfoWindowDays is how many days after a group message is
+// stored the client may call group:message:info for it.
 type IdentifyAckChatConfig struct {
 	DirectMessageEditWindowMinutes int `json:"directMessageEditWindowMinutes"`
+	GroupMessageInfoWindowDays     int `json:"groupMessageInfoWindowDays"`
 }
 
 // IdentifyAckCallConfig is the call-feature config advertised on
@@ -127,7 +131,7 @@ type IdentifyAckChatState struct {
 //	    config: {
 //	      socket: { ... },
 //	      contacts: { maxPhoneNumbers },
-//	      chat: { directMessageEditWindowMinutes },
+//	      chat: { directMessageEditWindowMinutes, groupMessageInfoWindowDays },
 //	      call: { incomingMissedAfterSeconds },
 //	    },
 //	    devices: [...],
@@ -199,6 +203,7 @@ func (h *Handler) buildAck(userID string, devices []string, chats []IdentifyAckC
 			},
 			Chat: IdentifyAckChatConfig{
 				DirectMessageEditWindowMinutes: h.ackCfg.DirectMessageEditWindowMinutes,
+				GroupMessageInfoWindowDays:     h.ackCfg.GroupMessageInfoWindowDays,
 			},
 			Call: IdentifyAckCallConfig{
 				IncomingMissedAfterSeconds: h.ackCfg.CallIncomingMissedAfterSeconds,

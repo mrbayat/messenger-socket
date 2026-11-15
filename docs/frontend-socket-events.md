@@ -150,7 +150,8 @@ Roles on the wire:
         "maxPhoneNumbers": 300
       },
       "chat": {
-        "directMessageEditWindowMinutes": 30
+        "directMessageEditWindowMinutes": 30,
+        "groupMessageInfoWindowDays": 7
       },
       "call": {
         "incomingMissedAfterSeconds": 120
@@ -195,6 +196,9 @@ Roles on the wire:
 - `config.chat.directMessageEditWindowMinutes`: a DIRECT message can be
   edited by its sender only within this many minutes after it was sent.
   Hide the "Edit" action once the window has passed.
+- `config.chat.groupMessageInfoWindowDays`: a group message's
+  `group:message:info` may be requested only within this many days after
+  the message was stored. Hide / skip info once the window has passed.
 - `config.call.incomingMissedAfterSeconds`: a `call:incoming:offline`
   received in `DEVICE_EVENT_BATCH` whose `timestamp` is older than this many seconds
   is shown as a missed call directly, without asking `call:status`.

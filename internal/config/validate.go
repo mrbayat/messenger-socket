@@ -307,6 +307,9 @@ func (c *Config) Validate(service, env string) error {
 	if c.Identify.DirectMessageEditWindowMinutes < 0 {
 		errs = append(errs, "identify.direct_message_edit_window_minutes must be >= 0 (0 = default)")
 	}
+	if c.Identify.GroupMessageInfoWindowDays < 0 {
+		errs = append(errs, "identify.group_message_info_window_days must be >= 0 (0 = default)")
+	}
 	if c.Identify.CallIncomingMissedAfterSeconds < 0 {
 		errs = append(errs, "identify.call_incoming_missed_after_seconds must be >= 0 (0 = default)")
 	}

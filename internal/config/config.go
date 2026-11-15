@@ -225,6 +225,7 @@ type IdentifyAckConfig struct {
 	ContactsMaxPhoneNumbers int     `yaml:"contacts_max_phone_numbers"`
 
 	DirectMessageEditWindowMinutes int `yaml:"direct_message_edit_window_minutes"`
+	GroupMessageInfoWindowDays     int `yaml:"group_message_info_window_days"`
 
 	CallIncomingMissedAfterSeconds int `yaml:"call_incoming_missed_after_seconds"`
 }

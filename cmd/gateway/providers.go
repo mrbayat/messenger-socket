@@ -375,6 +375,11 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 	if editWindow <= 0 {
 		editWindow = defaultDirectMessageEditWindowMinutes
 	}
+	const defaultGroupMessageInfoWindowDays = 7
+	infoWindowDays := cfg.GroupMessageInfoWindowDays
+	if infoWindowDays <= 0 {
+		infoWindowDays = defaultGroupMessageInfoWindowDays
+	}
 	const defaultCallIncomingMissedAfterSeconds = 120
 	callMissedAfter := cfg.CallIncomingMissedAfterSeconds
 	if callMissedAfter <= 0 {
@@ -390,6 +395,7 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 		ContactsMaxPhoneNumbers: maxPhones,
 
 		DirectMessageEditWindowMinutes: editWindow,
+		GroupMessageInfoWindowDays:     infoWindowDays,
 
 		CallIncomingMissedAfterSeconds: callMissedAfter,
 	}

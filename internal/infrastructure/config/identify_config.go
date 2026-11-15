@@ -47,6 +47,13 @@ type IdentifyConfig struct {
 	// 30. A non-positive value is soft-corrected to 30 by the provider.
 	DirectMessageEditWindowMinutes int `mapstructure:"IDENTIFY_DIRECT_MESSAGE_EDIT_WINDOW_MINUTES"`
 
+	// GroupMessageInfoWindowDays is how many days after a group message
+	// is stored the client may call group:message:info for it.
+	// Advertised on IDENTIFY_ACK.config.chat.groupMessageInfoWindowDays.
+	// Default 7. A non-positive value is soft-corrected to 7 by the
+	// provider.
+	GroupMessageInfoWindowDays int `mapstructure:"IDENTIFY_GROUP_MESSAGE_INFO_WINDOW_DAYS"`
+
 	// CallIncomingMissedAfterSeconds is how many seconds after a call
 	// started (call:incoming timestamp) the client shows a replayed
 	// call:incoming as missed without asking call:status. Advertised on
