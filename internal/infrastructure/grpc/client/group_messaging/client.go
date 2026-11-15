@@ -311,6 +311,8 @@ func (c *Client) ClearGroupMessages(ctx context.Context, req groupmessaging.Clea
 }
 
 // MarkGroupRead implements port.GroupMessagingClient (read watermark).
+// GMS sets the mark to the group tip; the client no longer supplies
+// last_read_message_id.
 func (c *Client) MarkGroupRead(ctx context.Context, req groupmessaging.MarkReadRequest) (groupmessaging.MarkReadResponse, error) {
 	if req.GroupID == "" {
 		return groupmessaging.MarkReadResponse{}, errors.New("MarkGroupRead: GroupID is required")
@@ -318,17 +320,13 @@ func (c *Client) MarkGroupRead(ctx context.Context, req groupmessaging.MarkReadR
 	if req.UserID == "" {
 		return groupmessaging.MarkReadResponse{}, errors.New("MarkGroupRead: UserID is required")
 	}
-	if req.LastReadMessageID == "" {
-		return groupmessaging.MarkReadResponse{}, errors.New("MarkGroupRead: LastReadMessageID is required")
-	}
 
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
 
 	resp, err := c.stub.MarkGroupRead(ctx, &pb.MarkGroupReadRequest{
-		GroupId:           req.GroupID,
-		UserId:            req.UserID,
-		LastReadMessageId: req.LastReadMessageID,
+		GroupId: req.GroupID,
+		UserId:  req.UserID,
 	})
 	if err != nil {
 		return groupmessaging.MarkReadResponse{}, mapRPCError(err)

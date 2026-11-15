@@ -1526,12 +1526,9 @@ type MarkGroupReadRequest struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	GroupId string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
 	// Set by the peer after API-key auth (gateway session later).
-	UserId string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	// TIMEUUID of the newest message this user has read. Need not exist
-	// in group_messages; the server does not look it up.
-	LastReadMessageId string `protobuf:"bytes,3,opt,name=last_read_message_id,json=lastReadMessageId,proto3" json:"last_read_message_id,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	UserId        string `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MarkGroupReadRequest) Reset() {
@@ -1578,17 +1575,10 @@ func (x *MarkGroupReadRequest) GetUserId() string {
 	return ""
 }
 
-func (x *MarkGroupReadRequest) GetLastReadMessageId() string {
-	if x != nil {
-		return x.LastReadMessageId
-	}
-	return ""
-}
-
 type MarkGroupReadResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The watermark now in force: the request's id, or the stored one
-	// when that was already newer.
+	// The watermark now in force: the group tip, or the stored mark
+	// when that was already newer or the group has no tip.
 	LastReadMessageId string `protobuf:"bytes,1,opt,name=last_read_message_id,json=lastReadMessageId,proto3" json:"last_read_message_id,omitempty"`
 	// Unix ms of that TIMEUUID — the message's send instant, not the
 	// moment the client read it.
@@ -1644,7 +1634,10 @@ func (x *MarkGroupReadResponse) GetLastReadAtMs() int64 {
 type GetGroupUnreadRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Set by the peer after API-key auth (gateway session later).
-	UserId        string   `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	UserId string `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	// 1..messaging.max_unread_groups after first-seen dedup by group_id.
+	// Breaking versus the per-group client cursor: the shared watermark
+	// is MarkGroupRead, loaded here with GetReadMark.
 	GroupIds      []string `protobuf:"bytes,2,rep,name=group_ids,json=groupIds,proto3" json:"group_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1697,17 +1690,17 @@ func (x *GetGroupUnreadRequest) GetGroupIds() []string {
 type GroupUnread struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	GroupId string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
-	// Messages above the floor, after tombstones and hides are removed.
+	// Redis index entries strictly after max(stored read mark, clear).
+	// The caller's own sends are omitted.
 	UnreadCount int64 `protobuf:"varint,2,opt,name=unread_count,json=unreadCount,proto3" json:"unread_count,omitempty"`
-	// True when the real count may be higher: the cap was reached, a
-	// bucket was truncated, or the lookback bound cut the floor short.
-	// Clients render "N+".
+	// True when ListAfter returned at least redis.unread_max_members
+	// entries, so older members may be outside the window.
 	Capped bool `protobuf:"varint,3,opt,name=capped,proto3" json:"capped,omitempty"`
-	// Empty when this user has no read mark in this group.
+	// Canonical id from group_read_marks. Empty when this user has no
+	// stored mark. Not taken from the request.
 	LastReadMessageId string `protobuf:"bytes,4,opt,name=last_read_message_id,json=lastReadMessageId,proto3" json:"last_read_message_id,omitempty"`
 	// The group's newest message id — body or control row. Empty when
-	// the group has no messages. Lets a client that was offline mark
-	// everything read without a history page. Not per-user.
+	// the group has no messages. Not per-user.
 	LastMessageId string `protobuf:"bytes,5,opt,name=last_message_id,json=lastMessageId,proto3" json:"last_message_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2786,11 +2779,10 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"g\n" +
 	"\x1aClearGroupMessagesResponse\x12%\n" +
 	"\x0ecleared_before\x18\x01 \x01(\tR\rclearedBefore\x12\"\n" +
-	"\rcleared_at_ms\x18\x02 \x01(\x03R\vclearedAtMs\"{\n" +
+	"\rcleared_at_ms\x18\x02 \x01(\x03R\vclearedAtMs\"J\n" +
 	"\x14MarkGroupReadRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12/\n" +
-	"\x14last_read_message_id\x18\x03 \x01(\tR\x11lastReadMessageId\"o\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"o\n" +
 	"\x15MarkGroupReadResponse\x12/\n" +
 	"\x14last_read_message_id\x18\x01 \x01(\tR\x11lastReadMessageId\x12%\n" +
 	"\x0flast_read_at_ms\x18\x02 \x01(\x03R\flastReadAtMs\"M\n" +

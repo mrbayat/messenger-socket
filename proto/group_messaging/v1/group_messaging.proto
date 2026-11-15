@@ -212,14 +212,11 @@ message MarkGroupReadRequest {
   string group_id = 1;
   // Set by the peer after API-key auth (gateway session later).
   string user_id = 2;
-  // TIMEUUID of the newest message this user has read. Need not exist
-  // in group_messages; the server does not look it up.
-  string last_read_message_id = 3;
 }
 
 message MarkGroupReadResponse {
-  // The watermark now in force: the request's id, or the stored one
-  // when that was already newer.
+  // The watermark now in force: the group tip, or the stored mark
+  // when that was already newer or the group has no tip.
   string last_read_message_id = 1;
   // Unix ms of that TIMEUUID — the message's send instant, not the
   // moment the client read it.
@@ -229,22 +226,25 @@ message MarkGroupReadResponse {
 message GetGroupUnreadRequest {
   // Set by the peer after API-key auth (gateway session later).
   string user_id = 1;
+  // 1..messaging.max_unread_groups after first-seen dedup by group_id.
+  // Breaking versus the per-group client cursor: the shared watermark
+  // is MarkGroupRead, loaded here with GetReadMark.
   repeated string group_ids = 2;
 }
 
 message GroupUnread {
   string group_id = 1;
-  // Messages above the floor, after tombstones and hides are removed.
+  // Redis index entries strictly after max(stored read mark, clear).
+  // The caller's own sends are omitted.
   int64 unread_count = 2;
-  // True when the real count may be higher: the cap was reached, a
-  // bucket was truncated, or the lookback bound cut the floor short.
-  // Clients render "N+".
+  // True when ListAfter returned at least redis.unread_max_members
+  // entries, so older members may be outside the window.
   bool capped = 3;
-  // Empty when this user has no read mark in this group.
+  // Canonical id from group_read_marks. Empty when this user has no
+  // stored mark. Not taken from the request.
   string last_read_message_id = 4;
   // The group's newest message id — body or control row. Empty when
-  // the group has no messages. Lets a client that was offline mark
-  // everything read without a history page. Not per-user.
+  // the group has no messages. Not per-user.
   string last_message_id = 5;
 }
 

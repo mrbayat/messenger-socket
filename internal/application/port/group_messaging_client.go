@@ -56,11 +56,10 @@ import (
 // check, no fence, no existence check. Only InvalidArgument is a client
 // fault.
 //
-// MarkGroupRead is the client-supplied forward-only read watermark for
-// userID in one group. The response is the stored watermark (which may
-// differ from the submission when that id was not newer). No owner
-// check, no fence, no existence check. Only InvalidArgument is a client
-// fault.
+// MarkGroupRead advances userID's read watermark in one group to the
+// group tip (or keeps the stored mark when that is already newer / the
+// group has no tip). Request is groupId + userId only. No owner check,
+// no fence. Only InvalidArgument is a client fault.
 //
 // GetGroupUnread derives, at read time, how many messages sit above
 // userID's floor in each requested group. It writes nothing. A group
@@ -91,7 +90,7 @@ import (
 // hidegroupmessage (group:delete:message:me → HideGroupMessages),
 // editgroupmessage (group:edit:message → EditGroupMessage),
 // cleargroupmessages (group:clear:chat → ClearGroupMessages),
-// markgroupread (group:read:mark → MarkGroupRead),
+// groupchatjoin / groupchatleave (async MarkGroupRead on join/leave),
 // getgroupunread (group:unread:get → GetGroupUnread),
 // listgroupmessages (group:messages:list → ListGroupMessages),
 // ackgroupmessagedelivered (group:message:delivered → AckGroupMessageDelivered),

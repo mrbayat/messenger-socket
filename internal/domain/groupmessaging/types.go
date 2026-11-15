@@ -136,15 +136,15 @@ type ClearResponse struct {
 }
 
 // MarkReadRequest is the domain input for MarkGroupRead. UserID is the
-// session user; no device id is sent. LastReadMessageID is client-supplied.
+// session user; no device id is sent. GMS advances the watermark to the
+// group tip (or keeps the stored mark when that is already newer).
 type MarkReadRequest struct {
-	GroupID           string
-	UserID            string
-	LastReadMessageID string
+	GroupID string
+	UserID  string
 }
 
 // MarkReadResponse is the domain output of MarkGroupRead: the watermark
-// now in force (may differ from the submission when it was not newer).
+// now in force (group tip, or the stored mark when newer / no tip).
 type MarkReadResponse struct {
 	LastReadMessageID string
 	LastReadAtMs      int64

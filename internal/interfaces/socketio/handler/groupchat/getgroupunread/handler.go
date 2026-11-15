@@ -133,7 +133,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	return nil
 }
 
-// decode mirrors markgroupread: string / []byte / default marshal.
+// decode mirrors listgroupmessages: string / []byte / default marshal.
 func decode(args []any) (groupmessaging.UnreadPayload, bool) {
 	var p groupmessaging.UnreadPayload
 	if len(args) == 0 || args[0] == nil {

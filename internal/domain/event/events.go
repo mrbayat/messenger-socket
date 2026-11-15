@@ -1070,23 +1070,6 @@ const (
 	// the cut.
 	ClearGroupMessagesAck = "group:clear:chat:ack"
 
-	// MarkGroupRead is the inbound read watermark for one group: the
-	// session user has read up to lastReadMessageId. Forward-only, so a
-	// stale id is accepted and changes nothing. No fence, no owner check,
-	// no membership check. Payload: {groupId, lastReadMessageId}.
-	MarkGroupRead = "group:read:mark"
-
-	// MarkGroupReadSync is the notify after a mark that actually took.
-	// The gateway RouteToUser's this to every live session of the acking
-	// user (including the originator) so devices can drop the unread
-	// badge for that group. Data:
-	// {"groupId","lastReadMessageId","lastReadAtMs","deviceId"}.
-	// lastReadMessageId is the watermark now in force. deviceId is the
-	// session that produced the mark — clients use it to tell whether
-	// the frame is from their own request. There is no separate ack.
-	// Other group members are NOT pushed — this is not a read receipt.
-	MarkGroupReadSync = "group:read:mark:sync"
-
 	// GetGroupUnread is the client → server batch badge read for
 	// 1..30 groups the client names. Read-only: GMS derives each
 	// count from the user's read floor at read time. Groups the user

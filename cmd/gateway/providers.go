@@ -113,7 +113,6 @@ import (
 	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
-	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
@@ -208,7 +207,6 @@ func provideRegistrars(
 	hgm *hidegroupmessagehandler.Handler,
 	egm *editgroupmessagehandler.Handler,
 	cgm *cleargroupmessageshandler.Handler,
-	mgr *markgroupreadhandler.Handler,
 	ggu *getgroupunreadhandler.Handler,
 	lgm *listgroupmessageshandler.Handler,
 	agd *ackgroupmessagedeliveredhandler.Handler,
@@ -225,7 +223,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, lck, ulk, pcs, acs, cfs, cls, upu, upc, aps, dsn, gmd, gud, gmfd, gj, gl, ggf, gsm, gsk, psk, rgd, ggd, dgm, hgm, egm, cgm, mgr, ggu, lgm, agd, agr, gmi, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, lck, ulk, pcs, acs, cfs, cls, upu, upc, aps, dsn, gmd, gud, gmfd, gj, gl, ggf, gsm, gsk, psk, rgd, ggd, dgm, hgm, egm, cgm, ggu, lgm, agd, agr, gmi, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideMaxUnreadGroups maps group_messaging.max_unread_groups onto the
@@ -450,7 +448,6 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.DeleteGroupMessage:                 mutate,
 		event.HideGroupMessages:                  mutate,
 		event.ClearGroupMessages:                 mutate,
-		event.MarkGroupRead:                      mutate,
 		event.GroupMessageDelivered:              signal,
 		event.GroupMessageRead:                   signal,
 
@@ -565,7 +562,6 @@ func socketLaneTable() lanes.Table {
 		event.HideGroupMessages:   lanes.Group,
 		event.EditGroupMessage:    lanes.Group,
 		event.ClearGroupMessages:  lanes.Group,
-		event.MarkGroupRead:            lanes.Group,
 		event.GetGroupUnread:           lanes.Group,
 		event.ListGroupMessages:        lanes.Group,
 		event.GroupMessageDelivered: lanes.Group,

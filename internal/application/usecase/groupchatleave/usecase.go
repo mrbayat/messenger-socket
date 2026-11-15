@@ -2,10 +2,11 @@
 // event — the group counterpart of CHAT_LEAVE and the symmetric close
 // of group:chat:join. Validates groupId, then in parallel loads the
 // roster (GetGroupMemberIDs) and the viewer's last-seen privacy
-// (LastSeenVisibilityClosed). On membership miss → group:notfound.
-// When last-seen is open, schedules UnsubscribeGroup on the bounded
-// async pool. Closed last-seen skips that work. No leave ack and no
-// members-online emit.
+// (LastSeenVisibilityClosed). On membership miss → warn log and stop
+// (no client emit). After membership succeeds, schedules MarkGroupRead
+// (GMS tip watermark) on the bounded async pool. When last-seen is
+// open, also schedules UnsubscribeGroup. Closed last-seen skips
+// presence work. No leave ack and no members-online emit.
 package groupchatleave
 
 import (
@@ -17,8 +18,6 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/internal/application/response"
-	"socket-gateway-service/internal/application/routing/dispatcher"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	"socket-gateway-service/internal/application/service/groupinfo"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
@@ -36,9 +35,9 @@ type UseCase interface {
 // Service is the canonical implementation.
 type Service struct {
 	groups   groupinfo.GroupInfoService
+	gms      port.GroupMessagingClient
 	accounts accountsvc.UserAccountService
 	presence presencesubscribersvc.PresenceSubscriber
-	dispatch dispatcher.Dispatcher
 	async    port.AsyncRunner
 	errors   domainsocketio.SocketErrorResponder
 	sessions socketsession.SocketSessionStore
@@ -47,18 +46,18 @@ type Service struct {
 // NewService wires the use case from its ports.
 func NewService(
 	groups groupinfo.GroupInfoService,
+	gms port.GroupMessagingClient,
 	accounts accountsvc.UserAccountService,
 	presence presencesubscribersvc.PresenceSubscriber,
-	dispatch dispatcher.Dispatcher,
 	async port.AsyncRunner,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Service {
 	return &Service{
 		groups:   groups,
+		gms:      gms,
 		accounts: accounts,
 		presence: presence,
-		dispatch: dispatch,
 		async:    async,
 		errors:   errors,
 		sessions: sessions,
@@ -66,8 +65,9 @@ func NewService(
 }
 
 // Handle validates the payload, loads roster + last-seen privacy in
-// parallel, emits group:notfound on miss/non-member, and when last-seen
-// is open schedules UnsubscribeGroup (no leave ack, no members-online).
+// parallel, silently stops on miss/non-member (log only), schedules
+// async MarkGroupRead, and when last-seen is open also schedules
+// UnsubscribeGroup (no leave ack, no members-online).
 func (s *Service) Handle(ctx context.Context, socketID string, req groupmessaging.GroupChatLeavePayload) error {
 	session, ok := s.sessions.Get(socketID)
 	if !ok {
@@ -117,14 +117,23 @@ func (s *Service) Handle(ctx context.Context, socketID string, req groupmessagin
 		return s.errors.EmitInternalError(ctx, socketID)
 	}
 	if rosterErr != nil || !containsID(roster, session.UserID) {
-		return s.emitNotFound(ctx, socketID, req.GroupID)
-	}
-	if lastSeenClosed {
+		slog.Warn("group-leave: roster miss or non-member (silent)",
+			"socket_id", socketID,
+			"group_id", req.GroupID,
+			"user_id", session.UserID,
+			"err", rosterErr)
 		return nil
 	}
 
 	groupID := req.GroupID
 	userID := session.UserID
+	s.async.Run(func(asyncCtx context.Context) {
+		s.markGroupRead(asyncCtx, groupID, userID)
+	})
+	if lastSeenClosed {
+		return nil
+	}
+
 	s.async.Run(func(asyncCtx context.Context) {
 		s.unsubscribeGroup(asyncCtx, groupID, userID)
 	})
@@ -132,15 +141,16 @@ func (s *Service) Handle(ctx context.Context, socketID string, req groupmessagin
 	return nil
 }
 
-func (s *Service) emitNotFound(ctx context.Context, socketID, groupID string) error {
-	miss := response.Success(event.GroupNotFound, groupmessaging.GroupRef{GroupID: groupID})
-	if err := s.dispatch.EmitLocal(ctx, socketID, miss); err != nil {
-		slog.Warn("group-leave: group:notfound emit failed",
-			"socket_id", socketID,
+func (s *Service) markGroupRead(ctx context.Context, groupID, userID string) {
+	if _, err := s.gms.MarkGroupRead(ctx, groupmessaging.MarkReadRequest{
+		GroupID: groupID,
+		UserID:  userID,
+	}); err != nil {
+		slog.Warn("group-leave: MarkGroupRead failed (best-effort)",
+			"group_id", groupID,
+			"user_id", userID,
 			"err", err)
-		return err
 	}
-	return nil
 }
 
 func (s *Service) unsubscribeGroup(ctx context.Context, groupID, userID string) {

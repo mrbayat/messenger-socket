@@ -109,7 +109,6 @@ import (
 	getgroupmessageinfouc "socket-gateway-service/internal/application/usecase/getgroupmessageinfo"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
 	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
-	markgroupreaduc "socket-gateway-service/internal/application/usecase/markgroupread"
 	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
 	registergroupdeviceuc "socket-gateway-service/internal/application/usecase/registergroupdevice"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
@@ -189,7 +188,6 @@ import (
 	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
-	markgroupreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/markgroupread"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
@@ -482,14 +480,15 @@ var handlersSet = wire.NewSet(
 
 	// group:chat:join — open-group signal (CHAT_JOIN counterpart).
 	// Parallel roster + last-seen; when open: async SubscribeGroup +
-	// getgroupmembersonline → members:online:ack.
+	// getgroupmembersonline → members:online:ack. Async MarkGroupRead
+	// advances the GMS read watermark to the group tip.
 	groupchatjoinuc.NewService,
 	wire.Bind(new(groupchatjoinuc.UseCase), new(*groupchatjoinuc.Service)),
 	groupchatjoinhandler.NewHandler,
 
 	// group:chat:leave — close-group signal (CHAT_LEAVE counterpart).
-	// Same gates as join; when last-seen open: async UnsubscribeGroup.
-	// No leave ack / members-online.
+	// Same gates as join; async MarkGroupRead; when last-seen open:
+	// async UnsubscribeGroup. No leave ack / members-online.
 	groupchatleaveuc.NewService,
 	wire.Bind(new(groupchatleaveuc.UseCase), new(*groupchatleaveuc.Service)),
 	groupchatleavehandler.NewHandler,
@@ -559,12 +558,6 @@ var handlersSet = wire.NewSet(
 	cleargroupmessagesuc.NewService,
 	wire.Bind(new(cleargroupmessagesuc.UseCase), new(*cleargroupmessagesuc.Service)),
 	cleargroupmessageshandler.NewHandler,
-
-	// group:read:mark — client-supplied forward-only read watermark;
-	// no fence; own-device sync only (no separate ack); not clear/hide.
-	markgroupreaduc.NewService,
-	wire.Bind(new(markgroupreaduc.UseCase), new(*markgroupreaduc.Service)),
-	markgroupreadhandler.NewHandler,
 
 	// group:unread:get — batch badge read for client-named groups;
 	// read-only, membership-gated in GMS, caller socket only.
