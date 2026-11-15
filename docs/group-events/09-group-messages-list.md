@@ -18,7 +18,7 @@
 یک صفحه ردیف خام برمی‌گرداند (بدنه / حذف / ویرایش) بعد از فیلتر GMS:
 زمان join، clear شخصی، hide شخصی، delete-for-everyone.
 
-`group:read:mark` ردیف‌ها را مخفی نمی‌کند؛ فقط بج unread را جابه‌جا می‌کند.
+Watermark خوانده‌شده (MarkGroupRead روی join/leave) ردیف‌ها را مخفی نمی‌کند؛ فقط بج unread را جابه‌جا می‌کند.
 
 ---
 

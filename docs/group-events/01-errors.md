@@ -55,9 +55,9 @@
 | `group:fence` | `group:delete:message` |
 | `group:send:message` | `group:delete:message:me` |
 | `group:edit:message` (نادر؛ معمولاً message-notfound) | `group:clear:chat` |
-| `group:keys:put` | `group:read:mark` |
-| `group:devices:register` | `group:unread:get` (گروه غایب از `items` است) |
-| `group:devices:get` | `group:keys:get` (query غایب از `keys` است) |
+| `group:keys:put` | `group:unread:get` (گروه غایب از `items` است) |
+| `group:devices:register` | `group:keys:get` (query غایب از `keys` است) |
+| `group:devices:get` | |
 | `group:messages:list` | |
 
 **کار کلاینت:** این `groupId` را از لیست بردارید / چت را ببندید.

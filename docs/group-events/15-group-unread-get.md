@@ -2,7 +2,7 @@
 
 خواندن بج گروه‌هایی که **خودتان نام می‌برید**. چیزی نوشته نمی‌شود.
 
-قبلی: [14-group-read-mark.md](./14-group-read-mark.md) · بعدی: [16-group-state-changed.md](./16-group-state-changed.md)
+قبلی: [13-group-clear-chat.md](./13-group-clear-chat.md) · بعدی: [16-group-state-changed.md](./16-group-state-changed.md)
 
 | | |
 |---|---|
@@ -67,7 +67,7 @@
 | `unreadCount` | تعداد |
 | `capped` | `true` → واقعی ممکن است بیشتر باشد. UI: `N+` |
 | `lastReadMessageId` | خالی = هنوز mark نزده‌اید |
-| `lastMessageId` | جدیدترین ردیف گروه (بدنه یا کنترل). خالی = گروهی بدون پیام. برای `group:read:mark` بدون list |
+| `lastMessageId` | جدیدترین ردیف گروه (بدنه یا کنترل). خالی = گروهی بدون پیام |
 
 - `items` هیچ‌وقت `null` نیست.
 - گروه درخواستی که در `items` نیست = بدون بج؛ دیگر نپرسید.

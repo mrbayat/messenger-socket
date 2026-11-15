@@ -328,7 +328,7 @@ Validate سخت ندارند.
 | `ROUTING_DEDUP_TTL` | `30s` | ضدتکرار `messageId\|socketId`. `> 0`. |
 | `ROUTING_DEDUP_MAX` | `1000000` | سقف جدول dedup. `≥ 1`. |
 
-طراحی: `docs/directed-routing-review-round-2.md`.
+طراحی: `docs/directed-routing-design.md`.
 
 ---
 

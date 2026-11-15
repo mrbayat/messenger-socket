@@ -10,8 +10,7 @@
 domain/routing  ←  application/routing  ←  infrastructure/routing
 ```
 
-جزئیات طراحی: [`directed-routing-design.md`](./directed-routing-design.md)  
-وضعیت cutover: [`directed-routing-handoff-to-cursor.md`](./directed-routing-handoff-to-cursor.md)
+جزئیات طراحی: [`directed-routing-design.md`](./directed-routing-design.md)
 
 ---
 

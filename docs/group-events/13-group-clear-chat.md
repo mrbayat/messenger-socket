@@ -2,7 +2,7 @@
 
 پاک کردن چت برای **من**: یک watermark شخصی؛ پیام‌های قدیمی‌تر برای شما دیده نمی‌شوند.
 
-قبلی: [12-group-delete-message-me.md](./12-group-delete-message-me.md) · بعدی: [14-group-read-mark.md](./14-group-read-mark.md)
+قبلی: [12-group-delete-message-me.md](./12-group-delete-message-me.md) · بعدی: [15-group-unread-get.md](./15-group-unread-get.md)
 
 | | |
 |---|---|
