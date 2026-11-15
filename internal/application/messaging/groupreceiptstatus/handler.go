@@ -46,6 +46,7 @@ func (*Handler) Topic() string { return messaging.TopicGroupMessaging }
 // to FanOut; device-lookup / persist failures propagate as errors.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	env, err := messaging.DecodeReceiptStatusEnvelope(value)
+	fmt.Println(">>>>>>>>>>>>>>>>>>>>>> 1111", env, err)
 	if err != nil {
 		logkit.Error(ctx, "failed to decode Kafka group receipt status", err,
 			logkit.Component(component),
