@@ -1,16 +1,13 @@
 # ۱۸. رسید پیام گروهی (`delivered` / `read`)
 
-دو نقش جدا با **همان نام ایونت** روی سیم:
+دو نقش جدا با **نام ایونت جدا** روی سیم:
 
-| نقش | جهت | چه کسی می‌بیند | شکل `data` |
-|---|---|---|---|
-| **Ack گیرنده** | شما → سرور → `:ack` | فقط سوکت مبدأ | `{ groupId, items[] }` |
-| **تیک نهایی فرستنده** | سرور → دستگاه‌های فرستنده | همهٔ دستگاه‌های sender (realtime + replay) | `{ deviceEventSeq, groupId, messageId, status, expectedRecipientCount, timestamp }` |
+| نقش | جهت | ایونت | چه کسی می‌بیند | شکل `data` |
+|---|---|---|---|---|
+| **Ack گیرنده** | شما → سرور → `:ack` | `group:message:delivered` / `group:message:read` (+ `:ack`) | فقط سوکت مبدأ | `{ groupId, items[] }` |
+| **تیک نهایی فرستنده** | سرور → دستگاه‌های فرستنده | `group:message:delivered:sync` / `group:message:read:sync` | همهٔ دستگاه‌های sender (realtime + replay) | `{ deviceEventSeq, groupId, messageId, status, expectedRecipientCount, timestamp }` |
 
-با `envelope.data` تشخیص دهید کدام است:
-
-- اگر `items` هست → پاسخ ack گیرنده (`…:ack`)
-- اگر `deviceEventSeq` + `status` عددی (`1`/`2`) هست → تیک fan-out برای فرستنده
+با `envelope.event` تشخیص دهید کدام است — دیگر لازم نیست از روی شکل `data` حدس بزنید.
 
 قبلی: [16-group-state-changed.md](./16-group-state-changed.md) · فهرست: [00-overview.md](./00-overview.md)
 
@@ -30,7 +27,7 @@
 وقتی همهٔ گیرندگان مورد انتظار delivered/read شدند (GMS)
   → Kafka group.message.receipt_status
   → gateway به همهٔ دستگاه‌های فرستنده:
-       "group:message:delivered" (status=1) یا "group:message:read" (status=2)
+       "group:message:delivered:sync" (status=1) یا "group:message:read:sync" (status=2)
 ```
 
 جزئیات هر عضو (چه کسی چه زمانی) با `group:message:info` است — این فایل فقط تیک کلی و ack دسته‌ای است.
@@ -157,8 +154,8 @@ socket.emit("group:message:read", {
 
 | `status` | معنی | Socket `event` |
 |---|---|---|
-| `1` | همه delivered | `group:message:delivered` |
-| `2` | همه read | `group:message:read` |
+| `1` | همه delivered | `group:message:delivered:sync` |
+| `2` | همه read | `group:message:read:sync` |
 
 `0` (SENT) publish نمی‌شود. Delivery: **at-least-once** → UI را idempotent روی `(groupId, messageId, status)` بسازید.
 
@@ -185,17 +182,13 @@ socket.on("message", (envelope) => {
   if (envelope.status !== "success") return;
 
   switch (envelope.event) {
-    case "group:message:delivered":
-      if (envelope.data?.deviceEventSeq != null) {
-        // تیک نهایی برای فرستنده (همه گیرندگان delivered)
-        applySenderReceiptTick(envelope.data);
-      }
+    case "group:message:delivered:sync":
+      // تیک نهایی برای فرستنده (همه گیرندگان delivered)
+      applySenderReceiptTick(envelope.data);
       break;
-    case "group:message:read":
-      if (envelope.data?.deviceEventSeq != null) {
-        // تیک نهایی برای فرستنده (همه گیرندگان read)
-        applySenderReceiptTick(envelope.data);
-      }
+    case "group:message:read:sync":
+      // تیک نهایی برای فرستنده (همه گیرندگان read)
+      applySenderReceiptTick(envelope.data);
       break;
     case "group:message:delivered:ack":
       // پاسخ batch خودتان به‌عنوان گیرنده
@@ -206,11 +199,11 @@ socket.on("message", (envelope) => {
 });
 ```
 
-### مثال سوکت — delivered (فرستنده)
+### مثال سوکت — delivered:sync (فرستنده)
 
 ```json
 {
-  "event": "group:message:delivered",
+  "event": "group:message:delivered:sync",
   "status": "success",
   "data": {
     "deviceEventSeq": 42,
@@ -223,11 +216,11 @@ socket.on("message", (envelope) => {
 }
 ```
 
-### مثال سوکت — read (فرستنده)
+### مثال سوکت — read:sync (فرستنده)
 
 ```json
 {
-  "event": "group:message:read",
+  "event": "group:message:read:sync",
   "status": "success",
   "data": {
     "deviceEventSeq": 43,
@@ -256,6 +249,5 @@ socket.on("message", (envelope) => {
 
 1. روی دریافت پیام گروهی: `group:message:delivered` با `messageIds` بفرستید؛ `:ack` را handle کنید.
 2. روی دیده شدن: `group:message:read` بفرستید؛ `:ack` را handle کنید.
-3. اگر شما فرستنده هستید: روی `group:message:delivered` / `group:message:read` با `deviceEventSeq` تیک UI (مثلاً دو تیک) را به‌روز کنید.
-4. هرگز payload تیک فرستنده را با پاسخ `:ack` گیرنده قاطی نکنید.
-5. تیک فرستنده را روی `(groupId, messageId)` dedupe کنید (at-least-once).
+3. اگر شما فرستنده هستید: روی `group:message:delivered:sync` / `group:message:read:sync` تیک UI (مثلاً دو تیک) را به‌روز کنید.
+4. تیک فرستنده را روی `(groupId, messageId)` dedupe کنید (at-least-once).

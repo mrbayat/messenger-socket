@@ -149,8 +149,9 @@ const (
 	// (ActionGroupMessageReceiptStatus); Delivered vs Read is
 	// discriminated by data.status (see group_receipt_status.go).
 	// Kafka key is senderUserId. Consumer fans out
-	// group:message:delivered / group:message:read to every device of
-	// the sender via DeviceEventStore Correlate (usersynccontacts shape).
+	// group:message:delivered:sync / group:message:read:sync to every
+	// device of the sender via DeviceEventStore Correlate
+	// (usersynccontacts shape).
 	TopicGroupMessaging = "group-messaging"
 
 	// TopicMessageDeliveryMiss is the directed-routing miss hand-off

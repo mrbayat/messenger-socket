@@ -7,14 +7,15 @@ import (
 	"socket-gateway-service/internal/domain/messaging"
 )
 
-// ReceiptStatusFanOut pushes group:message:delivered or
-// group:message:read to every device of data.SenderUserID. All target
-// rows are persisted in one DeviceEventStore AppendBatch call before
-// any emit, and each device receives its store-assigned device_seq, so
-// an offline device receives it on replay after reconnecting.
+// ReceiptStatusFanOut pushes group:message:delivered:sync or
+// group:message:read:sync to every device of data.SenderUserID. All
+// target rows are persisted in one DeviceEventStore AppendBatch call
+// before any emit, and each device receives its store-assigned
+// device_seq, so an offline device receives it on replay after
+// reconnecting.
 //
-// status 1 → group:message:delivered
-// status 2 → group:message:read
+// status 1 → group:message:delivered:sync
+// status 2 → group:message:read:sync
 //
 // Synchronous on the Kafka consume path. Returns an error when the
 // device list cannot be resolved or the persist fails (nothing is

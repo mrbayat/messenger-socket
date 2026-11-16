@@ -896,7 +896,7 @@ var applicationServicesSet = wire.NewSet(
 	wire.Bind(new(domaingroup.StateChangedFanOut), new(*groupstatechangedsvc.Service)),
 
 	// ReceiptStatusFanOut — Kafka group-messaging receipt ticks →
-	// group:message:delivered / group:message:read to every device of
+	// group:message:delivered:sync / group:message:read:sync to every device of
 	// the sender via DeviceEventStore Correlate (same shape as
 	// usercontactsupdated → usersynccontacts).
 	groupmessagereceiptsvc.NewService,

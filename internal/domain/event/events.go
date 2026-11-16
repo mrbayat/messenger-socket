@@ -1089,15 +1089,10 @@ const (
 	// reply carrying {groupId, items, hasMore}. items is never null.
 	ListGroupMessagesAck = "group:messages:list:ack"
 
-	// GroupMessageDelivered is the shared wire name for delivery
-	// receipts:
-	//   - client → server: batch ack of delivered body message ids
-	//     ({groupId, messageIds}) → GMS AckGroupMessageDelivered
-	//   - server → every device of the original sender: Kafka
-	//     receipt status 1 fan-out (groupreceiptstatus), persisted
-	//     via DeviceEventStore. Fan-out data:
-	//     {"deviceEventSeq","groupId","messageId","status",
-	//      "expectedRecipientCount","timestamp"}.
+	// GroupMessageDelivered is the client → server batch ack of
+	// delivered body message ids ({groupId, messageIds}) → GMS
+	// AckGroupMessageDelivered. Distinct from
+	// GroupMessageDeliveredSync (sender fan-out).
 	GroupMessageDelivered = "group:message:delivered"
 
 	// GroupMessageDeliveredAck is the server → originating-socket
@@ -1105,18 +1100,28 @@ const (
 	// {"groupId","items"} where items mirrors the GMS per-id outcome.
 	GroupMessageDeliveredAck = "group:message:delivered:ack"
 
-	// GroupMessageRead is the shared wire name for read receipts:
-	//   - client → server: batch ack of read body message ids
-	//     ({groupId, messageIds}) → GMS AckGroupMessageRead
-	//   - server → every device of the original sender: Kafka
-	//     receipt status 2 fan-out (groupreceiptstatus). Same
-	//     persist/replay path and data shape as GroupMessageDelivered.
+	// GroupMessageDeliveredSync is the server → every device of the
+	// original sender fan-out when Kafka receipt status is delivered
+	// (groupreceiptstatus). Persisted via DeviceEventStore. Data:
+	// {"deviceEventSeq","groupId","messageId","status",
+	//  "expectedRecipientCount","timestamp"}.
+	GroupMessageDeliveredSync = "group:message:delivered:sync"
+
+	// GroupMessageRead is the client → server batch ack of read body
+	// message ids ({groupId, messageIds}) → GMS AckGroupMessageRead.
+	// Distinct from GroupMessageReadSync (sender fan-out).
 	GroupMessageRead = "group:message:read"
 
 	// GroupMessageReadAck is the server → originating-socket
 	// reply after the client inbound GroupMessageRead. Data:
 	// {"groupId","items"} where items mirrors the GMS per-id outcome.
 	GroupMessageReadAck = "group:message:read:ack"
+
+	// GroupMessageReadSync is the server → every device of the
+	// original sender fan-out when Kafka receipt status is read
+	// (groupreceiptstatus). Same persist/replay path and data shape
+	// as GroupMessageDeliveredSync.
+	GroupMessageReadSync = "group:message:read:sync"
 
 	// GroupMessageInfo is the client → server sender-only read of
 	// who delivered / read one body message. Payload:

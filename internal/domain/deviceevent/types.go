@@ -145,17 +145,17 @@ const (
 	EventTypeUserSyncContacts EventType = "user:sync:contacts"
 
 	// EventTypeGroupMessageDelivered is the substrate-internal
-	// discriminator for group:message:delivered (group-wide delivered
-	// tick for the sender). Same string as the wire event name; the
-	// transformer in groupmessagereceipt/wire.go owns the wire `event`
-	// field. Persisted so an offline sender device receives it on replay.
+	// discriminator for the group-wide delivered tick for the sender.
+	// The transformer in groupmessagereceipt/wire.go maps it to wire
+	// event group:message:delivered:sync. Persisted so an offline
+	// sender device receives it on replay.
 	EventTypeGroupMessageDelivered EventType = "group:message:delivered"
 
 	// EventTypeGroupMessageRead is the substrate-internal discriminator
-	// for group:message:read (group-wide read tick for the sender).
-	// Same string as the wire event name; the transformer in
-	// groupmessagereceipt/wire.go owns the wire `event` field.
-	// Persisted so an offline sender device receives it on replay.
+	// for the group-wide read tick for the sender. The transformer in
+	// groupmessagereceipt/wire.go maps it to wire event
+	// group:message:read:sync. Persisted so an offline sender device
+	// receives it on replay.
 	EventTypeGroupMessageRead EventType = "group:message:read"
 
 	// EventTypeCallIncoming is the realtime discriminator for

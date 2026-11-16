@@ -5,8 +5,8 @@
 //
 // It decodes and validates the envelope, then hands known ticks to
 // groupmessaging.ReceiptStatusFanOut, which delivers
-// group:message:delivered / group:message:read to every device of
-// the sender through the device-event substrate — same
+// group:message:delivered:sync / group:message:read:sync to every
+// device of the sender through the device-event substrate — same
 // handler→FanOut split as usercontactsupdated → usersynccontacts.
 //
 // Onion: depends on the fan-out port and domain types. Sarama never
@@ -46,7 +46,6 @@ func (*Handler) Topic() string { return messaging.TopicGroupMessaging }
 // to FanOut; device-lookup / persist failures propagate as errors.
 func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	env, err := messaging.DecodeReceiptStatusEnvelope(value)
-	fmt.Println(">>>>>>>>>>>>>>>>>>>>>> 1111", env, err)
 	if err != nil {
 		logkit.Error(ctx, "failed to decode Kafka group receipt status", err,
 			logkit.Component(component),

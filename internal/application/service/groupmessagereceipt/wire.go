@@ -11,13 +11,13 @@ import (
 )
 
 // GroupMessageReceiptWirePayload is the public `data` shape for
-// group:message:delivered and group:message:read. deviceEventSeq is
-// added at the transformer boundary so the client can gap-detect and
-// so replay matches realtime. timestamp is RFC3339 from the stored
-// Unix-ms value.
+// group:message:delivered:sync and group:message:read:sync.
+// deviceEventSeq is added at the transformer boundary so the client
+// can gap-detect and so replay matches realtime. timestamp is RFC3339
+// from the stored Unix-ms value.
 //
 //	{
-//	  "event":  "group:message:delivered" | "group:message:read",
+//	  "event":  "group:message:delivered:sync" | "group:message:read:sync",
 //	  "status": "success",
 //	  "data": {
 //	    "deviceEventSeq": 42,
@@ -66,9 +66,9 @@ func toGroupMessageReceiptWirePayload(envelope deviceevent.DeviceEvent) any {
 func wireEventFor(eventType deviceevent.EventType) string {
 	switch eventType {
 	case deviceevent.EventTypeGroupMessageDelivered:
-		return event.GroupMessageDelivered
+		return event.GroupMessageDeliveredSync
 	case deviceevent.EventTypeGroupMessageRead:
-		return event.GroupMessageRead
+		return event.GroupMessageReadSync
 	default:
 		return ""
 	}

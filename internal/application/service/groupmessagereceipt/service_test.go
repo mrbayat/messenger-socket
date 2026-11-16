@@ -210,7 +210,7 @@ func TestFanOut_PersistThenEmit_UsesStoreSeqAndReplayDecodesSamePayload(t *testi
 		r, ok := routes[e.DeviceID]
 		require.Truef(t, ok, "no emit for %s", e.DeviceID)
 		assert.Equal(t, "sender-1", r.userID)
-		assert.Equal(t, "group:message:delivered", r.wire["event"])
+		assert.Equal(t, "group:message:delivered:sync", r.wire["event"])
 		data := r.wire["data"].(map[string]any)
 		assert.ElementsMatch(t, []string{
 			"deviceEventSeq", "groupId", "messageId", "status", "expectedRecipientCount", "timestamp",

@@ -31,7 +31,7 @@ func TestToGroupMessageReceiptWirePayload_Delivered(t *testing.T) {
 	})
 	ack, ok := got.(domainresponse.ResponsePayload[GroupMessageReceiptWirePayload])
 	require.True(t, ok)
-	assert.Equal(t, event.GroupMessageDelivered, ack.Event)
+	assert.Equal(t, event.GroupMessageDeliveredSync, ack.Event)
 	assert.Equal(t, int64(7), ack.Data.DeviceEventSeq)
 	assert.Equal(t, uint8(1), ack.Data.Status)
 	assert.True(t, ack.Data.Timestamp.Equal(time.UnixMilli(samplePayload(1).TimestampMs).UTC()))
@@ -45,7 +45,7 @@ func TestToGroupMessageReceiptWirePayload_Read(t *testing.T) {
 	})
 	ack, ok := got.(domainresponse.ResponsePayload[GroupMessageReceiptWirePayload])
 	require.True(t, ok)
-	assert.Equal(t, event.GroupMessageRead, ack.Event)
+	assert.Equal(t, event.GroupMessageReadSync, ack.Event)
 	assert.Equal(t, uint8(2), ack.Data.Status)
 }
 
@@ -78,6 +78,6 @@ func TestWireMappings_RoundTrip(t *testing.T) {
 	})
 	ack, ok := wire.(domainresponse.ResponsePayload[GroupMessageReceiptWirePayload])
 	require.True(t, ok)
-	assert.Equal(t, event.GroupMessageDelivered, ack.Event)
+	assert.Equal(t, event.GroupMessageDeliveredSync, ack.Event)
 	assert.Equal(t, int64(9), ack.Data.DeviceEventSeq)
 }

@@ -1,10 +1,10 @@
 // Package groupmessagereceipt is the application-layer fan-out for
-// group:message:delivered / group:message:read. The groupreceiptstatus
-// Kafka handler decodes and validates the envelope and calls FanOut;
-// this package resolves the sender's devices, persists one row per
-// device in a single DeviceEventStore AppendBatch call, and only then
-// emits them with the store-assigned seqs, so an offline device
-// receives the tick on replay after reconnecting.
+// group:message:delivered:sync / group:message:read:sync. The
+// groupreceiptstatus Kafka handler decodes and validates the envelope
+// and calls FanOut; this package resolves the sender's devices,
+// persists one row per device in a single DeviceEventStore AppendBatch
+// call, and only then emits them with the store-assigned seqs, so an
+// offline device receives the tick on replay after reconnecting.
 //
 //	resolve devices → one AppendBatch → EmitAssignedTargets
 //
