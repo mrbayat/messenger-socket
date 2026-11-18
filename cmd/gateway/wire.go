@@ -18,6 +18,7 @@ import (
 	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
 	userprofilepictureeventshandler "socket-gateway-service/internal/application/messaging/userprofilepictureevents"
+	userautheventshandler "socket-gateway-service/internal/application/messaging/userauthevents"
 	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
 	accountsvc "socket-gateway-service/internal/application/service/account"
@@ -798,10 +799,11 @@ var kafkaConsumerSet = wire.NewSet(
 	// presence subscribers). Same split as mediaevent → quality
 	// fan-out.
 	userdeviceschangedhandler.NewHandler,
-	// session-logout consumer — decodes Kafka and delegates to
-	// LogoutFanOut (substrate SESSION_LOGOUT per device, then
-	// user:update:devices to presence subscribers).
+	// session-logout consumers — legacy devices[] topic (OTP full
+	// logout) and user-auth.events outbox (singular deviceId web
+	// logout). Both delegate to the same LogoutFanOut.
 	usersessionslogoutrequestedhandler.NewHandler,
+	userautheventshandler.NewHandler,
 	// NOTIFICATION consumer — RAW PAYLOAD (deliberate departure
 	// from the messaging.KafkaEnvelope[T] convention; see
 	// internal/application/messaging/sendnotification and

@@ -1,10 +1,9 @@
 // Package usersessionslogoutrequested is the Kafka consumer for the
-// user.sessions.logout_requested topic. It only decodes and
-// validates the envelope and delegates delivery to session.LogoutFanOut
-// (substrate SESSION_LOGOUT per device, then user:update:devices to
-// presence subscribers). This package does not emit sockets — that
-// lives in the application service, same split as userdeviceschanged
-// → DevicesChangedFanOut.
+// LEGACY user.sessions.logout_requested topic (devices[]). Still
+// required for OTP CleanupAllSessions during outbox rollout. Web
+// single-device logout prefers user-auth.events
+// (userauthevents). Both paths delegate to session.LogoutFanOut
+// (substrate SESSION_LOGOUT per device, then user:update:devices).
 //
 // Onion: depends on the fan-out port and domain types. Sarama types
 // never reach this package — kafka.ConsumerRunner strips them

@@ -56,7 +56,8 @@ validate → block check → یک AppendBatch → اگر موفق بود: ack �
 | Archive: replay-only wire | `internal/application/service/archivechatsync/wire.go` (historical ciphertext rows) |
 | Contacts: هندلر کافکا (`user-contacts-updated`) | `internal/application/messaging/usercontactsupdated/handler.go` |
 | **Contacts: resolve + persist + emit** | `internal/application/service/usersynccontacts/{service.go,wire.go}` (پورت: `internal/domain/contact.SyncFanOut`) |
-| Logout: هندلر کافکا (`user.sessions.logout_requested`) | `internal/application/messaging/usersessionslogoutrequested/handler.go` |
+| Logout: هندلر کافکا legacy (`user.sessions.logout_requested`) | `internal/application/messaging/usersessionslogoutrequested/handler.go` |
+| Logout: هندلر outbox (`user-auth.events` / `user.session.logout_requested`) | `internal/application/messaging/userauthevents/handler.go` |
 | **Logout: persist + emit + nudge** | `internal/application/service/sessionlogout/{service.go,wire.go}` (پورت: `internal/domain/session.LogoutFanOut`) |
 | Call incoming: handler (`call:start`) | `internal/interfaces/socketio/handler/call/callstart/handler.go` |
 | **Call incoming: orchestrator (persist + emit)** | `internal/application/service/callincomingpersist/{service.go,wire.go}` (یک ردیف با `event_type` = `call:incoming:offline` برای هر `receiverDeviceID` از envelopeها؛ event روی سوکت `call:incoming` و در `DEVICE_EVENT_BATCH` `call:incoming:offline` است) |
@@ -448,7 +449,12 @@ GetOtherUserDeviceIDs → فیلتر خالی/تکراری → یک AppendBatch 
 
 ### ۶.۱۳ `SESSION_LOGOUT` (فاز ۱۰)
 
-این event هم از سوکت نمی‌آید. trigger آن topic کافکای `user.sessions.logout_requested` است: `usersessionslogoutrequested.Handler` envelope را decode و validate می‌کند (userId خالی، devices خالی و item خالی رد می‌شوند؛ بدون تغییر) و `session.LogoutFanOut.FanOut(userID, devices)` را صدا می‌زند. persist داخل خود `sessionlogout` است و ack سوکتی وجود ندارد:
+این event هم از سوکت نمی‌آید. دو trigger کافکا به همان `LogoutFanOut` می‌رسند:
+
+- **Legacy (OTP full logout):** topic `user.sessions.logout_requested`، data `{userId, devices[]}` — `usersessionslogoutrequested.Handler`.
+- **Outbox (web single-device logout):** topic `user-auth.events`، action `user.session.logout_requested`، data `{userId, deviceId}` — `userauthevents.Handler` (سایر actionها skip می‌شوند).
+
+هر دو بعد از validate، `session.LogoutFanOut.FanOut(userID, devices)` را صدا می‌زنند (`deviceId` به `[]string{deviceId}` نرمال می‌شود). persist داخل خود `sessionlogout` است و ack سوکتی وجود ندارد:
 
 ```text
 فیلتر devices → یک AppendBatch → اگر موفق بود: EmitAssigned با seq برگشتی از store → DevicesChangedFanOut (user:update:devices)

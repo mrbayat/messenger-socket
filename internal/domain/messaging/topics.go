@@ -60,19 +60,22 @@ const (
 	// changing one without the other breaks the wire contract.
 	TopicSendNotification = "send-notification"
 
-	// TopicUserSessionsLogoutRequested carries advisory "log these
-	// device sessions out NOW" notifications produced by the auth /
-	// session-management service whenever a user (or an admin) has
-	// initiated a logout for one or more of a user's specific
-	// devices. Fans one substrate SESSION_LOGOUT per listed device
-	// (device_seq + DeviceEventStore persist) so an offline device
-	// receives it on IDENTIFY replay. The client decides what to
-	// do with the signal (clear local state, navigate to login).
+	// TopicUserSessionsLogoutRequested carries the LEGACY advisory
+	// "log these device sessions out NOW" notifications. Still used
+	// by OTP re-login CleanupAllSessions (devices[]). Prefer
+	// TopicUserAuthEvents + ActionUserSessionLogoutRequested for
+	// single web-device logout once outbox is enabled.
 	//
 	// Multi-device fanout: ONE inbound event → N outbound
 	// SESSION_LOGOUT substrate events (one per device), then
 	// user:update:devices to presence subscribers of that userId.
 	TopicUserSessionsLogoutRequested = "user.sessions.logout_requested"
+
+	// TopicUserAuthEvents is the user-auth-service transactional
+	// outbox topic (outbox.topic). Carries multiple actions; the
+	// consumer filters by Action. Web-device logout uses
+	// ActionUserSessionLogoutRequested with singular deviceId.
+	TopicUserAuthEvents = "user-auth.events"
 
 	// TopicUserDevicesChanged carries advisory "this user's device
 	// list changed; clients should refresh" notifications produced
@@ -198,6 +201,13 @@ const (
 	// changes are handled on the dedicated TopicUserProfilePictureEvents
 	// consumer, not here.)
 	ActionUserProfileUpdated = "UserProfileUpdated"
+
+	// ActionUserSessionLogoutRequested is the outbox action on
+	// TopicUserAuthEvents for single web-device logout
+	// (WebLogout / DeviceSessionLogout). Data shape:
+	// {userId, deviceId}. Distinct from the legacy
+	// TopicUserSessionsLogoutRequested devices[] contract.
+	ActionUserSessionLogoutRequested = "user.session.logout_requested"
 
 	// ActionUserBlockedPopulate is the cache-warmup-request action on
 	// TopicUserBlockingEvents. Distinct from ActionUserBlocked

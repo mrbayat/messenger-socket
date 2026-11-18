@@ -19,6 +19,7 @@ import (
 	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
 	userprofilepictureeventshandler "socket-gateway-service/internal/application/messaging/userprofilepictureevents"
+	userautheventshandler "socket-gateway-service/internal/application/messaging/userauthevents"
 	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/routing/dispatcher"
@@ -757,12 +758,13 @@ func provideTopicHandlers(
 	kbol *keybundleopklowhandler.Handler,
 	udc *userdeviceschangedhandler.Handler,
 	uslr *usersessionslogoutrequestedhandler.Handler,
+	uae *userautheventshandler.Handler,
 	sn *sendnotificationconsumer.Consumer,
 	uppe *userprofilepictureeventshandler.Handler,
 	ge *groupeventhandler.Handler,
 	grs *groupreceiptstatushandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, kbol, udc, uslr, sn, uppe, ge, grs}
+	return []port.TopicHandler{uc, ub, uas, kbol, udc, uslr, uae, sn, uppe, ge, grs}
 }
 
 // provideSubjectHandlers collects every NATS subject handler so the

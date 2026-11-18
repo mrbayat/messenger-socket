@@ -973,7 +973,7 @@ These events are triggered by platform events from Kafka or NATS.
 
 | Event | `data` | Recipients | Trigger |
 |---|---|---|---|
-| `SESSION_LOGOUT` (persisted) | `deviceEventSeq` | Each logged-out device | Kafka `user.sessions.logout_requested`. The client must sign out that device. |
+| `SESSION_LOGOUT` (persisted) | `deviceEventSeq` | Each logged-out device | Kafka `user.sessions.logout_requested` (legacy `devices[]`) or `user-auth.events` / `user.session.logout_requested` (outbox `deviceId`). The client must sign out that device. |
 | `user:sync:contacts` (persisted) | `deviceEventSeq, contacts: [{ contactUserId, directChatId, contactPhone, contactDisplayName }], removeContacts: [userId], changeType` | User's devices except the one that made the change | Kafka `user-contacts-updated` |
 | `user:update:devices` | `userId` | Owner's sessions and devices that subscribed to the owner's presence | Kafka `user.devices.changed`, or after `SESSION_LOGOUT`. The client should re-query devices. |
 | `DEVICE_OPK_LOW` | `remaining: "LOW"` | That device | Kafka `key_bundle.opk.low`. The client should upload new one-time prekeys. |

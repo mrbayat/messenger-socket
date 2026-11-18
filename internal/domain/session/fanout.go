@@ -14,8 +14,9 @@ import "context"
 // sent then. Per-device emit failures are best-effort and recovered
 // by replay.
 //
-// Used by: usersessionslogoutrequested Kafka handler. The handler
-// decodes and validates the envelope; this port does not know Kafka.
+// Used by: usersessionslogoutrequested (legacy devices[]) and
+// userauthevents (outbox deviceId) Kafka handlers. Handlers decode
+// and validate; this port does not know Kafka.
 type LogoutFanOut interface {
 	FanOut(ctx context.Context, userID string, devices []string) error
 }

@@ -1,5 +1,6 @@
 // Package sessionlogout is the application-layer fan-out for
-// SESSION_LOGOUT. The usersessionslogoutrequested Kafka handler
+// SESSION_LOGOUT. The usersessionslogoutrequested (legacy) and
+// userauthevents (outbox) Kafka handlers
 // decodes and validates the envelope and calls FanOut; this package
 // persists one row per listed device in a single DeviceEventStore
 // AppendBatch call, emits them with the store-assigned seqs, and then
