@@ -80,7 +80,8 @@ GMS همان `messageId` را برمی‌گرداند و `userIds: []` — live 
     "clientMessageId": "<echo>",
     "sentAtMs": 0,
     "epoch": 1,
-    "userIds": ["<uuidv7>"]
+    "userIds": ["<uuidv7>"],
+    "revision": 0
   }
 }
 ```

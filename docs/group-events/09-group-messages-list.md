@@ -67,7 +67,8 @@ Watermark خوانده‌شده (MarkGroupRead روی join/leave) ردیف‌ه�
         "senderDeviceId": "<uuidv7>",
         "epoch": 1,
         "ciphertext": "<standard base64>",
-        "targetMessageId": ""
+        "targetMessageId": "",
+        "revision": 0
       }
     ],
     "hasMore": false
@@ -78,6 +79,7 @@ Watermark خوانده‌شده (MarkGroupRead روی join/leave) ردیف‌ه�
 - `items` هیچ‌وقت `null` نیست.
 - `messageType`: `1` بدنه، `2` حذف، `3` ویرایش — همان قانون receive.
 - `ciphertext` روی type 2 خالی است.
+- `revision`: روی بدنه `0`؛ روی edit/delete برابر `target.revision+1` (ردیف‌های قدیمی بدون مقدار هم `0`).
 
 صفحه را با همان رندرر receive اعمال کنید، بعد اگر `hasMore` دوباره بزنید.
 

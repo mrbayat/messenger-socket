@@ -46,7 +46,8 @@ Replay (`userIds: []` روی ack) این ایونت را نمی‌سازد.
     "senderDeviceId": "<uuidv7>",
     "epoch": 1,
     "ciphertext": "<standard base64>",
-    "targetMessageId": ""
+    "targetMessageId": "",
+    "revision": 0
   }
 }
 ```
@@ -56,6 +57,7 @@ Replay (`userIds: []` روی ack) این ایونت را نمی‌سازد.
 | `messageId` | id بدنه | id ردیف DELETE | id ردیف EDIT |
 | `targetMessageId` | `""` | id بدنه | id بدنه |
 | `ciphertext` | پیام | `""` | متن جدید |
+| `revision` | `0` | `target.revision+1` | `target.revision+1` |
 | `senderUserId` / `senderDeviceId` | نویسنده | کسی که حذف کرده | کسی که ویرایش کرده |
 
 روی receive این‌ها **نیستند:** `userIds`, `clientMessageId`, `distributions`.

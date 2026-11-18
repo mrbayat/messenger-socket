@@ -102,6 +102,7 @@ func (c *Client) SendGroupMessage(ctx context.Context, req groupmessaging.SendRe
 		SentAtMs:  resp.GetSentAtMs(),
 		Epoch:     resp.GetEpoch(),
 		UserIDs:   copyStrings(resp.GetUserIds()),
+		Revision:  resp.GetRevision(),
 	}, nil
 }
 
@@ -251,6 +252,7 @@ func (c *Client) DeleteGroupMessage(ctx context.Context, req groupmessaging.Dele
 			SentAtMs:        it.GetSentAtMs(),
 			Epoch:           it.GetEpoch(),
 			Error:           it.GetError(),
+			Revision:        it.GetRevision(),
 		})
 	}
 	return groupmessaging.DeleteResponse{
@@ -378,6 +380,7 @@ func (c *Client) EditGroupMessage(ctx context.Context, req groupmessaging.EditRe
 		Epoch:           resp.GetEpoch(),
 		TargetMessageID: resp.GetTargetMessageId(),
 		UserIDs:         copyStrings(resp.GetUserIds()),
+		Revision:        resp.GetRevision(),
 	}, nil
 }
 
@@ -523,6 +526,7 @@ func (c *Client) ListGroupMessages(ctx context.Context, req groupmessaging.ListR
 			Epoch:           it.GetEpoch(),
 			Ciphertext:      append([]byte(nil), it.GetCiphertext()...),
 			TargetMessageID: it.GetTargetMessageId(),
+			Revision:        it.GetRevision(),
 		})
 	}
 	return groupmessaging.ListResponse{Items: items, HasMore: resp.GetHasMore()}, nil

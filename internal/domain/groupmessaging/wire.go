@@ -163,7 +163,7 @@ type SendDistribution struct {
 
 // SendAckData is the success data for group:send:message:ack.
 // UserIDs is never null. Empty means GMS replayed an idempotent
-// send — not that the group is gone.
+// send — not that the group is gone. Revision is always 0 on a body.
 type SendAckData struct {
 	GroupID         string   `json:"groupId"`
 	MessageID       string   `json:"messageId"`
@@ -171,6 +171,7 @@ type SendAckData struct {
 	SentAtMs        int64    `json:"sentAtMs"`
 	Epoch           int32    `json:"epoch"`
 	UserIDs         []string `json:"userIds"`
+	Revision        int32    `json:"revision"`
 }
 
 // ToSendAckData maps a send result onto the socket ack.
@@ -187,13 +188,15 @@ func ToSendAckData(groupID, clientMessageID string, ack SendResponse) SendAckDat
 		SentAtMs:        ack.SentAtMs,
 		Epoch:           ack.Epoch,
 		UserIDs:         userIDs,
+		Revision:        ack.Revision,
 	}
 }
 
 // ReceiveData is the success data for group:receive:message. Shape matches
 // one group:messages:list item plus groupId. Ciphertext is standard
 // base64. MessageType is 1 (body / send), 2 (delete), or 3 (edit).
-// TargetMessageID is empty on body, set on delete/edit.
+// TargetMessageID is empty on body, set on delete/edit. Revision is 0
+// on body; target.revision+1 on edit/delete.
 type ReceiveData struct {
 	GroupID         string `json:"groupId"`
 	MessageID       string `json:"messageId"`
@@ -204,6 +207,7 @@ type ReceiveData struct {
 	Epoch           int32  `json:"epoch"`
 	Ciphertext      string `json:"ciphertext"`
 	TargetMessageID string `json:"targetMessageId"`
+	Revision        int32  `json:"revision"`
 }
 
 // ToReceiveData builds a receive frame from the session sender, the
@@ -219,6 +223,7 @@ func ToReceiveData(groupID, senderUserID, senderDeviceID string, ciphertext []by
 		Epoch:           ack.Epoch,
 		Ciphertext:      base64.StdEncoding.EncodeToString(ciphertext),
 		TargetMessageID: "",
+		Revision:        ack.Revision,
 	}
 }
 
@@ -235,6 +240,7 @@ func ToReceiveEdit(groupID, senderUserID, senderDeviceID string, ciphertext []by
 		Epoch:           ack.Epoch,
 		Ciphertext:      base64.StdEncoding.EncodeToString(ciphertext),
 		TargetMessageID: ack.TargetMessageID,
+		Revision:        ack.Revision,
 	}
 }
 
@@ -251,6 +257,7 @@ func ToReceiveDelete(groupID, senderUserID, senderDeviceID string, item DeleteIt
 		Epoch:           item.Epoch,
 		Ciphertext:      "",
 		TargetMessageID: item.TargetMessageID,
+		Revision:        item.Revision,
 	}
 }
 
@@ -609,6 +616,7 @@ func (p *ListPayload) Validate(maxPage int) error {
 
 // ListAckItem is one timeline row on the wire. Ciphertext is standard
 // base64 (empty string on a delete). TargetMessageID is empty on a body.
+// Revision is 0 on body; target.revision+1 on edit/delete.
 type ListAckItem struct {
 	MessageID       string `json:"messageId"`
 	SentAtMs        int64  `json:"sentAtMs"`
@@ -618,6 +626,7 @@ type ListAckItem struct {
 	Epoch           int32  `json:"epoch"`
 	Ciphertext      string `json:"ciphertext"`
 	TargetMessageID string `json:"targetMessageId"`
+	Revision        int32  `json:"revision"`
 }
 
 // ListAckData is the success data for group:messages:list:ack.
@@ -640,6 +649,7 @@ func ToListAckData(groupID string, items []ListItem, hasMore bool) ListAckData {
 			Epoch:           it.Epoch,
 			Ciphertext:      base64.StdEncoding.EncodeToString(it.Ciphertext),
 			TargetMessageID: it.TargetMessageID,
+			Revision:        it.Revision,
 		})
 	}
 	return ListAckData{GroupID: groupID, Items: out, HasMore: hasMore}
@@ -666,7 +676,7 @@ func (p *EditPayload) Validate() error {
 
 // EditAckData is the success data for group:edit:message:ack.
 // UserIDs is never null. Empty means GMS replayed an idempotent
-// edit — not that the group is gone.
+// edit — not that the group is gone. Revision is target.revision+1.
 type EditAckData struct {
 	GroupID         string   `json:"groupId"`
 	MessageID       string   `json:"messageId"`
@@ -675,6 +685,7 @@ type EditAckData struct {
 	Epoch           int32    `json:"epoch"`
 	TargetMessageID string   `json:"targetMessageId"`
 	UserIDs         []string `json:"userIds"`
+	Revision        int32    `json:"revision"`
 }
 
 // ToEditAckData maps an edit result onto the socket ack.
@@ -692,6 +703,7 @@ func ToEditAckData(groupID, clientMessageID string, ack EditResponse) EditAckDat
 		Epoch:           ack.Epoch,
 		TargetMessageID: ack.TargetMessageID,
 		UserIDs:         userIDs,
+		Revision:        ack.Revision,
 	}
 }
 

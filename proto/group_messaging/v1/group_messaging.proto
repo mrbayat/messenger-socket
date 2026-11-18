@@ -63,6 +63,8 @@ message SendGroupMessageResponse {
   // Active GMS roster at the fence that accepted this write.
   // Canonical sort. Empty on an idempotent replay. Never null.
   repeated string user_ids = 4;
+  // Always 0 on a body row.
+  int32  revision   = 5;
 }
 
 message SenderKeyQuery {
@@ -128,6 +130,8 @@ message DeleteMessageItem {
   int64  sent_at_ms        = 3; // 0 on error
   int32  epoch             = 4; // 0 on error
   string error             = 5; // empty = ok
+  // DELETE row revision (target.revision+1); 0 on error.
+  int32  revision          = 6;
 }
 
 message DeleteGroupMessageResponse {
@@ -161,6 +165,8 @@ message EditGroupMessageResponse {
   // Active GMS roster at the fence that accepted this write.
   // Canonical sort. Empty on an idempotent replay. Never null.
   repeated string user_ids = 5;
+  // EDIT row revision (target.revision+1).
+  int32  revision          = 6;
 }
 
 message RegisterGroupDeviceRequest {
@@ -274,6 +280,8 @@ message GroupMessageRecord {
   bytes  ciphertext        = 7;
   // Empty on a body row. Set on delete and edit.
   string target_message_id = 8;
+  // 0 on body; target.revision+1 on edit/delete. Legacy unset rows read as 0.
+  int32  revision          = 9;
 }
 
 message ListGroupMessagesResponse {

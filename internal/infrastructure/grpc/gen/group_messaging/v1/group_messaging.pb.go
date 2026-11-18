@@ -203,7 +203,9 @@ type SendGroupMessageResponse struct {
 	Epoch     int32                  `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	// Active GMS roster at the fence that accepted this write.
 	// Canonical sort. Empty on an idempotent replay. Never null.
-	UserIds       []string `protobuf:"bytes,4,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
+	UserIds []string `protobuf:"bytes,4,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
+	// Always 0 on a body row.
+	Revision      int32 `protobuf:"varint,5,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -264,6 +266,13 @@ func (x *SendGroupMessageResponse) GetUserIds() []string {
 		return x.UserIds
 	}
 	return nil
+}
+
+func (x *SendGroupMessageResponse) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
 }
 
 type SenderKeyQuery struct {
@@ -783,8 +792,10 @@ type DeleteMessageItem struct {
 	SentAtMs        int64                  `protobuf:"varint,3,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"`                     // 0 on error
 	Epoch           int32                  `protobuf:"varint,4,opt,name=epoch,proto3" json:"epoch,omitempty"`                                             // 0 on error
 	Error           string                 `protobuf:"bytes,5,opt,name=error,proto3" json:"error,omitempty"`                                              // empty = ok
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// DELETE row revision (target.revision+1); 0 on error.
+	Revision      int32 `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DeleteMessageItem) Reset() {
@@ -850,6 +861,13 @@ func (x *DeleteMessageItem) GetError() string {
 		return x.Error
 	}
 	return ""
+}
+
+func (x *DeleteMessageItem) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
 }
 
 type DeleteGroupMessageResponse struct {
@@ -1024,7 +1042,9 @@ type EditGroupMessageResponse struct {
 	TargetMessageId string                 `protobuf:"bytes,4,opt,name=target_message_id,json=targetMessageId,proto3" json:"target_message_id,omitempty"` // canonical original TIMEUUID
 	// Active GMS roster at the fence that accepted this write.
 	// Canonical sort. Empty on an idempotent replay. Never null.
-	UserIds       []string `protobuf:"bytes,5,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
+	UserIds []string `protobuf:"bytes,5,rep,name=user_ids,json=userIds,proto3" json:"user_ids,omitempty"`
+	// EDIT row revision (target.revision+1).
+	Revision      int32 `protobuf:"varint,6,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1092,6 +1112,13 @@ func (x *EditGroupMessageResponse) GetUserIds() []string {
 		return x.UserIds
 	}
 	return nil
+}
+
+func (x *EditGroupMessageResponse) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
 }
 
 type RegisterGroupDeviceRequest struct {
@@ -1899,8 +1926,10 @@ type GroupMessageRecord struct {
 	Ciphertext []byte `protobuf:"bytes,7,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
 	// Empty on a body row. Set on delete and edit.
 	TargetMessageId string `protobuf:"bytes,8,opt,name=target_message_id,json=targetMessageId,proto3" json:"target_message_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// 0 on body; target.revision+1 on edit/delete. Legacy unset rows read as 0.
+	Revision      int32 `protobuf:"varint,9,opt,name=revision,proto3" json:"revision,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GroupMessageRecord) Reset() {
@@ -1987,6 +2016,13 @@ func (x *GroupMessageRecord) GetTargetMessageId() string {
 		return x.TargetMessageId
 	}
 	return ""
+}
+
+func (x *GroupMessageRecord) GetRevision() int32 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
 }
 
 type ListGroupMessagesResponse struct {
@@ -2679,14 +2715,15 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\x0eDeviceEnvelope\x12*\n" +
 	"\x11recipient_user_id\x18\x01 \x01(\tR\x0frecipientUserId\x12.\n" +
 	"\x13recipient_device_id\x18\x02 \x01(\tR\x11recipientDeviceId\x12\x12\n" +
-	"\x04skdm\x18\x03 \x01(\fR\x04skdm\"\x88\x01\n" +
+	"\x04skdm\x18\x03 \x01(\fR\x04skdm\"\xa4\x01\n" +
 	"\x18SendGroupMessageResponse\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x1c\n" +
 	"\n" +
 	"sent_at_ms\x18\x02 \x01(\x03R\bsentAtMs\x12\x14\n" +
 	"\x05epoch\x18\x03 \x01(\x05R\x05epoch\x12\x19\n" +
-	"\buser_ids\x18\x04 \x03(\tR\auserIds\"k\n" +
+	"\buser_ids\x18\x04 \x03(\tR\auserIds\x12\x1a\n" +
+	"\brevision\x18\x05 \x01(\x05R\brevision\"k\n" +
 	"\x0eSenderKeyQuery\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12(\n" +
 	"\x10sender_device_id\x18\x02 \x01(\tR\x0esenderDeviceId\x12\x14\n" +
@@ -2721,7 +2758,7 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12,\n" +
 	"\x12target_message_ids\x18\x02 \x03(\tR\x10targetMessageIds\x12$\n" +
 	"\x0esender_user_id\x18\x03 \x01(\tR\fsenderUserId\x12(\n" +
-	"\x10sender_device_id\x18\x04 \x01(\tR\x0esenderDeviceId\"\xa8\x01\n" +
+	"\x10sender_device_id\x18\x04 \x01(\tR\x0esenderDeviceId\"\xc4\x01\n" +
 	"\x11DeleteMessageItem\x12*\n" +
 	"\x11target_message_id\x18\x01 \x01(\tR\x0ftargetMessageId\x12\x1d\n" +
 	"\n" +
@@ -2729,7 +2766,8 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\n" +
 	"sent_at_ms\x18\x03 \x01(\x03R\bsentAtMs\x12\x14\n" +
 	"\x05epoch\x18\x04 \x01(\x05R\x05epoch\x12\x14\n" +
-	"\x05error\x18\x05 \x01(\tR\x05error\"\xbd\x01\n" +
+	"\x05error\x18\x05 \x01(\tR\x05error\x12\x1a\n" +
+	"\brevision\x18\x06 \x01(\x05R\brevision\"\xbd\x01\n" +
 	"\x1aDeleteGroupMessageResponse\x12:\n" +
 	"\x05items\x18\x05 \x03(\v2$.groupmessaging.v1.DeleteMessageItemR\x05items\x12\x19\n" +
 	"\buser_ids\x18\x06 \x03(\tR\auserIdsJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\n" +
@@ -2746,7 +2784,7 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"ciphertext\x12G\n" +
 	"\rdistributions\x18\a \x03(\v2!.groupmessaging.v1.DeviceEnvelopeR\rdistributions\x12$\n" +
 	"\x0esender_user_id\x18\b \x01(\tR\fsenderUserId\x12(\n" +
-	"\x10sender_device_id\x18\t \x01(\tR\x0esenderDeviceId\"\xb4\x01\n" +
+	"\x10sender_device_id\x18\t \x01(\tR\x0esenderDeviceId\"\xd0\x01\n" +
 	"\x18EditGroupMessageResponse\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x1c\n" +
@@ -2754,7 +2792,8 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"sent_at_ms\x18\x02 \x01(\x03R\bsentAtMs\x12\x14\n" +
 	"\x05epoch\x18\x03 \x01(\x05R\x05epoch\x12*\n" +
 	"\x11target_message_id\x18\x04 \x01(\tR\x0ftargetMessageId\x12\x19\n" +
-	"\buser_ids\x18\x05 \x03(\tR\auserIds\"m\n" +
+	"\buser_ids\x18\x05 \x03(\tR\auserIds\x12\x1a\n" +
+	"\brevision\x18\x06 \x01(\x05R\brevision\"m\n" +
 	"\x1aRegisterGroupDeviceRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x17\n" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x1b\n" +
@@ -2801,7 +2840,7 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x19\n" +
 	"\bgroup_id\x18\x02 \x01(\tR\agroupId\x12*\n" +
 	"\x11before_message_id\x18\x03 \x01(\tR\x0fbeforeMessageId\x12\x14\n" +
-	"\x05limit\x18\x04 \x01(\x05R\x05limit\"\xa6\x02\n" +
+	"\x05limit\x18\x04 \x01(\x05R\x05limit\"\xc2\x02\n" +
 	"\x12GroupMessageRecord\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x1c\n" +
@@ -2814,7 +2853,8 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\n" +
 	"ciphertext\x18\a \x01(\fR\n" +
 	"ciphertext\x12*\n" +
-	"\x11target_message_id\x18\b \x01(\tR\x0ftargetMessageId\"s\n" +
+	"\x11target_message_id\x18\b \x01(\tR\x0ftargetMessageId\x12\x1a\n" +
+	"\brevision\x18\t \x01(\x05R\brevision\"s\n" +
 	"\x19ListGroupMessagesResponse\x12;\n" +
 	"\x05items\x18\x01 \x03(\v2%.groupmessaging.v1.GroupMessageRecordR\x05items\x12\x19\n" +
 	"\bhas_more\x18\x02 \x01(\bR\ahasMore\"v\n" +

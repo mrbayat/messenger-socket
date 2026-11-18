@@ -27,11 +27,13 @@ type SendRequest struct {
 // SendResponse is the domain output of SendGroupMessage.
 // UserIDs is the active GMS roster that accepted the write
 // (canonical sort). Empty on an idempotent replay. Never nil.
+// Revision is always 0 on a body row.
 type SendResponse struct {
 	MessageID string
 	SentAtMs  int64
 	Epoch     int32
 	UserIDs   []string
+	Revision  int32
 }
 
 // SenderKeyQuery asks for one (group, sender device, epoch) SKDM.
@@ -88,13 +90,15 @@ type DeleteRequest struct {
 }
 
 // DeleteItem is one target outcome. Error is empty on success;
-// otherwise MessageID is empty and SentAtMs / Epoch are 0.
+// otherwise MessageID is empty and SentAtMs / Epoch / Revision are 0.
+// Revision is target.revision+1 on success.
 type DeleteItem struct {
 	TargetMessageID string
 	MessageID       string
 	SentAtMs        int64
 	Epoch           int32
 	Error           string
+	Revision        int32
 }
 
 // DeleteResponse is the domain output of DeleteGroupMessage.
@@ -188,7 +192,8 @@ type ListRequest struct {
 }
 
 // ListItem is one raw timeline row. Ciphertext is the raw blob (not
-// base64). TargetMessageID is empty on a body row.
+// base64). TargetMessageID is empty on a body row. Revision is 0 on
+// body; target.revision+1 on edit/delete (legacy unset rows read as 0).
 type ListItem struct {
 	MessageID       string
 	SentAtMs        int64
@@ -198,6 +203,7 @@ type ListItem struct {
 	Epoch           int32
 	Ciphertext      []byte
 	TargetMessageID string
+	Revision        int32
 }
 
 // ListResponse is one page. Items is never nil.
@@ -294,12 +300,14 @@ type EditRequest struct {
 // EditResponse is the domain output of EditGroupMessage.
 // UserIDs is the active GMS roster that accepted the write
 // (canonical sort). Empty on an idempotent replay. Never nil.
+// Revision is target.revision+1.
 type EditResponse struct {
 	MessageID       string
 	SentAtMs        int64
 	Epoch           int32
 	TargetMessageID string
 	UserIDs         []string
+	Revision        int32
 }
 
 // RosterFence is the current group roster fence (GetGroupFence /

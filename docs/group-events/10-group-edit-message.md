@@ -61,12 +61,14 @@
     "sentAtMs": 0,
     "epoch": 1,
     "targetMessageId": "<canonical original TIMEUUID>",
-    "userIds": ["<uuidv7>"]
+    "userIds": ["<uuidv7>"],
+    "revision": 1
   }
 }
 ```
 
 - id پایدار UI همان `targetMessageId` است. `messageId` = ردیف edit (برای dedupe receive).
+- `revision` = `target.revision+1`.
 - `userIds: []` = replay؛ live دوم ندارد.
 
 Receive type 3 را هم ممکن است بگیرید — [08-group-receive-message.md](./08-group-receive-message.md).

@@ -137,11 +137,11 @@ DeviceEventStore مخصوص دایرکت است (per-device). گروه ciphertex
 هر ردیف زنده و هر آیتم list همین شکل را دارد
 (`group:receive:message` فقط `groupId` اضافه دارد):
 
-| `messageType` | معنی | `ciphertext` | `targetMessageId` |
-|---|---|---|---|
-| `1` | پیام جدید | base64 | `""` |
-| `2` | حذف برای همه | `""` | id پیام اصلی |
-| `3` | ویرایش | base64 جدید | id پیام اصلی |
+| `messageType` | معنی | `ciphertext` | `targetMessageId` | `revision` |
+|---|---|---|---|---|
+| `1` | پیام جدید | base64 | `""` | `0` |
+| `2` | حذف برای همه | `""` | id پیام اصلی | `target.revision+1` |
+| `3` | ویرایش | base64 جدید | id پیام اصلی | `target.revision+1` |
 
 id پایدار پیام در UI همان `messageId` بدنه است (type 1).
 ویرایش و حذف را روی `targetMessageId` اعمال کنید و روی `messageId` ردیف کنترل dedupe کنید.
