@@ -169,6 +169,7 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 
 			DirectMessageEditWindowMinutes: c.Identify.DirectMessageEditWindowMinutes,
 			GroupMessageInfoWindowDays:     c.Identify.GroupMessageInfoWindowDays,
+			FileRetentionDays:              c.Identify.FileRetentionDays,
 
 			CallIncomingMissedAfterSeconds: c.Identify.CallIncomingMissedAfterSeconds,
 		},

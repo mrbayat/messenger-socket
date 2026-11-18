@@ -380,6 +380,11 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 	if infoWindowDays <= 0 {
 		infoWindowDays = defaultGroupMessageInfoWindowDays
 	}
+	const defaultFileRetentionDays = 60
+	fileRetentionDays := cfg.FileRetentionDays
+	if fileRetentionDays <= 0 {
+		fileRetentionDays = defaultFileRetentionDays
+	}
 	const defaultCallIncomingMissedAfterSeconds = 120
 	callMissedAfter := cfg.CallIncomingMissedAfterSeconds
 	if callMissedAfter <= 0 {
@@ -396,6 +401,7 @@ func provideIdentifyAckConfig(cfg config.IdentifyConfig) identifyhandler.AckConf
 
 		DirectMessageEditWindowMinutes: editWindow,
 		GroupMessageInfoWindowDays:     infoWindowDays,
+		FileRetentionDays:              fileRetentionDays,
 
 		CallIncomingMissedAfterSeconds: callMissedAfter,
 	}

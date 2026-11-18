@@ -95,6 +95,9 @@ func TestDevelopYAMLParses(t *testing.T) {
 	if cfg.Identify.GroupMessageInfoWindowDays != 7 {
 		t.Fatalf("group_message_info_window_days=%d", cfg.Identify.GroupMessageInfoWindowDays)
 	}
+	if cfg.Identify.FileRetentionDays != 60 {
+		t.Fatalf("file_retention_days=%d", cfg.Identify.FileRetentionDays)
+	}
 	if cfg.Identify.CallIncomingMissedAfterSeconds != 120 {
 		t.Fatalf("call_incoming_missed_after_seconds=%d", cfg.Identify.CallIncomingMissedAfterSeconds)
 	}

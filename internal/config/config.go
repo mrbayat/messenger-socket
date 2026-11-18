@@ -226,6 +226,7 @@ type IdentifyAckConfig struct {
 
 	DirectMessageEditWindowMinutes int `yaml:"direct_message_edit_window_minutes"`
 	GroupMessageInfoWindowDays     int `yaml:"group_message_info_window_days"`
+	FileRetentionDays              int `yaml:"file_retention_days"`
 
 	CallIncomingMissedAfterSeconds int `yaml:"call_incoming_missed_after_seconds"`
 }

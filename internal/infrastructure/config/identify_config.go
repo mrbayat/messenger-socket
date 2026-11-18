@@ -54,6 +54,12 @@ type IdentifyConfig struct {
 	// provider.
 	GroupMessageInfoWindowDays int `mapstructure:"IDENTIFY_GROUP_MESSAGE_INFO_WINDOW_DAYS"`
 
+	// FileRetentionDays is how many days uploaded chat files remain
+	// available on the server. Advertised on
+	// IDENTIFY_ACK.config.chat.fileRetentionDays. Default 60. A
+	// non-positive value is soft-corrected to 60 by the provider.
+	FileRetentionDays int `mapstructure:"IDENTIFY_FILE_RETENTION_DAYS"`
+
 	// CallIncomingMissedAfterSeconds is how many seconds after a call
 	// started (call:incoming timestamp) the client shows a replayed
 	// call:incoming as missed without asking call:status. Advertised on

@@ -11,7 +11,7 @@ import (
 
 // goldenAckJSON locks the IDENTIFY_ACK data block: key names and key
 // order. Any change here is a wire change for every client.
-const goldenAckJSON = `{"profile":{"id":"user-golden"},"config":{"socket":{"timestamp":1760000000,"heartbeatIntervalMilliSeconds":30500,"initialDelayMilliseconds":1000,"maxDelayMilliseconds":30000,"backoffMultiplier":1.5,"jitterPercentage":20,"maxAttempts":10},"contacts":{"maxPhoneNumbers":500},"chat":{"directMessageEditWindowMinutes":15,"groupMessageInfoWindowDays":7},"call":{"incomingMissedAfterSeconds":45}},"devices":["device-2","device-3"],"messageStates":[],"chatStates":[{"chatId":"chat-a","peerSeenMsgId":"ps-a","peerDeliveredMsgId":"pd-a","mySeenMsgId":"ms-a","myDeliveredMsgId":"md-a","unreadCount":3,"pinnedMsgIds":[],"locked":false,"archived":false,"pinned":false},{"chatId":"chat-b","peerSeenMsgId":"ps-b","peerDeliveredMsgId":"pd-b","mySeenMsgId":"ms-b","myDeliveredMsgId":"md-b","unreadCount":7,"pinnedMsgIds":[],"locked":false,"archived":false,"pinned":false}],"chatStatesNextUpdatedAfterMs":1760000060000}`
+const goldenAckJSON = `{"profile":{"id":"user-golden"},"config":{"socket":{"timestamp":1760000000,"heartbeatIntervalMilliSeconds":30500,"initialDelayMilliseconds":1000,"maxDelayMilliseconds":30000,"backoffMultiplier":1.5,"jitterPercentage":20,"maxAttempts":10},"contacts":{"maxPhoneNumbers":500},"chat":{"directMessageEditWindowMinutes":15,"groupMessageInfoWindowDays":7,"fileRetentionDays":60},"call":{"incomingMissedAfterSeconds":45}},"devices":["device-2","device-3"],"messageStates":[],"chatStates":[{"chatId":"chat-a","peerSeenMsgId":"ps-a","peerDeliveredMsgId":"pd-a","mySeenMsgId":"ms-a","myDeliveredMsgId":"md-a","unreadCount":3,"pinnedMsgIds":[],"locked":false,"archived":false,"pinned":false},{"chatId":"chat-b","peerSeenMsgId":"ps-b","peerDeliveredMsgId":"pd-b","mySeenMsgId":"ms-b","myDeliveredMsgId":"md-b","unreadCount":7,"pinnedMsgIds":[],"locked":false,"archived":false,"pinned":false}],"chatStatesNextUpdatedAfterMs":1760000060000}`
 
 func TestIdentifyAckData_GoldenJSON(t *testing.T) {
 	ack := IdentifyAckData{
@@ -30,6 +30,7 @@ func TestIdentifyAckData_GoldenJSON(t *testing.T) {
 			Chat: IdentifyAckChatConfig{
 				DirectMessageEditWindowMinutes: 15,
 				GroupMessageInfoWindowDays:     7,
+				FileRetentionDays:              60,
 			},
 			Call: IdentifyAckCallConfig{IncomingMissedAfterSeconds: 45},
 		},
@@ -59,6 +60,7 @@ var distinctAckCfg = AckConfig{
 	ContactsMaxPhoneNumbers:        505,
 	DirectMessageEditWindowMinutes: 16,
 	GroupMessageInfoWindowDays:     9,
+	FileRetentionDays:              61,
 	CallIncomingMissedAfterSeconds: 47,
 }
 
@@ -87,6 +89,7 @@ func TestBuildAck_MapsEveryField(t *testing.T) {
 	assert.Equal(t, IdentifyAckChatConfig{
 		DirectMessageEditWindowMinutes: 16,
 		GroupMessageInfoWindowDays:     9,
+		FileRetentionDays:              61,
 	}, got.Config.Chat)
 	assert.Equal(t, IdentifyAckCallConfig{IncomingMissedAfterSeconds: 47}, got.Config.Call)
 }

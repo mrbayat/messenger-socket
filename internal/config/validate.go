@@ -310,6 +310,9 @@ func (c *Config) Validate(service, env string) error {
 	if c.Identify.GroupMessageInfoWindowDays < 0 {
 		errs = append(errs, "identify.group_message_info_window_days must be >= 0 (0 = default)")
 	}
+	if c.Identify.FileRetentionDays < 0 {
+		errs = append(errs, "identify.file_retention_days must be >= 0 (0 = default)")
+	}
 	if c.Identify.CallIncomingMissedAfterSeconds < 0 {
 		errs = append(errs, "identify.call_incoming_missed_after_seconds must be >= 0 (0 = default)")
 	}

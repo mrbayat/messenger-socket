@@ -151,7 +151,8 @@ Roles on the wire:
       },
       "chat": {
         "directMessageEditWindowMinutes": 30,
-        "groupMessageInfoWindowDays": 7
+        "groupMessageInfoWindowDays": 7,
+        "fileRetentionDays": 60
       },
       "call": {
         "incomingMissedAfterSeconds": 120
@@ -199,6 +200,8 @@ Roles on the wire:
 - `config.chat.groupMessageInfoWindowDays`: a group message's
   `group:message:info` may be requested only within this many days after
   the message was stored. Hide / skip info once the window has passed.
+- `config.chat.fileRetentionDays`: uploaded chat files remain available
+  on the server for this many days. Treat older file URLs as expired.
 - `config.call.incomingMissedAfterSeconds`: a `call:incoming:offline`
   received in `DEVICE_EVENT_BATCH` whose `timestamp` is older than this many seconds
   is shown as a missed call directly, without asking `call:status`.

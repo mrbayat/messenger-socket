@@ -39,6 +39,7 @@ type AckConfig struct {
 
 	DirectMessageEditWindowMinutes int
 	GroupMessageInfoWindowDays     int
+	FileRetentionDays              int
 
 	CallIncomingMissedAfterSeconds int
 }
@@ -76,9 +77,12 @@ type IdentifyAckContactsConfig struct {
 // minutes after sending a DIRECT message its sender may still edit it.
 // GroupMessageInfoWindowDays is how many days after a group message is
 // stored the client may call group:message:info for it.
+// FileRetentionDays is how many days uploaded chat files remain
+// available on the server.
 type IdentifyAckChatConfig struct {
 	DirectMessageEditWindowMinutes int `json:"directMessageEditWindowMinutes"`
 	GroupMessageInfoWindowDays     int `json:"groupMessageInfoWindowDays"`
+	FileRetentionDays              int `json:"fileRetentionDays"`
 }
 
 // IdentifyAckCallConfig is the call-feature config advertised on
@@ -131,7 +135,7 @@ type IdentifyAckChatState struct {
 //	    config: {
 //	      socket: { ... },
 //	      contacts: { maxPhoneNumbers },
-//	      chat: { directMessageEditWindowMinutes, groupMessageInfoWindowDays },
+//	      chat: { directMessageEditWindowMinutes, groupMessageInfoWindowDays, fileRetentionDays },
 //	      call: { incomingMissedAfterSeconds },
 //	    },
 //	    devices: [...],
@@ -204,6 +208,7 @@ func (h *Handler) buildAck(userID string, devices []string, chats []IdentifyAckC
 			Chat: IdentifyAckChatConfig{
 				DirectMessageEditWindowMinutes: h.ackCfg.DirectMessageEditWindowMinutes,
 				GroupMessageInfoWindowDays:     h.ackCfg.GroupMessageInfoWindowDays,
+				FileRetentionDays:              h.ackCfg.FileRetentionDays,
 			},
 			Call: IdentifyAckCallConfig{
 				IncomingMissedAfterSeconds: h.ackCfg.CallIncomingMissedAfterSeconds,
