@@ -59,8 +59,8 @@ func NewService(
 
 // FanOut persists and emits SESSION_LOGOUT to each listed device of
 // userID, then sends user:update:devices {userId} to that user's live
-// sessions and presence subscribers (same DevicesChangedFanOut path as
-// signal-keys device.added). Blank and duplicate device IDs are skipped;
+// sessions and presence subscribers via DevicesChangedFanOut. Blank
+// and duplicate device IDs are skipped;
 // no usable device → no RPC, but the nudge is still sent.
 //
 // Returns an error when the AppendBatch fails (or its response does

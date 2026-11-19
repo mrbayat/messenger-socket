@@ -6,6 +6,7 @@ import (
 	"context"
 
 	"github.com/google/wire"
+	"github.com/zishang520/socket.io/v2/socket"
 
 	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
 	groupreceiptstatushandler "socket-gateway-service/internal/application/messaging/groupreceiptstatus"
@@ -18,6 +19,7 @@ import (
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
 	userprofilepictureeventshandler "socket-gateway-service/internal/application/messaging/userprofilepictureevents"
 	"socket-gateway-service/internal/application/port"
+	routingusecase "socket-gateway-service/internal/application/routing/usecase"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	callendednotificationsvc "socket-gateway-service/internal/application/service/callendednotification"
@@ -85,6 +87,8 @@ import (
 	"socket-gateway-service/internal/domain/userdevice"
 	pushprovider "socket-gateway-service/internal/infrastructure/notification/push"
 
+	ackgroupmessagedelivereduc "socket-gateway-service/internal/application/usecase/ackgroupmessagedelivered"
+	ackgroupmessagereaduc "socket-gateway-service/internal/application/usecase/ackgroupmessageread"
 	appstateuc "socket-gateway-service/internal/application/usecase/appstate"
 	chatjoinuc "socket-gateway-service/internal/application/usecase/chatjoin"
 	chatleaveuc "socket-gateway-service/internal/application/usecase/chatleave"
@@ -97,14 +101,12 @@ import (
 	getgroupdevicesuc "socket-gateway-service/internal/application/usecase/getgroupdevices"
 	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
 	getgroupmembersonlineuc "socket-gateway-service/internal/application/usecase/getgroupmembersonline"
+	getgroupmessageinfouc "socket-gateway-service/internal/application/usecase/getgroupmessageinfo"
 	getgroupunreaduc "socket-gateway-service/internal/application/usecase/getgroupunread"
 	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
 	groupchatjoinuc "socket-gateway-service/internal/application/usecase/groupchatjoin"
 	groupchatleaveuc "socket-gateway-service/internal/application/usecase/groupchatleave"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
-	ackgroupmessagedelivereduc "socket-gateway-service/internal/application/usecase/ackgroupmessagedelivered"
-	ackgroupmessagereaduc "socket-gateway-service/internal/application/usecase/ackgroupmessageread"
-	getgroupmessageinfouc "socket-gateway-service/internal/application/usecase/getgroupmessageinfo"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
 	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
 	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
@@ -129,6 +131,7 @@ import (
 	jwtinfra "socket-gateway-service/internal/infrastructure/jwt"
 	"socket-gateway-service/internal/infrastructure/messaging/kafka"
 	natsinfra "socket-gateway-service/internal/infrastructure/messaging/nats"
+	routingmodule "socket-gateway-service/internal/infrastructure/routing/module"
 	"socket-gateway-service/internal/infrastructure/socketio"
 	"socket-gateway-service/internal/infrastructure/socketio/deferrednoop"
 	uuidinfra "socket-gateway-service/internal/infrastructure/uuid"
@@ -172,18 +175,18 @@ import (
 	pinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatmessage"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
 	unpinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/unpinchatmessage"
+	ackgroupmessagedeliveredhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessagedelivered"
+	ackgroupmessagereadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessageread"
 	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
 	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
+	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
-	ackgroupmessagedeliveredhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessagedelivered"
-	ackgroupmessagereadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessageread"
-	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
@@ -259,22 +262,22 @@ var infraSet = wire.NewSet(
 // gatewaySet wires the Phase 4 Socket.IO server (in-memory adapter —
 // cross-node fan-out is directed routing, not the Redis Socket.IO adapter).
 var gatewaySet = wire.NewSet(
-	provideNilSocketIOAdapter,
+	wire.Value((socket.AdapterConstructor)(nil)),
 	socketio.NewServer,
 	provideSocketIOServer,
 )
 
 // routingSet composes the directed-routing Module + Dispatcher facade
-// (handoff §2 option 2). Field extractors feed Heartbeat / Deregister
-// into lifecycle handlers. deferrednoop stubs bind port.Emitter /
+// (handoff §2 option 2). FieldsOf feeds Heartbeat / Deregister into
+// lifecycle handlers. deferrednoop stubs bind port.Emitter /
 // RoomJoiner only for the three TODO(routing) call-media consumers
 // (callproduce / callleaved). userpresence uses Dispatcher.
 var routingSet = wire.NewSet(
 	provideRoutingLifecycle,
 	provideRoutingModule,
 	provideRoutingDispatcher,
-	provideRoutingHeartbeat,
-	provideRoutingDeregister,
+	wire.FieldsOf(new(*routingmodule.Module), "Heartbeat", "Deregister"),
+	wire.Bind(new(disconnectuc.SessionDeregistrar), new(*routingusecase.DeregisterConnection)),
 	deferrednoop.NewDeferredNoopEmitter,
 	wire.Bind(new(port.Emitter), new(*deferrednoop.DeferredNoopEmitter)),
 	deferrednoop.NewDeferredNoopRoomJoiner,
@@ -863,8 +866,9 @@ var applicationServicesSet = wire.NewSet(
 	wire.Bind(new(presencesubscribersvc.PresenceSubscriber), new(*presencesubscribersvc.Service)),
 
 	// DevicesChangedFanOut — post-logout nudge → user:update:devices
-	// to owner + presence subscribers. user.device.added emits the
-	// same socket shape inline in signalkeysevents (no seq).
+	// to owner + presence subscribers. user.device.added emits that
+	// socket shape inline in signalkeysevents (RouteToUser +
+	// presence subscribers; no seq / no DevicesChangedFanOut).
 	userupdatedevicessvc.NewService,
 	wire.Bind(new(userdevice.DevicesChangedFanOut), new(*userupdatedevicessvc.Service)),
 
@@ -880,7 +884,7 @@ var applicationServicesSet = wire.NewSet(
 
 	// StateChangedFanOut — Kafka group.events → group:state:changed
 	// {action, data} to memberIds. Same split as signalkeysevents
-	// → DevicesChangedFanOut / LogoutFanOut.
+	// → LogoutFanOut (removed/deleted) and inline device.added emit.
 	groupstatechangedsvc.NewService,
 	wire.Bind(new(domaingroup.StateChangedFanOut), new(*groupstatechangedsvc.Service)),
 

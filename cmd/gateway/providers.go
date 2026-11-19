@@ -20,7 +20,6 @@ import (
 	userprofilepictureeventshandler "socket-gateway-service/internal/application/messaging/userprofilepictureevents"
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	routingport "socket-gateway-service/internal/application/routing/port"
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
 	archivechatsyncsvc "socket-gateway-service/internal/application/service/archivechatsync"
 	callincomingpersistsvc "socket-gateway-service/internal/application/service/callincomingpersist"
@@ -37,9 +36,9 @@ import (
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
+	groupmessagereceiptsvc "socket-gateway-service/internal/application/service/groupmessagereceipt"
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
-	groupmessagereceiptsvc "socket-gateway-service/internal/application/service/groupmessagereceipt"
 	sessionlogoutsvc "socket-gateway-service/internal/application/service/sessionlogout"
 	usersynccontactssvc "socket-gateway-service/internal/application/service/usersynccontacts"
 	wireregistrysvc "socket-gateway-service/internal/application/service/wiretransformerregistry"
@@ -97,18 +96,18 @@ import (
 	pinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatmessage"
 	pinchatsynchandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/pinchatsync"
 	unpinchatmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/directchat/unpinchatmessage"
+	ackgroupmessagedeliveredhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessagedelivered"
+	ackgroupmessagereadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessageread"
 	cleargroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/cleargroupmessages"
 	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
+	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
-	ackgroupmessagedeliveredhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessagedelivered"
-	ackgroupmessagereadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/ackgroupmessageread"
-	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
@@ -137,13 +136,6 @@ import (
 // depend only on the library type do not need to know about our wrapper.
 func provideSocketIOServer(s *socketioinfra.Server) *socket.Server {
 	return s.IO()
-}
-
-// provideNilSocketIOAdapter returns nil so NewServer keeps the in-memory
-// adapter. Cross-node fan-out is directed routing (handoff §1 / step 5
-// deleted the Redis Socket.IO adapter).
-func provideNilSocketIOAdapter() socket.AdapterConstructor {
-	return nil
 }
 
 // provideRegistrars collects every event handler so the installer can
@@ -560,20 +552,20 @@ func socketLaneTable() lanes.Table {
 		// Group: group-messaging (GMS) — own FIFO so a slow fence/send
 		// cannot stall direct-chat, and group events stay ordered
 		// (send cannot overtake fence on the same socket).
-		event.GroupJoin:           lanes.Group,
-		event.GroupLeave:          lanes.Group,
-		event.GetGroupFence:       lanes.Group,
-		event.SendGroupMessage:    lanes.Group,
-		event.GetSenderKeys:       lanes.Group,
-		event.PutSenderKeys:       lanes.Group,
-		event.RegisterGroupDevice: lanes.Group,
-		event.GetGroupDevices:     lanes.Group,
-		event.DeleteGroupMessage:  lanes.Group,
-		event.HideGroupMessages:   lanes.Group,
-		event.EditGroupMessage:    lanes.Group,
-		event.ClearGroupMessages:  lanes.Group,
-		event.GetGroupUnread:           lanes.Group,
-		event.ListGroupMessages:        lanes.Group,
+		event.GroupJoin:             lanes.Group,
+		event.GroupLeave:            lanes.Group,
+		event.GetGroupFence:         lanes.Group,
+		event.SendGroupMessage:      lanes.Group,
+		event.GetSenderKeys:         lanes.Group,
+		event.PutSenderKeys:         lanes.Group,
+		event.RegisterGroupDevice:   lanes.Group,
+		event.GetGroupDevices:       lanes.Group,
+		event.DeleteGroupMessage:    lanes.Group,
+		event.HideGroupMessages:     lanes.Group,
+		event.EditGroupMessage:      lanes.Group,
+		event.ClearGroupMessages:    lanes.Group,
+		event.GetGroupUnread:        lanes.Group,
+		event.ListGroupMessages:     lanes.Group,
 		event.GroupMessageDelivered: lanes.Group,
 		event.GroupMessageRead:      lanes.Group,
 		event.GroupMessageInfo:      lanes.Group,
@@ -832,16 +824,6 @@ func provideRoutingLifecycle(
 func provideRoutingModule(r *routingLifecycle) *routingmodule.Module { return r.Module }
 
 func provideRoutingDispatcher(r *routingLifecycle) dispatcher.Dispatcher { return r.Dispatcher }
-
-// provideRoutingHeartbeat / provideRoutingDeregister expose Module fields
-// so wire can inject lifecycle handlers without depending on *Module.
-func provideRoutingHeartbeat(m *routingmodule.Module) routingport.HeartbeatManager {
-	return m.Heartbeat
-}
-
-func provideRoutingDeregister(m *routingmodule.Module) disconnectuc.SessionDeregistrar {
-	return m.Deregister
-}
 
 // provideNotificationBuffer constructs the send-notification batch
 // buffer and starts its owner goroutine. Stop is invoked from
