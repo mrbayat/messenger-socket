@@ -282,10 +282,7 @@ Device-event fan-out (send, edit, delete, clear, pin, archive, folder sync, lock
 | `user-contacts-updated` | Persist via `AppendBatch`, then emit to the user's other devices | `user:sync:contacts` |
 | `user-blocking-events` | `UserBlocked` / `UserUnblocked` (`user-blocked-populate` ignored) | `USER_BLOCKED` / `USER_UNBLOCKED` to the blocker; offline `user:presence:update` to the blocked user |
 | `user-account-settings-updated` | `UserProfileUpdated` | `user:update:profile` |
-| `key_bundle.opk.low` | — | `DEVICE_OPK_LOW` to the device |
-| `user.devices.changed` | — | `user:update:devices` `{userId}` to owner + presence subscribers |
-| `user.sessions.logout_requested` (legacy OTP full logout, `devices[]`) | Persist `SESSION_LOGOUT` rows, emit per device, then devices-changed fan-out | `SESSION_LOGOUT`, `user:update:devices` |
-| `user-auth.events` action `user.session.logout_requested` (outbox web logout, singular `deviceId`) | Same `LogoutFanOut` as legacy | `SESSION_LOGOUT`, `user:update:devices` |
+| `signal-keys.events` | Actions: `user.device.added` / `user.device.removed` / `user.deleted` / `key_bundle.opk.low` (unknown actions skipped) | `user:update:devices`; `SESSION_LOGOUT` + `user:update:devices`; `DEVICE_OPK_LOW` to the device |
 | `send-notification` | Validate → dispatcher → push provider (placeholder) | — |
 | `user.profile-picture.events` | `uploaded` / `deleted`, contacts gated by profile-photo visibility | `user:update:profile:picture` |
 | `group.events` | created / deleted / updated / settings_updated / member_added / member_removed / member_left / member_role_changed / ownership_transferred | `group:state:changed` `{action, data}` (e.g. `group.you_were_added`, `group.member_added`, …) |
@@ -806,7 +803,7 @@ Set up via `otelkit` at boot. Exporters use OTLP/gRPC for traces, metrics and lo
 - **Disconnect cleanup on shutdown:** it is not verified whether `io.Close` fires the per-socket `disconnect` handlers (routing deregister, NATS offline) before Redis/NATS are closed.
 - **No readiness semantics on `/health`:** it always returns `200 ok` and checks no dependencies. Compose has no healthcheck.
 - **Push notifications are a placeholder:** `infrastructure/notification/push` only logs. The gateway both produces and consumes `send-notification`; whether other services participate in this topic is not determinable from this repo.
-- **Kafka at-most-once semantics:** handler errors and panics still commit the offset (no retry, no DLQ). For the AppendBatch-based consumers (`user-contacts-updated`, `user.sessions.logout_requested`, `user-auth.events` logout), a persist failure loses the event.
+- **Kafka at-most-once semantics:** handler errors and panics still commit the offset (no retry, no DLQ). For the AppendBatch-based consumers (`user-contacts-updated`, `signal-keys.events` logout actions), a persist failure loses the event.
 - **Unused / leftover configuration:**
   - `socketio.adapter_channel_prefix` is required by validation but unused (no Socket.IO Redis adapter).
   - `device_replay.batch_size` is validated but not read.

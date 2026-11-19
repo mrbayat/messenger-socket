@@ -10,17 +10,14 @@ import (
 
 	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
 	groupreceiptstatushandler "socket-gateway-service/internal/application/messaging/groupreceiptstatus"
-	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
+	signalkeyseventshandler "socket-gateway-service/internal/application/messaging/signalkeysevents"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
-	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
 	userprofilepictureeventshandler "socket-gateway-service/internal/application/messaging/userprofilepictureevents"
-	userautheventshandler "socket-gateway-service/internal/application/messaging/userauthevents"
-	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	routingport "socket-gateway-service/internal/application/routing/port"
@@ -755,16 +752,13 @@ func provideTopicHandlers(
 	uc *usercontactsupdatedhandler.Handler,
 	ub *userblockingeventshandler.Handler,
 	uas *useraccountsettingshandler.Handler,
-	kbol *keybundleopklowhandler.Handler,
-	udc *userdeviceschangedhandler.Handler,
-	uslr *usersessionslogoutrequestedhandler.Handler,
-	uae *userautheventshandler.Handler,
+	ske *signalkeyseventshandler.Handler,
 	sn *sendnotificationconsumer.Consumer,
 	uppe *userprofilepictureeventshandler.Handler,
 	ge *groupeventhandler.Handler,
 	grs *groupreceiptstatushandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, kbol, udc, uslr, uae, sn, uppe, ge, grs}
+	return []port.TopicHandler{uc, ub, uas, ske, sn, uppe, ge, grs}
 }
 
 // provideSubjectHandlers collects every NATS subject handler so the

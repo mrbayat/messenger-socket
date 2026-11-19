@@ -1,10 +1,10 @@
 // Package sessionlogout is the application-layer fan-out for
-// SESSION_LOGOUT. The usersessionslogoutrequested (legacy) and
-// userauthevents (outbox) Kafka handlers
-// decodes and validates the envelope and calls FanOut; this package
-// persists one row per listed device in a single DeviceEventStore
-// AppendBatch call, emits them with the store-assigned seqs, and then
-// sends user:update:devices to presence subscribers of that user.
+// SESSION_LOGOUT. The signalkeysevents Kafka handler
+// (user.device.removed / user.deleted) decodes and validates the
+// envelope and calls FanOut; this package persists one row per
+// listed device in a single DeviceEventStore AppendBatch call,
+// emits them with the store-assigned seqs, and then sends
+// user:update:devices to presence subscribers of that user.
 //
 //	filter devices → one AppendBatch → EmitAssignedTargets → DevicesChangedFanOut
 //
@@ -60,7 +60,7 @@ func NewService(
 // FanOut persists and emits SESSION_LOGOUT to each listed device of
 // userID, then sends user:update:devices {userId} to that user's live
 // sessions and presence subscribers (same DevicesChangedFanOut path as
-// user.devices.changed). Blank and duplicate device IDs are skipped;
+// signal-keys device.added). Blank and duplicate device IDs are skipped;
 // no usable device → no RPC, but the nudge is still sent.
 //
 // Returns an error when the AppendBatch fails (or its response does

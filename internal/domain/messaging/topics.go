@@ -60,61 +60,21 @@ const (
 	// changing one without the other breaks the wire contract.
 	TopicSendNotification = "send-notification"
 
-	// TopicUserSessionsLogoutRequested carries the LEGACY advisory
-	// "log these device sessions out NOW" notifications. Still used
-	// by OTP re-login CleanupAllSessions (devices[]). Prefer
-	// TopicUserAuthEvents + ActionUserSessionLogoutRequested for
-	// single web-device logout once outbox is enabled.
+	// TopicSignalKeysEvents is the signal-keys-service transactional
+	// outbox topic (outbox.topic = signal-keys.events). One topic,
+	// multiple actions — see ActionUserDeviceAdded /
+	// ActionUserDeviceRemoved / ActionUserDeleted /
+	// ActionKeyBundleOPKLow. Replaces the legacy dedicated topics
+	// user.devices.changed, key_bundle.opk.low,
+	// user.sessions.logout_requested, and user-auth.events for
+	// device / OPK / logout fan-out into this gateway.
 	//
-	// Multi-device fanout: ONE inbound event → N outbound
-	// SESSION_LOGOUT substrate events (one per device), then
-	// user:update:devices to presence subscribers of that userId.
-	TopicUserSessionsLogoutRequested = "user.sessions.logout_requested"
-
-	// TopicUserAuthEvents is the user-auth-service transactional
-	// outbox topic (outbox.topic). Carries multiple actions; the
-	// consumer filters by Action. Web-device logout uses
-	// ActionUserSessionLogoutRequested with singular deviceId.
-	TopicUserAuthEvents = "user-auth.events"
-
-	// TopicUserDevicesChanged carries advisory "this user's device
-	// list changed; clients should refresh" notifications produced
-	// by the signal-keys-service whenever a device is registered,
-	// renamed, or removed for a user.
-	//
-	// EPHEMERAL semantics — explicitly NOT a device-event substrate
-	// message. The consumer (internal/application/messaging/
-	// userdeviceschanged) emits a transient user:update:devices
-	// socket nudge to the user's UserPersonal room (every
-	// connected session of the user). No persistence, no
-	// device_seq, no replay. If a session is offline at delivery
-	// the nudge is dropped; the client refreshes its device list
-	// on its next reconnect anyway.
-	//
-	// Payload is the minimal {userId} — forwarded on the socket
-	// nudge so subscribers know whose device list changed. The
-	// owner refreshes via GET_MY_DEVICES; subscribers via
-	// GET_USER_DEVICES (or similar). The nudge is a trigger, not
-	// a data transfer.
-	TopicUserDevicesChanged = "user.devices.changed"
-
-	// TopicKeyBundleOPKLow carries advisory low-one-time-prekey
-	// notifications produced by the signal-keys-service when a
-	// device's OPK inventory crosses the replenishment threshold.
-	//
-	// EPHEMERAL semantics — explicitly NOT a device-event substrate
-	// message. The consumer (internal/application/messaging/
-	// keybundleopklow) emits a transient socket nudge to the target
-	// device's UserDevice room and does no persistence, no
-	// device_seq allocation, no replay-pipeline interaction. If the
-	// device is offline the nudge is dropped; the device will
-	// re-trigger the producer the next time it consumes an OPK.
-	//
-	// Action discriminators are intentionally not defined for this
-	// topic: it carries a single message variant ({userId, deviceId}).
-	// If a future variant lands, add it as a sibling action constant
-	// the same way other topics do.
-	TopicKeyBundleOPKLow = "key_bundle.opk.low"
+	// Socket contracts are unchanged:
+	//   user.device.added   → user:update:devices (ephemeral)
+	//   user.device.removed → SESSION_LOGOUT + user:update:devices
+	//   user.deleted        → SESSION_LOGOUT per deviceId + user:update:devices
+	//   key_bundle.opk.low  → DEVICE_OPK_LOW (ephemeral, target device)
+	TopicSignalKeysEvents = "signal-keys.events"
 
 	// TopicUserProfilePictureEvents carries notifications that a user
 	// changed their profile picture. Two action variants today —
@@ -201,13 +161,6 @@ const (
 	// changes are handled on the dedicated TopicUserProfilePictureEvents
 	// consumer, not here.)
 	ActionUserProfileUpdated = "UserProfileUpdated"
-
-	// ActionUserSessionLogoutRequested is the outbox action on
-	// TopicUserAuthEvents for single web-device logout
-	// (WebLogout / DeviceSessionLogout). Data shape:
-	// {userId, deviceId}. Distinct from the legacy
-	// TopicUserSessionsLogoutRequested devices[] contract.
-	ActionUserSessionLogoutRequested = "user.session.logout_requested"
 
 	// ActionUserBlockedPopulate is the cache-warmup-request action on
 	// TopicUserBlockingEvents. Distinct from ActionUserBlocked

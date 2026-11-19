@@ -9,17 +9,14 @@ import (
 
 	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
 	groupreceiptstatushandler "socket-gateway-service/internal/application/messaging/groupreceiptstatus"
-	keybundleopklowhandler "socket-gateway-service/internal/application/messaging/keybundleopklow"
 	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
+	signalkeyseventshandler "socket-gateway-service/internal/application/messaging/signalkeysevents"
 	useraccountsettingshandler "socket-gateway-service/internal/application/messaging/useraccountsettings"
 	userblockingeventshandler "socket-gateway-service/internal/application/messaging/userblockingevents"
 	usercontactsupdatedhandler "socket-gateway-service/internal/application/messaging/usercontactsupdated"
-	userdeviceschangedhandler "socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userpresencehandler "socket-gateway-service/internal/application/messaging/userpresence"
 	userprofilepictureeventshandler "socket-gateway-service/internal/application/messaging/userprofilepictureevents"
-	userautheventshandler "socket-gateway-service/internal/application/messaging/userauthevents"
-	usersessionslogoutrequestedhandler "socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	"socket-gateway-service/internal/application/port"
 	accountsvc "socket-gateway-service/internal/application/service/account"
 	adminonlinedevicesvc "socket-gateway-service/internal/application/service/adminonlinedevice"
@@ -788,22 +785,12 @@ var kafkaConsumerSet = wire.NewSet(
 	usercontactsupdatedhandler.NewHandler,
 	userblockingeventshandler.NewHandler,
 	useraccountsettingshandler.NewHandler,
-	// EPHEMERAL low-OPK nudge consumer — emits via port.Emitter
-	// to the target device's UserDevice room. Does NOT route
-	// through the device-event substrate (no device_seq, no
-	// durable store, no replay). See the package doc for the
-	// load-bearing "ephemeral" rationale.
-	keybundleopklowhandler.NewHandler,
-	// EPHEMERAL device-list-changed nudge consumer — decodes Kafka
-	// and delegates to DevicesChangedFanOut (owner RouteToUser +
-	// presence subscribers). Same split as mediaevent → quality
-	// fan-out.
-	userdeviceschangedhandler.NewHandler,
-	// session-logout consumers — legacy devices[] topic (OTP full
-	// logout) and user-auth.events outbox (singular deviceId web
-	// logout). Both delegate to the same LogoutFanOut.
-	usersessionslogoutrequestedhandler.NewHandler,
-	userautheventshandler.NewHandler,
+	// signal-keys.events outbox: device added/removed/deleted +
+	// OPK-low. Socket contracts unchanged (user:update:devices,
+	// SESSION_LOGOUT, DEVICE_OPK_LOW). Replaces legacy dedicated
+	// topics key_bundle.opk.low / user.devices.changed /
+	// user.sessions.logout_requested / user-auth.events.
+	signalkeyseventshandler.NewHandler,
 	// NOTIFICATION consumer — RAW PAYLOAD (deliberate departure
 	// from the messaging.KafkaEnvelope[T] convention; see
 	// internal/application/messaging/sendnotification and
@@ -875,9 +862,9 @@ var applicationServicesSet = wire.NewSet(
 	providePresenceSubscriber,
 	wire.Bind(new(presencesubscribersvc.PresenceSubscriber), new(*presencesubscribersvc.Service)),
 
-	// DevicesChangedFanOut — Kafka user.devices.changed →
-	// user:update:devices to owner + presence subscribers. Used by
-	// the userdeviceschanged topic handler; not a socket inbound event.
+	// DevicesChangedFanOut — signal-keys.events user.device.added
+	// (and post-logout nudge) → user:update:devices to owner +
+	// presence subscribers. Not a socket inbound event.
 	userupdatedevicessvc.NewService,
 	wire.Bind(new(userdevice.DevicesChangedFanOut), new(*userupdatedevicessvc.Service)),
 
@@ -892,8 +879,8 @@ var applicationServicesSet = wire.NewSet(
 	wire.Bind(new(domaincontact.SyncFanOut), new(*usersynccontactssvc.Service)),
 
 	// StateChangedFanOut — Kafka group.events → group:state:changed
-	// {action, data} to memberIds. Same split as userdeviceschanged
-	// → DevicesChangedFanOut.
+	// {action, data} to memberIds. Same split as signalkeysevents
+	// → DevicesChangedFanOut / LogoutFanOut.
 	groupstatechangedsvc.NewService,
 	wire.Bind(new(domaingroup.StateChangedFanOut), new(*groupstatechangedsvc.Service)),
 

@@ -17,17 +17,14 @@ import (
 	"context"
 	"socket-gateway-service/internal/application/messaging/groupevent"
 	"socket-gateway-service/internal/application/messaging/groupreceiptstatus"
-	"socket-gateway-service/internal/application/messaging/keybundleopklow"
 	"socket-gateway-service/internal/application/messaging/mediaevent"
 	"socket-gateway-service/internal/application/messaging/sendnotification"
+	"socket-gateway-service/internal/application/messaging/signalkeysevents"
 	"socket-gateway-service/internal/application/messaging/useraccountsettings"
 	"socket-gateway-service/internal/application/messaging/userblockingevents"
 	"socket-gateway-service/internal/application/messaging/usercontactsupdated"
-	"socket-gateway-service/internal/application/messaging/userdeviceschanged"
 	userpresence2 "socket-gateway-service/internal/application/messaging/userpresence"
 	"socket-gateway-service/internal/application/messaging/userprofilepictureevents"
-	"socket-gateway-service/internal/application/messaging/userauthevents"
-	"socket-gateway-service/internal/application/messaging/usersessionslogoutrequested"
 	ratelimitapp "socket-gateway-service/internal/application/ratelimit"
 	"socket-gateway-service/internal/application/service/account"
 	"socket-gateway-service/internal/application/service/callendednotification"
@@ -358,12 +355,9 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	callpeerconnectionqualityService := callpeerconnectionquality.NewService(callstateService, routingDispatcher)
 	mediaEventSubject := provideMediaEventSubject(natsConfig)
 	mediaeventHandler := mediaevent.NewHandler(mediaEventSubject, callpeerconnectionqualityService)
-	keybundleopklowHandler := keybundleopklow.NewHandler(routingDispatcher)
 	userupdatedevicesService := userupdatedevices.NewService(routingDispatcher, presencesubscriberService)
-	userdeviceschangedHandler := userdeviceschanged.NewHandler(userupdatedevicesService)
 	sessionlogoutService := sessionlogout.NewService(deviceeventstoreClient, eventdispatcherService, userupdatedevicesService)
-	usersessionslogoutrequestedHandler := usersessionslogoutrequested.NewHandler(sessionlogoutService)
-	userautheventsHandler := userauthevents.NewHandler(sessionlogoutService)
+	signalkeyseventsHandler := signalkeysevents.NewHandler(routingDispatcher, sessionlogoutService, userupdatedevicesService)
 	provider := push.NewProvider()
 	notificationdispatcherService := notificationdispatcher.NewService(provider)
 	notificationhandlerService := notificationhandler.NewService(notificationdispatcherService)
@@ -403,7 +397,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	groupeventHandler := groupevent.NewHandler(groupstatechangedService, groupinfoService)
 	groupmessagereceiptService := groupmessagereceipt.NewService(deviceeventstoreClient, eventdispatcherService, userdevicequeryService)
 	groupreceiptstatusHandler := groupreceiptstatus.NewHandler(groupmessagereceiptService)
-	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, keybundleopklowHandler, userdeviceschangedHandler, usersessionslogoutrequestedHandler, userautheventsHandler, sendnotificationConsumer, userprofilepictureeventsHandler, groupeventHandler, groupreceiptstatusHandler)
+	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, signalkeyseventsHandler, sendnotificationConsumer, userprofilepictureeventsHandler, groupeventHandler, groupreceiptstatusHandler)
 	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
 	v3 := provideSubjectHandlers(userpresenceHandler, mediaeventHandler)
 	natsConsumerRunner := natsinfra.NewConsumerRunner(natsClient, natsConfig, v3)

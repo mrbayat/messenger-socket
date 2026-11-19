@@ -15,7 +15,7 @@ type DevicesChangedData struct {
 // failures are logged and swallowed. Never panics. Never fails the
 // consumer.
 //
-// Used by: userdeviceschanged Kafka handler and sessionlogout
+// Used by: signalkeysevents Kafka handler (user.device.added) and sessionlogout
 // (after SESSION_LOGOUT). The callers decode the envelope; this
 // port does not know Kafka.
 type DevicesChangedFanOut interface {

@@ -26,7 +26,7 @@
 // member_left / member_role_changed / ownership_transferred is the
 // only member listing this package does; socket emit still lives on
 // StateChangedFanOut, same split as mediaevent → quality fan-out
-// and userdeviceschanged → DevicesChangedFanOut.
+// and signalkeysevents → DevicesChangedFanOut.
 //
 // Onion: depends on the fan-out port, GroupInfoService, and domain
 // types. Sarama types never reach this package —

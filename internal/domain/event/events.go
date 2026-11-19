@@ -766,13 +766,12 @@ const (
 // Session-lifecycle events (server-pushed from Kafka).
 const (
 	// SessionLogout instructs one or more SPECIFIC devices of a
-	// user to log out. Originates from the auth / session-
-	// management service via the user.sessions.logout_requested
-	// Kafka topic; the gateway persists one row per targeted
-	// device in a single DeviceEventStore AppendBatch (event_type
-	// SESSION_LOGOUT, payload {}, no idempotency key) and only then
-	// emits with the store-assigned seqs. Offline devices receive it
-	// on IDENTIFY replay.
+	// user to log out. Originates from signal-keys.events actions
+	// user.device.removed / user.deleted; the gateway persists one
+	// row per targeted device in a single DeviceEventStore
+	// AppendBatch (event_type SESSION_LOGOUT, payload {}, no
+	// idempotency key) and only then emits with the store-assigned
+	// seqs. Offline devices receive it on IDENTIFY replay.
 	//
 	// Wire-shape data is {deviceEventSeq}; the event is a TRIGGER —
 	// the client decides what to do (clear local state, navigate to

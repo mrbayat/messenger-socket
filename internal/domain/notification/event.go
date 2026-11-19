@@ -21,10 +21,9 @@ import (
 // =====================================================================
 //
 // Every OTHER Kafka topic this gateway consumes (user-presence,
-// user-blocking-events, user.devices.changed, key_bundle.opk.low,
-// user.sessions.logout_requested, etc.) wraps the typed payload in
-// messaging.KafkaEnvelope[T] — {id, action, data, timestamp,
-// metadata} — and the consumer extracts envelope.Data.
+// user-blocking-events, signal-keys.events, etc.) wraps the typed
+// payload in messaging.KafkaEnvelope[T] — {id, action, data,
+// timestamp, metadata} — and the consumer extracts envelope.Data.
 //
 // THIS TOPIC DOES NOT. The Kafka message body IS NotificationEventData
 // directly. NO envelope. NO action discriminator. NO metadata. NO
