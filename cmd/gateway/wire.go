@@ -862,9 +862,9 @@ var applicationServicesSet = wire.NewSet(
 	providePresenceSubscriber,
 	wire.Bind(new(presencesubscribersvc.PresenceSubscriber), new(*presencesubscribersvc.Service)),
 
-	// DevicesChangedFanOut — signal-keys.events user.device.added
-	// (and post-logout nudge) → user:update:devices to owner +
-	// presence subscribers. Not a socket inbound event.
+	// DevicesChangedFanOut — post-logout nudge → user:update:devices
+	// to owner + presence subscribers. user.device.added emits the
+	// same socket shape inline in signalkeysevents (no seq).
 	userupdatedevicessvc.NewService,
 	wire.Bind(new(userdevice.DevicesChangedFanOut), new(*userupdatedevicessvc.Service)),
 

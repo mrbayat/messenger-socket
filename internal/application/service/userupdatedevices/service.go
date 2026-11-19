@@ -1,6 +1,6 @@
 // Package userupdatedevices is the application-layer fan-out for
 // user:update:devices. Kafka handlers decode the envelope and call
-// FanOut (signalkeysevents user.device.added, and sessionlogout after SESSION_LOGOUT);
+// FanOut (sessionlogout after SESSION_LOGOUT);
 // this package owns RouteToUser for the owner and presence-subscriber
 // lookup + RouteToDevice for partners watching that user.
 //

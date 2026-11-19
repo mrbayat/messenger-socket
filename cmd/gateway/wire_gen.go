@@ -357,7 +357,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	mediaeventHandler := mediaevent.NewHandler(mediaEventSubject, callpeerconnectionqualityService)
 	userupdatedevicesService := userupdatedevices.NewService(routingDispatcher, presencesubscriberService)
 	sessionlogoutService := sessionlogout.NewService(deviceeventstoreClient, eventdispatcherService, userupdatedevicesService)
-	signalkeyseventsHandler := signalkeysevents.NewHandler(routingDispatcher, sessionlogoutService, userupdatedevicesService)
+	signalkeyseventsHandler := signalkeysevents.NewHandler(routingDispatcher, sessionlogoutService, presencesubscriberService)
 	provider := push.NewProvider()
 	notificationdispatcherService := notificationdispatcher.NewService(provider)
 	notificationhandlerService := notificationhandler.NewService(notificationdispatcherService)

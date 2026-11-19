@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"socket-gateway-service/internal/application/messaging/signalkeysevents"
+	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	"socket-gateway-service/internal/domain/messaging"
 	"socket-gateway-service/internal/domain/routing"
 )
@@ -25,29 +26,47 @@ func (s *stubLogout) FanOut(_ context.Context, userID string, devices []string) 
 	return s.err
 }
 
-type stubDevices struct {
-	userIDs []string
+type stubPresence struct {
+	subs []presencesubscribersvc.Subscriber
+	err  error
 }
 
-func (s *stubDevices) FanOut(_ context.Context, userID string) {
-	s.userIDs = append(s.userIDs, userID)
+func (s *stubPresence) Subscribe(context.Context, string, string, string) error { return nil }
+func (s *stubPresence) SubscribeGroup(context.Context, string, string) error    { return nil }
+func (s *stubPresence) Unsubscribe(context.Context, string, string) error       { return nil }
+func (s *stubPresence) UnsubscribeGroup(context.Context, string, string) error  { return nil }
+func (s *stubPresence) GroupSubscribers(context.Context, []string) (map[string][]string, error) {
+	return map[string][]string{}, nil
+}
+func (s *stubPresence) Subscribers(context.Context, string) ([]presencesubscribersvc.Subscriber, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return s.subs, nil
 }
 
 type stubDispatch struct {
-	userIDs   []string
-	deviceIDs []string
-	payloads  []any
-	err       error
+	routeUserIDs      []string
+	routeUserPayloads []any
+	deviceUserIDs     []string
+	deviceIDs         []string
+	devicePayloads    []any
+	err               error
 }
 
 func (s *stubDispatch) RouteToDevice(_ context.Context, userID, deviceID string, payload any) error {
-	s.userIDs = append(s.userIDs, userID)
+	s.deviceUserIDs = append(s.deviceUserIDs, userID)
 	s.deviceIDs = append(s.deviceIDs, deviceID)
-	s.payloads = append(s.payloads, payload)
+	s.devicePayloads = append(s.devicePayloads, payload)
 	return s.err
 }
 
-func (s *stubDispatch) RouteToUser(context.Context, string, any) error    { return nil }
+func (s *stubDispatch) RouteToUser(_ context.Context, userID string, payload any) error {
+	s.routeUserIDs = append(s.routeUserIDs, userID)
+	s.routeUserPayloads = append(s.routeUserPayloads, payload)
+	return s.err
+}
+
 func (s *stubDispatch) RouteToUsers(context.Context, []string, any) error { return nil }
 func (s *stubDispatch) EmitLocal(context.Context, string, any) error      { return nil }
 func (s *stubDispatch) Route(context.Context, routing.OutboundMessage) (routing.DeliveryOutcome, error) {
@@ -70,17 +89,17 @@ func envelope(action string, data map[string]any) []byte {
 	return raw
 }
 
-func newHandler(d *stubDispatch, logout *stubLogout, devices *stubDevices) *signalkeysevents.Handler {
+func newHandler(d *stubDispatch, logout *stubLogout, presence *stubPresence) *signalkeysevents.Handler {
 	if d == nil {
 		d = &stubDispatch{}
 	}
 	if logout == nil {
 		logout = &stubLogout{}
 	}
-	if devices == nil {
-		devices = &stubDevices{}
+	if presence == nil {
+		presence = &stubPresence{}
 	}
-	return signalkeysevents.NewHandler(d, logout, devices)
+	return signalkeysevents.NewHandler(d, logout, presence)
 }
 
 func TestHandler_Topic(t *testing.T) {
@@ -88,10 +107,15 @@ func TestHandler_Topic(t *testing.T) {
 	assert.Equal(t, messaging.TopicSignalKeysEvents, h.Topic())
 }
 
-func TestHandler_DeviceAdded_FansDevicesChanged(t *testing.T) {
-	devices := &stubDevices{}
+func TestHandler_DeviceAdded_RoutesOwnerAndSubscribers(t *testing.T) {
+	dispatch := &stubDispatch{}
 	logout := &stubLogout{}
-	h := newHandler(nil, logout, devices)
+	presence := &stubPresence{subs: []presencesubscribersvc.Subscriber{
+		{UserID: "sub-1", DeviceID: "sub-dev-1"},
+		{UserID: "owner", DeviceID: "owner-dev"}, // skipped: same as owner
+		{UserID: "", DeviceID: "bad"},            // skipped
+	}}
+	h := newHandler(dispatch, logout, presence)
 
 	err := h.Handle(context.Background(), envelope(messaging.ActionUserDeviceAdded, map[string]any{
 		"userId":   "owner",
@@ -99,25 +123,31 @@ func TestHandler_DeviceAdded_FansDevicesChanged(t *testing.T) {
 		"primary":  true,
 	}))
 	require.NoError(t, err)
-	assert.Equal(t, []string{"owner"}, devices.userIDs)
+	assert.Equal(t, []string{"owner"}, dispatch.routeUserIDs)
+	assert.Equal(t, []string{"sub-1"}, dispatch.deviceUserIDs)
+	assert.Equal(t, []string{"sub-dev-1"}, dispatch.deviceIDs)
 	assert.Empty(t, logout.userIDs)
+
+	raw, err := json.Marshal(dispatch.routeUserPayloads[0])
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"event":"user:update:devices"`)
+	assert.Contains(t, string(raw), `"userId":"owner"`)
 }
 
 func TestHandler_DeviceAdded_MissingUserID(t *testing.T) {
-	devices := &stubDevices{}
-	h := newHandler(nil, nil, devices)
+	dispatch := &stubDispatch{}
+	h := newHandler(dispatch, nil, nil)
 	err := h.Handle(context.Background(), envelope(messaging.ActionUserDeviceAdded, map[string]any{
 		"deviceId": "d1",
 	}))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "missing userId")
-	assert.Empty(t, devices.userIDs)
+	assert.Empty(t, dispatch.routeUserIDs)
 }
 
 func TestHandler_DeviceRemoved_LogoutSingleDevice(t *testing.T) {
 	logout := &stubLogout{}
-	devices := &stubDevices{}
-	h := newHandler(nil, logout, devices)
+	h := newHandler(nil, logout, nil)
 
 	err := h.Handle(context.Background(), envelope(messaging.ActionUserDeviceRemoved, map[string]any{
 		"userId":   "owner",
@@ -126,7 +156,6 @@ func TestHandler_DeviceRemoved_LogoutSingleDevice(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"owner"}, logout.userIDs)
 	assert.Equal(t, [][]string{{"web-1"}}, logout.devices)
-	assert.Empty(t, devices.userIDs) // devices nudge is inside LogoutFanOut
 }
 
 func TestHandler_DeviceRemoved_MissingDeviceID(t *testing.T) {
@@ -175,11 +204,11 @@ func TestHandler_OPKLow_RoutesDEVICE_OPK_LOW(t *testing.T) {
 		"deviceId": "mobile-1",
 	}))
 	require.NoError(t, err)
-	require.Len(t, dispatch.payloads, 1)
-	assert.Equal(t, []string{"owner"}, dispatch.userIDs)
+	require.Len(t, dispatch.devicePayloads, 1)
+	assert.Equal(t, []string{"owner"}, dispatch.deviceUserIDs)
 	assert.Equal(t, []string{"mobile-1"}, dispatch.deviceIDs)
 
-	raw, err := json.Marshal(dispatch.payloads[0])
+	raw, err := json.Marshal(dispatch.devicePayloads[0])
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), `"event":"DEVICE_OPK_LOW"`)
 	assert.Contains(t, string(raw), `"remaining":"LOW"`)
@@ -192,22 +221,21 @@ func TestHandler_OPKLow_MissingIDs(t *testing.T) {
 		"userId": "owner",
 	}))
 	require.Error(t, err)
-	assert.Empty(t, dispatch.payloads)
+	assert.Empty(t, dispatch.devicePayloads)
 }
 
 func TestHandler_UnknownAction_Skips(t *testing.T) {
 	logout := &stubLogout{}
-	devices := &stubDevices{}
 	dispatch := &stubDispatch{}
-	h := newHandler(dispatch, logout, devices)
+	h := newHandler(dispatch, logout, nil)
 
 	err := h.Handle(context.Background(), envelope("future.action", map[string]any{
 		"userId": "u1",
 	}))
 	require.NoError(t, err)
 	assert.Empty(t, logout.userIDs)
-	assert.Empty(t, devices.userIDs)
-	assert.Empty(t, dispatch.payloads)
+	assert.Empty(t, dispatch.routeUserIDs)
+	assert.Empty(t, dispatch.devicePayloads)
 }
 
 func TestHandler_MalformedJSON(t *testing.T) {
