@@ -18,6 +18,7 @@ func (h *Handler) handleDeviceAdded(ctx context.Context, _ string, data json.Raw
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return fmt.Errorf("signal-keys.events: decode user.device.added data: %w", err)
 	}
+	fmt.Println("handleDeviceAdded", payload)
 
 	ownerID := strings.TrimSpace(payload.UserID)
 	if ownerID == "" {
@@ -44,7 +45,7 @@ func (h *Handler) handleDeviceRemoved(ctx context.Context, _ string, data json.R
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return fmt.Errorf("signal-keys.events: decode user.device.removed data: %w", err)
 	}
-
+	fmt.Println("handleDeviceRemoved", payload)
 	userID, devices, err := messaging.NormalizeSingleDeviceLogout(payload.UserID, payload.DeviceID)
 	if err != nil {
 		return fmt.Errorf("signal-keys.events: %w", err)
@@ -61,6 +62,7 @@ func (h *Handler) handleUserDeleted(ctx context.Context, _ string, data json.Raw
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return fmt.Errorf("signal-keys.events: decode user.deleted data: %w", err)
 	}
+	fmt.Println("handleUserDeleted", payload)
 	if payload.UserID == "" {
 		return errors.New("signal-keys.events: missing userId")
 	}
@@ -80,6 +82,7 @@ func (h *Handler) handleOPKLow(ctx context.Context, _ string, data json.RawMessa
 	if err := json.Unmarshal(data, &payload); err != nil {
 		return fmt.Errorf("signal-keys.events: decode key_bundle.opk.low data: %w", err)
 	}
+	fmt.Println("handleOPKLow", payload)
 	if payload.UserID == "" || payload.DeviceID == "" {
 		return errors.New("signal-keys.events: missing userId or deviceId")
 	}
