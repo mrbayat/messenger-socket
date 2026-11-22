@@ -1,7 +1,8 @@
 package messaging
 
-// UserAccountSettingsData is the data block of ActionUserProfileUpdated
-// on TopicUserAccountEvents. JSON tags use camelCase to match the
+// UserAccountSettingsData is the data block of
+// ActionUserDisplayNameUpdated / ActionUserBioUpdated on
+// TopicUserAccountEvents. JSON tags use camelCase to match the
 // producer contract bit-for-bit.
 //
 // UserID is the account that changed. DeviceID is the device that

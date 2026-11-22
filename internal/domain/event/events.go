@@ -853,9 +853,10 @@ const (
 
 // User account-settings events (server-pushed from Kafka).
 const (
-	// UserUpdateProfile fires on a UserProfileUpdated action of the
-	// user-account.events topic. Self-targeted: the owner's other
-	// devices receive it via RouteToDevice (origin device excluded).
+	// UserUpdateProfile fires on user.display_name.updated /
+	// user.bio.updated actions of the user-account.events topic.
+	// Self-targeted: the owner's other devices receive it via
+	// RouteToDevice (origin device excluded).
 	UserUpdateProfile = "user:update:profile"
 
 	// UserUpdateProfilePicture fires on a UserProfilePictureUpdated

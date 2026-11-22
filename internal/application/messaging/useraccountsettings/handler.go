@@ -1,9 +1,12 @@
 // Package useraccountsettings is the Kafka consumer for
 // TopicUserAccountEvents (user-account.events transactional outbox).
-// One action handled today:
+// Actions handled today (same fan-out for both):
 //
-//   - UserProfileUpdated — emits user:update:profile to the owner's
-//     other devices (excludes data.deviceId) via RouteToDevice.
+//   - user.display_name.updated
+//   - user.bio.updated
+//
+// Each emits user:update:profile to the owner's other devices
+// (excludes data.deviceId) via RouteToDevice.
 //
 // Profile-picture changes stay on the dedicated
 // user.profile-picture.events consumer.
@@ -55,7 +58,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	}
 
 	switch raw.Action {
-	case messaging.ActionUserProfileUpdated:
+	case messaging.ActionUserDisplayNameUpdated, messaging.ActionUserBioUpdated:
 		return h.handleProfileUpdated(ctx, raw.Data)
 	default:
 		return nil
@@ -65,7 +68,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 func (h *Handler) handleProfileUpdated(ctx context.Context, data json.RawMessage) error {
 	var payload messaging.UserAccountSettingsData
 	if err := json.Unmarshal(data, &payload); err != nil {
-		return fmt.Errorf("user-account.events: decode UserProfileUpdated data: %w", err)
+		return fmt.Errorf("user-account.events: decode profile data: %w", err)
 	}
 
 	if err := validateProfileUpdated(payload); err != nil {

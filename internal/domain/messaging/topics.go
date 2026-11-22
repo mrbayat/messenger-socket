@@ -18,13 +18,15 @@ const (
 
 	// TopicUserAccountEvents is the user-account-service transactional
 	// outbox topic (outbox.topic = user-account.events). One topic,
-	// multiple actions — see ActionUserProfileUpdated. Replaces the
-	// legacy dedicated topic user-account-settings-updated.
+	// multiple actions — see ActionUserDisplayNameUpdated /
+	// ActionUserBioUpdated. Replaces the legacy dedicated topic
+	// user-account-settings-updated.
 	//
-	// Socket: UserProfileUpdated {userId, deviceId} → user:update:profile
-	// {userId, deviceId} to the owner's other devices (origin device
-	// excluded from fan-out). Profile-picture changes stay on
-	// TopicUserProfilePictureEvents. Unknown actions are skipped.
+	// Socket: display_name/bio updated {userId, deviceId} →
+	// user:update:profile {userId, deviceId} to the owner's other
+	// devices (origin device excluded from fan-out). Profile-picture
+	// changes stay on TopicUserProfilePictureEvents. Unknown actions
+	// are skipped.
 	TopicUserAccountEvents = "user-account.events"
 
 	// TopicUserContactsPopulate carries cache-warmup requests for the
@@ -159,11 +161,13 @@ const (
 	ActionUserBlocked   = "UserBlocked"
 	ActionUserUnblocked = "UserUnblocked"
 
-	// ActionUserProfileUpdated is the profile-update action on
-	// TopicUserAccountEvents: a self-targeted update carrying
-	// UserAccountSettingsData {userId}. (Profile-picture changes are
+	// ActionUserDisplayNameUpdated / ActionUserBioUpdated are the
+	// profile-update actions on TopicUserAccountEvents. Both carry
+	// UserAccountSettingsData {userId, deviceId} and fan out the same
+	// user:update:profile socket event. (Profile-picture changes are
 	// handled on TopicUserProfilePictureEvents, not here.)
-	ActionUserProfileUpdated = "UserProfileUpdated"
+	ActionUserDisplayNameUpdated = "user.display_name.updated"
+	ActionUserBioUpdated         = "user.bio.updated"
 
 	// ActionUserBlockedPopulate is the cache-warmup-request action on
 	// TopicUserBlockingEvents. Distinct from ActionUserBlocked

@@ -81,30 +81,37 @@ func TestHandler_Topic(t *testing.T) {
 }
 
 func TestHandler_ProfileUpdated_RoutesOtherDevices(t *testing.T) {
-	dispatch := &stubDispatch{}
-	devices := &stubDevices{ids: []string{"d2", "d3"}}
-	h := useraccountsettings.NewHandler(dispatch, devices)
+	for _, action := range []string{
+		messaging.ActionUserDisplayNameUpdated,
+		messaging.ActionUserBioUpdated,
+	} {
+		t.Run(action, func(t *testing.T) {
+			dispatch := &stubDispatch{}
+			devices := &stubDevices{ids: []string{"d2", "d3"}}
+			h := useraccountsettings.NewHandler(dispatch, devices)
 
-	err := h.Handle(context.Background(), envelope(messaging.ActionUserProfileUpdated, map[string]any{
-		"userId":   "user-1",
-		"deviceId": "d1",
-	}))
-	require.NoError(t, err)
-	assert.Equal(t, []string{"user-1", "user-1"}, dispatch.userIDs)
-	assert.Equal(t, []string{"d2", "d3"}, dispatch.deviceIDs)
+			err := h.Handle(context.Background(), envelope(action, map[string]any{
+				"userId":   "user-1",
+				"deviceId": "d1",
+			}))
+			require.NoError(t, err)
+			assert.Equal(t, []string{"user-1", "user-1"}, dispatch.userIDs)
+			assert.Equal(t, []string{"d2", "d3"}, dispatch.deviceIDs)
 
-	raw, err := json.Marshal(dispatch.payloads[0])
-	require.NoError(t, err)
-	assert.Contains(t, string(raw), `"event":"user:update:profile"`)
-	assert.Contains(t, string(raw), `"userId":"user-1"`)
-	assert.Contains(t, string(raw), `"deviceId":"d1"`)
+			raw, err := json.Marshal(dispatch.payloads[0])
+			require.NoError(t, err)
+			assert.Contains(t, string(raw), `"event":"user:update:profile"`)
+			assert.Contains(t, string(raw), `"userId":"user-1"`)
+			assert.Contains(t, string(raw), `"deviceId":"d1"`)
+		})
+	}
 }
 
 func TestHandler_ProfileUpdated_NoOtherDevices_NoRoute(t *testing.T) {
 	dispatch := &stubDispatch{}
 	h := useraccountsettings.NewHandler(dispatch, &stubDevices{ids: nil})
 
-	err := h.Handle(context.Background(), envelope(messaging.ActionUserProfileUpdated, map[string]any{
+	err := h.Handle(context.Background(), envelope(messaging.ActionUserDisplayNameUpdated, map[string]any{
 		"userId":   "user-1",
 		"deviceId": "d1",
 	}))
@@ -115,7 +122,7 @@ func TestHandler_ProfileUpdated_NoOtherDevices_NoRoute(t *testing.T) {
 func TestHandler_ProfileUpdated_MissingUserID(t *testing.T) {
 	dispatch := &stubDispatch{}
 	h := useraccountsettings.NewHandler(dispatch, &stubDevices{})
-	err := h.Handle(context.Background(), envelope(messaging.ActionUserProfileUpdated, map[string]any{
+	err := h.Handle(context.Background(), envelope(messaging.ActionUserBioUpdated, map[string]any{
 		"deviceId": "d1",
 	}))
 	require.Error(t, err)
@@ -126,7 +133,7 @@ func TestHandler_ProfileUpdated_MissingUserID(t *testing.T) {
 func TestHandler_ProfileUpdated_MissingDeviceID(t *testing.T) {
 	dispatch := &stubDispatch{}
 	h := useraccountsettings.NewHandler(dispatch, &stubDevices{})
-	err := h.Handle(context.Background(), envelope(messaging.ActionUserProfileUpdated, map[string]any{
+	err := h.Handle(context.Background(), envelope(messaging.ActionUserDisplayNameUpdated, map[string]any{
 		"userId": "user-1",
 	}))
 	require.Error(t, err)
@@ -137,7 +144,7 @@ func TestHandler_ProfileUpdated_MissingDeviceID(t *testing.T) {
 func TestHandler_ProfileUpdated_DeviceLookupError(t *testing.T) {
 	dispatch := &stubDispatch{}
 	h := useraccountsettings.NewHandler(dispatch, &stubDevices{err: assert.AnError})
-	err := h.Handle(context.Background(), envelope(messaging.ActionUserProfileUpdated, map[string]any{
+	err := h.Handle(context.Background(), envelope(messaging.ActionUserBioUpdated, map[string]any{
 		"userId":   "user-1",
 		"deviceId": "d1",
 	}))
