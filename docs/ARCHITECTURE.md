@@ -281,7 +281,7 @@ Device-event fan-out (send, edit, delete, clear, pin, archive, folder sync, lock
 |---|---|---|
 | `user-contacts-updated` | Persist via `AppendBatch`, then emit to the user's other devices | `user:sync:contacts` |
 | `user-blocking-events` | `UserBlocked` / `UserUnblocked` (`user-blocked-populate` ignored) | `USER_BLOCKED` / `USER_UNBLOCKED` to the blocker; offline `user:presence:update` to the blocked user |
-| `user-account-settings-updated` | `UserProfileUpdated` | `user:update:profile` |
+| `user-account.events` | `UserProfileUpdated` `{userId, deviceId}` (unknown actions skipped) | `user:update:profile` `{userId, deviceId}` to owner's other devices |
 | `signal-keys.events` | Actions: `user.device.added` / `user.device.removed` / `user.deleted` / `key_bundle.opk.low` (unknown actions skipped) | `user:update:devices`; `SESSION_LOGOUT` + `user:update:devices`; `DEVICE_OPK_LOW` to the device |
 | `send-notification` | Validate → dispatcher → push provider (placeholder) | — |
 | `user.profile-picture.events` | `uploaded` / `deleted`, contacts gated by profile-photo visibility | `user:update:profile:picture` |

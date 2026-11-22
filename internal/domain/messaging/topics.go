@@ -16,12 +16,16 @@ const (
 	// target so the affected client refreshes its state.
 	TopicUserBlockingEvents = "user-blocking-events"
 
-	// TopicUserAccountSettingsUpdated carries account-level changes
-	// (display profile, avatar, etc.). Two action variants today —
-	// see Action* constants below. The fan-out target differs per
-	// action: profile change is self-targeted; picture change fans
-	// out to every contact so their UI refreshes the avatar.
-	TopicUserAccountSettingsUpdated = "user-account-settings-updated"
+	// TopicUserAccountEvents is the user-account-service transactional
+	// outbox topic (outbox.topic = user-account.events). One topic,
+	// multiple actions — see ActionUserProfileUpdated. Replaces the
+	// legacy dedicated topic user-account-settings-updated.
+	//
+	// Socket: UserProfileUpdated {userId, deviceId} → user:update:profile
+	// {userId, deviceId} to the owner's other devices (origin device
+	// excluded from fan-out). Profile-picture changes stay on
+	// TopicUserProfilePictureEvents. Unknown actions are skipped.
+	TopicUserAccountEvents = "user-account.events"
 
 	// TopicUserContactsPopulate carries cache-warmup requests for the
 	// per-user contacts cache. Emitted by the gateway's IDENTIFY
@@ -155,11 +159,10 @@ const (
 	ActionUserBlocked   = "UserBlocked"
 	ActionUserUnblocked = "UserUnblocked"
 
-	// ActionUserProfileUpdated is the sole variant of
-	// TopicUserAccountSettingsUpdated handled today: a self-targeted
-	// profile update carrying UserAccountSettingsData. (Profile-picture
-	// changes are handled on the dedicated TopicUserProfilePictureEvents
-	// consumer, not here.)
+	// ActionUserProfileUpdated is the profile-update action on
+	// TopicUserAccountEvents: a self-targeted update carrying
+	// UserAccountSettingsData {userId}. (Profile-picture changes are
+	// handled on TopicUserProfilePictureEvents, not here.)
 	ActionUserProfileUpdated = "UserProfileUpdated"
 
 	// ActionUserBlockedPopulate is the cache-warmup-request action on

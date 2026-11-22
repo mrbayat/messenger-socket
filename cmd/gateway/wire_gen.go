@@ -348,7 +348,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	usersynccontactsService := usersynccontacts.NewService(deviceeventstoreClient, eventdispatcherService, userdevicequeryService)
 	usercontactsupdatedHandler := usercontactsupdated.NewHandler(usersynccontactsService)
 	userblockingeventsHandler := userblockingevents.NewHandler(routingDispatcher)
-	useraccountsettingsHandler := useraccountsettings.NewHandler(routingDispatcher)
+	useraccountsettingsHandler := useraccountsettings.NewHandler(routingDispatcher, userdevicequeryService)
 	presencesubscriberService := providePresenceSubscriber(client, redisTTLConfig)
 	userPresenceSubject := provideUserPresenceSubject(natsConfig)
 	callstateService := provideCallState(client, redisTTLConfig)
