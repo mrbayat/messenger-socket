@@ -802,7 +802,7 @@ const maxHideTargets = 15
 
 // maxAckTargets matches GMS messaging.max_ack_targets (Ack delivered /
 // read batch size).
-const maxAckTargets = 30
+const maxAckTargets = 15
 
 // validateAckMessageIDs trims groupId (UUIDv7) and every messageId
 // (TIMEUUID), dedups first-seen, and requires 1..maxAckTargets unique
