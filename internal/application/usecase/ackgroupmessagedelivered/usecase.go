@@ -16,9 +16,10 @@ type UseCase interface {
 	Execute(ctx context.Context, cmd Command) (Result, error)
 }
 
-// Command is the validated ack input (session user + unique message ids).
+// Command is the validated ack input (session identity + unique message ids).
 type Command struct {
 	UserID     string
+	DeviceID   string
 	GroupID    string
 	MessageIDs []string
 }
@@ -46,6 +47,7 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 		GroupID:    cmd.GroupID,
 		MessageIDs: cmd.MessageIDs,
 		UserID:     cmd.UserID,
+		DeviceID:   cmd.DeviceID,
 	})
 	if err != nil {
 		return Result{}, err

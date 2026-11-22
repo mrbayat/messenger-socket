@@ -797,7 +797,10 @@ func (p *PutKeysPayload) Envelopes() []DeviceEnvelope {
 // maxDeleteTargets matches GMS messaging.max_delete_targets.
 const maxDeleteTargets = 30
 
-// maxAckTargets matches GMS messaging.max_hide_targets (Ack delivered /
+// maxHideTargets matches GMS HideGroupMessages batch size (1..15).
+const maxHideTargets = 15
+
+// maxAckTargets matches GMS messaging.max_ack_targets (Ack delivered /
 // read batch size).
 const maxAckTargets = 30
 
@@ -862,6 +865,45 @@ func ToDeleteAckData(groupID string, targetIDs, userIDs []string) DeleteAckData 
 		TargetMessageIDs: targetIDs,
 		UserIDs:          userIDs,
 	}
+}
+
+// HidePayload is the inbound JSON for group:delete:message:me.
+// Same shape as DeletePayload; batch capped at maxHideTargets (1..15).
+type HidePayload struct {
+	GroupID          string   `json:"groupId"`
+	TargetMessageIDs []string `json:"targetMessageIds"` // TIMEUUIDs
+}
+
+// Validate trims and checks groupId (UUIDv7) and every targetMessageId
+// (TIMEUUID), dedups first-seen, and requires 1..maxHideTargets unique
+// ids. The unique list is written back onto TargetMessageIDs.
+func (p *HidePayload) Validate() error {
+	p.GroupID = strings.TrimSpace(p.GroupID)
+	if err := validate.UUIDv7("groupId", p.GroupID); err != nil {
+		return err
+	}
+	if len(p.TargetMessageIDs) == 0 {
+		return fmt.Errorf("targetMessageIds: length must be 1..%d (got 0)", maxHideTargets)
+	}
+
+	seen := make(map[string]struct{}, len(p.TargetMessageIDs))
+	unique := make([]string, 0, len(p.TargetMessageIDs))
+	for i, raw := range p.TargetMessageIDs {
+		id := strings.TrimSpace(raw)
+		if err := validate.TIMEUUID(fmt.Sprintf("targetMessageIds[%d]", i), id); err != nil {
+			return err
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	if n := len(unique); n > maxHideTargets {
+		return fmt.Errorf("targetMessageIds: length must be 1..%d (got %d)", maxHideTargets, n)
+	}
+	p.TargetMessageIDs = unique
+	return nil
 }
 
 // HideAckData is the success data for group:delete:message:me:ack.

@@ -111,11 +111,12 @@ type DeleteResponse struct {
 }
 
 // HideRequest is the domain input for HideGroupMessages (delete-for-me).
-// UserID is the session user; no device id is sent.
+// UserID and DeviceID come from the socket session.
 type HideRequest struct {
 	GroupID          string
 	TargetMessageIDs []string
 	UserID           string
+	DeviceID         string
 }
 
 // HideResponse is the domain output of HideGroupMessages.
@@ -126,10 +127,11 @@ type HideResponse struct {
 }
 
 // ClearRequest is the domain input for ClearGroupMessages (clear chat for
-// me). UserID is the session user; no device id is sent.
+// me). UserID and DeviceID come from the socket session.
 type ClearRequest struct {
-	GroupID string
-	UserID  string
+	GroupID  string
+	UserID   string
+	DeviceID string
 }
 
 // ClearResponse is the domain output of ClearGroupMessages: the stored
@@ -139,12 +141,13 @@ type ClearResponse struct {
 	ClearedAtMs   int64
 }
 
-// MarkReadRequest is the domain input for MarkGroupRead. UserID is the
-// session user; no device id is sent. GMS advances the watermark to the
-// group tip (or keeps the stored mark when that is already newer).
+// MarkReadRequest is the domain input for MarkGroupRead. UserID and
+// DeviceID come from the socket session. GMS advances the watermark to
+// the group tip (or keeps the stored mark when that is already newer).
 type MarkReadRequest struct {
-	GroupID string
-	UserID  string
+	GroupID  string
+	UserID   string
+	DeviceID string
 }
 
 // MarkReadResponse is the domain output of MarkGroupRead: the watermark
@@ -154,11 +157,12 @@ type MarkReadResponse struct {
 	LastReadAtMs      int64
 }
 
-// UnreadRequest is the domain input for GetGroupUnread. UserID is the
-// session user; no device id is sent. GroupIDs is already validated,
+// UnreadRequest is the domain input for GetGroupUnread. UserID and
+// DeviceID come from the socket session. GroupIDs is already validated,
 // trimmed, and deduplicated by the caller.
 type UnreadRequest struct {
 	UserID   string
+	DeviceID string
 	GroupIDs []string
 }
 
@@ -181,11 +185,12 @@ type UnreadResponse struct {
 	Items []GroupUnreadItem
 }
 
-// ListRequest is the domain input for ListGroupMessages. UserID is the
-// session user; no device id is sent. BeforeMessageID empty = first page.
-// Limit 0 means the GMS default.
+// ListRequest is the domain input for ListGroupMessages. UserID and
+// DeviceID come from the socket session. BeforeMessageID empty = first
+// page. Limit 0 means the GMS default.
 type ListRequest struct {
 	UserID          string
+	DeviceID        string
 	GroupID         string
 	BeforeMessageID string
 	Limit           int32
@@ -213,11 +218,12 @@ type ListResponse struct {
 }
 
 // AckDeliveredRequest is the domain input for AckGroupMessageDelivered.
-// UserID is the recipient (session user); no device id is sent.
+// UserID is the recipient (session user); DeviceID is the session device.
 type AckDeliveredRequest struct {
 	GroupID    string
 	MessageIDs []string
 	UserID     string
+	DeviceID   string
 }
 
 // AckDeliveredItem is one message outcome. Error is empty on success;
@@ -237,11 +243,12 @@ type AckDeliveredResponse struct {
 }
 
 // AckReadRequest is the domain input for AckGroupMessageRead.
-// UserID is the reader (session user); no device id is sent.
+// UserID is the reader (session user); DeviceID is the session device.
 type AckReadRequest struct {
 	GroupID    string
 	MessageIDs []string
 	UserID     string
+	DeviceID   string
 }
 
 // AckReadItem is one message outcome. Error is empty on success;
@@ -262,11 +269,13 @@ type AckReadResponse struct {
 }
 
 // ReceiptsRequest is the domain input for GetGroupMessageReceipts.
-// UserID must be the message sender (session user).
+// UserID must be the message sender (session user); DeviceID is the
+// session device.
 type ReceiptsRequest struct {
 	GroupID   string
 	MessageID string
 	UserID    string
+	DeviceID  string
 }
 
 // ReceiptEntry is one recipient who delivered and/or read the message.
@@ -310,10 +319,9 @@ type EditResponse struct {
 	Revision        int32
 }
 
-// RosterFence is the current group roster fence (GetGroupFence /
-// RegisterGroupDevice success body, and FailedPrecondition detail on
-// fence mismatch). UserIDs is never nil — an empty answer is an empty
-// slice.
+// RosterFence is the current group roster fence (GetGroupFence success
+// body, and FailedPrecondition detail on fence mismatch). UserIDs is
+// never nil — an empty answer is an empty slice.
 //
 // CurrentDeviceHash is the 32-byte DeviceSetHash of current
 // group_devices IDs, computed on GMS read. An empty device set is
@@ -323,13 +331,6 @@ type RosterFence struct {
 	CurrentParticipantHash []byte
 	UserIDs                []string
 	CurrentDeviceHash      []byte
-}
-
-// RegisterDeviceRequest is the domain input for RegisterGroupDevice.
-type RegisterDeviceRequest struct {
-	GroupID  string
-	UserID   string
-	DeviceID string
 }
 
 // GroupDevice is one registered device in a group (GetGroupDevices).

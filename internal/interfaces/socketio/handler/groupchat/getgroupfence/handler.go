@@ -2,8 +2,8 @@
 // session identity → GMS GetGroupFence(groupId, userId, deviceId) →
 // group:fence:ack or enumeration-safe group:notfound.
 //
-// Fence is a member read and an upsert of this session device; the
-// ack deviceHash includes it. Inbound JSON stays { groupId } only —
+// Fence is a read-only member read; the session device must already
+// be registered in group_devices. Inbound JSON stays { groupId } only —
 // deviceId never comes from the client payload.
 package getgroupfence
 

@@ -1,6 +1,6 @@
 // Package hidegroupmessage binds the group:delete:message:me Socket.IO
 // event (delete-for-me): session user → GMS HideGroupMessages (batch of
-// 1..30) → group:delete:message:me:ack via RouteToUser to every live
+// 1..15) → group:delete:message:me:ack via RouteToUser to every live
 // session of that user (including the originator), with deviceId so
 // other devices can apply the hide. Unknown, foreign, and control-row
 // ids are still hidden, so there is no ACCESS_DENIED or not-found reply.
@@ -107,6 +107,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	groupID := payload.GroupID
 	result, err := h.uc.Execute(ctx, hidegroupmessageuc.Command{
 		UserID:           session.UserID,
+		DeviceID:         session.DeviceID,
 		GroupID:          groupID,
 		TargetMessageIDs: payload.TargetMessageIDs,
 	})
@@ -132,8 +133,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 }
 
 // decode mirrors deletegroupmessage: string / []byte / default marshal.
-func decode(args []any) (groupmessaging.DeletePayload, bool) {
-	var p groupmessaging.DeletePayload
+func decode(args []any) (groupmessaging.HidePayload, bool) {
+	var p groupmessaging.HidePayload
 	if len(args) == 0 || args[0] == nil {
 		return p, false
 	}

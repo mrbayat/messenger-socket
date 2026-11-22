@@ -1,9 +1,9 @@
 // Package getgroupfence orchestrates the group:fence Socket.IO
 // call: GroupMessagingClient.GetGroupFence with session userID and
-// deviceID. Membership is GMS-enforced; when the caller is a member,
-// GMS also upserts this session device so the ack deviceHash includes
-// it. Enumeration-safe misses (unknown group / non-member) collapse
-// to NotFound on the wire.
+// deviceID. Membership is GMS-enforced. Read-only: the session device
+// must already be registered in group_devices; GetGroupFence never
+// writes group_devices. Enumeration-safe misses (unknown group /
+// non-member) collapse to NotFound on the wire.
 package getgroupfence
 
 import (

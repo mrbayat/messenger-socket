@@ -18,9 +18,10 @@ type UseCase interface {
 	Execute(ctx context.Context, cmd Command) (Result, error)
 }
 
-// Command is the validated unread input: session user + 1..30 groups.
+// Command is the validated unread input: session identity + groups.
 type Command struct {
 	UserID   string
+	DeviceID string
 	GroupIDs []string
 }
 
@@ -44,6 +45,7 @@ func NewService(gms port.GroupMessagingClient) *Service {
 func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 	resp, err := s.gms.GetGroupUnread(ctx, groupmessaging.UnreadRequest{
 		UserID:   cmd.UserID,
+		DeviceID: cmd.DeviceID,
 		GroupIDs: cmd.GroupIDs,
 	})
 	if err != nil {

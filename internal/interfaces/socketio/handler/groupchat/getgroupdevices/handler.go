@@ -1,5 +1,5 @@
 // Package getgroupdevices binds the group:devices:get Socket.IO event:
-// session identity → GMS GetGroupDevices(groupId, userId) →
+// session identity → GMS GetGroupDevices(groupId, userId, deviceId) →
 // group:devices:get:ack or enumeration-safe group:notfound.
 // Not web-gated (any authenticated member); originating socket only.
 package getgroupdevices
@@ -74,8 +74,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if !ok {
 		return nil
 	}
-	if session.UserID == "" {
-		slog.Warn("get-group-devices: malformed session (missing userId)",
+	if session.UserID == "" || session.DeviceID == "" {
+		slog.Warn("get-group-devices: malformed session (missing userId or deviceId)",
 			"socket_id", socketID)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
@@ -103,7 +103,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 
 	groupID := payload.GroupID
-	result, err := h.uc.Execute(ctx, session.UserID, groupID)
+	result, err := h.uc.Execute(ctx, session.UserID, session.DeviceID, groupID)
 	if err != nil {
 		if errors.Is(err, port.ErrGRPCInvalidArgument) {
 			_ = h.errors.EmitBadRequest(ctx, socketID)

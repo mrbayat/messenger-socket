@@ -18,9 +18,10 @@ type UseCase interface {
 	Execute(ctx context.Context, cmd Command) (Result, error)
 }
 
-// Command is the validated list input: session user + one group + page.
+// Command is the validated list input: session identity + one group + page.
 type Command struct {
 	UserID          string
+	DeviceID        string
 	GroupID         string
 	BeforeMessageID string
 	Limit           int32
@@ -49,6 +50,7 @@ func NewService(gms port.GroupMessagingClient) *Service {
 func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 	resp, err := s.gms.ListGroupMessages(ctx, groupmessaging.ListRequest{
 		UserID:          cmd.UserID,
+		DeviceID:        cmd.DeviceID,
 		GroupID:         cmd.GroupID,
 		BeforeMessageID: cmd.BeforeMessageID,
 		Limit:           cmd.Limit,

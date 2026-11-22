@@ -15,7 +15,7 @@ import (
 
 // UseCase is the interface the handler depends on.
 type UseCase interface {
-	Execute(ctx context.Context, userID, groupID string) (Result, error)
+	Execute(ctx context.Context, userID, deviceID, groupID string) (Result, error)
 }
 
 // Result is the use-case outcome. NotFound means emit group:notfound
@@ -46,8 +46,8 @@ func NewService(gms port.GroupMessagingClient) *Service {
 //   - ErrGRPCNotFound — if a peer ever returns NotFound
 //
 // InvalidArgument propagates for BAD_REQUEST; other errs → INTERNAL.
-func (s *Service) Execute(ctx context.Context, userID, groupID string) (Result, error) {
-	resp, err := s.gms.GetGroupDevices(ctx, groupID, userID)
+func (s *Service) Execute(ctx context.Context, userID, deviceID, groupID string) (Result, error) {
+	resp, err := s.gms.GetGroupDevices(ctx, groupID, userID, deviceID)
 	if err != nil {
 		if isDevicesMiss(err) {
 			return Result{NotFound: true}, nil

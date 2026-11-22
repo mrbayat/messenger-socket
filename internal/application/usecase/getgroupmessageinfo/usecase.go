@@ -17,9 +17,10 @@ type UseCase interface {
 	Execute(ctx context.Context, cmd Command) (Result, error)
 }
 
-// Command is the validated query input (session user + one message).
+// Command is the validated query input (session identity + one message).
 type Command struct {
 	UserID    string
+	DeviceID  string
 	GroupID   string
 	MessageID string
 }
@@ -28,6 +29,7 @@ type Command struct {
 //   - AccessDenied → emit ACCESS_DENIED (not the message sender)
 //   - MessageMiss → emit group:message:notfound
 //   - NotFound → emit group:notfound
+//
 // Receipts is never nil on success.
 type Result struct {
 	MessageID    string
@@ -55,6 +57,7 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 		GroupID:   cmd.GroupID,
 		MessageID: cmd.MessageID,
 		UserID:    cmd.UserID,
+		DeviceID:  cmd.DeviceID,
 	})
 	if err != nil {
 		switch {

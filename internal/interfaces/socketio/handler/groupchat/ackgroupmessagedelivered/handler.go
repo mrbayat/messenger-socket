@@ -105,6 +105,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	groupID := payload.GroupID
 	result, err := h.uc.Execute(ctx, ackgroupmessagedelivereduc.Command{
 		UserID:     session.UserID,
+		DeviceID:   session.DeviceID,
 		GroupID:    groupID,
 		MessageIDs: payload.MessageIDs,
 	})

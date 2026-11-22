@@ -154,7 +154,8 @@ func (c *Client) GetSenderKeys(ctx context.Context, req groupmessaging.GetSender
 }
 
 // GetGroupFence implements port.GroupMessagingClient.
-// Membership-gated fence read; also upserts deviceID into group_devices.
+// Membership-gated fence read. Read-only: device must already be
+// registered in group_devices; this RPC never writes group_devices.
 func (c *Client) GetGroupFence(ctx context.Context, groupID, userID, deviceID string) (groupmessaging.RosterFence, error) {
 	if groupID == "" {
 		return groupmessaging.RosterFence{}, errors.New("GetGroupFence: groupID is required")
@@ -272,6 +273,9 @@ func (c *Client) HideGroupMessages(ctx context.Context, req groupmessaging.HideR
 	if req.UserID == "" {
 		return groupmessaging.HideResponse{}, errors.New("HideGroupMessages: UserID is required")
 	}
+	if req.DeviceID == "" {
+		return groupmessaging.HideResponse{}, errors.New("HideGroupMessages: DeviceID is required")
+	}
 
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
@@ -280,6 +284,7 @@ func (c *Client) HideGroupMessages(ctx context.Context, req groupmessaging.HideR
 		GroupId:          req.GroupID,
 		TargetMessageIds: copyStrings(req.TargetMessageIDs),
 		UserId:           req.UserID,
+		DeviceId:         req.DeviceID,
 	})
 	if err != nil {
 		return groupmessaging.HideResponse{}, mapRPCError(err)
@@ -295,13 +300,17 @@ func (c *Client) ClearGroupMessages(ctx context.Context, req groupmessaging.Clea
 	if req.UserID == "" {
 		return groupmessaging.ClearResponse{}, errors.New("ClearGroupMessages: UserID is required")
 	}
+	if req.DeviceID == "" {
+		return groupmessaging.ClearResponse{}, errors.New("ClearGroupMessages: DeviceID is required")
+	}
 
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
 
 	resp, err := c.stub.ClearGroupMessages(ctx, &pb.ClearGroupMessagesRequest{
-		GroupId: req.GroupID,
-		UserId:  req.UserID,
+		GroupId:  req.GroupID,
+		UserId:   req.UserID,
+		DeviceId: req.DeviceID,
 	})
 	if err != nil {
 		return groupmessaging.ClearResponse{}, mapRPCError(err)
@@ -322,13 +331,17 @@ func (c *Client) MarkGroupRead(ctx context.Context, req groupmessaging.MarkReadR
 	if req.UserID == "" {
 		return groupmessaging.MarkReadResponse{}, errors.New("MarkGroupRead: UserID is required")
 	}
+	if req.DeviceID == "" {
+		return groupmessaging.MarkReadResponse{}, errors.New("MarkGroupRead: DeviceID is required")
+	}
 
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
 
 	resp, err := c.stub.MarkGroupRead(ctx, &pb.MarkGroupReadRequest{
-		GroupId: req.GroupID,
-		UserId:  req.UserID,
+		GroupId:  req.GroupID,
+		UserId:   req.UserID,
+		DeviceId: req.DeviceID,
 	})
 	if err != nil {
 		return groupmessaging.MarkReadResponse{}, mapRPCError(err)
@@ -384,49 +397,26 @@ func (c *Client) EditGroupMessage(ctx context.Context, req groupmessaging.EditRe
 	}, nil
 }
 
-// RegisterGroupDevice implements port.GroupMessagingClient.
-// Upsert; success body is the current RosterFence (does not bump epoch).
-func (c *Client) RegisterGroupDevice(ctx context.Context, req groupmessaging.RegisterDeviceRequest) (groupmessaging.RosterFence, error) {
-	if req.GroupID == "" {
-		return groupmessaging.RosterFence{}, errors.New("RegisterGroupDevice: GroupID is required")
-	}
-	if req.UserID == "" {
-		return groupmessaging.RosterFence{}, errors.New("RegisterGroupDevice: UserID is required")
-	}
-	if req.DeviceID == "" {
-		return groupmessaging.RosterFence{}, errors.New("RegisterGroupDevice: DeviceID is required")
-	}
-
-	ctx, cancel := c.withTimeout(ctx)
-	defer cancel()
-
-	resp, err := c.stub.RegisterGroupDevice(ctx, &pb.RegisterGroupDeviceRequest{
-		GroupId:  req.GroupID,
-		UserId:   req.UserID,
-		DeviceId: req.DeviceID,
-	})
-	if err != nil {
-		return groupmessaging.RosterFence{}, mapRPCError(err)
-	}
-	return mapFence(resp), nil
-}
-
 // GetGroupDevices implements port.GroupMessagingClient.
 // Membership-gated list; Devices is never nil.
-func (c *Client) GetGroupDevices(ctx context.Context, groupID, userID string) (groupmessaging.GetGroupDevicesResult, error) {
+func (c *Client) GetGroupDevices(ctx context.Context, groupID, userID, deviceID string) (groupmessaging.GetGroupDevicesResult, error) {
 	if groupID == "" {
 		return groupmessaging.GetGroupDevicesResult{}, errors.New("GetGroupDevices: groupID is required")
 	}
 	if userID == "" {
 		return groupmessaging.GetGroupDevicesResult{}, errors.New("GetGroupDevices: userID is required")
 	}
+	if deviceID == "" {
+		return groupmessaging.GetGroupDevicesResult{}, errors.New("GetGroupDevices: deviceID is required")
+	}
 
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
 
 	resp, err := c.stub.GetGroupDevices(ctx, &pb.GetGroupDevicesRequest{
-		GroupId: groupID,
-		UserId:  userID,
+		GroupId:  groupID,
+		UserId:   userID,
+		DeviceId: deviceID,
 	})
 	if err != nil {
 		return groupmessaging.GetGroupDevicesResult{}, mapRPCError(err)
@@ -456,6 +446,9 @@ func (c *Client) GetGroupUnread(ctx context.Context, req groupmessaging.UnreadRe
 	if req.UserID == "" {
 		return groupmessaging.UnreadResponse{}, errors.New("GetGroupUnread: UserID is required")
 	}
+	if req.DeviceID == "" {
+		return groupmessaging.UnreadResponse{}, errors.New("GetGroupUnread: DeviceID is required")
+	}
 	if len(req.GroupIDs) == 0 {
 		return groupmessaging.UnreadResponse{}, errors.New("GetGroupUnread: GroupIDs is required")
 	}
@@ -466,6 +459,7 @@ func (c *Client) GetGroupUnread(ctx context.Context, req groupmessaging.UnreadRe
 	resp, err := c.stub.GetGroupUnread(ctx, &pb.GetGroupUnreadRequest{
 		UserId:   req.UserID,
 		GroupIds: copyStrings(req.GroupIDs),
+		DeviceId: req.DeviceID,
 	})
 	if err != nil {
 		return groupmessaging.UnreadResponse{}, mapRPCError(err)
@@ -494,6 +488,9 @@ func (c *Client) ListGroupMessages(ctx context.Context, req groupmessaging.ListR
 	if req.UserID == "" {
 		return groupmessaging.ListResponse{}, errors.New("ListGroupMessages: UserID is required")
 	}
+	if req.DeviceID == "" {
+		return groupmessaging.ListResponse{}, errors.New("ListGroupMessages: DeviceID is required")
+	}
 	if req.GroupID == "" {
 		return groupmessaging.ListResponse{}, errors.New("ListGroupMessages: GroupID is required")
 	}
@@ -506,6 +503,7 @@ func (c *Client) ListGroupMessages(ctx context.Context, req groupmessaging.ListR
 		GroupId:         req.GroupID,
 		BeforeMessageId: req.BeforeMessageID,
 		Limit:           req.Limit,
+		DeviceId:        req.DeviceID,
 	})
 	if err != nil {
 		return groupmessaging.ListResponse{}, mapRPCError(err)
@@ -544,6 +542,9 @@ func (c *Client) AckGroupMessageDelivered(ctx context.Context, req groupmessagin
 	if req.UserID == "" {
 		return groupmessaging.AckDeliveredResponse{}, errors.New("AckGroupMessageDelivered: UserID is required")
 	}
+	if req.DeviceID == "" {
+		return groupmessaging.AckDeliveredResponse{}, errors.New("AckGroupMessageDelivered: DeviceID is required")
+	}
 
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
@@ -552,6 +553,7 @@ func (c *Client) AckGroupMessageDelivered(ctx context.Context, req groupmessagin
 		GroupId:    req.GroupID,
 		MessageIds: copyStrings(req.MessageIDs),
 		UserId:     req.UserID,
+		DeviceId:   req.DeviceID,
 	})
 	if err != nil {
 		return groupmessaging.AckDeliveredResponse{}, mapRPCError(err)
@@ -586,6 +588,9 @@ func (c *Client) AckGroupMessageRead(ctx context.Context, req groupmessaging.Ack
 	if req.UserID == "" {
 		return groupmessaging.AckReadResponse{}, errors.New("AckGroupMessageRead: UserID is required")
 	}
+	if req.DeviceID == "" {
+		return groupmessaging.AckReadResponse{}, errors.New("AckGroupMessageRead: DeviceID is required")
+	}
 
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
@@ -594,6 +599,7 @@ func (c *Client) AckGroupMessageRead(ctx context.Context, req groupmessaging.Ack
 		GroupId:    req.GroupID,
 		MessageIds: copyStrings(req.MessageIDs),
 		UserId:     req.UserID,
+		DeviceId:   req.DeviceID,
 	})
 	if err != nil {
 		return groupmessaging.AckReadResponse{}, mapRPCError(err)
@@ -629,6 +635,9 @@ func (c *Client) GetGroupMessageReceipts(ctx context.Context, req groupmessaging
 	if req.UserID == "" {
 		return groupmessaging.ReceiptsResponse{}, errors.New("GetGroupMessageReceipts: UserID is required")
 	}
+	if req.DeviceID == "" {
+		return groupmessaging.ReceiptsResponse{}, errors.New("GetGroupMessageReceipts: DeviceID is required")
+	}
 
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
@@ -637,6 +646,7 @@ func (c *Client) GetGroupMessageReceipts(ctx context.Context, req groupmessaging
 		GroupId:   req.GroupID,
 		MessageId: req.MessageID,
 		UserId:    req.UserID,
+		DeviceId:  req.DeviceID,
 	})
 	if err != nil {
 		return groupmessaging.ReceiptsResponse{}, mapRPCError(err)

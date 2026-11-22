@@ -106,8 +106,9 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	groupID := payload.GroupID
 	result, err := h.uc.Execute(ctx, cleargroupmessagesuc.Command{
-		UserID:  session.UserID,
-		GroupID: groupID,
+		UserID:   session.UserID,
+		DeviceID: session.DeviceID,
+		GroupID:  groupID,
 	})
 	if err != nil {
 		if errors.Is(err, port.ErrGRPCInvalidArgument) {

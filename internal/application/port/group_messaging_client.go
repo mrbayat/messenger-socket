@@ -28,18 +28,18 @@ import (
 // errors — omitted keys simply do not appear in Keys.
 //
 // GetGroupFence requires userID and deviceID (session identity in the
-// request body after x-api-key auth). GMS upserts that device into
-// group_devices after the membership check so the returned deviceHash
-// includes it. GMS returns FailedPrecondition (GROUP_NOT_FOUND, no
-// RosterFence detail) for a missing group_state and PermissionDenied
-// (NOT_GROUP_MEMBER) when the caller is not an active member.
-// Fence-mismatch FailedPrecondition still carries a RosterFence
-// detail and becomes FenceMismatchError (send/keys/edit).
+// request body after x-api-key auth). It is READ-ONLY: the caller
+// device must already be registered in group_devices; GMS never
+// writes group_devices from this RPC. GMS returns FailedPrecondition
+// (GROUP_NOT_FOUND, no RosterFence detail) for a missing group_state
+// and PermissionDenied (NOT_GROUP_MEMBER) when the caller is not an
+// active member. Fence-mismatch FailedPrecondition still carries a
+// RosterFence detail and becomes FenceMismatchError (send/keys/edit).
 //
-// RegisterGroupDevice / GetGroupDevices share GetGroupFence's miss
-// surface (ErrGRPCFailedPrecondition / ErrGRPCPermissionDenied). They
-// are not send-path fence checks. GetGroupDevices with an empty list
-// is success: Devices is [], not an error.
+// GetGroupDevices shares GetGroupFence's miss surface
+// (ErrGRPCFailedPrecondition / ErrGRPCPermissionDenied). It is not a
+// send-path fence check. GetGroupDevices with an empty list is
+// success: Devices is [], not an error. deviceID is required.
 //
 // DeleteGroupMessage is a batch (1..30 targets). A missing target or a
 // control-row target is an item Error on success, not an RPC error, so
@@ -47,44 +47,46 @@ import (
 // the whole call fails with ErrGRPCPermissionDenied before any write.
 //
 // HideGroupMessages is delete-for-me: it stores personal hide rows for
-// userID and never touches the message rows. No owner check, no fence,
-// no existence check — unknown or foreign ids are valid hides. Only
-// InvalidArgument is a client fault.
+// userID and never touches the message rows. Batch 1..15. No owner
+// check, no fence, no existence check — unknown or foreign ids are
+// valid hides. Only InvalidArgument is a client fault. deviceID is
+// required.
 //
 // ClearGroupMessages is clear-chat-for-me: GMS mints and stores one
 // forward-only watermark for userID in the group and echoes it. No owner
 // check, no fence, no existence check. Only InvalidArgument is a client
-// fault.
+// fault. deviceID is required.
 //
 // MarkGroupRead advances userID's read watermark in one group to the
 // group tip (or keeps the stored mark when that is already newer / the
-// group has no tip). Request is groupId + userId only. No owner check,
-// no fence. Only InvalidArgument is a client fault.
+// group has no tip). Request is groupId + userId + deviceId. No owner
+// check, no fence. Only InvalidArgument is a client fault.
 //
 // GetGroupUnread derives, at read time, how many messages sit above
 // userID's floor in each requested group. It writes nothing. A group
 // userID is not an active member of is omitted from the response rather
 // than erroring, so the response can be shorter than the request. The
 // batch size is capped by config (group_messaging.max_unread_groups).
-// Only InvalidArgument is a client fault.
+// Only InvalidArgument is a client fault. deviceID is required.
 //
 // ListGroupMessages returns one newest-first page of the raw timeline
 // for userID in one group. It writes nothing. Unknown, non-member, and
 // destroyed groups are a miss (FailedPrecondition GROUP_NOT_FOUND),
 // not an empty page. Limit 0 means the GMS default. Only
 // InvalidArgument is a client fault; a miss is FailedPrecondition.
+// deviceID is required.
 //
 // AckGroupMessageDelivered / AckGroupMessageRead are per-message
 // receipt upserts for userID (recipient / reader). Item-level errors
 // ride on the success response; Applied is true only on first write.
 // GetGroupMessageReceipts is a sender-only read of who delivered or
 // read one body message. Members who never acknowledged are omitted.
+// All three require deviceID.
 //
 // CURRENT CONSUMERS: getgroupfence (group:fence → GetGroupFence),
 // sendgroupmessage (group:send:message → SendGroupMessage),
 // getsenderkeys (group:keys:get → GetSenderKeys),
 // putsenderkeys (group:keys:put → PutSenderKeys),
-// registergroupdevice (group:devices:register → RegisterGroupDevice),
 // getgroupdevices (group:devices:get → GetGroupDevices),
 // deletegroupmessage (group:delete:message → DeleteGroupMessage),
 // hidegroupmessage (group:delete:message:me → HideGroupMessages),
@@ -106,8 +108,7 @@ type GroupMessagingClient interface {
 	ClearGroupMessages(ctx context.Context, req groupmessaging.ClearRequest) (groupmessaging.ClearResponse, error)
 	MarkGroupRead(ctx context.Context, req groupmessaging.MarkReadRequest) (groupmessaging.MarkReadResponse, error)
 	EditGroupMessage(ctx context.Context, req groupmessaging.EditRequest) (groupmessaging.EditResponse, error)
-	RegisterGroupDevice(ctx context.Context, req groupmessaging.RegisterDeviceRequest) (groupmessaging.RosterFence, error)
-	GetGroupDevices(ctx context.Context, groupID, userID string) (groupmessaging.GetGroupDevicesResult, error)
+	GetGroupDevices(ctx context.Context, groupID, userID, deviceID string) (groupmessaging.GetGroupDevicesResult, error)
 	GetGroupUnread(ctx context.Context, req groupmessaging.UnreadRequest) (groupmessaging.UnreadResponse, error)
 	ListGroupMessages(ctx context.Context, req groupmessaging.ListRequest) (groupmessaging.ListResponse, error)
 	AckGroupMessageDelivered(ctx context.Context, req groupmessaging.AckDeliveredRequest) (groupmessaging.AckDeliveredResponse, error)

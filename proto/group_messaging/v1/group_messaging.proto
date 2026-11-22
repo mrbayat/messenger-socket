@@ -5,9 +5,8 @@
 // go_package points at this gateway's generated output.
 //
 // Auth: metadata x-api-key (manager interceptor). Identity fields on the
-// request body (sender_user_id / sender_device_id / recipient ids) are
-// filled by the peer — the gateway session in a later phase; this phase
-// only maps them through the adapter.
+// request body (sender_user_id / sender_device_id / user_id / device_id)
+// are filled by the gateway from the socket session.
 syntax = "proto3";
 
 package groupmessaging.v1;
@@ -21,7 +20,6 @@ service GroupMessaging {
   rpc PutSenderKeys(PutSenderKeysRequest) returns (PutSenderKeysResponse);
   rpc DeleteGroupMessage(DeleteGroupMessageRequest) returns (DeleteGroupMessageResponse);
   rpc EditGroupMessage(EditGroupMessageRequest) returns (EditGroupMessageResponse);
-  rpc RegisterGroupDevice(RegisterGroupDeviceRequest) returns (RosterFence);
   rpc GetGroupDevices(GetGroupDevicesRequest) returns (GetGroupDevicesResponse);
   rpc HideGroupMessages(HideGroupMessagesRequest) returns (HideGroupMessagesResponse);
   rpc ClearGroupMessages(ClearGroupMessagesRequest) returns (ClearGroupMessagesResponse);
@@ -95,9 +93,10 @@ message GetSenderKeysResponse {
 
 message GetGroupFenceRequest {
   string group_id  = 1;
-  string user_id   = 2; // caller; must be an active member
-  // Session device. When set, upserted into group_devices after
-  // the membership check. Empty = read-only (no write).
+  // Set by the peer after API-key auth (gateway session).
+  string user_id   = 2; // caller
+  // From gateway session; required. Caller device must be registered
+  // in group_devices. Read-only: GetGroupFence never writes group_devices.
   string device_id = 3;
 }
 
@@ -169,17 +168,11 @@ message EditGroupMessageResponse {
   int32  revision          = 6;
 }
 
-message RegisterGroupDeviceRequest {
-  string group_id  = 1;
-  // Set by the peer after API-key auth (gateway session later).
-  string user_id   = 2;
-  string device_id = 3;
-}
-
 message GetGroupDevicesRequest {
   string group_id = 1;
   // Set by the peer after API-key auth (gateway session later).
-  string user_id  = 2; // caller; must be an active member
+  string user_id   = 2; // caller; must be an active member
+  string device_id = 3; // from gateway session; required
 }
 
 message GroupDevice {
@@ -194,9 +187,10 @@ message GetGroupDevicesResponse {
 
 message HideGroupMessagesRequest {
   string group_id = 1;
-  repeated string target_message_ids = 2; // 1..30 TIMEUUID (body ids from send ack)
+  repeated string target_message_ids = 2; // 1..15 TIMEUUID (body ids from send ack)
   // Set by the peer after API-key auth (gateway session later).
-  string user_id = 3;
+  string user_id   = 3;
+  string device_id = 4; // from gateway session; required
 }
 
 message HideGroupMessagesResponse {
@@ -206,7 +200,8 @@ message HideGroupMessagesResponse {
 message ClearGroupMessagesRequest {
   string group_id = 1;
   // Set by the peer after API-key auth (gateway session later).
-  string user_id = 2;
+  string user_id   = 2;
+  string device_id = 3; // from gateway session; required
 }
 
 message ClearGroupMessagesResponse {
@@ -217,7 +212,8 @@ message ClearGroupMessagesResponse {
 message MarkGroupReadRequest {
   string group_id = 1;
   // Set by the peer after API-key auth (gateway session later).
-  string user_id = 2;
+  string user_id   = 2;
+  string device_id = 3; // from gateway session; required
 }
 
 message MarkGroupReadResponse {
@@ -231,11 +227,12 @@ message MarkGroupReadResponse {
 
 message GetGroupUnreadRequest {
   // Set by the peer after API-key auth (gateway session later).
-  string user_id = 1;
+  string user_id   = 1;
   // 1..messaging.max_unread_groups after first-seen dedup by group_id.
   // Breaking versus the per-group client cursor: the shared watermark
   // is MarkGroupRead, loaded here with GetReadMark.
   repeated string group_ids = 2;
+  string device_id = 3; // from gateway session; required
 }
 
 message GroupUnread {
@@ -267,6 +264,7 @@ message ListGroupMessagesRequest {
   string before_message_id = 3;
   // 0 means the server default (messaging.max_list_page).
   int32 limit = 4;
+  string device_id = 5; // from gateway session; required
 }
 
 message GroupMessageRecord {
@@ -291,10 +289,11 @@ message ListGroupMessagesResponse {
 
 message AckGroupMessageDeliveredRequest {
   string group_id = 1;
-  // 1..messaging.max_hide_targets. Dedup first-seen.
+  // 1..messaging.max_ack_targets. Dedup first-seen.
   repeated string message_ids = 2;
   // Recipient; set by the gateway after x-api-key auth.
-  string user_id = 3;
+  string user_id   = 3;
+  string device_id = 4; // from gateway session; required
 }
 
 message AckDeliveredItem {
@@ -313,10 +312,11 @@ message AckGroupMessageDeliveredResponse {
 
 message AckGroupMessageReadRequest {
   string group_id = 1;
-  // 1..messaging.max_hide_targets. Dedup first-seen.
+  // 1..messaging.max_ack_targets. Dedup first-seen.
   repeated string message_ids = 2;
   // Reader; set by the gateway after x-api-key auth.
-  string user_id = 3;
+  string user_id   = 3;
+  string device_id = 4; // from gateway session; required
 }
 
 message AckReadItem {
@@ -339,6 +339,7 @@ message GetGroupMessageReceiptsRequest {
   string message_id = 2; // TIMEUUID of the body row
   // Caller; gateway session after x-api-key. Must be the message sender.
   string user_id    = 3;
+  string device_id  = 4; // from gateway session; required
 }
 
 message GroupMessageReceiptEntry {
@@ -358,8 +359,7 @@ message GetGroupMessageReceiptsResponse {
 }
 
 // Attached as google.golang.org/grpc/status details on FailedPrecondition.
-// Also the success body of GetGroupFence and RegisterGroupDevice.
-// current_device_hash is the SHA-256 of active device IDs (not users).
+// Also the success body of GetGroupFence.
 message RosterFence {
   int32           current_epoch            = 1;
   bytes           current_participant_hash = 2;

@@ -34,7 +34,7 @@ import (
 // id) belong here.
 var idempotent = map[string]struct{}{
 	// user_presence — read RPCs.
-	userpresencev1.UserPresenceService_IsUserOnline_FullMethodName:  {},
+	userpresencev1.UserPresenceService_IsUserOnline_FullMethodName:   {},
 	userpresencev1.UserPresenceService_AreUsersOnline_FullMethodName: {},
 
 	// user_account — read-only lookups.
@@ -49,10 +49,10 @@ var idempotent = map[string]struct{}{
 
 	// group_messaging — reads and mutations with server-side
 	// idempotency keys (send/edit/delete/put); Get* are pure reads;
-	// RegisterGroupDevice, HideGroupMessages, ClearGroupMessages and
-	// MarkGroupRead are Cassandra upserts of the same PK (Clear and
-	// MarkGroupRead are forward-only). Ack delivered/read set
-	// delivered_at / read_at once (Applied false on replay).
+	// HideGroupMessages, ClearGroupMessages and MarkGroupRead are
+	// Cassandra upserts of the same PK (Clear and MarkGroupRead are
+	// forward-only). Ack delivered/read set delivered_at / read_at
+	// once (Applied false on replay).
 	groupmessagingv1.GroupMessaging_SendGroupMessage_FullMethodName:         {},
 	groupmessagingv1.GroupMessaging_GetSenderKeys_FullMethodName:            {},
 	groupmessagingv1.GroupMessaging_GetGroupFence_FullMethodName:            {},
@@ -62,7 +62,6 @@ var idempotent = map[string]struct{}{
 	groupmessagingv1.GroupMessaging_ClearGroupMessages_FullMethodName:       {},
 	groupmessagingv1.GroupMessaging_MarkGroupRead_FullMethodName:            {},
 	groupmessagingv1.GroupMessaging_EditGroupMessage_FullMethodName:         {},
-	groupmessagingv1.GroupMessaging_RegisterGroupDevice_FullMethodName:      {},
 	groupmessagingv1.GroupMessaging_GetGroupDevices_FullMethodName:          {},
 	groupmessagingv1.GroupMessaging_GetGroupUnread_FullMethodName:           {},
 	groupmessagingv1.GroupMessaging_ListGroupMessages_FullMethodName:        {},

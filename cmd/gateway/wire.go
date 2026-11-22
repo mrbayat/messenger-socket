@@ -110,7 +110,6 @@ import (
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
 	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
 	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
-	registergroupdeviceuc "socket-gateway-service/internal/application/usecase/registergroupdevice"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
 	userpresencecontactsuc "socket-gateway-service/internal/application/usecase/userpresencecontacts"
@@ -190,7 +189,6 @@ import (
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
 	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
-	registergroupdevicehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/registergroupdevice"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
@@ -494,8 +492,9 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(groupchatleaveuc.UseCase), new(*groupchatleaveuc.Service)),
 	groupchatleavehandler.NewHandler,
 
-	// group:fence — member read of the GMS roster fence.
-	// Session userId is placed in the gRPC body; GMS enforces
+	// group:fence — member read of the GMS roster fence (read-only;
+	// session device must already be registered in group_devices).
+	// Session userId/deviceId are placed in the gRPC body; GMS enforces
 	// active membership (NOT_GROUP_MEMBER / GROUP_NOT_FOUND).
 	getgroupfenceuc.NewService,
 	wire.Bind(new(getgroupfenceuc.UseCase), new(*getgroupfenceuc.Service)),
@@ -518,13 +517,6 @@ var handlersSet = wire.NewSet(
 	putsenderkeysuc.NewService,
 	wire.Bind(new(putsenderkeysuc.UseCase), new(*putsenderkeysuc.Service)),
 	putsenderkeyshandler.NewHandler,
-
-	// group:devices:register — web-only upsert of session device into
-	// one group's group_devices. Web gate is enforced in the handler;
-	// GMS does not know about web vs mobile.
-	registergroupdeviceuc.NewService,
-	wire.Bind(new(registergroupdeviceuc.UseCase), new(*registergroupdeviceuc.Service)),
-	registergroupdevicehandler.NewHandler,
 
 	// group:devices:get — member read of group_devices; not web-gated.
 	getgroupdevicesuc.NewService,

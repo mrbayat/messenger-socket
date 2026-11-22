@@ -84,8 +84,8 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if !ok {
 		return nil
 	}
-	if session.UserID == "" {
-		slog.Warn("get-group-unread: malformed session (missing userId)",
+	if session.UserID == "" || session.DeviceID == "" {
+		slog.Warn("get-group-unread: malformed session (missing userId or deviceId)",
 			"socket_id", socketID)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
@@ -114,6 +114,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	result, err := h.uc.Execute(ctx, getgroupunreaduc.Command{
 		UserID:   session.UserID,
+		DeviceID: session.DeviceID,
 		GroupIDs: payload.GroupIDs,
 	})
 	if err != nil {

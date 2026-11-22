@@ -73,8 +73,8 @@ func (s *Service) Handle(ctx context.Context, socketID string, req groupmessagin
 	if !ok {
 		return nil
 	}
-	if session.UserID == "" {
-		slog.Warn("group-leave: malformed session (missing userId)",
+	if session.UserID == "" || session.DeviceID == "" {
+		slog.Warn("group-leave: malformed session (missing userId or deviceId)",
 			"socket_id", socketID)
 		return s.errors.EmitInternalError(ctx, socketID)
 	}
@@ -127,8 +127,9 @@ func (s *Service) Handle(ctx context.Context, socketID string, req groupmessagin
 
 	groupID := req.GroupID
 	userID := session.UserID
+	deviceID := session.DeviceID
 	s.async.Run(func(asyncCtx context.Context) {
-		s.markGroupRead(asyncCtx, groupID, userID)
+		s.markGroupRead(asyncCtx, groupID, userID, deviceID)
 	})
 	if lastSeenClosed {
 		return nil
@@ -141,10 +142,11 @@ func (s *Service) Handle(ctx context.Context, socketID string, req groupmessagin
 	return nil
 }
 
-func (s *Service) markGroupRead(ctx context.Context, groupID, userID string) {
+func (s *Service) markGroupRead(ctx context.Context, groupID, userID, deviceID string) {
 	if _, err := s.gms.MarkGroupRead(ctx, groupmessaging.MarkReadRequest{
-		GroupID: groupID,
-		UserID:  userID,
+		GroupID:  groupID,
+		UserID:   userID,
+		DeviceID: deviceID,
 	}); err != nil {
 		slog.Warn("group-leave: MarkGroupRead failed (best-effort)",
 			"group_id", groupID,

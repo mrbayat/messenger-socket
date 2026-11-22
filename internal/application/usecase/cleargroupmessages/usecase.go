@@ -18,10 +18,11 @@ type UseCase interface {
 	Execute(ctx context.Context, cmd Command) (Result, error)
 }
 
-// Command is the validated clear input (session user + group).
+// Command is the validated clear input (session identity + group).
 type Command struct {
-	UserID  string
-	GroupID string
+	UserID   string
+	DeviceID string
+	GroupID  string
 }
 
 // Result is the stored watermark echoed by GMS.
@@ -44,8 +45,9 @@ func NewService(gms port.GroupMessagingClient) *Service {
 // InvalidArgument propagates for BAD_REQUEST; other errs → INTERNAL.
 func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 	resp, err := s.gms.ClearGroupMessages(ctx, groupmessaging.ClearRequest{
-		GroupID: cmd.GroupID,
-		UserID:  cmd.UserID,
+		GroupID:  cmd.GroupID,
+		UserID:   cmd.UserID,
+		DeviceID: cmd.DeviceID,
 	})
 	if err != nil {
 		return Result{}, err

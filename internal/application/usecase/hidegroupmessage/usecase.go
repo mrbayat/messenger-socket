@@ -17,9 +17,10 @@ type UseCase interface {
 	Execute(ctx context.Context, cmd Command) (Result, error)
 }
 
-// Command is the validated hide input (session user + unique target ids).
+// Command is the validated hide input (session identity + unique target ids).
 type Command struct {
 	UserID           string
+	DeviceID         string
 	GroupID          string
 	TargetMessageIDs []string
 }
@@ -46,6 +47,7 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 		GroupID:          cmd.GroupID,
 		TargetMessageIDs: cmd.TargetMessageIDs,
 		UserID:           cmd.UserID,
+		DeviceID:         cmd.DeviceID,
 	})
 	if err != nil {
 		return Result{}, err

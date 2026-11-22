@@ -902,7 +902,8 @@ const (
 	// GetGroupFence is the client → server member read of the GMS
 	// roster fence (epoch + participant hash + device hash + active
 	// userIds) so the client can build the next send. It is not the
-	// device list. Identity comes from the session; GMS enforces
+	// device list. Read-only: the session device must already be
+	// registered. Identity comes from the session; GMS enforces
 	// membership via user_id in the gRPC body.
 	GetGroupFence = "group:fence"
 
@@ -917,7 +918,7 @@ const (
 	// Status on the envelope is success, data {groupId}, same
 	// pattern as call:notfound. It is NOT event.NotFound
 	// (NOT_FOUND means "unknown socket event"). Shared by fence,
-	// send, put-keys, register, get-devices, and edit.
+	// send, put-keys, get-devices, and edit.
 	// group:delete:message does not emit it.
 	GroupNotFound = "group:notfound"
 
@@ -981,20 +982,10 @@ const (
 	// acknowledgement. Data: {"groupId","epoch","written"}.
 	PutSenderKeysAck = "group:keys:put:ack"
 
-	// RegisterGroupDevice is the client → server upsert of this
-	// session device into one group's group_devices. Web role only
-	// (user.web). Identity from the session. Not the device list.
-	RegisterGroupDevice = "group:devices:register"
-
-	// RegisterGroupDeviceAck is the server → originating-socket-only
-	// acknowledgement. Data shape is the current fence (same JSON as
-	// group:fence:ack, including deviceHash).
-	RegisterGroupDeviceAck = "group:devices:register:ack"
-
 	// GetGroupDevices is the client → server member read of
-	// group_devices. Cheap invalidation stays on deviceHash (fence /
-	// register ack). This event returns the list. Identity from the
-	// session. Any active member (web and mobile).
+	// group_devices. Cheap invalidation stays on deviceHash (fence
+	// ack). This event returns the list. Identity from the session.
+	// Any active member (web and mobile).
 	GetGroupDevices = "group:devices:get"
 
 	// GetGroupDevicesAck is the server → originating-socket-only
@@ -1032,7 +1023,7 @@ const (
 	// Live member delivery is group:receive:message, not this ack.
 	DeleteGroupMessageAck = "group:delete:message:ack"
 
-	// HideGroupMessages is delete-for-me: persist hide rows for 1..30
+	// HideGroupMessages is delete-for-me: persist hide rows for 1..15
 	// ids for the session user. No fence. No owner check. Multi-device
 	// sync via RouteToUser (handler); other members are not pushed.
 	HideGroupMessages = "group:delete:message:me"

@@ -86,8 +86,8 @@ type stubPresence struct {
 }
 
 func (p *stubPresence) Subscribe(context.Context, string, string, string) error { return nil }
-func (p *stubPresence) SubscribeGroup(context.Context, string, string) error   { return nil }
-func (p *stubPresence) Unsubscribe(context.Context, string, string) error      { return nil }
+func (p *stubPresence) SubscribeGroup(context.Context, string, string) error    { return nil }
+func (p *stubPresence) Unsubscribe(context.Context, string, string) error       { return nil }
 func (p *stubPresence) UnsubscribeGroup(_ context.Context, groupID, userID string) error {
 	p.calls++
 	p.groupID = groupID
@@ -216,10 +216,7 @@ func (stubGMS) ClearGroupMessages(context.Context, groupmessaging.ClearRequest) 
 func (stubGMS) EditGroupMessage(context.Context, groupmessaging.EditRequest) (groupmessaging.EditResponse, error) {
 	return groupmessaging.EditResponse{}, errors.New("unused")
 }
-func (stubGMS) RegisterGroupDevice(context.Context, groupmessaging.RegisterDeviceRequest) (groupmessaging.RosterFence, error) {
-	return groupmessaging.RosterFence{}, errors.New("unused")
-}
-func (stubGMS) GetGroupDevices(context.Context, string, string) (groupmessaging.GetGroupDevicesResult, error) {
+func (stubGMS) GetGroupDevices(context.Context, string, string, string) (groupmessaging.GetGroupDevicesResult, error) {
 	return groupmessaging.GetGroupDevicesResult{}, errors.New("unused")
 }
 func (stubGMS) GetGroupUnread(context.Context, groupmessaging.UnreadRequest) (groupmessaging.UnreadResponse, error) {
@@ -250,7 +247,7 @@ func TestHandle_InvalidGroupID_BadRequest(t *testing.T) {
 	errs := &stubErrors{}
 	err := newService(&stubGroups{roster: []string{"u1"}}, nil, nil, nil, nil, errs, &stubSessions{
 		ok:   true,
-		data: socketsession.UserSessionData{UserID: "u1"},
+		data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"},
 	}).Handle(context.Background(), "s1", groupmessaging.GroupChatLeavePayload{GroupID: "not-uuid"})
 	require.NoError(t, err)
 	assert.True(t, errs.badRequest)
@@ -265,7 +262,7 @@ func TestHandle_NotMember_SilentNoop(t *testing.T) {
 
 	err := newService(groups, accounts, presence, &stubDispatch{}, async, nil, &stubSessions{
 		ok:   true,
-		data: socketsession.UserSessionData{UserID: "u1"},
+		data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"},
 	}).Handle(context.Background(), "sock", groupmessaging.GroupChatLeavePayload{GroupID: gid})
 	require.NoError(t, err)
 
@@ -281,7 +278,7 @@ func TestHandle_RosterMiss_SilentNoop(t *testing.T) {
 	async := &stubAsync{runInline: true}
 	err := newService(&stubGroups{err: port.ErrGRPCNotFound}, accounts, nil, &stubDispatch{}, async, nil, &stubSessions{
 		ok:   true,
-		data: socketsession.UserSessionData{UserID: "u1"},
+		data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"},
 	}).Handle(context.Background(), "sock", groupmessaging.GroupChatLeavePayload{GroupID: gid})
 	require.NoError(t, err)
 	assert.Equal(t, 1, accounts.calls)
@@ -293,7 +290,7 @@ func TestHandle_RosterError_InternalError(t *testing.T) {
 	errs := &stubErrors{}
 	err := newService(&stubGroups{err: errors.New("redis")}, nil, nil, nil, nil, errs, &stubSessions{
 		ok:   true,
-		data: socketsession.UserSessionData{UserID: "u1"},
+		data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"},
 	}).Handle(context.Background(), "sock", groupmessaging.GroupChatLeavePayload{GroupID: gid})
 	require.NoError(t, err)
 	assert.True(t, errs.internalError)
@@ -304,7 +301,7 @@ func TestHandle_LastSeenPrivacyError_InternalError(t *testing.T) {
 	errs := &stubErrors{}
 	err := newService(&stubGroups{roster: []string{"u1"}}, &stubAccounts{err: errors.New("privacy down")}, nil, nil, nil, errs, &stubSessions{
 		ok:   true,
-		data: socketsession.UserSessionData{UserID: "u1"},
+		data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"},
 	}).Handle(context.Background(), "sock", groupmessaging.GroupChatLeavePayload{GroupID: gid})
 	require.NoError(t, err)
 	assert.True(t, errs.internalError)
@@ -319,7 +316,7 @@ func TestHandle_LastSeenClosed_SkipsUnsubscribeKeepsMarkRead(t *testing.T) {
 
 	err := newService(&stubGroups{roster: []string{"u1", "u2"}}, accounts, presence, dispatch, async, nil, &stubSessions{
 		ok:   true,
-		data: socketsession.UserSessionData{UserID: "u1"},
+		data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"},
 	}).Handle(context.Background(), "sock", groupmessaging.GroupChatLeavePayload{GroupID: gid})
 	require.NoError(t, err)
 
@@ -338,7 +335,7 @@ func TestHandle_Valid_UnsubscribeGroup(t *testing.T) {
 
 	err := newService(&stubGroups{roster: []string{"u1", "u2"}}, accounts, presence, dispatch, async, nil, &stubSessions{
 		ok:   true,
-		data: socketsession.UserSessionData{UserID: "u1"},
+		data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"},
 	}).Handle(context.Background(), "sock", groupmessaging.GroupChatLeavePayload{GroupID: gid})
 	require.NoError(t, err)
 
