@@ -101,15 +101,8 @@ const (
 	// to the removed userId and group.member_removed {groupId, userId, version}
 	// to remaining members. group.member_left fans out group.you_left
 	// to the leaving userId and group.member_left {groupId, userId, version}
-	// to remaining members. group.member_role_changed fans out
-	// group.your_role_changed to the affected userId and
-	// group.member_role_changed {groupId, userId, fromRole, toRole, version}
-	// to remaining members. group.ownership_transferred fans out
-	// group.you_became_owner to the new owner and
-	// group.ownership_transferred {groupId, newOwnerId, previousOwnerId, version}
 	// to remaining members. group.deleted fans out group.deleted
-	// to memberIds. group.updated
-	// and group.settings_updated fan out to the live roster.
+	// to memberIds.
 	TopicGroupEvents = "group.events"
 
 	// TopicGroupMessaging carries group-messaging-service receipt

@@ -752,7 +752,7 @@ var grpcSet = wire.NewSet(
 
 	// GroupInternalClient — gateway → group-service (s2s, x-api-key).
 	// Used by GroupInfoService (cache-first) and groupevent.Handler
-	// (group.updated / group.settings_updated roster lookup).
+	// (remaining-member roster lookup for member_* events).
 	groupclient.New,
 	wire.Bind(new(port.GroupInternalClient), new(*groupclient.Client)),
 
@@ -808,20 +808,12 @@ var kafkaConsumerSet = wire.NewSet(
 	),
 	// GROUP-EVENTS consumer. Decode + action branch; group.created
 	// delegates to StateChangedFanOut (group:state:changed).
-	// group.updated and group.settings_updated look up the live
-	// roster via GroupInfoService and fan out to those members.
 	// group.member_added fans out group.you_were_added to the added
 	// userIds and group.member_added {groupId, userIds, version} to
 	// remaining members. group.member_removed fans out group.you_were_removed
 	// to the removed userId and group.member_removed {groupId, userId, version}
 	// to remaining members. group.member_left fans out group.you_left
 	// to the leaving userId and group.member_left {groupId, userId, version}
-	// to remaining members. group.member_role_changed fans out
-	// group.your_role_changed to the affected userId and
-	// group.member_role_changed {groupId, userId, fromRole, toRole, version}
-	// to remaining members. group.ownership_transferred fans out
-	// group.you_became_owner to the new owner and
-	// group.ownership_transferred {groupId, newOwnerId, previousOwnerId, version}
 	// to remaining members. group.deleted fans out group.deleted
 	// to memberIds.
 	groupeventhandler.NewHandler,

@@ -869,7 +869,7 @@ const (
 // Group-state events (server-pushed from Kafka TopicGroupEvents).
 const (
 	// GroupStateChanged is the shared socket event for every group
-	// management Kafka action (group.created, group.updated, …).
+	// management Kafka action (group.created, group.member_added, …).
 	// Wire-shape data is {action, data}: action is the Kafka
 	// discriminator; data is that action's payload, forwarded as
 	// received. Fan-out target is every listed member's personal

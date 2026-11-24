@@ -285,7 +285,7 @@ Device-event fan-out (send, edit, delete, clear, pin, archive, folder sync, lock
 | `signal-keys.events` | Actions: `user.device.added` / `user.device.removed` / `user.deleted` / `key_bundle.opk.low` (unknown actions skipped) | `user:update:devices`; `SESSION_LOGOUT` + `user:update:devices`; `DEVICE_OPK_LOW` to the device |
 | `send-notification` | Validate → dispatcher → push provider (placeholder) | — |
 | `user.profile-picture.events` | `uploaded` / `deleted`, contacts gated by profile-photo visibility | `user:update:profile:picture` |
-| `group.events` | created / deleted / updated / settings_updated / member_added / member_removed / member_left / member_role_changed / ownership_transferred | `group:state:changed` `{action, data}` (e.g. `group.you_were_added`, `group.member_added`, …) |
+| `group.events` | created / deleted / member_added / member_removed / member_left | `group:state:changed` `{action, data}` (e.g. `group.you_were_added`, `group.member_added`, …) |
 
 Topic constants: `internal/domain/messaging/topics.go`; handlers: `internal/application/messaging/<topic>/`.
 

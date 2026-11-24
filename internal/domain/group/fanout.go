@@ -9,23 +9,14 @@ import "context"
 // remaining roster, group.member_removed becomes YouWereRemoved
 // for the removed user and MemberRemoved for the remaining roster,
 // group.member_left becomes YouLeft for the leaving user and
-// MemberLeft for the remaining roster, group.member_role_changed
-// becomes YourRoleChanged for the affected user and
-// MemberRoleChanged for the remaining roster,
-// group.ownership_transferred becomes YouBecameOwner
-// for the new owner and OwnershipTransferred for the
-// remaining roster).
+// MemberLeft for the remaining roster).
 const (
-	YouWereAdded         = "group.you_were_added"
-	YouWereRemoved       = "group.you_were_removed"
-	YouLeft              = "group.you_left"
-	YourRoleChanged      = "group.your_role_changed"
-	YouBecameOwner       = "group.you_became_owner"
-	MemberAdded          = "group.member_added"
-	MemberRemoved        = "group.member_removed"
-	MemberLeft           = "group.member_left"
-	MemberRoleChanged    = "group.member_role_changed"
-	OwnershipTransferred = "group.ownership_transferred"
+	YouWereAdded   = "group.you_were_added"
+	YouWereRemoved = "group.you_were_removed"
+	YouLeft        = "group.you_left"
+	MemberAdded    = "group.member_added"
+	MemberRemoved  = "group.member_removed"
+	MemberLeft     = "group.member_left"
 )
 
 // YouWereAddedData is the `data` of group:state:changed when Action
@@ -76,47 +67,6 @@ type MemberLeftData struct {
 	GroupID string `json:"groupId"`
 	UserID  string `json:"userId"`
 	Version int    `json:"version"`
-}
-
-// YourRoleChangedData is the `data` of group:state:changed when
-// Action is YourRoleChanged. The recipient already knows their
-// userId; the payload carries the group, the role transition, and
-// the group version.
-type YourRoleChangedData struct {
-	GroupID  string `json:"groupId"`
-	FromRole int    `json:"fromRole"`
-	ToRole   int    `json:"toRole"`
-	Version  int    `json:"version"`
-}
-
-// MemberRoleChangedData is the `data` of group:state:changed when
-// Action is MemberRoleChanged. Sent to remaining members so they
-// can update that user's role on the local roster.
-type MemberRoleChangedData struct {
-	GroupID  string `json:"groupId"`
-	UserID   string `json:"userId"`
-	FromRole int    `json:"fromRole"`
-	ToRole   int    `json:"toRole"`
-	Version  int    `json:"version"`
-}
-
-// YouBecameOwnerData is the `data` of group:state:changed when
-// Action is YouBecameOwner. The recipient already knows their
-// userId; the payload carries the group and version so the client
-// can refresh as the new owner.
-type YouBecameOwnerData struct {
-	GroupID string `json:"groupId"`
-	Version int    `json:"version"`
-}
-
-// OwnershipTransferredData is the `data` of group:state:changed
-// when Action is OwnershipTransferred. Sent to remaining members
-// so they can set newOwnerId as owner on the local roster.
-type OwnershipTransferredData struct {
-	GroupID         string `json:"groupId"`
-	NewOwnerID      string `json:"newOwnerId"`
-	PreviousOwnerID string `json:"previousOwnerId"`
-	Version         int    `json:"version"`
 }
 
 // DeletedData is the `data` of group:state:changed when Action is

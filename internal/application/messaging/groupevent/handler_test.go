@@ -132,27 +132,6 @@ func deletedData() map[string]any {
 	}
 }
 
-func updatedData() map[string]any {
-	return map[string]any{
-		"description": "vinculuma1",
-		"groupId":     "01a0811a-a01a-785c-b88d-3acb78ac8578",
-		"name":        "aperiam",
-		"version":     4,
-	}
-}
-
-func settingsUpdatedData() map[string]any {
-	return map[string]any{
-		"addOtherMembers":   true,
-		"editGroupSettings": false,
-		"groupId":           "01a0811a-a01a-785c-b88d-3acb78ac8578",
-		"inviteViaLink":     false,
-		"joinPolicy":        2,
-		"sendNewMessages":   false,
-		"version":           7,
-	}
-}
-
 func memberAddedData() map[string]any {
 	return map[string]any{
 		"groupId": "01a0811a-a01a-785c-b88d-3acb78ac8578",
@@ -180,26 +159,6 @@ func memberLeftData() map[string]any {
 		"previousRole": 3,
 		"userId":       "01a07ae6-118c-70a0-a9b7-47aa99985cc3",
 		"version":      11,
-	}
-}
-
-func memberRoleChangedData() map[string]any {
-	return map[string]any{
-		"fromRole": 3,
-		"groupId":  "01a08105-17fe-7b71-9340-1eba4bb3b4d0",
-		"toRole":   2,
-		"userId":   "01a07ae6-118c-7107-8cf8-b4cc931afe4a",
-		"version":  2,
-	}
-}
-
-func ownershipTransferredData() map[string]any {
-	return map[string]any{
-		"groupId":              "01a080ce-e6ee-7900-8b13-13e189416e23",
-		"newOwnerId":           "01a07ae6-118c-70a0-a9b7-47aa99985cc3",
-		"newOwnerPreviousRole": 3,
-		"previousOwnerId":      "01a03f34-badc-73bd-8651-1e512a76d417",
-		"version":              2,
 	}
 }
 
@@ -275,89 +234,6 @@ func TestHandler_Handle_KnownAction_LogsAndReturnsNil(t *testing.T) {
 	assert.Contains(t, out, "event.action=group.created")
 	assert.Contains(t, out, "event.known_action=true")
 	assert.Contains(t, out, "bene")
-}
-
-func TestHandler_Handle_GroupUpdated_FansOutToRoster(t *testing.T) {
-	fanOut := &stubFanOut{}
-	members := &stubMembers{ids: []string{"u1", "u2"}}
-	h := groupevent.NewHandler(fanOut, members)
-
-	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupUpdated, updatedData())))
-	require.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
-	require.Len(t, fanOut.calls, 1)
-	assert.Equal(t, []string{"u1", "u2"}, fanOut.calls[0].memberIDs)
-	assert.Equal(t, messaging.TypeGroupUpdated, fanOut.calls[0].payload.Action)
-
-	data, ok := fanOut.calls[0].payload.Data.(messaging.GroupUpdatedData)
-	require.True(t, ok)
-	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
-	assert.Equal(t, "aperiam", data.Name)
-	assert.Equal(t, "vinculuma1", data.Description)
-	assert.Equal(t, 4, data.Version)
-}
-
-func TestHandler_Handle_GroupUpdated_MemberLookupError_SkipsFanOut(t *testing.T) {
-	fanOut := &stubFanOut{}
-	members := &stubMembers{err: errors.New("roster unavailable")}
-	h := groupevent.NewHandler(fanOut, members)
-
-	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupUpdated, updatedData())))
-	assert.Empty(t, fanOut.calls)
-	assert.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
-}
-
-func TestHandler_Handle_GroupUpdated_InvalidData_ReturnsError(t *testing.T) {
-	fanOut := &stubFanOut{}
-	members := &stubMembers{}
-	h := groupevent.NewHandler(fanOut, members)
-	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupUpdated, "not-an-object"))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "decode group.updated data")
-	assert.Empty(t, fanOut.calls)
-	assert.Empty(t, members.calls)
-}
-
-func TestHandler_Handle_GroupSettingsUpdated_FansOutToRoster(t *testing.T) {
-	fanOut := &stubFanOut{}
-	members := &stubMembers{ids: []string{"u1", "u2"}}
-	h := groupevent.NewHandler(fanOut, members)
-
-	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupSettingsUpdated, settingsUpdatedData())))
-	require.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
-	require.Len(t, fanOut.calls, 1)
-	assert.Equal(t, []string{"u1", "u2"}, fanOut.calls[0].memberIDs)
-	assert.Equal(t, messaging.TypeGroupSettingsUpdated, fanOut.calls[0].payload.Action)
-
-	data, ok := fanOut.calls[0].payload.Data.(messaging.GroupSettingsUpdatedData)
-	require.True(t, ok)
-	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
-	assert.Equal(t, 7, data.Version)
-	assert.Equal(t, 2, data.JoinPolicy)
-	assert.True(t, data.AddOtherMembers)
-	assert.False(t, data.EditGroupSettings)
-	assert.False(t, data.InviteViaLink)
-	assert.False(t, data.SendNewMessages)
-}
-
-func TestHandler_Handle_GroupSettingsUpdated_MemberLookupError_SkipsFanOut(t *testing.T) {
-	fanOut := &stubFanOut{}
-	members := &stubMembers{err: errors.New("roster unavailable")}
-	h := groupevent.NewHandler(fanOut, members)
-
-	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupSettingsUpdated, settingsUpdatedData())))
-	assert.Empty(t, fanOut.calls)
-	assert.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
-}
-
-func TestHandler_Handle_GroupSettingsUpdated_InvalidData_ReturnsError(t *testing.T) {
-	fanOut := &stubFanOut{}
-	members := &stubMembers{}
-	h := groupevent.NewHandler(fanOut, members)
-	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupSettingsUpdated, "not-an-object"))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "decode group.settings_updated data")
-	assert.Empty(t, fanOut.calls)
-	assert.Empty(t, members.calls)
 }
 
 func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *testing.T) {
@@ -498,107 +374,6 @@ func TestHandler_Handle_GroupMemberLeft_InvalidData_ReturnsError(t *testing.T) {
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_left data")
-	assert.Empty(t, fanOut.calls)
-	assert.Empty(t, members.calls)
-}
-
-func TestHandler_Handle_GroupMemberRoleChanged_FansOutYourRoleChangedAndRemaining(t *testing.T) {
-	affected := "01a07ae6-118c-7107-8cf8-b4cc931afe4a"
-	fanOut := &stubFanOut{}
-	members := &stubMembers{ids: []string{"u1", affected, "u2"}}
-	h := groupevent.NewHandler(fanOut, members)
-
-	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, memberRoleChangedData())))
-	require.Equal(t, []string{"01a08105-17fe-7b71-9340-1eba4bb3b4d0"}, members.calls)
-	require.Len(t, fanOut.calls, 2)
-
-	assert.Equal(t, []string{affected}, fanOut.calls[0].memberIDs)
-	assert.Equal(t, group.YourRoleChanged, fanOut.calls[0].payload.Action)
-	personal, ok := fanOut.calls[0].payload.Data.(group.YourRoleChangedData)
-	require.True(t, ok)
-	assert.Equal(t, "01a08105-17fe-7b71-9340-1eba4bb3b4d0", personal.GroupID)
-	assert.Equal(t, 3, personal.FromRole)
-	assert.Equal(t, 2, personal.ToRole)
-	assert.Equal(t, 2, personal.Version)
-
-	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
-	assert.Equal(t, group.MemberRoleChanged, fanOut.calls[1].payload.Action)
-	roster, ok := fanOut.calls[1].payload.Data.(group.MemberRoleChangedData)
-	require.True(t, ok)
-	assert.Equal(t, "01a08105-17fe-7b71-9340-1eba4bb3b4d0", roster.GroupID)
-	assert.Equal(t, affected, roster.UserID)
-	assert.Equal(t, 3, roster.FromRole)
-	assert.Equal(t, 2, roster.ToRole)
-	assert.Equal(t, 2, roster.Version)
-}
-
-func TestHandler_Handle_GroupMemberRoleChanged_RosterLookupError_StillFansOutPersonal(t *testing.T) {
-	fanOut := &stubFanOut{}
-	members := &stubMembers{err: errors.New("roster unavailable")}
-	h := groupevent.NewHandler(fanOut, members)
-
-	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, memberRoleChangedData())))
-	require.Len(t, fanOut.calls, 1)
-	assert.Equal(t, group.YourRoleChanged, fanOut.calls[0].payload.Action)
-}
-
-func TestHandler_Handle_GroupMemberRoleChanged_InvalidData_ReturnsError(t *testing.T) {
-	fanOut := &stubFanOut{}
-	members := &stubMembers{}
-	h := groupevent.NewHandler(fanOut, members)
-	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, "not-an-object"))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "decode group.member_role_changed data")
-	assert.Empty(t, fanOut.calls)
-	assert.Empty(t, members.calls)
-}
-
-func TestHandler_Handle_GroupOwnershipTransferred_FansOutYouBecameOwnerAndRemaining(t *testing.T) {
-	newOwner := "01a07ae6-118c-70a0-a9b7-47aa99985cc3"
-	previousOwner := "01a03f34-badc-73bd-8651-1e512a76d417"
-	fanOut := &stubFanOut{}
-	members := &stubMembers{ids: []string{"u1", newOwner, previousOwner}}
-	h := groupevent.NewHandler(fanOut, members)
-
-	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, ownershipTransferredData())))
-	require.Equal(t, []string{"01a080ce-e6ee-7900-8b13-13e189416e23"}, members.calls)
-	require.Len(t, fanOut.calls, 2)
-
-	assert.Equal(t, []string{newOwner}, fanOut.calls[0].memberIDs)
-	assert.Equal(t, group.YouBecameOwner, fanOut.calls[0].payload.Action)
-	assert.NotEqual(t, messaging.TypeGroupOwnershipTransferred, fanOut.calls[0].payload.Action)
-	personal, ok := fanOut.calls[0].payload.Data.(group.YouBecameOwnerData)
-	require.True(t, ok)
-	assert.Equal(t, "01a080ce-e6ee-7900-8b13-13e189416e23", personal.GroupID)
-	assert.Equal(t, 2, personal.Version)
-
-	assert.ElementsMatch(t, []string{"u1", previousOwner}, fanOut.calls[1].memberIDs)
-	assert.Equal(t, group.OwnershipTransferred, fanOut.calls[1].payload.Action)
-	roster, ok := fanOut.calls[1].payload.Data.(group.OwnershipTransferredData)
-	require.True(t, ok)
-	assert.Equal(t, "01a080ce-e6ee-7900-8b13-13e189416e23", roster.GroupID)
-	assert.Equal(t, newOwner, roster.NewOwnerID)
-	assert.Equal(t, previousOwner, roster.PreviousOwnerID)
-	assert.Equal(t, 2, roster.Version)
-}
-
-func TestHandler_Handle_GroupOwnershipTransferred_RosterLookupError_StillFansOutPersonal(t *testing.T) {
-	fanOut := &stubFanOut{}
-	members := &stubMembers{err: errors.New("roster unavailable")}
-	h := groupevent.NewHandler(fanOut, members)
-
-	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, ownershipTransferredData())))
-	require.Len(t, fanOut.calls, 1)
-	assert.Equal(t, group.YouBecameOwner, fanOut.calls[0].payload.Action)
-}
-
-func TestHandler_Handle_GroupOwnershipTransferred_InvalidData_ReturnsError(t *testing.T) {
-	fanOut := &stubFanOut{}
-	members := &stubMembers{}
-	h := groupevent.NewHandler(fanOut, members)
-	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, "not-an-object"))
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "decode group.ownership_transferred data")
 	assert.Empty(t, fanOut.calls)
 	assert.Empty(t, members.calls)
 }
