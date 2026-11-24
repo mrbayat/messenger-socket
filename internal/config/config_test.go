@@ -80,11 +80,20 @@ func TestDevelopYAMLParses(t *testing.T) {
 	if cfg.Identity.ServiceName != "socket-gateway-service" {
 		t.Fatalf("service_name=%q", cfg.Identity.ServiceName)
 	}
-	if cfg.GroupMessaging.MaxUnreadGroups != 30 {
-		t.Fatalf("max_unread_groups=%d", cfg.GroupMessaging.MaxUnreadGroups)
+	if cfg.GroupMessaging.MaxSyncGroups != 5 {
+		t.Fatalf("max_sync_groups=%d", cfg.GroupMessaging.MaxSyncGroups)
 	}
-	if cfg.GroupMessaging.MaxListPage != 100 {
-		t.Fatalf("max_list_page=%d", cfg.GroupMessaging.MaxListPage)
+	if cfg.GroupMessaging.SyncStreamTimeout.Duration() != 60*time.Second {
+		t.Fatalf("sync_stream_timeout=%s", cfg.GroupMessaging.SyncStreamTimeout.Duration())
+	}
+	if cfg.GroupMessaging.MaxConcurrentSyncsPerSocket != 5 {
+		t.Fatalf("max_concurrent_syncs_per_socket=%d", cfg.GroupMessaging.MaxConcurrentSyncsPerSocket)
+	}
+	if cfg.RateLimit.GroupSyncCapacity != 6 {
+		t.Fatalf("group_sync_capacity=%v", cfg.RateLimit.GroupSyncCapacity)
+	}
+	if cfg.RateLimit.GroupSyncRefillPerSec != 1 {
+		t.Fatalf("group_sync_refill_per_sec=%v", cfg.RateLimit.GroupSyncRefillPerSec)
 	}
 	if cfg.Identify.ContactsMaxPhoneNumbers != 300 {
 		t.Fatalf("contacts=%d", cfg.Identify.ContactsMaxPhoneNumbers)
@@ -207,6 +216,84 @@ func TestValidateSocketLanesRejectsNegatives(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("error should mention %q: %v", want, err)
 		}
+	}
+}
+
+func TestGroupSyncYAMLAndMapping(t *testing.T) {
+	for _, env := range []string{"develop", "qa", "local"} {
+		cfg := mustLoadYAML(t, env)
+		fillTestSecrets(cfg)
+		if err := cfg.Validate("socket-gateway-service", env); err != nil {
+			t.Fatalf("%s validate: %v", env, err)
+		}
+		inf, err := cfg.ToInfra()
+		if err != nil {
+			t.Fatalf("%s ToInfra: %v", env, err)
+		}
+		gm := inf.GroupMessaging
+		if gm.MaxSyncGroups != 5 || gm.SyncStreamTimeout != 60*time.Second || gm.MaxConcurrentSyncsPerSocket != 5 {
+			t.Fatalf("%s group_messaging=%+v", env, gm)
+		}
+		rl := inf.RateLimit
+		if rl.GroupSyncCapacity != 6 || rl.GroupSyncRefillPerSec != 1 {
+			t.Fatalf("%s ratelimit group_sync cap=%v refill=%v", env, rl.GroupSyncCapacity, rl.GroupSyncRefillPerSec)
+		}
+	}
+}
+
+func TestValidateGroupSyncConfigRejectsNonPositive(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*Config)
+		want   string
+	}{
+		{
+			name:   "max_sync_groups_zero",
+			mutate: func(c *Config) { c.GroupMessaging.MaxSyncGroups = 0 },
+			want:   "group_messaging.max_sync_groups",
+		},
+		{
+			name:   "max_sync_groups_negative",
+			mutate: func(c *Config) { c.GroupMessaging.MaxSyncGroups = -1 },
+			want:   "group_messaging.max_sync_groups",
+		},
+		{
+			name:   "sync_stream_timeout_zero",
+			mutate: func(c *Config) { c.GroupMessaging.SyncStreamTimeout = Duration{} },
+			want:   "group_messaging.sync_stream_timeout",
+		},
+		{
+			name:   "sync_stream_timeout_negative",
+			mutate: func(c *Config) { c.GroupMessaging.SyncStreamTimeout = Duration{d: -time.Second} },
+			want:   "group_messaging.sync_stream_timeout",
+		},
+		{
+			name:   "max_concurrent_syncs_per_socket_zero",
+			mutate: func(c *Config) { c.GroupMessaging.MaxConcurrentSyncsPerSocket = 0 },
+			want:   "group_messaging.max_concurrent_syncs_per_socket",
+		},
+		{
+			name:   "group_sync_capacity_zero",
+			mutate: func(c *Config) { c.RateLimit.GroupSyncCapacity = 0 },
+			want:   "ratelimit.group_sync_capacity",
+		},
+		{
+			name:   "group_sync_refill_per_sec_zero",
+			mutate: func(c *Config) { c.RateLimit.GroupSyncRefillPerSec = 0 },
+			want:   "ratelimit.group_sync_refill_per_sec",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := mustLoadYAML(t, "develop")
+			fillTestSecrets(cfg)
+			tc.mutate(cfg)
+			err := cfg.Validate("socket-gateway-service", "develop")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected error mentioning %q, got %v", tc.want, err)
+			}
+		})
 	}
 }
 

@@ -3,10 +3,9 @@
 // of group:chat:join. Validates groupId, then in parallel loads the
 // roster (GetGroupMemberIDs) and the viewer's last-seen privacy
 // (LastSeenVisibilityClosed). On membership miss → warn log and stop
-// (no client emit). After membership succeeds, schedules MarkGroupRead
-// (GMS tip watermark) on the bounded async pool. When last-seen is
-// open, also schedules UnsubscribeGroup. Closed last-seen skips
-// presence work. No leave ack and no members-online emit.
+// (no client emit). When last-seen is open, schedules UnsubscribeGroup
+// on the bounded async pool. Closed last-seen skips presence work. No
+// leave ack and no members-online emit.
 package groupchatleave
 
 import (
@@ -35,7 +34,6 @@ type UseCase interface {
 // Service is the canonical implementation.
 type Service struct {
 	groups   groupinfo.GroupInfoService
-	gms      port.GroupMessagingClient
 	accounts accountsvc.UserAccountService
 	presence presencesubscribersvc.PresenceSubscriber
 	async    port.AsyncRunner
@@ -46,7 +44,6 @@ type Service struct {
 // NewService wires the use case from its ports.
 func NewService(
 	groups groupinfo.GroupInfoService,
-	gms port.GroupMessagingClient,
 	accounts accountsvc.UserAccountService,
 	presence presencesubscribersvc.PresenceSubscriber,
 	async port.AsyncRunner,
@@ -55,7 +52,6 @@ func NewService(
 ) *Service {
 	return &Service{
 		groups:   groups,
-		gms:      gms,
 		accounts: accounts,
 		presence: presence,
 		async:    async,
@@ -65,9 +61,9 @@ func NewService(
 }
 
 // Handle validates the payload, loads roster + last-seen privacy in
-// parallel, silently stops on miss/non-member (log only), schedules
-// async MarkGroupRead, and when last-seen is open also schedules
-// UnsubscribeGroup (no leave ack, no members-online).
+// parallel, silently stops on miss/non-member (log only), and when
+// last-seen is open schedules UnsubscribeGroup (no leave ack, no
+// members-online).
 func (s *Service) Handle(ctx context.Context, socketID string, req groupmessaging.GroupChatLeavePayload) error {
 	session, ok := s.sessions.Get(socketID)
 	if !ok {
@@ -125,34 +121,17 @@ func (s *Service) Handle(ctx context.Context, socketID string, req groupmessagin
 		return nil
 	}
 
-	groupID := req.GroupID
-	userID := session.UserID
-	deviceID := session.DeviceID
-	s.async.Run(func(asyncCtx context.Context) {
-		s.markGroupRead(asyncCtx, groupID, userID, deviceID)
-	})
 	if lastSeenClosed {
 		return nil
 	}
 
+	groupID := req.GroupID
+	userID := session.UserID
 	s.async.Run(func(asyncCtx context.Context) {
 		s.unsubscribeGroup(asyncCtx, groupID, userID)
 	})
 
 	return nil
-}
-
-func (s *Service) markGroupRead(ctx context.Context, groupID, userID, deviceID string) {
-	if _, err := s.gms.MarkGroupRead(ctx, groupmessaging.MarkReadRequest{
-		GroupID:  groupID,
-		UserID:   userID,
-		DeviceID: deviceID,
-	}); err != nil {
-		slog.Warn("group-leave: MarkGroupRead failed (best-effort)",
-			"group_id", groupID,
-			"user_id", userID,
-			"err", err)
-	}
 }
 
 func (s *Service) unsubscribeGroup(ctx context.Context, groupID, userID string) {

@@ -72,19 +72,27 @@ var _ Dispatcher = (*Facade)(nil)
 
 // EmitLocal marshals payload and emits on this node only.
 func (f *Facade) EmitLocal(ctx context.Context, socketID string, payload any) error {
+	_, err := f.EmitLocalChecked(ctx, socketID, payload)
+	return err
+}
+
+// EmitLocalChecked marshals payload, emits on this node only, and
+// reports whether the target socket was found locally. Streaming
+// handlers use found == false to abort upstream work immediately when
+// a client disconnects.
+func (f *Facade) EmitLocalChecked(ctx context.Context, socketID string, payload any) (bool, error) {
 	if socketID == "" {
-		return fmt.Errorf("dispatcher: empty socket id")
+		return false, fmt.Errorf("dispatcher: empty socket id")
 	}
 	raw, name, err := marshalPayload(payload)
 	if err != nil {
-		return fmt.Errorf("dispatcher: marshal local payload: %w", err)
+		return false, fmt.Errorf("dispatcher: marshal local payload: %w", err)
 	}
-	_, err = f.local.EmitLocal(ctx, routing.SocketID(socketID), name, raw)
+	found, err := f.local.EmitLocal(ctx, routing.SocketID(socketID), name, raw)
 	if err != nil {
-		return fmt.Errorf("dispatcher: emit local %s: %w", socketID, err)
+		return found, fmt.Errorf("dispatcher: emit local %s: %w", socketID, err)
 	}
-	// !found → best-effort drop (ACK to a gone socket).
-	return nil
+	return found, nil
 }
 
 // RouteToUser routes to Recipient{UserID}.

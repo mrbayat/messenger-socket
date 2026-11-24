@@ -57,25 +57,6 @@ import (
 // check, no fence, no existence check. Only InvalidArgument is a client
 // fault. deviceID is required.
 //
-// MarkGroupRead advances userID's read watermark in one group to the
-// group tip (or keeps the stored mark when that is already newer / the
-// group has no tip). Request is groupId + userId + deviceId. No owner
-// check, no fence. Only InvalidArgument is a client fault.
-//
-// GetGroupUnread derives, at read time, how many messages sit above
-// userID's floor in each requested group. It writes nothing. A group
-// userID is not an active member of is omitted from the response rather
-// than erroring, so the response can be shorter than the request. The
-// batch size is capped by config (group_messaging.max_unread_groups).
-// Only InvalidArgument is a client fault. deviceID is required.
-//
-// ListGroupMessages returns one newest-first page of the raw timeline
-// for userID in one group. It writes nothing. Unknown, non-member, and
-// destroyed groups are a miss (FailedPrecondition GROUP_NOT_FOUND),
-// not an empty page. Limit 0 means the GMS default. Only
-// InvalidArgument is a client fault; a miss is FailedPrecondition.
-// deviceID is required.
-//
 // AckGroupMessageDelivered / AckGroupMessageRead are per-message
 // receipt upserts for userID (recipient / reader). Item-level errors
 // ride on the success response; Applied is true only on first write.
@@ -92,12 +73,10 @@ import (
 // hidegroupmessage (group:delete:message:me → HideGroupMessages),
 // editgroupmessage (group:edit:message → EditGroupMessage),
 // cleargroupmessages (group:clear:chat → ClearGroupMessages),
-// groupchatjoin / groupchatleave (async MarkGroupRead on join/leave),
-// getgroupunread (group:unread:get → GetGroupUnread),
-// listgroupmessages (group:messages:list → ListGroupMessages),
 // ackgroupmessagedelivered (group:message:delivered → AckGroupMessageDelivered),
-// ackgroupmessageread (group:message:read → AckGroupMessageRead), and
-// getgroupmessageinfo (group:message:info → GetGroupMessageReceipts).
+// ackgroupmessageread (group:message:read → AckGroupMessageRead),
+// getgroupmessageinfo (group:message:info → GetGroupMessageReceipts), and
+// syncgroups (group:sync → SyncGroups).
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
 	GetSenderKeys(ctx context.Context, req groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error)
@@ -106,12 +85,15 @@ type GroupMessagingClient interface {
 	DeleteGroupMessage(ctx context.Context, req groupmessaging.DeleteRequest) (groupmessaging.DeleteResponse, error)
 	HideGroupMessages(ctx context.Context, req groupmessaging.HideRequest) (groupmessaging.HideResponse, error)
 	ClearGroupMessages(ctx context.Context, req groupmessaging.ClearRequest) (groupmessaging.ClearResponse, error)
-	MarkGroupRead(ctx context.Context, req groupmessaging.MarkReadRequest) (groupmessaging.MarkReadResponse, error)
 	EditGroupMessage(ctx context.Context, req groupmessaging.EditRequest) (groupmessaging.EditResponse, error)
 	GetGroupDevices(ctx context.Context, groupID, userID, deviceID string) (groupmessaging.GetGroupDevicesResult, error)
-	GetGroupUnread(ctx context.Context, req groupmessaging.UnreadRequest) (groupmessaging.UnreadResponse, error)
-	ListGroupMessages(ctx context.Context, req groupmessaging.ListRequest) (groupmessaging.ListResponse, error)
 	AckGroupMessageDelivered(ctx context.Context, req groupmessaging.AckDeliveredRequest) (groupmessaging.AckDeliveredResponse, error)
 	AckGroupMessageRead(ctx context.Context, req groupmessaging.AckReadRequest) (groupmessaging.AckReadResponse, error)
 	GetGroupMessageReceipts(ctx context.Context, req groupmessaging.ReceiptsRequest) (groupmessaging.ReceiptsResponse, error)
+	SyncGroups(
+		ctx context.Context,
+		req groupmessaging.SyncRequest,
+		onBatch func(groupmessaging.SyncBatch) error,
+		onStatus func(groupmessaging.SyncGroupStatus) error,
+	) error
 }

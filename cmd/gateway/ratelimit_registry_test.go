@@ -57,14 +57,13 @@ import (
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
-	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
-	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
+	syncgroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncgroups"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -101,6 +100,8 @@ func testRateLimitConfig() config.RateLimitConfig {
 		CallInitRefillPerSec:          3,
 		CallSignalCapacity:            50,
 		CallSignalRefillPerSec:        40,
+		GroupSyncCapacity:             6,
+		GroupSyncRefillPerSec:         1,
 	}
 }
 
@@ -162,11 +163,10 @@ func productionRegistrars() []socketiohandler.Registrar {
 		&hidegroupmessagehandler.Handler{},
 		&editgroupmessagehandler.Handler{},
 		&cleargroupmessageshandler.Handler{},
-		&getgroupunreadhandler.Handler{},
-		&listgroupmessageshandler.Handler{},
 		&ackgroupmessagedeliveredhandler.Handler{},
 		&ackgroupmessagereadhandler.Handler{},
 		&getgroupmessageinfohandler.Handler{},
+		&syncgroupshandler.Handler{},
 		&syncdevicerequestbootstraphandler.Handler{},
 		&syncdevicebootstrapacceptedhandler.Handler{},
 		&syncdevicebootstrapbatchhandler.Handler{},

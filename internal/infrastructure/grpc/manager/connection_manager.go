@@ -171,6 +171,7 @@ func (m *ConnectionManager) dial(name string, cfg config.GRPCServiceConfig) (*gr
 	breakerIC := breaker.New(name, toBreakerConfig(cfg.Breaker), m.metrics)
 	retryIC := retry.New(toRetryPolicy(cfg.Retry), method.IsIdempotent, name, m.metrics)
 	apiKeyIC := interceptor.APIKey(cfg.APIKey)
+	streamAPIKeyIC := interceptor.StreamAPIKey(cfg.APIKey)
 
 	opts := []grpc.DialOption{
 		grpc.WithKeepaliveParams(keepalive.ClientParameters{
@@ -179,6 +180,7 @@ func (m *ConnectionManager) dial(name string, cfg config.GRPCServiceConfig) (*gr
 			PermitWithoutStream: cfg.KeepalivePermitWithoutStream,
 		}),
 		grpc.WithChainUnaryInterceptor(breakerIC, retryIC, apiKeyIC),
+		grpc.WithChainStreamInterceptor(streamAPIKeyIC),
 		grpckit.DialOption(),
 		grpc.WithUserAgent("matfa-gateway/" + name),
 	}

@@ -148,8 +148,9 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 		},
 		DeviceReplay: infracfg.DeviceReplayConfig{BatchSize: c.Replay.BatchSize},
 		GroupMessaging: infracfg.GroupMessagingConfig{
-			MaxUnreadGroups: c.GroupMessaging.MaxUnreadGroups,
-			MaxListPage:     c.GroupMessaging.MaxListPage,
+			MaxSyncGroups:               c.GroupMessaging.MaxSyncGroups,
+			SyncStreamTimeout:           c.GroupMessaging.SyncStreamTimeout.Duration(),
+			MaxConcurrentSyncsPerSocket: c.GroupMessaging.MaxConcurrentSyncsPerSocket,
 		},
 		Bootstrap: infracfg.BootstrapConfig{
 			LastMessageCount:         c.Bootstrap.LastMessageCount,
@@ -211,6 +212,8 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			CallInitRefillPerSec:          c.RateLimit.CallInitRefillPerSec,
 			CallSignalCapacity:            c.RateLimit.CallSignalCapacity,
 			CallSignalRefillPerSec:        c.RateLimit.CallSignalRefillPerSec,
+			GroupSyncCapacity:             c.RateLimit.GroupSyncCapacity,
+			GroupSyncRefillPerSec:         c.RateLimit.GroupSyncRefillPerSec,
 			DefaultCapacity:               c.RateLimit.DefaultCapacity,
 			DefaultRefillPerSec:           c.RateLimit.DefaultRefillPerSec,
 		},

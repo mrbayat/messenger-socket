@@ -268,14 +268,14 @@ func (c *Config) Validate(service, env string) error {
 	if c.Replay.BatchSize <= 0 {
 		errs = append(errs, "device_replay.batch_size must be > 0")
 	}
-	if c.GroupMessaging.MaxUnreadGroups <= 0 {
-		errs = append(errs, "group_messaging.max_unread_groups must be > 0")
+	if c.GroupMessaging.MaxSyncGroups <= 0 {
+		errs = append(errs, "group_messaging.max_sync_groups must be > 0")
 	}
-	if c.GroupMessaging.MaxListPage <= 0 {
-		errs = append(errs, "group_messaging.max_list_page must be > 0")
+	if c.GroupMessaging.SyncStreamTimeout.Duration() <= 0 {
+		errs = append(errs, "group_messaging.sync_stream_timeout must be > 0")
 	}
-	if c.GroupMessaging.MaxListPage > 100 {
-		errs = append(errs, "group_messaging.max_list_page must be <= 100")
+	if c.GroupMessaging.MaxConcurrentSyncsPerSocket <= 0 {
+		errs = append(errs, "group_messaging.max_concurrent_syncs_per_socket must be > 0")
 	}
 	if c.Bootstrap.LastMessageCount <= 0 {
 		errs = append(errs, "bootstrap.last_message_count must be > 0")
@@ -331,6 +331,12 @@ func (c *Config) Validate(service, env string) error {
 	}
 	if strings.TrimSpace(c.RateLimit.UserIDHeader) == "" {
 		errs = append(errs, "ratelimit.user_id_header is required")
+	}
+	if c.RateLimit.GroupSyncCapacity <= 0 {
+		errs = append(errs, "ratelimit.group_sync_capacity must be > 0")
+	}
+	if c.RateLimit.GroupSyncRefillPerSec <= 0 {
+		errs = append(errs, "ratelimit.group_sync_refill_per_sec must be > 0")
 	}
 
 	if c.Routing.InboxShards < 1 {

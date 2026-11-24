@@ -104,14 +104,13 @@ import (
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
-	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
-	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
+	syncgroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncgroups"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -195,11 +194,10 @@ func provideRegistrars(
 	hgm *hidegroupmessagehandler.Handler,
 	egm *editgroupmessagehandler.Handler,
 	cgm *cleargroupmessageshandler.Handler,
-	ggu *getgroupunreadhandler.Handler,
-	lgm *listgroupmessageshandler.Handler,
 	agd *ackgroupmessagedeliveredhandler.Handler,
 	agr *ackgroupmessagereadhandler.Handler,
 	gmi *getgroupmessageinfohandler.Handler,
+	sg *syncgroupshandler.Handler,
 	sdrb *syncdevicerequestbootstraphandler.Handler,
 	sdba *syncdevicebootstrapacceptedhandler.Handler,
 	sdbb *syncdevicebootstrapbatchhandler.Handler,
@@ -211,19 +209,26 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, lck, ulk, pcs, acs, cfs, cls, upu, upc, aps, dsn, gmd, gud, gmfd, gj, gl, ggf, gsm, gsk, psk, ggd, dgm, hgm, egm, cgm, ggu, lgm, agd, agr, gmi, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, lck, ulk, pcs, acs, cfs, cls, upu, upc, aps, dsn, gmd, gud, gmfd, gj, gl, ggf, gsm, gsk, psk, ggd, dgm, hgm, egm, cgm, agd, agr, gmi, sg, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
-// provideMaxUnreadGroups maps group_messaging.max_unread_groups onto the
-// getgroupunread handler's typed cap. Validate already requires > 0.
-func provideMaxUnreadGroups(cfg config.GroupMessagingConfig) getgroupunreadhandler.MaxUnreadGroups {
-	return getgroupunreadhandler.MaxUnreadGroups(cfg.MaxUnreadGroups)
+// provideMaxSyncGroups maps group_messaging.max_sync_groups onto the
+// syncgroups handler's typed cap.
+func provideMaxSyncGroups(cfg config.GroupMessagingConfig) syncgroupshandler.MaxSyncGroups {
+	return syncgroupshandler.MaxSyncGroups(cfg.MaxSyncGroups)
 }
 
-// provideMaxListPage maps group_messaging.max_list_page onto the
-// listgroupmessages handler's typed cap. Validate already requires 1..100.
-func provideMaxListPage(cfg config.GroupMessagingConfig) listgroupmessageshandler.MaxListPage {
-	return listgroupmessageshandler.MaxListPage(cfg.MaxListPage)
+// provideSyncStreamTimeout maps group_messaging.sync_stream_timeout onto
+// the syncgroups handler's typed stream timeout.
+func provideSyncStreamTimeout(cfg config.GroupMessagingConfig) syncgroupshandler.SyncStreamTimeout {
+	return syncgroupshandler.SyncStreamTimeout(cfg.SyncStreamTimeout)
+}
+
+// provideMaxConcurrentSyncsPerSocket maps
+// group_messaging.max_concurrent_syncs_per_socket onto the syncgroups
+// handler's per-socket concurrency cap.
+func provideMaxConcurrentSyncsPerSocket(cfg config.GroupMessagingConfig) syncgroupshandler.MaxConcurrentSyncsPerSocket {
+	return syncgroupshandler.MaxConcurrentSyncsPerSocket(cfg.MaxConcurrentSyncsPerSocket)
 }
 
 // provideBootstrapScopeLastMessageCount translates the infrastructure-side
@@ -424,6 +429,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 	bootstrapXfer := rule(cfg.BootstrapTransferCapacity, cfg.BootstrapTransferRefillPerSec, 1)
 	callInit := rule(cfg.CallInitCapacity, cfg.CallInitRefillPerSec, 2)
 	callSignal := rule(cfg.CallSignalCapacity, cfg.CallSignalRefillPerSec, 1)
+	groupSync := rule(cfg.GroupSyncCapacity, cfg.GroupSyncRefillPerSec, 1)
 
 	rules := map[string]ratelimitdomain.Rule{
 		// Message write / mutate.
@@ -463,13 +469,12 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.GetMyDevices:      read,
 		event.GetUserDevices:    read,
 		event.GetMyFullDevices:  read,
-		event.GetGroupFence:     read,
-		event.GetSenderKeys:     read,
-		event.GetGroupDevices:   read,
-		event.GetGroupUnread:    withCost(read, 3), // batch of up to 30 groups; heaviest read
-		event.ListGroupMessages: read,
-		event.GroupMessageInfo:  read,
-		event.DeviceSyncNext:    withCost(room, 2), // paging read; room cadence + cost 2
+		event.GetGroupFence:    read,
+		event.GetSenderKeys:    read,
+		event.GetGroupDevices:  read,
+		event.GroupMessageInfo: read,
+		event.GroupSync:        groupSync, // dedicated bucket independent of other group events
+		event.DeviceSyncNext:   withCost(room, 2), // paging read; room cadence + cost 2
 
 		// Room / lifecycle.
 		event.ChatJoin:                room,
@@ -560,11 +565,10 @@ func socketLaneTable() lanes.Table {
 		event.HideGroupMessages:     lanes.Group,
 		event.EditGroupMessage:      lanes.Group,
 		event.ClearGroupMessages:    lanes.Group,
-		event.GetGroupUnread:        lanes.Group,
-		event.ListGroupMessages:     lanes.Group,
 		event.GroupMessageDelivered: lanes.Group,
 		event.GroupMessageRead:      lanes.Group,
 		event.GroupMessageInfo:      lanes.Group,
+		event.GroupSync:             lanes.Group,
 
 		// ChatDelete: clear + delete-* syncs.
 		event.DirectMessageDeleteForMeSync:       lanes.ChatDelete,

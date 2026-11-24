@@ -190,8 +190,9 @@ device_replay:
 
 # App-level group-messaging knobs (distinct from grpc.group_messaging dial).
 group_messaging:
-  max_unread_groups: 30
-  max_list_page: 100
+  max_sync_groups: 5
+  sync_stream_timeout: 60s
+  max_concurrent_syncs_per_socket: 5
 
 bootstrap:
   last_message_count: 20
@@ -250,6 +251,8 @@ ratelimit:
   call_init_refill_per_sec: 3
   call_signal_capacity: 50
   call_signal_refill_per_sec: 40
+  group_sync_capacity: 6
+  group_sync_refill_per_sec: 1
   default_capacity: 0
   default_refill_per_sec: 0
 

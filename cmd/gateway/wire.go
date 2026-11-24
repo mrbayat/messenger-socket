@@ -102,16 +102,15 @@ import (
 	getgroupfenceuc "socket-gateway-service/internal/application/usecase/getgroupfence"
 	getgroupmembersonlineuc "socket-gateway-service/internal/application/usecase/getgroupmembersonline"
 	getgroupmessageinfouc "socket-gateway-service/internal/application/usecase/getgroupmessageinfo"
-	getgroupunreaduc "socket-gateway-service/internal/application/usecase/getgroupunread"
 	getsenderkeysuc "socket-gateway-service/internal/application/usecase/getsenderkeys"
 	groupchatjoinuc "socket-gateway-service/internal/application/usecase/groupchatjoin"
 	groupchatleaveuc "socket-gateway-service/internal/application/usecase/groupchatleave"
 	"socket-gateway-service/internal/application/usecase/heartbeat"
 	hidegroupmessageuc "socket-gateway-service/internal/application/usecase/hidegroupmessage"
-	listgroupmessagesuc "socket-gateway-service/internal/application/usecase/listgroupmessages"
 	putsenderkeysuc "socket-gateway-service/internal/application/usecase/putsenderkeys"
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
+	syncgroupsuc "socket-gateway-service/internal/application/usecase/syncgroups"
 	userpresencecontactsuc "socket-gateway-service/internal/application/usecase/userpresencecontacts"
 	userpresenceupdateuc "socket-gateway-service/internal/application/usecase/userpresenceupdate"
 	"socket-gateway-service/internal/infrastructure/async"
@@ -182,14 +181,13 @@ import (
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
-	getgroupunreadhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupunread"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
-	listgroupmessageshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listgroupmessages"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
+	syncgroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncgroups"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -479,15 +477,14 @@ var handlersSet = wire.NewSet(
 
 	// group:chat:join — open-group signal (CHAT_JOIN counterpart).
 	// Parallel roster + last-seen; when open: async SubscribeGroup +
-	// getgroupmembersonline → members:online:ack. Async MarkGroupRead
-	// advances the GMS read watermark to the group tip.
+	// getgroupmembersonline → members:online:ack.
 	groupchatjoinuc.NewService,
 	wire.Bind(new(groupchatjoinuc.UseCase), new(*groupchatjoinuc.Service)),
 	groupchatjoinhandler.NewHandler,
 
 	// group:chat:leave — close-group signal (CHAT_LEAVE counterpart).
-	// Same gates as join; async MarkGroupRead; when last-seen open:
-	// async UnsubscribeGroup. No leave ack / members-online.
+	// Same gates as join; when last-seen open: async UnsubscribeGroup.
+	// No leave ack / members-online.
 	groupchatleaveuc.NewService,
 	wire.Bind(new(groupchatleaveuc.UseCase), new(*groupchatleaveuc.Service)),
 	groupchatleavehandler.NewHandler,
@@ -552,20 +549,6 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(cleargroupmessagesuc.UseCase), new(*cleargroupmessagesuc.Service)),
 	cleargroupmessageshandler.NewHandler,
 
-	// group:unread:get — batch badge read for client-named groups;
-	// read-only, membership-gated in GMS, caller socket only.
-	getgroupunreaduc.NewService,
-	wire.Bind(new(getgroupunreaduc.UseCase), new(*getgroupunreaduc.Service)),
-	provideMaxUnreadGroups,
-	getgroupunreadhandler.NewHandler,
-
-	// group:messages:list — one newest-first history page; read-only;
-	// miss → group:notfound; caller socket only.
-	listgroupmessagesuc.NewService,
-	wire.Bind(new(listgroupmessagesuc.UseCase), new(*listgroupmessagesuc.Service)),
-	provideMaxListPage,
-	listgroupmessageshandler.NewHandler,
-
 	// group:message:delivered — recipient delivered batch → GMS
 	// AckGroupMessageDelivered; originating-socket ack only.
 	ackgroupmessagedelivereduc.NewService,
@@ -583,6 +566,15 @@ var handlersSet = wire.NewSet(
 	getgroupmessageinfouc.NewService,
 	wire.Bind(new(getgroupmessageinfouc.UseCase), new(*getgroupmessageinfouc.Service)),
 	getgroupmessageinfohandler.NewHandler,
+
+	// group:sync — batched group history sync over GMS SyncGroups
+	// server streaming; per-socket concurrency cap; non-blocking lane.
+	syncgroupsuc.NewService,
+	wire.Bind(new(syncgroupsuc.UseCase), new(*syncgroupsuc.Service)),
+	provideMaxSyncGroups,
+	provideSyncStreamTimeout,
+	provideMaxConcurrentSyncsPerSocket,
+	syncgroupshandler.NewHandler,
 
 	// CALL_START — entry point of the voice/video call-signaling
 	// flow. Reuses the existing UUIDv7 generator (bound here to the

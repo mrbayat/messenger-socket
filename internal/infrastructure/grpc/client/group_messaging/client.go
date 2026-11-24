@@ -23,6 +23,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -322,37 +323,6 @@ func (c *Client) ClearGroupMessages(ctx context.Context, req groupmessaging.Clea
 	}, nil
 }
 
-// MarkGroupRead implements port.GroupMessagingClient (read watermark).
-// GMS sets the mark to the group tip; the client no longer supplies
-// last_read_message_id.
-func (c *Client) MarkGroupRead(ctx context.Context, req groupmessaging.MarkReadRequest) (groupmessaging.MarkReadResponse, error) {
-	if req.GroupID == "" {
-		return groupmessaging.MarkReadResponse{}, errors.New("MarkGroupRead: GroupID is required")
-	}
-	if req.UserID == "" {
-		return groupmessaging.MarkReadResponse{}, errors.New("MarkGroupRead: UserID is required")
-	}
-	if req.DeviceID == "" {
-		return groupmessaging.MarkReadResponse{}, errors.New("MarkGroupRead: DeviceID is required")
-	}
-
-	ctx, cancel := c.withTimeout(ctx)
-	defer cancel()
-
-	resp, err := c.stub.MarkGroupRead(ctx, &pb.MarkGroupReadRequest{
-		GroupId:  req.GroupID,
-		UserId:   req.UserID,
-		DeviceId: req.DeviceID,
-	})
-	if err != nil {
-		return groupmessaging.MarkReadResponse{}, mapRPCError(err)
-	}
-	return groupmessaging.MarkReadResponse{
-		LastReadMessageID: resp.GetLastReadMessageId(),
-		LastReadAtMs:      resp.GetLastReadAtMs(),
-	}, nil
-}
-
 // EditGroupMessage implements port.GroupMessagingClient.
 func (c *Client) EditGroupMessage(ctx context.Context, req groupmessaging.EditRequest) (groupmessaging.EditResponse, error) {
 	if req.GroupID == "" {
@@ -438,97 +408,6 @@ func (c *Client) GetGroupDevices(ctx context.Context, groupID, userID, deviceID 
 		Devices:           devices,
 		CurrentDeviceHash: copyBytes(resp.GetCurrentDeviceHash()),
 	}, nil
-}
-
-// GetGroupUnread implements port.GroupMessagingClient.
-// Read-only; membership-gated per group. Items is never nil and can be
-// shorter than req.GroupIDs.
-func (c *Client) GetGroupUnread(ctx context.Context, req groupmessaging.UnreadRequest) (groupmessaging.UnreadResponse, error) {
-	if req.UserID == "" {
-		return groupmessaging.UnreadResponse{}, errors.New("GetGroupUnread: UserID is required")
-	}
-	if req.DeviceID == "" {
-		return groupmessaging.UnreadResponse{}, errors.New("GetGroupUnread: DeviceID is required")
-	}
-	if len(req.GroupIDs) == 0 {
-		return groupmessaging.UnreadResponse{}, errors.New("GetGroupUnread: GroupIDs is required")
-	}
-
-	ctx, cancel := c.withTimeout(ctx)
-	defer cancel()
-
-	resp, err := c.stub.GetGroupUnread(ctx, &pb.GetGroupUnreadRequest{
-		UserId:   req.UserID,
-		GroupIds: copyStrings(req.GroupIDs),
-		DeviceId: req.DeviceID,
-	})
-	if err != nil {
-		return groupmessaging.UnreadResponse{}, mapRPCError(err)
-	}
-
-	src := resp.GetItems()
-	items := make([]groupmessaging.GroupUnreadItem, 0, len(src))
-	for _, it := range src {
-		if it == nil {
-			continue
-		}
-		items = append(items, groupmessaging.GroupUnreadItem{
-			GroupID:           it.GetGroupId(),
-			UnreadCount:       it.GetUnreadCount(),
-			Capped:            it.GetCapped(),
-			LastReadMessageID: it.GetLastReadMessageId(),
-			LastMessageID:     it.GetLastMessageId(),
-		})
-	}
-	return groupmessaging.UnreadResponse{Items: items}, nil
-}
-
-// ListGroupMessages implements port.GroupMessagingClient.
-// Read-only; membership-gated. Items is never nil.
-func (c *Client) ListGroupMessages(ctx context.Context, req groupmessaging.ListRequest) (groupmessaging.ListResponse, error) {
-	if req.UserID == "" {
-		return groupmessaging.ListResponse{}, errors.New("ListGroupMessages: UserID is required")
-	}
-	if req.DeviceID == "" {
-		return groupmessaging.ListResponse{}, errors.New("ListGroupMessages: DeviceID is required")
-	}
-	if req.GroupID == "" {
-		return groupmessaging.ListResponse{}, errors.New("ListGroupMessages: GroupID is required")
-	}
-
-	ctx, cancel := c.withTimeout(ctx)
-	defer cancel()
-
-	resp, err := c.stub.ListGroupMessages(ctx, &pb.ListGroupMessagesRequest{
-		UserId:          req.UserID,
-		GroupId:         req.GroupID,
-		BeforeMessageId: req.BeforeMessageID,
-		Limit:           req.Limit,
-		DeviceId:        req.DeviceID,
-	})
-	if err != nil {
-		return groupmessaging.ListResponse{}, mapRPCError(err)
-	}
-
-	src := resp.GetItems()
-	items := make([]groupmessaging.ListItem, 0, len(src))
-	for _, it := range src {
-		if it == nil {
-			continue
-		}
-		items = append(items, groupmessaging.ListItem{
-			MessageID:       it.GetMessageId(),
-			SentAtMs:        it.GetSentAtMs(),
-			MessageType:     it.GetMessageType(),
-			SenderUserID:    it.GetSenderUserId(),
-			SenderDeviceID:  it.GetSenderDeviceId(),
-			Epoch:           it.GetEpoch(),
-			Ciphertext:      append([]byte(nil), it.GetCiphertext()...),
-			TargetMessageID: it.GetTargetMessageId(),
-			Revision:        it.GetRevision(),
-		})
-	}
-	return groupmessaging.ListResponse{Items: items, HasMore: resp.GetHasMore()}, nil
 }
 
 // AckGroupMessageDelivered implements port.GroupMessagingClient.
@@ -669,6 +548,110 @@ func (c *Client) GetGroupMessageReceipts(ctx context.Context, req groupmessaging
 		MessageID: resp.GetMessageId(),
 		Receipts:  receipts,
 	}, nil
+}
+
+// SyncGroups implements port.GroupMessagingClient over GMS server streaming.
+// Deliberately does NOT apply c.withTimeout (the unary 10s default): the caller
+// provides a dedicated stream timeout (group_messaging.sync_stream_timeout).
+func (c *Client) SyncGroups(
+	ctx context.Context,
+	req groupmessaging.SyncRequest,
+	onBatch func(groupmessaging.SyncBatch) error,
+	onStatus func(groupmessaging.SyncGroupStatus) error,
+) error {
+	if req.UserID == "" {
+		return errors.New("SyncGroups: UserID is required")
+	}
+	if req.DeviceID == "" {
+		return errors.New("SyncGroups: DeviceID is required")
+	}
+	if len(req.Groups) == 0 {
+		return errors.New("SyncGroups: Groups is required")
+	}
+
+	groups := make([]*pb.GroupSyncCursor, 0, len(req.Groups))
+	for _, g := range req.Groups {
+		groups = append(groups, &pb.GroupSyncCursor{
+			GroupId:       g.GroupID,
+			LastMessageId: g.LastMessageID,
+		})
+	}
+
+	stream, err := c.stub.SyncGroups(ctx, &pb.SyncGroupsRequest{
+		UserId:   req.UserID,
+		DeviceId: req.DeviceID,
+		Groups:   groups,
+	})
+	if err != nil {
+		return mapStreamError(ctx, err)
+	}
+
+	for {
+		resp, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return mapStreamError(ctx, err)
+		}
+
+		switch payload := resp.GetPayload().(type) {
+		case *pb.SyncGroupsResponse_Batch:
+			if payload.Batch == nil || onBatch == nil {
+				continue
+			}
+			src := payload.Batch.GetItems()
+			items := make([]groupmessaging.SyncMessageItem, 0, len(src))
+			for _, it := range src {
+				if it == nil {
+					continue
+				}
+				items = append(items, groupmessaging.SyncMessageItem{
+					MessageID:       it.GetMessageId(),
+					SentAtMs:        it.GetSentAtMs(),
+					MessageType:     it.GetMessageType(),
+					SenderUserID:    it.GetSenderUserId(),
+					SenderDeviceID:  it.GetSenderDeviceId(),
+					Epoch:           it.GetEpoch(),
+					Ciphertext:      copyBytes(it.GetCiphertext()),
+					TargetMessageID: it.GetTargetMessageId(),
+					Revision:        it.GetRevision(),
+				})
+			}
+			if err := onBatch(groupmessaging.SyncBatch{
+				GroupID:    payload.Batch.GetGroupId(),
+				Items:      items,
+				NextCursor: payload.Batch.GetNextCursor(),
+			}); err != nil {
+				return err
+			}
+		case *pb.SyncGroupsResponse_GroupStatus:
+			if payload.GroupStatus == nil || onStatus == nil {
+				continue
+			}
+			if err := onStatus(groupmessaging.SyncGroupStatus{
+				GroupID:        payload.GroupStatus.GetGroupId(),
+				Status:         payload.GroupStatus.GetStatus(),
+				HasMore:        payload.GroupStatus.GetHasMore(),
+				NextCursor:     payload.GroupStatus.GetNextCursor(),
+				ResyncRequired: payload.GroupStatus.GetResyncRequired(),
+			}); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// mapStreamError returns context.Canceled ONLY when the caller's own
+// context was canceled (e.g. socket disconnect). If ctx.Err() == nil
+// and GMS closed the stream with codes.Canceled (server restart /
+// shutdown), it falls through to mapRPCError so the connected client
+// receives group:sync:error (INTERNAL_ERROR) instead of hanging.
+func mapStreamError(ctx context.Context, err error) error {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return context.Canceled
+	}
+	return mapRPCError(err)
 }
 
 // mapRPCError decodes a RosterFence FailedPrecondition detail into

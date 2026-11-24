@@ -949,9 +949,9 @@ const (
 	// GroupReceiveMessage is the server → every live session of the
 	// GMS roster that accepted a send, edit, or all-success delete
 	// (including the sender). Same `message` envelope as other
-	// outbound frames. Data matches one group:messages:list item
-	// plus groupId (messageType 1 body, 2 delete, 3 edit, or 4
-	// status). Delete emits one frame per ok item. Clients dedupe on
+	// outbound frames. Data carries the timeline row fields plus
+	// groupId (messageType 1 body, 2 delete, 3 edit, or 4 status).
+	// Delete emits one frame per ok item. Clients dedupe on
 	// messageId (the calling socket also got the write ack). Offline
 	// sessions are not replayed here. Not an inbound event.
 	GroupReceiveMessage = "group:receive:message"
@@ -1063,25 +1063,6 @@ const (
 	// the cut.
 	ClearGroupMessagesAck = "group:clear:chat:ack"
 
-	// GetGroupUnread is the client → server batch badge read for
-	// 1..30 groups the client names. Read-only: GMS derives each
-	// count from the user's read floor at read time. Groups the user
-	// is not an active member of are omitted from the reply.
-	GetGroupUnread = "group:unread:get"
-
-	// GetGroupUnreadAck is the server → originating-socket-only reply
-	// carrying {items}. Shorter than the request when a group was
-	// dropped; items is never null.
-	GetGroupUnreadAck = "group:unread:get:ack"
-
-	// ListGroupMessages is the client → server newest-first history
-	// page for one group. Read-only. A miss is group:notfound.
-	ListGroupMessages = "group:messages:list"
-
-	// ListGroupMessagesAck is the server → originating-socket-only
-	// reply carrying {groupId, items, hasMore}. items is never null.
-	ListGroupMessagesAck = "group:messages:list:ack"
-
 	// GroupMessageDelivered is the client → server batch ack of
 	// delivered body message ids ({groupId, messageIds}) → GMS
 	// AckGroupMessageDelivered. Distinct from
@@ -1126,6 +1107,29 @@ const (
 	// after GroupMessageInfo. Data:
 	// {"groupId","messageId","receipts"} where receipts is never null.
 	GroupMessageInfoAck = "group:message:info:ack"
+
+	// GroupSync is the client → server batched group history sync
+	// request ({requestId, groups: [{groupId, lastMessageId}]}) backed
+	// by GMS SyncGroups server streaming.
+	GroupSync = "group:sync"
+
+	// GroupSyncBatch is the server → originating-socket streamed frame
+	// carrying one batch of raw timeline records for a single group.
+	// Data: {"requestId","groupId","items","nextCursor"}. items is
+	// never null.
+	GroupSyncBatch = "group:sync:batch"
+
+	// GroupSyncDone is the server → originating-socket terminal frame
+	// emitted once the SyncGroups stream finishes cleanly. Data:
+	// {"requestId","groups":[{groupId,status,hasMore,nextCursor,
+	// resyncRequired}]}. groups is never null.
+	GroupSyncDone = "group:sync:done"
+
+	// GroupSyncError is the server → originating-socket error frame
+	// emitted on request-level sync failure (rate/concurrency limit,
+	// timeout, bad request, internal error). Never emitted after
+	// client disconnect. Data: {"requestId","code"}.
+	GroupSyncError = "group:sync:error"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

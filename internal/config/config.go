@@ -8,16 +8,16 @@ import (
 
 // Config is the process configuration: YAML tuning + Vault secrets.
 type Config struct {
-	Server    ServerConfig      `yaml:"server"`
-	Identity  IdentityConfig    `yaml:"identity"`
-	Otel      OtelConfig        `yaml:"otel"`
-	Redis     RedisConfig       `yaml:"redis"`
-	Kafka     KafkaConfig       `yaml:"kafka"`
-	NATS      NATSConfig        `yaml:"nats"`
-	SocketIO  SocketIOConfig    `yaml:"socketio"`
-	GRPC      GRPCConfig        `yaml:"grpc"`
-	Async     AsyncConfig       `yaml:"async_runner"`
-	Notify    NotifyConfig      `yaml:"notification_buffer"`
+	Server         ServerConfig         `yaml:"server"`
+	Identity       IdentityConfig       `yaml:"identity"`
+	Otel           OtelConfig           `yaml:"otel"`
+	Redis          RedisConfig          `yaml:"redis"`
+	Kafka          KafkaConfig          `yaml:"kafka"`
+	NATS           NATSConfig           `yaml:"nats"`
+	SocketIO       SocketIOConfig       `yaml:"socketio"`
+	GRPC           GRPCConfig           `yaml:"grpc"`
+	Async          AsyncConfig          `yaml:"async_runner"`
+	Notify         NotifyConfig         `yaml:"notification_buffer"`
 	Replay         ReplayConfig         `yaml:"device_replay"`
 	GroupMessaging GroupMessagingConfig `yaml:"group_messaging"`
 	Bootstrap      BootstrapConfig      `yaml:"bootstrap"`
@@ -199,12 +199,14 @@ type ReplayConfig struct {
 // GroupMessagingConfig is app-level group-messaging policy (not the
 // grpc.group_messaging dial block). Caps must stay at or below GMS.
 type GroupMessagingConfig struct {
-	// MaxUnreadGroups is the max distinct groupIds on group:unread:get.
-	// Must match or stay under GMS max_unread_groups.
-	MaxUnreadGroups int `yaml:"max_unread_groups"`
-	// MaxListPage is the max page size on group:messages:list.
-	// Must match or stay under GMS messaging.max_list_page (≤ 100).
-	MaxListPage int `yaml:"max_list_page"`
+	// MaxSyncGroups is the max distinct groups per group:sync request.
+	MaxSyncGroups int `yaml:"max_sync_groups"`
+	// SyncStreamTimeout bounds one SyncGroups gRPC server stream
+	// (independent of grpc.group_messaging.timeout).
+	SyncStreamTimeout Duration `yaml:"sync_stream_timeout"`
+	// MaxConcurrentSyncsPerSocket caps simultaneous group:sync streams
+	// per socket.
+	MaxConcurrentSyncsPerSocket int `yaml:"max_concurrent_syncs_per_socket"`
 }
 
 type BootstrapConfig struct {
@@ -269,6 +271,8 @@ type RateLimitConfig struct {
 	CallInitRefillPerSec          float64  `yaml:"call_init_refill_per_sec"`
 	CallSignalCapacity            float64  `yaml:"call_signal_capacity"`
 	CallSignalRefillPerSec        float64  `yaml:"call_signal_refill_per_sec"`
+	GroupSyncCapacity             float64  `yaml:"group_sync_capacity"`
+	GroupSyncRefillPerSec         float64  `yaml:"group_sync_refill_per_sec"`
 	DefaultCapacity               float64  `yaml:"default_capacity"`
 	DefaultRefillPerSec           float64  `yaml:"default_refill_per_sec"`
 }

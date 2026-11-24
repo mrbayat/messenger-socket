@@ -2,10 +2,8 @@
 // the group counterpart of CHAT_JOIN. Validates groupId, then in parallel
 // loads the roster (GetGroupMemberIDs) and the viewer's last-seen privacy
 // (LastSeenVisibilityClosed). On membership miss → warn log and stop
-// (no client emit). After membership succeeds, schedules MarkGroupRead
-// (GMS tip watermark)
-// on the bounded async pool. When last-seen is open, also schedules
-// SubscribeGroup + group:members:online. Closed last-seen skips
+// (no client emit). When last-seen is open, schedules SubscribeGroup +
+// group:members:online on the bounded async pool. Closed last-seen skips
 // presence work. No group:chat:join:ack yet.
 package groupchatjoin
 
@@ -38,7 +36,6 @@ type UseCase interface {
 // Service is the canonical implementation.
 type Service struct {
 	groups        groupinfo.GroupInfoService
-	gms           port.GroupMessagingClient
 	accounts      accountsvc.UserAccountService
 	membersOnline getgroupmembersonlineuc.UseCase
 	presence      presencesubscribersvc.PresenceSubscriber
@@ -51,7 +48,6 @@ type Service struct {
 // NewService wires the use case from its ports.
 func NewService(
 	groups groupinfo.GroupInfoService,
-	gms port.GroupMessagingClient,
 	accounts accountsvc.UserAccountService,
 	membersOnline getgroupmembersonlineuc.UseCase,
 	presence presencesubscribersvc.PresenceSubscriber,
@@ -62,7 +58,6 @@ func NewService(
 ) *Service {
 	return &Service{
 		groups:        groups,
-		gms:           gms,
 		accounts:      accounts,
 		membersOnline: membersOnline,
 		presence:      presence,
@@ -74,9 +69,9 @@ func NewService(
 }
 
 // Handle validates the payload, loads roster + last-seen privacy in
-// parallel, silently stops on miss/non-member (log only), schedules
-// async MarkGroupRead, and when last-seen is open also schedules
-// SubscribeGroup + members-online (no join ack).
+// parallel, silently stops on miss/non-member (log only), and when
+// last-seen is open schedules SubscribeGroup + members-online (no join
+// ack).
 func (s *Service) Handle(ctx context.Context, socketID string, req groupmessaging.GroupChatJoinPayload) error {
 	session, ok := s.sessions.Get(socketID)
 	if !ok {
@@ -134,16 +129,12 @@ func (s *Service) Handle(ctx context.Context, socketID string, req groupmessagin
 		return nil
 	}
 
-	groupID := req.GroupID
-	userID := session.UserID
-	deviceID := session.DeviceID
-	s.async.Run(func(asyncCtx context.Context) {
-		s.markGroupRead(asyncCtx, groupID, userID, deviceID)
-	})
 	if lastSeenClosed {
 		return nil
 	}
 
+	groupID := req.GroupID
+	userID := session.UserID
 	targets := excludeUserID(roster, userID)
 	s.async.Run(func(asyncCtx context.Context) {
 		s.subscribeGroup(asyncCtx, groupID, userID)
@@ -151,19 +142,6 @@ func (s *Service) Handle(ctx context.Context, socketID string, req groupmessagin
 	})
 
 	return nil
-}
-
-func (s *Service) markGroupRead(ctx context.Context, groupID, userID, deviceID string) {
-	if _, err := s.gms.MarkGroupRead(ctx, groupmessaging.MarkReadRequest{
-		GroupID:  groupID,
-		UserID:   userID,
-		DeviceID: deviceID,
-	}); err != nil {
-		slog.Warn("group-join: MarkGroupRead failed (best-effort)",
-			"group_id", groupID,
-			"user_id", userID,
-			"err", err)
-	}
 }
 
 func (s *Service) subscribeGroup(ctx context.Context, groupID, userID string) {

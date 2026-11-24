@@ -194,11 +194,10 @@ func ToSendAckData(groupID, clientMessageID string, ack SendResponse) SendAckDat
 	}
 }
 
-// ReceiveData is the success data for group:receive:message. Shape matches
-// one group:messages:list item plus groupId. Ciphertext is standard
-// base64. MessageType is 1 body, 2 delete, 3 edit, or 4 status.
-// TargetMessageID is empty on body/status, set on delete/edit. Revision
-// is 0 on body/status; target.revision+1 on edit/delete.
+// ReceiveData is the success data for group:receive:message. Ciphertext
+// is standard base64. MessageType is 1 body, 2 delete, 3 edit, or 4
+// status. TargetMessageID is empty on body/status, set on delete/edit.
+// Revision is 0 on body/status; target.revision+1 on edit/delete.
 type ReceiveData struct {
 	GroupID         string `json:"groupId"`
 	MessageID       string `json:"messageId"`
@@ -520,153 +519,6 @@ func ToClearAckData(groupID, deviceID, clearedBefore string, clearedAtMs int64) 
 		ClearedAtMs:   clearedAtMs,
 		DeviceID:      deviceID,
 	}
-}
-
-// UnreadPayload is the inbound JSON for group:unread:get. Identity is
-// never taken from the payload. The client supplies the groups it wants
-// badges for — the gateway has no user→groups lookup, and GMS drops any
-// group the session user is not an active member of.
-type UnreadPayload struct {
-	GroupIDs []string `json:"groupIds"` // UUIDv7s
-}
-
-// Validate trims and checks each id as UUIDv7, drops duplicates keeping
-// first-seen order, and requires 1..maxGroups distinct ids. maxGroups
-// comes from config group_messaging.max_unread_groups (must stay at or
-// under GMS max_unread_groups). On success GroupIDs holds the trimmed,
-// deduplicated list.
-func (p *UnreadPayload) Validate(maxGroups int) error {
-	if maxGroups <= 0 {
-		return fmt.Errorf("groupIds: max groups is not configured")
-	}
-	if len(p.GroupIDs) == 0 {
-		return fmt.Errorf("groupIds: length must be 1..%d (got 0)", maxGroups)
-	}
-
-	seen := make(map[string]struct{}, len(p.GroupIDs))
-	unique := make([]string, 0, len(p.GroupIDs))
-	for i, raw := range p.GroupIDs {
-		id := strings.TrimSpace(raw)
-		if err := validate.UUIDv7(fmt.Sprintf("groupIds[%d]", i), id); err != nil {
-			return err
-		}
-		if _, dup := seen[id]; dup {
-			continue
-		}
-		seen[id] = struct{}{}
-		unique = append(unique, id)
-	}
-	if n := len(unique); n > maxGroups {
-		return fmt.Errorf("groupIds: length must be 1..%d (got %d)", maxGroups, n)
-	}
-	p.GroupIDs = unique
-	return nil
-}
-
-// UnreadAckItem is one group's badge on the wire.
-type UnreadAckItem struct {
-	GroupID           string `json:"groupId"`
-	UnreadCount       int64  `json:"unreadCount"`
-	Capped            bool   `json:"capped"`
-	LastReadMessageID string `json:"lastReadMessageId"`
-	LastMessageID     string `json:"lastMessageId"`
-}
-
-// UnreadAckData is the success data for group:unread:get:ack. A group
-// the caller is not an active member of is absent, so Items can be
-// shorter than the request — the client should treat a missing group as
-// "no badge" and stop asking for it.
-type UnreadAckData struct {
-	Items []UnreadAckItem `json:"items"`
-}
-
-// ToUnreadAckData maps the GMS items onto the socket ack shape.
-// Nil items become [].
-func ToUnreadAckData(items []GroupUnreadItem) UnreadAckData {
-	out := make([]UnreadAckItem, 0, len(items))
-	for _, it := range items {
-		out = append(out, UnreadAckItem{
-			GroupID:           it.GroupID,
-			UnreadCount:       it.UnreadCount,
-			Capped:            it.Capped,
-			LastReadMessageID: it.LastReadMessageID,
-			LastMessageID:     it.LastMessageID,
-		})
-	}
-	return UnreadAckData{Items: out}
-}
-
-// ListPayload is the inbound JSON for group:messages:list. Identity is
-// never taken from the payload. beforeMessageId omitted/empty = first
-// page. limit omitted/0 = GMS default.
-type ListPayload struct {
-	GroupID         string `json:"groupId"`
-	BeforeMessageID string `json:"beforeMessageId"`
-	Limit           int32  `json:"limit"`
-}
-
-// Validate trims groupId (UUIDv7) and beforeMessageId (empty or
-// TIMEUUID). limit 0 is allowed; any other value must be 1..maxPage.
-func (p *ListPayload) Validate(maxPage int) error {
-	p.GroupID = strings.TrimSpace(p.GroupID)
-	p.BeforeMessageID = strings.TrimSpace(p.BeforeMessageID)
-	if err := validate.UUIDv7("groupId", p.GroupID); err != nil {
-		return err
-	}
-	if p.BeforeMessageID != "" {
-		if err := validate.TIMEUUID("beforeMessageId", p.BeforeMessageID); err != nil {
-			return err
-		}
-	}
-	if maxPage <= 0 {
-		return fmt.Errorf("limit: max page is not configured")
-	}
-	if p.Limit != 0 && (p.Limit < 1 || p.Limit > int32(maxPage)) {
-		return fmt.Errorf("limit: must be 1..%d (got %d)", maxPage, p.Limit)
-	}
-	return nil
-}
-
-// ListAckItem is one timeline row on the wire. Ciphertext is standard
-// base64 (empty string on a delete). TargetMessageID is empty on a
-// body/status. Revision is 0 on body/status; target.revision+1 on
-// edit/delete. MessageType: 1 body, 2 delete, 3 edit, 4 status.
-type ListAckItem struct {
-	MessageID       string `json:"messageId"`
-	SentAtMs        int64  `json:"sentAtMs"`
-	MessageType     int32  `json:"messageType"`
-	SenderUserID    string `json:"senderUserId"`
-	SenderDeviceID  string `json:"senderDeviceId"`
-	Epoch           int32  `json:"epoch"`
-	Ciphertext      string `json:"ciphertext"`
-	TargetMessageID string `json:"targetMessageId"`
-	Revision        int32  `json:"revision"`
-}
-
-// ListAckData is the success data for group:messages:list:ack.
-type ListAckData struct {
-	GroupID string        `json:"groupId"`
-	Items   []ListAckItem `json:"items"`
-	HasMore bool          `json:"hasMore"`
-}
-
-// ToListAckData maps GMS items onto the socket ack. Nil items become [].
-func ToListAckData(groupID string, items []ListItem, hasMore bool) ListAckData {
-	out := make([]ListAckItem, 0, len(items))
-	for _, it := range items {
-		out = append(out, ListAckItem{
-			MessageID:       it.MessageID,
-			SentAtMs:        it.SentAtMs,
-			MessageType:     it.MessageType,
-			SenderUserID:    it.SenderUserID,
-			SenderDeviceID:  it.SenderDeviceID,
-			Epoch:           it.Epoch,
-			Ciphertext:      base64.StdEncoding.EncodeToString(it.Ciphertext),
-			TargetMessageID: it.TargetMessageID,
-			Revision:        it.Revision,
-		})
-	}
-	return ListAckData{GroupID: groupID, Items: out, HasMore: hasMore}
 }
 
 // EditPayload is the inbound JSON for group:edit:message: the send body
@@ -1147,4 +999,170 @@ func (p *ReceiptsPayload) Validate() error {
 	}
 	p.MessageID = strings.TrimSpace(p.MessageID)
 	return validate.TIMEUUID("messageId", p.MessageID)
+}
+
+// Error codes emitted on group:sync:error.
+const (
+	SyncErrTooManyConcurrentSyncs = "TOO_MANY_CONCURRENT_SYNCS"
+	SyncErrTimeout                = "TIMEOUT"
+	SyncErrBadRequest             = "BAD_REQUEST"
+	SyncErrInternalError          = "INTERNAL_ERROR"
+)
+
+// SyncGroupCursorPayload is one group entry on the inbound group:sync payload.
+type SyncGroupCursorPayload struct {
+	GroupID       string `json:"groupId"`
+	LastMessageID string `json:"lastMessageId"`
+}
+
+// SyncPayload is the inbound JSON for group:sync.
+// Identity is never taken from the payload.
+type SyncPayload struct {
+	RequestID string                   `json:"requestId"`
+	Groups    []SyncGroupCursorPayload `json:"groups"`
+}
+
+// Validate trims and validates requestId (UUIDv7), checks each groupId
+// (UUIDv7) and optional lastMessageId (TIMEUUID when non-empty), deduplicates
+// groups by groupId keeping first-seen order, and enforces 1..maxGroups.
+func (p *SyncPayload) Validate(maxGroups int) error {
+	p.RequestID = strings.TrimSpace(p.RequestID)
+	if err := validate.UUIDv7("requestId", p.RequestID); err != nil {
+		return err
+	}
+	if maxGroups <= 0 {
+		return fmt.Errorf("groups: max groups is not configured")
+	}
+	if len(p.Groups) == 0 {
+		return fmt.Errorf("groups: length must be 1..%d (got 0)", maxGroups)
+	}
+
+	seen := make(map[string]struct{}, len(p.Groups))
+	unique := make([]SyncGroupCursorPayload, 0, len(p.Groups))
+	for i, g := range p.Groups {
+		gid := strings.TrimSpace(g.GroupID)
+		lastID := strings.TrimSpace(g.LastMessageID)
+		if err := validate.UUIDv7(fmt.Sprintf("groups[%d].groupId", i), gid); err != nil {
+			return err
+		}
+		if lastID != "" {
+			if err := validate.TIMEUUID(fmt.Sprintf("groups[%d].lastMessageId", i), lastID); err != nil {
+				return err
+			}
+		}
+		if _, dup := seen[gid]; dup {
+			continue
+		}
+		seen[gid] = struct{}{}
+		unique = append(unique, SyncGroupCursorPayload{
+			GroupID:       gid,
+			LastMessageID: lastID,
+		})
+	}
+	if n := len(unique); n > maxGroups {
+		return fmt.Errorf("groups: length must be 1..%d (got %d)", maxGroups, n)
+	}
+	p.Groups = unique
+	return nil
+}
+
+// ToSyncCursors maps the validated payload groups onto domain cursors.
+func (p *SyncPayload) ToSyncCursors() []SyncGroupCursor {
+	out := make([]SyncGroupCursor, 0, len(p.Groups))
+	for _, g := range p.Groups {
+		out = append(out, SyncGroupCursor{
+			GroupID:       g.GroupID,
+			LastMessageID: g.LastMessageID,
+		})
+	}
+	return out
+}
+
+// SyncBatchItem is one timeline record on group:sync:batch. Ciphertext
+// is standard base64 (empty string when raw ciphertext is empty).
+type SyncBatchItem struct {
+	MessageID       string `json:"messageId"`
+	SentAtMs        int64  `json:"sentAtMs"`
+	MessageType     int32  `json:"messageType"`
+	SenderUserID    string `json:"senderUserId"`
+	SenderDeviceID  string `json:"senderDeviceId"`
+	Epoch           int32  `json:"epoch"`
+	Ciphertext      string `json:"ciphertext"`
+	TargetMessageID string `json:"targetMessageId"`
+	Revision        int32  `json:"revision"`
+}
+
+// SyncBatchData is the outbound data payload for group:sync:batch.
+// Items is never null. NextCursor is forwarded verbatim from GMS.
+type SyncBatchData struct {
+	RequestID  string          `json:"requestId"`
+	GroupID    string          `json:"groupId"`
+	Items      []SyncBatchItem `json:"items"`
+	NextCursor string          `json:"nextCursor"`
+}
+
+// ToSyncBatchData maps a domain SyncBatch onto the socket wire shape.
+// Nil items become []. NextCursor is forwarded verbatim.
+func ToSyncBatchData(requestID string, batch SyncBatch) SyncBatchData {
+	items := make([]SyncBatchItem, 0, len(batch.Items))
+	for _, it := range batch.Items {
+		items = append(items, SyncBatchItem{
+			MessageID:       it.MessageID,
+			SentAtMs:        it.SentAtMs,
+			MessageType:     it.MessageType,
+			SenderUserID:    it.SenderUserID,
+			SenderDeviceID:  it.SenderDeviceID,
+			Epoch:           it.Epoch,
+			Ciphertext:      base64.StdEncoding.EncodeToString(it.Ciphertext),
+			TargetMessageID: it.TargetMessageID,
+			Revision:        it.Revision,
+		})
+	}
+	return SyncBatchData{
+		RequestID:  requestID,
+		GroupID:    batch.GroupID,
+		Items:      items,
+		NextCursor: batch.NextCursor,
+	}
+}
+
+// SyncDoneGroupItem is one group's terminal status on group:sync:done.
+type SyncDoneGroupItem struct {
+	GroupID        string `json:"groupId"`
+	Status         string `json:"status"`
+	HasMore        bool   `json:"hasMore"`
+	NextCursor     string `json:"nextCursor"`
+	ResyncRequired bool   `json:"resyncRequired"`
+}
+
+// SyncDoneData is the outbound data payload for group:sync:done.
+// Groups is never null.
+type SyncDoneData struct {
+	RequestID string              `json:"requestId"`
+	Groups    []SyncDoneGroupItem `json:"groups"`
+}
+
+// ToSyncDoneData maps terminal group statuses onto group:sync:done.
+// Nil statuses become [].
+func ToSyncDoneData(requestID string, statuses []SyncGroupStatus) SyncDoneData {
+	groups := make([]SyncDoneGroupItem, 0, len(statuses))
+	for _, st := range statuses {
+		groups = append(groups, SyncDoneGroupItem{
+			GroupID:        st.GroupID,
+			Status:         st.Status,
+			HasMore:        st.HasMore,
+			NextCursor:     st.NextCursor,
+			ResyncRequired: st.ResyncRequired,
+		})
+	}
+	return SyncDoneData{
+		RequestID: requestID,
+		Groups:    groups,
+	}
+}
+
+// SyncErrorData is the outbound data payload for group:sync:error.
+type SyncErrorData struct {
+	RequestID string `json:"requestId"`
+	Code      string `json:"code"`
 }

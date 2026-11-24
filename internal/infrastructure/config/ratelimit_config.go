@@ -112,6 +112,12 @@ type RateLimitConfig struct {
 	CallSignalCapacity     float64 `mapstructure:"RATELIMIT_CALL_SIGNAL_CAPACITY"`
 	CallSignalRefillPerSec float64 `mapstructure:"RATELIMIT_CALL_SIGNAL_REFILL_PER_SEC"`
 
+	// GROUP_SYNC (group:sync): independent bucket for group catch-up
+	// streams — allows 3..5 initial reconnect syncs while throttling floods.
+	// Default 6 / 1.
+	GroupSyncCapacity     float64 `mapstructure:"RATELIMIT_GROUP_SYNC_CAPACITY"`
+	GroupSyncRefillPerSec float64 `mapstructure:"RATELIMIT_GROUP_SYNC_REFILL_PER_SEC"`
+
 	// DefaultCapacity / DefaultRefillPerSec: a catch-all rule applied to
 	// every OTHER (unlisted) event. 0 (default) = unlisted events pass
 	// through unlimited. Every INBOUND event is explicitly ruled in the

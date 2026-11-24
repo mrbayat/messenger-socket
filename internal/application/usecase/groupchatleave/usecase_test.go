@@ -184,55 +184,7 @@ func newService(
 	if sessions == nil {
 		sessions = &stubSessions{}
 	}
-	return groupchatleave.NewService(groups, &stubGMS{}, accounts, presence, async, errs, sessions)
-}
-
-type stubGMS struct{}
-
-func (stubGMS) MarkGroupRead(context.Context, groupmessaging.MarkReadRequest) (groupmessaging.MarkReadResponse, error) {
-	return groupmessaging.MarkReadResponse{}, nil
-}
-func (stubGMS) SendGroupMessage(context.Context, groupmessaging.SendRequest) (groupmessaging.SendResponse, error) {
-	return groupmessaging.SendResponse{}, errors.New("unused")
-}
-func (stubGMS) GetSenderKeys(context.Context, groupmessaging.GetSenderKeysRequest) (groupmessaging.GetSenderKeysResponse, error) {
-	return groupmessaging.GetSenderKeysResponse{}, errors.New("unused")
-}
-func (stubGMS) GetGroupFence(context.Context, string, string, string) (groupmessaging.RosterFence, error) {
-	return groupmessaging.RosterFence{}, errors.New("unused")
-}
-func (stubGMS) PutSenderKeys(context.Context, groupmessaging.PutSenderKeysRequest) (groupmessaging.PutSenderKeysResponse, error) {
-	return groupmessaging.PutSenderKeysResponse{}, errors.New("unused")
-}
-func (stubGMS) DeleteGroupMessage(context.Context, groupmessaging.DeleteRequest) (groupmessaging.DeleteResponse, error) {
-	return groupmessaging.DeleteResponse{}, errors.New("unused")
-}
-func (stubGMS) HideGroupMessages(context.Context, groupmessaging.HideRequest) (groupmessaging.HideResponse, error) {
-	return groupmessaging.HideResponse{}, errors.New("unused")
-}
-func (stubGMS) ClearGroupMessages(context.Context, groupmessaging.ClearRequest) (groupmessaging.ClearResponse, error) {
-	return groupmessaging.ClearResponse{}, errors.New("unused")
-}
-func (stubGMS) EditGroupMessage(context.Context, groupmessaging.EditRequest) (groupmessaging.EditResponse, error) {
-	return groupmessaging.EditResponse{}, errors.New("unused")
-}
-func (stubGMS) GetGroupDevices(context.Context, string, string, string) (groupmessaging.GetGroupDevicesResult, error) {
-	return groupmessaging.GetGroupDevicesResult{}, errors.New("unused")
-}
-func (stubGMS) GetGroupUnread(context.Context, groupmessaging.UnreadRequest) (groupmessaging.UnreadResponse, error) {
-	return groupmessaging.UnreadResponse{}, errors.New("unused")
-}
-func (stubGMS) ListGroupMessages(context.Context, groupmessaging.ListRequest) (groupmessaging.ListResponse, error) {
-	return groupmessaging.ListResponse{}, errors.New("unused")
-}
-func (stubGMS) AckGroupMessageDelivered(context.Context, groupmessaging.AckDeliveredRequest) (groupmessaging.AckDeliveredResponse, error) {
-	return groupmessaging.AckDeliveredResponse{}, errors.New("unused")
-}
-func (stubGMS) AckGroupMessageRead(context.Context, groupmessaging.AckReadRequest) (groupmessaging.AckReadResponse, error) {
-	return groupmessaging.AckReadResponse{}, errors.New("unused")
-}
-func (stubGMS) GetGroupMessageReceipts(context.Context, groupmessaging.ReceiptsRequest) (groupmessaging.ReceiptsResponse, error) {
-	return groupmessaging.ReceiptsResponse{}, errors.New("unused")
+	return groupchatleave.NewService(groups, accounts, presence, async, errs, sessions)
 }
 
 func TestHandle_MissingSession_SilentNoop(t *testing.T) {
@@ -307,7 +259,7 @@ func TestHandle_LastSeenPrivacyError_InternalError(t *testing.T) {
 	assert.True(t, errs.internalError)
 }
 
-func TestHandle_LastSeenClosed_SkipsUnsubscribeKeepsMarkRead(t *testing.T) {
+func TestHandle_LastSeenClosed_SkipsUnsubscribe(t *testing.T) {
 	const gid = "018f0000-0000-7000-8000-000000000001"
 	dispatch := &stubDispatch{}
 	presence := &stubPresence{}
@@ -321,7 +273,7 @@ func TestHandle_LastSeenClosed_SkipsUnsubscribeKeepsMarkRead(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, 1, accounts.calls)
-	assert.Equal(t, 1, async.runCount) // MarkGroupRead only
+	assert.Equal(t, 0, async.runCount)
 	assert.Equal(t, 0, presence.calls)
 	assert.Empty(t, dispatch.emits)
 }
@@ -341,7 +293,7 @@ func TestHandle_Valid_UnsubscribeGroup(t *testing.T) {
 
 	assert.Equal(t, 1, accounts.calls)
 	assert.Empty(t, dispatch.emits)
-	assert.Equal(t, 2, async.runCount) // MarkGroupRead + unsubscribe
+	assert.Equal(t, 1, async.runCount)
 	assert.Equal(t, 1, presence.calls)
 	assert.Equal(t, gid, presence.groupID)
 	assert.Equal(t, "u1", presence.userID)

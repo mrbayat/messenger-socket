@@ -151,82 +151,6 @@ type ClearResponse struct {
 	ClearedAtMs   int64
 }
 
-// MarkReadRequest is the domain input for MarkGroupRead. UserID and
-// DeviceID come from the socket session. GMS advances the watermark to
-// the group tip (or keeps the stored mark when that is already newer).
-type MarkReadRequest struct {
-	GroupID  string
-	UserID   string
-	DeviceID string
-}
-
-// MarkReadResponse is the domain output of MarkGroupRead: the watermark
-// now in force (group tip, or the stored mark when newer / no tip).
-type MarkReadResponse struct {
-	LastReadMessageID string
-	LastReadAtMs      int64
-}
-
-// UnreadRequest is the domain input for GetGroupUnread. UserID and
-// DeviceID come from the socket session. GroupIDs is already validated,
-// trimmed, and deduplicated by the caller.
-type UnreadRequest struct {
-	UserID   string
-	DeviceID string
-	GroupIDs []string
-}
-
-// GroupUnreadItem is one group's derived badge. Capped means the real
-// count may be higher and the client should render "N+".
-// LastReadMessageID is empty when this user has no mark in the group;
-// LastMessageID is empty when the group has no messages at all.
-type GroupUnreadItem struct {
-	GroupID           string
-	UnreadCount       int64
-	Capped            bool
-	LastReadMessageID string
-	LastMessageID     string
-}
-
-// UnreadResponse is the domain output of GetGroupUnread. Groups the
-// caller is not an active member of are absent, so Items can be
-// shorter than the request. Never nil.
-type UnreadResponse struct {
-	Items []GroupUnreadItem
-}
-
-// ListRequest is the domain input for ListGroupMessages. UserID and
-// DeviceID come from the socket session. BeforeMessageID empty = first
-// page. Limit 0 means the GMS default.
-type ListRequest struct {
-	UserID          string
-	DeviceID        string
-	GroupID         string
-	BeforeMessageID string
-	Limit           int32
-}
-
-// ListItem is one raw timeline row. Ciphertext is the raw blob (not
-// base64). TargetMessageID is empty on a body row. Revision is 0 on
-// body; target.revision+1 on edit/delete (legacy unset rows read as 0).
-type ListItem struct {
-	MessageID       string
-	SentAtMs        int64
-	MessageType     int32
-	SenderUserID    string
-	SenderDeviceID  string
-	Epoch           int32
-	Ciphertext      []byte
-	TargetMessageID string
-	Revision        int32
-}
-
-// ListResponse is one page. Items is never nil.
-type ListResponse struct {
-	Items   []ListItem
-	HasMore bool
-}
-
 // AckDeliveredRequest is the domain input for AckGroupMessageDelivered.
 // UserID is the recipient (session user); DeviceID is the session device.
 type AckDeliveredRequest struct {
@@ -354,4 +278,54 @@ type GroupDevice struct {
 type GetGroupDevicesResult struct {
 	Devices           []GroupDevice
 	CurrentDeviceHash []byte
+}
+
+// SyncGroupCursor identifies one group and its exclusive lower-bound
+// cursor (empty = start from the user's allowed floor) for SyncGroups.
+type SyncGroupCursor struct {
+	GroupID       string
+	LastMessageID string
+}
+
+// SyncRequest is the domain input for SyncGroups. UserID and DeviceID
+// come from the socket session; Groups is validated and deduplicated.
+type SyncRequest struct {
+	UserID   string
+	DeviceID string
+	Groups   []SyncGroupCursor
+}
+
+// SyncMessageItem is one raw timeline record streamed by SyncGroups.
+// Ciphertext is raw bytes (not base64). TargetMessageID is empty on
+// body/status rows; Revision is 0 on body/status and target.revision+1
+// on edit/delete.
+type SyncMessageItem struct {
+	MessageID       string
+	SentAtMs        int64
+	MessageType     int32
+	SenderUserID    string
+	SenderDeviceID  string
+	Epoch           int32
+	Ciphertext      []byte
+	TargetMessageID string
+	Revision        int32
+}
+
+// SyncBatch is one streamed batch of records for a single group.
+// NextCursor is forwarded verbatim from GMS.
+type SyncBatch struct {
+	GroupID    string
+	Items      []SyncMessageItem
+	NextCursor string
+}
+
+// SyncGroupStatus is the per-group terminal outcome streamed by GMS
+// and aggregated into group:sync:done. All fields are forwarded verbatim
+// from GMS.
+type SyncGroupStatus struct {
+	GroupID        string
+	Status         string
+	HasMore        bool
+	NextCursor     string
+	ResyncRequired bool
 }
