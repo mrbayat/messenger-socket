@@ -48,23 +48,6 @@ func (p *stubPublisher) Publish(_ context.Context, subject string, data []byte) 
 	return p.err
 }
 
-type stubAdminDevices struct {
-	mu           sync.Mutex
-	untrackCalls []string
-	untrackErr   error
-}
-
-func (s *stubAdminDevices) Track(context.Context, string, string) error { return nil }
-func (s *stubAdminDevices) Untrack(_ context.Context, userID string) error {
-	s.mu.Lock()
-	s.untrackCalls = append(s.untrackCalls, userID)
-	s.mu.Unlock()
-	return s.untrackErr
-}
-func (s *stubAdminDevices) GetPrimaryDevice(context.Context, string) (string, bool, error) {
-	return "", false, nil
-}
-
 const (
 	testSocketID = "sock-1"
 	testUserID   = "user-1"
@@ -77,7 +60,6 @@ type harness struct {
 	sessions socketsession.SocketSessionStore
 	dereg    *stubDeregistrar
 	pub      *stubPublisher
-	admin    *stubAdminDevices
 }
 
 func newHarness(t *testing.T) *harness {
@@ -85,9 +67,8 @@ func newHarness(t *testing.T) *harness {
 	sessions := socketsession.NewSocketSessionStore()
 	dereg := &stubDeregistrar{}
 	pub := &stubPublisher{}
-	admin := &stubAdminDevices{}
-	svc := NewService(sessions, dereg, pub, DeviceOfflineSubject(testSubject), admin)
-	return &harness{svc, sessions, dereg, pub, admin}
+	svc := NewService(sessions, dereg, pub, DeviceOfflineSubject(testSubject))
+	return &harness{svc, sessions, dereg, pub}
 }
 
 func (h *harness) withSession(role string) {
@@ -131,9 +112,6 @@ func TestDisconnect_MobileSuccessFullCleanup(t *testing.T) {
 
 	h.svc.Handle(testSocketID)
 
-	// Admin untrack (mobile role gates it).
-	assert.Equal(t, []string{testUserID}, h.admin.untrackCalls)
-
 	// Directed-routing deregister.
 	assert.Equal(t, []routing.SocketID{testSocketID}, h.dereg.calls)
 
@@ -147,22 +125,9 @@ func TestDisconnect_MobileSuccessFullCleanup(t *testing.T) {
 	assert.Equal(t, socketsession.PlatformAndroid, off.Platform)
 }
 
-func TestDisconnect_NonMobileSkipsAdminUntrack(t *testing.T) {
+func TestDisconnect_WebCleanup(t *testing.T) {
 	h := newHarness(t)
 	h.withSession(socketsession.RoleUserWeb)
-
-	h.svc.Handle(testSocketID)
-
-	assert.Empty(t, h.admin.untrackCalls, "web session issues no admin untrack")
-	// The rest of cleanup still runs.
-	assert.Equal(t, []routing.SocketID{testSocketID}, h.dereg.calls)
-	assert.Len(t, h.pub.calls, 1)
-}
-
-func TestDisconnect_AdminUntrackErrorContinuesCleanup(t *testing.T) {
-	h := newHarness(t)
-	h.admin.untrackErr = errors.New("redis down")
-	h.withSession(socketsession.RoleUserMobile)
 
 	h.svc.Handle(testSocketID)
 

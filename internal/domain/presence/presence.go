@@ -24,6 +24,7 @@ type DeviceOnline struct {
 type DeviceHeartbeat struct {
 	UserID   string `json:"userId"`
 	DeviceID string `json:"deviceId"`
+	Platform string `json:"platform"`
 }
 
 // DeviceOffline is the NATS payload published on

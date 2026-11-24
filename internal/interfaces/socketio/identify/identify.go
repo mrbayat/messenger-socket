@@ -33,7 +33,6 @@ import (
 	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/service/userdevicequery"
@@ -65,7 +64,6 @@ type Handler struct {
 	bootstrap       usercachebootstrap.UserCacheBootstrapService
 	userDeviceQuery userdevicequery.UserDeviceQueryService
 	chatStates      port.ChatStateClient
-	adminDevices    adminonlinedevice.AdminOnlineDeviceService
 	sync            *devicesyncsvc.Service
 	ackCfg          AckConfig
 }
@@ -86,7 +84,6 @@ func NewHandler(
 	bootstrap usercachebootstrap.UserCacheBootstrapService,
 	userDeviceQuery userdevicequery.UserDeviceQueryService,
 	chatStates port.ChatStateClient,
-	adminDevices adminonlinedevice.AdminOnlineDeviceService,
 	sync *devicesyncsvc.Service,
 	ackCfg AckConfig,
 ) *Handler {
@@ -100,7 +97,6 @@ func NewHandler(
 		bootstrap:       bootstrap,
 		userDeviceQuery: userDeviceQuery,
 		chatStates:      chatStates,
-		adminDevices:    adminDevices,
 		sync:            sync,
 		ackCfg:          ackCfg,
 	}
@@ -166,8 +162,6 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 			s.Disconnect(true)
 			return nil
 		}
-
-		h.trackAdminDevice(session)
 
 		// Both are fail-soft: the ACK ships with [] rather than failing an
 		// already-established session.

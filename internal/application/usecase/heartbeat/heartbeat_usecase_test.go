@@ -144,6 +144,7 @@ func TestHeartbeat_SuccessEmitsAckTouchesAndPublishes(t *testing.T) {
 	require.NoError(t, json.Unmarshal(h.pub.calls[0].data, &hbPayload))
 	assert.Equal(t, testUserID, hbPayload.UserID)
 	assert.Equal(t, testDeviceID, hbPayload.DeviceID)
+	assert.Equal(t, socketsession.PlatformAndroid, hbPayload.Platform)
 }
 
 func TestHeartbeat_EmitErrorPropagatesAndSkipsRest(t *testing.T) {

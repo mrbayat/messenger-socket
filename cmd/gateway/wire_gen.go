@@ -569,7 +569,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	identifyConfig := config.IdentifyCfg(configConfig)
 	ackConfig := provideIdentifyAckConfig(identifyConfig)
 	deviceOnlineSubject := provideDeviceOnlineSubject(natsConfig)
-	identifyHandler := identify.NewHandler(socketSessionStore, routingDispatcher, socketerrorService, natsClient, deviceOnlineSubject, runner, usercachebootstrapService, userdevicequeryService, chatStateClient, adminonlinedeviceService, devicesyncService, ackConfig)
+	identifyHandler := identify.NewHandler(socketSessionStore, routingDispatcher, socketerrorService, natsClient, deviceOnlineSubject, runner, usercachebootstrapService, userdevicequeryService, chatStateClient, devicesyncService, ackConfig)
 	jwtConfig := config.JWTCfg(configConfig)
 	mobileAccessVerifier := jwtinfra.NewMobileAccessVerifier(jwtConfig.MobileAccessSecret)
 	resumeAccessTokenUseCase := resumeaccesstokenuc.NewUseCase(mobileAccessVerifier, socketSessionStore)
@@ -579,7 +579,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	socketAuthValidator := socketsession.NewSocketAuthValidator(socketSessionStore, authConfig.AccessTokenExpiryGracePeriod)
 	// HAND-EDIT (cutover step 2): Deregister replaces RoomJoiner on disconnect.
 	deviceOfflineSubject := provideDeviceOfflineSubject(natsConfig)
-	disconnectService := disconnect.NewService(socketSessionStore, routingModule.Deregister, natsClient, deviceOfflineSubject, adminonlinedeviceService)
+	disconnectService := disconnect.NewService(socketSessionStore, routingModule.Deregister, natsClient, deviceOfflineSubject)
 	rateLimitConfig := config.RateLimitCfg(configConfig)
 	rateLimitRegistry, err := provideRateLimitRegistry(rateLimitConfig, v2)
 	if err != nil {

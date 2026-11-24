@@ -56,7 +56,7 @@ func TestAppState_KnownBug_InFlightOnlineCanLandAfterDisconnectOffline(t *testin
 	appState := NewService(sessions, &stubDispatcher{}, &stubErrors{}, pub,
 		DeviceOnlineSubject(testOnlineSubject), DeviceOfflineSubject(testOfflineSubj))
 	cleanup := disconnect.NewService(sessions, noopDeregistrar{}, pub,
-		disconnect.DeviceOfflineSubject(testOfflineSubj), nil)
+		disconnect.DeviceOfflineSubject(testOfflineSubj))
 
 	handled := make(chan error, 1)
 	go func() {

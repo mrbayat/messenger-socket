@@ -34,7 +34,6 @@ import (
 	"log/slog"
 
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/internal/application/service/adminonlinedevice"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/presence"
 	"socket-gateway-service/internal/domain/routing"
@@ -66,7 +65,6 @@ type Service struct {
 	deregister     SessionDeregistrar
 	publisher      port.Publisher
 	offlineSubject DeviceOfflineSubject
-	adminDevices   adminonlinedevice.AdminOnlineDeviceService
 }
 
 // SessionDeregistrar is the narrow directed-routing port used on
@@ -77,23 +75,17 @@ type SessionDeregistrar interface {
 }
 
 // NewService wires the handler from its ports.
-//
-// adminDevices owns the admin-online-device key (mirror of the
-// IDENTIFY-side Track). Cleared synchronously inside Handle ONLY for
-// admin sessions; failure is logged and swallowed.
 func NewService(
 	sessions socketsession.SocketSessionStore,
 	deregister SessionDeregistrar,
 	publisher port.Publisher,
 	offlineSubject DeviceOfflineSubject,
-	adminDevices adminonlinedevice.AdminOnlineDeviceService,
 ) *Service {
 	return &Service{
 		sessions:       sessions,
 		deregister:     deregister,
 		publisher:      publisher,
 		offlineSubject: offlineSubject,
-		adminDevices:   adminDevices,
 	}
 }
 
@@ -130,20 +122,6 @@ func (s *Service) Handle(socketID string) {
 		slog.String("kind", "disconnect"), slog.String("scope", "websocket"),
 		slog.String("socket_id", socketID), slog.String("device_id", deviceID),
 		logkit.Component("disconnect"))
-
-	// Admin sessions only: drop the admin-online-device key (mirror
-	// of the IDENTIFY-side Track). Gated on the session role so a
-	// non-admin disconnect issues no needless DELETE. Best-effort:
-	// failure is logged and swallowed, cleanup continues.
-	if socketsession.IsMobile(session.Role) {
-		if err := s.adminDevices.Untrack(ctx, userID); err != nil {
-			logkit.Error(ctx, "disconnect: admin Untrack failed (best-effort; continuing cleanup)", err,
-				logkit.UserID(userID),
-				slog.String("kind", "disconnect"), slog.String("scope", "websocket"),
-				slog.String("device_id", deviceID),
-				logkit.Component("disconnect"))
-		}
-	}
 
 	// Directed-routing deregister (fenced compare-and-delete). Best-
 	// effort: errors are logged inside the use case; TTL/reaper are

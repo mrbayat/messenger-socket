@@ -355,7 +355,7 @@ Core NATS, fire-and-forget:
 |---|---|---|
 | `presence.device.online` | `{userId, deviceId, platform}` | IDENTIFY when active; `app:state` → foreground |
 | `presence.device.offline` | `{userId, deviceId, platform}` | Disconnect when active; `app:state` → background |
-| `presence.device.heartbeat` | `{userId, deviceId}` | `HEARTBEAT` when active |
+| `presence.device.heartbeat` | `{userId, deviceId, platform}` | `HEARTBEAT` when active |
 
 ### 5.4 Data stores & infrastructure (resources)
 

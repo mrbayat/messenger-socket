@@ -103,6 +103,7 @@ func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 	payload, err := json.Marshal(presence.DeviceHeartbeat{
 		UserID:   session.UserID,
 		DeviceID: session.DeviceID,
+		Platform: session.Platform,
 	})
 	if err != nil {
 		slog.Warn("heartbeat: marshal failed",
@@ -111,8 +112,6 @@ func (u *UseCase) Handle(ctx context.Context, socketID string) error {
 	}
 
 	if err := u.publisher.Publish(ctx, string(u.subject), payload); err != nil {
-		// TODO(observability): structured metric. Best-effort: swallowed
-		// here; the next client HEARTBEAT is the retry.
 		slog.Warn("heartbeat: nats publish failed",
 			"subject", u.subject,
 			"user_id", session.UserID,
