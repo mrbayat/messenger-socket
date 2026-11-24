@@ -113,6 +113,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		Epoch:           payload.Epoch,
 		ParticipantHash: payload.Hash(),
 		Ciphertext:      payload.CiphertextBytes(),
+		MessageType:     payload.MessageType,
 		Distributions:   payload.Envelopes(),
 	})
 	if err != nil {
@@ -158,6 +159,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 				session.UserID,
 				session.DeviceID,
 				payload.CiphertextBytes(),
+				payload.MessageType,
 				result.Ack,
 			))
 		if routeErr := h.dispatch.RouteToUsers(ctx, targets, receive); routeErr != nil {

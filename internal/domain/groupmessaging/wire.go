@@ -141,12 +141,14 @@ func ToGetDevicesAckData(groupID string, devices []GroupDevice, deviceHash []byt
 
 // SendPayload is the inbound JSON for group:send:message.
 // Identity is never taken from the payload.
+// MessageType: omit/0/1 = body, 4 = status; 2/3 rejected (use delete/edit).
 type SendPayload struct {
 	GroupID         string             `json:"groupId"`
 	ClientMessageID string             `json:"clientMessageId"`
 	Epoch           int32              `json:"epoch"`
 	ParticipantHash string             `json:"participantHash"` // hex
 	Ciphertext      string             `json:"ciphertext"`      // base64
+	MessageType     int32              `json:"messageType"`
 	Distributions   []SendDistribution `json:"distributions"`
 
 	hash       []byte
@@ -194,9 +196,9 @@ func ToSendAckData(groupID, clientMessageID string, ack SendResponse) SendAckDat
 
 // ReceiveData is the success data for group:receive:message. Shape matches
 // one group:messages:list item plus groupId. Ciphertext is standard
-// base64. MessageType is 1 (body / send), 2 (delete), or 3 (edit).
-// TargetMessageID is empty on body, set on delete/edit. Revision is 0
-// on body; target.revision+1 on edit/delete.
+// base64. MessageType is 1 body, 2 delete, 3 edit, or 4 status.
+// TargetMessageID is empty on body/status, set on delete/edit. Revision
+// is 0 on body/status; target.revision+1 on edit/delete.
 type ReceiveData struct {
 	GroupID         string `json:"groupId"`
 	MessageID       string `json:"messageId"`
@@ -211,13 +213,17 @@ type ReceiveData struct {
 }
 
 // ToReceiveData builds a receive frame from the session sender, the
-// inbound ciphertext, and the GMS ack. Nil ciphertext → "".
-func ToReceiveData(groupID, senderUserID, senderDeviceID string, ciphertext []byte, ack SendResponse) ReceiveData {
+// inbound ciphertext, the resolved messageType (1 body / 4 status),
+// and the GMS ack. Nil ciphertext → "". messageType 0 is treated as body.
+func ToReceiveData(groupID, senderUserID, senderDeviceID string, ciphertext []byte, messageType int32, ack SendResponse) ReceiveData {
+	if messageType == 0 {
+		messageType = MessageTypeBody
+	}
 	return ReceiveData{
 		GroupID:         groupID,
 		MessageID:       ack.MessageID,
 		SentAtMs:        ack.SentAtMs,
-		MessageType:     1,
+		MessageType:     messageType,
 		SenderUserID:    senderUserID,
 		SenderDeviceID:  senderDeviceID,
 		Epoch:           ack.Epoch,
@@ -234,7 +240,7 @@ func ToReceiveEdit(groupID, senderUserID, senderDeviceID string, ciphertext []by
 		GroupID:         groupID,
 		MessageID:       ack.MessageID,
 		SentAtMs:        ack.SentAtMs,
-		MessageType:     3,
+		MessageType:     MessageTypeEdit,
 		SenderUserID:    senderUserID,
 		SenderDeviceID:  senderDeviceID,
 		Epoch:           ack.Epoch,
@@ -251,7 +257,7 @@ func ToReceiveDelete(groupID, senderUserID, senderDeviceID string, item DeleteIt
 		GroupID:         groupID,
 		MessageID:       item.MessageID,
 		SentAtMs:        item.SentAtMs,
-		MessageType:     2,
+		MessageType:     MessageTypeDelete,
 		SenderUserID:    senderUserID,
 		SenderDeviceID:  senderDeviceID,
 		Epoch:           item.Epoch,
@@ -400,6 +406,13 @@ func (p *SendPayload) Validate() error {
 	}
 	if p.Epoch < 1 {
 		return errors.New("epoch: must be >= 1")
+	}
+	switch p.MessageType {
+	case 0:
+		p.MessageType = MessageTypeBody
+	case MessageTypeBody, MessageTypeStatus:
+	default:
+		return fmt.Errorf("messageType: must be %d (body) or %d (status)", MessageTypeBody, MessageTypeStatus)
 	}
 
 	hash, err := decodeParticipantHash(p.ParticipantHash)
@@ -615,8 +628,9 @@ func (p *ListPayload) Validate(maxPage int) error {
 }
 
 // ListAckItem is one timeline row on the wire. Ciphertext is standard
-// base64 (empty string on a delete). TargetMessageID is empty on a body.
-// Revision is 0 on body; target.revision+1 on edit/delete.
+// base64 (empty string on a delete). TargetMessageID is empty on a
+// body/status. Revision is 0 on body/status; target.revision+1 on
+// edit/delete. MessageType: 1 body, 2 delete, 3 edit, 4 status.
 type ListAckItem struct {
 	MessageID       string `json:"messageId"`
 	SentAtMs        int64  `json:"sentAtMs"`

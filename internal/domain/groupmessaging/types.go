@@ -12,13 +12,23 @@ type DeviceEnvelope struct {
 	SKDM              []byte
 }
 
+// Group message_type values on send / list / receive.
+const (
+	MessageTypeBody   int32 = 1
+	MessageTypeDelete int32 = 2
+	MessageTypeEdit   int32 = 3
+	MessageTypeStatus int32 = 4
+)
+
 // SendRequest is the domain input for SendGroupMessage.
+// MessageType: 0/unset or 1 = body, 4 = status. GMS rejects 2/3.
 type SendRequest struct {
 	GroupID         string
 	ClientMessageID string
 	Epoch           int32
 	ParticipantHash []byte
 	Ciphertext      []byte
+	MessageType     int32
 	Distributions   []DeviceEnvelope
 	SenderUserID    string
 	SenderDeviceID  string

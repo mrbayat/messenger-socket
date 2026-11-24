@@ -39,9 +39,11 @@ type SendGroupMessageRequest struct {
 	// 32 raw SHA-256 bytes of the active user-id set (ParticipantHash).
 	// Sorted join: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
 	// sha256 hex:  36a010b42cf98fecc26992d72592800588b14790e279c56c2b7b8a5828a482e0
-	ParticipantHash []byte            `protobuf:"bytes,4,opt,name=participant_hash,json=participantHash,proto3" json:"participant_hash,omitempty"`
-	Ciphertext      []byte            `protobuf:"bytes,5,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
-	Distributions   []*DeviceEnvelope `protobuf:"bytes,7,rep,name=distributions,proto3" json:"distributions,omitempty"`
+	ParticipantHash []byte `protobuf:"bytes,4,opt,name=participant_hash,json=participantHash,proto3" json:"participant_hash,omitempty"`
+	Ciphertext      []byte `protobuf:"bytes,5,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
+	// 0 or unset = body (1). Allowed: 1 body, 4 status. Reject 2/3 (use Delete/Edit RPCs).
+	MessageType   int32             `protobuf:"varint,6,opt,name=message_type,json=messageType,proto3" json:"message_type,omitempty"`
+	Distributions []*DeviceEnvelope `protobuf:"bytes,7,rep,name=distributions,proto3" json:"distributions,omitempty"`
 	// Set by the peer service after API-key auth, not by a public client.
 	SenderUserId   string `protobuf:"bytes,8,opt,name=sender_user_id,json=senderUserId,proto3" json:"sender_user_id,omitempty"`       // from gateway session; required
 	SenderDeviceId string `protobuf:"bytes,9,opt,name=sender_device_id,json=senderDeviceId,proto3" json:"sender_device_id,omitempty"` // from gateway session; required
@@ -112,6 +114,13 @@ func (x *SendGroupMessageRequest) GetCiphertext() []byte {
 		return x.Ciphertext
 	}
 	return nil
+}
+
+func (x *SendGroupMessageRequest) GetMessageType() int32 {
+	if x != nil {
+		return x.MessageType
+	}
+	return 0
 }
 
 func (x *SendGroupMessageRequest) GetDistributions() []*DeviceEnvelope {
@@ -1905,7 +1914,7 @@ type GroupMessageRecord struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	MessageId      string                 `protobuf:"bytes,1,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
 	SentAtMs       int64                  `protobuf:"varint,2,opt,name=sent_at_ms,json=sentAtMs,proto3" json:"sent_at_ms,omitempty"`        // from the TIMEUUID, not a later clock
-	MessageType    int32                  `protobuf:"varint,3,opt,name=message_type,json=messageType,proto3" json:"message_type,omitempty"` // 1 body, 2 delete, 3 edit
+	MessageType    int32                  `protobuf:"varint,3,opt,name=message_type,json=messageType,proto3" json:"message_type,omitempty"` // 1 body, 2 delete, 3 edit, 4 status
 	SenderUserId   string                 `protobuf:"bytes,4,opt,name=sender_user_id,json=senderUserId,proto3" json:"sender_user_id,omitempty"`
 	SenderDeviceId string                 `protobuf:"bytes,5,opt,name=sender_device_id,json=senderDeviceId,proto3" json:"sender_device_id,omitempty"`
 	Epoch          int32                  `protobuf:"varint,6,opt,name=epoch,proto3" json:"epoch,omitempty"`
@@ -2710,7 +2719,7 @@ var File_group_messaging_v1_group_messaging_proto protoreflect.FileDescriptor
 
 const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\n" +
-	"(group_messaging/v1/group_messaging.proto\x12\x11groupmessaging.v1\"\xee\x02\n" +
+	"(group_messaging/v1/group_messaging.proto\x12\x11groupmessaging.v1\"\xfd\x02\n" +
 	"\x17SendGroupMessageRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12*\n" +
 	"\x11client_message_id\x18\x02 \x01(\tR\x0fclientMessageId\x12\x14\n" +
@@ -2718,10 +2727,11 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\x10participant_hash\x18\x04 \x01(\fR\x0fparticipantHash\x12\x1e\n" +
 	"\n" +
 	"ciphertext\x18\x05 \x01(\fR\n" +
-	"ciphertext\x12G\n" +
+	"ciphertext\x12!\n" +
+	"\fmessage_type\x18\x06 \x01(\x05R\vmessageType\x12G\n" +
 	"\rdistributions\x18\a \x03(\v2!.groupmessaging.v1.DeviceEnvelopeR\rdistributions\x12$\n" +
 	"\x0esender_user_id\x18\b \x01(\tR\fsenderUserId\x12(\n" +
-	"\x10sender_device_id\x18\t \x01(\tR\x0esenderDeviceIdJ\x04\b\x06\x10\aR\fmessage_type\"\x80\x01\n" +
+	"\x10sender_device_id\x18\t \x01(\tR\x0esenderDeviceId\"\x80\x01\n" +
 	"\x0eDeviceEnvelope\x12*\n" +
 	"\x11recipient_user_id\x18\x01 \x01(\tR\x0frecipientUserId\x12.\n" +
 	"\x13recipient_device_id\x18\x02 \x01(\tR\x11recipientDeviceId\x12\x12\n" +

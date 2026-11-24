@@ -39,14 +39,14 @@ func TestToReceiveData(t *testing.T) {
 		UserIDs:   []string{"should-not-appear"},
 		Revision:  0,
 	}
-	got := ToReceiveData("g1", "u1", "d1", ct, ack)
+	got := ToReceiveData("g1", "u1", "d1", ct, MessageTypeBody, ack)
 	if got.GroupID != "g1" || got.MessageID != "msg-1" || got.SentAtMs != 42 || got.Epoch != 7 || got.Revision != 0 {
 		t.Fatalf("ack fields: %#v", got)
 	}
 	if got.SenderUserID != "u1" || got.SenderDeviceID != "d1" {
 		t.Fatalf("sender: %#v", got)
 	}
-	if got.MessageType != 1 {
+	if got.MessageType != MessageTypeBody {
 		t.Fatalf("messageType=%d", got.MessageType)
 	}
 	if got.TargetMessageID != "" {
@@ -56,9 +56,16 @@ func TestToReceiveData(t *testing.T) {
 	if got.Ciphertext != wantCT {
 		t.Fatalf("ciphertext=%q want %q", got.Ciphertext, wantCT)
 	}
-	nilCT := ToReceiveData("g1", "u1", "d1", nil, ack)
+	nilCT := ToReceiveData("g1", "u1", "d1", nil, 0, ack)
 	if nilCT.Ciphertext != "" {
 		t.Fatalf("nil ciphertext → %q", nilCT.Ciphertext)
+	}
+	if nilCT.MessageType != MessageTypeBody {
+		t.Fatalf("0 messageType → %d", nilCT.MessageType)
+	}
+	status := ToReceiveData("g1", "u1", "d1", ct, MessageTypeStatus, ack)
+	if status.MessageType != MessageTypeStatus {
+		t.Fatalf("status messageType=%d", status.MessageType)
 	}
 }
 
@@ -80,7 +87,7 @@ func TestToReceiveEdit(t *testing.T) {
 	if got.SenderUserID != "u1" || got.SenderDeviceID != "d1" {
 		t.Fatalf("sender: %#v", got)
 	}
-	if got.MessageType != 3 {
+	if got.MessageType != MessageTypeEdit {
 		t.Fatalf("messageType=%d", got.MessageType)
 	}
 	if got.TargetMessageID != "body-1" {
@@ -112,7 +119,7 @@ func TestToReceiveDelete(t *testing.T) {
 	if got.SenderUserID != "u1" || got.SenderDeviceID != "d1" {
 		t.Fatalf("sender: %#v", got)
 	}
-	if got.MessageType != 2 {
+	if got.MessageType != MessageTypeDelete {
 		t.Fatalf("messageType=%d", got.MessageType)
 	}
 	if got.Ciphertext != "" {

@@ -40,8 +40,8 @@ message SendGroupMessageRequest {
   // sha256 hex:  36a010b42cf98fecc26992d72592800588b14790e279c56c2b7b8a5828a482e0
   bytes  participant_hash  = 4;
   bytes  ciphertext        = 5;
-  reserved 6;
-  reserved "message_type";
+  // 0 or unset = body (1). Allowed: 1 body, 4 status. Reject 2/3 (use Delete/Edit RPCs).
+  int32  message_type      = 6;
   repeated DeviceEnvelope distributions = 7;
   // Set by the peer service after API-key auth, not by a public client.
   string sender_user_id   = 8;   // from gateway session; required
@@ -270,7 +270,7 @@ message ListGroupMessagesRequest {
 message GroupMessageRecord {
   string message_id        = 1;
   int64  sent_at_ms        = 2; // from the TIMEUUID, not a later clock
-  int32  message_type      = 3; // 1 body, 2 delete, 3 edit
+  int32  message_type      = 3; // 1 body, 2 delete, 3 edit, 4 status
   string sender_user_id    = 4;
   string sender_device_id  = 5;
   int32  epoch             = 6;

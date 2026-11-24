@@ -933,8 +933,10 @@ const (
 	GroupMessageNotFound = "group:message:notfound"
 
 	// SendGroupMessage is the client → server persist of one group
-	// ciphertext (+ optional SKDMs) into GMS. Live delivery to the
-	// accepted roster is group:receive:message (handler RouteToUsers).
+	// ciphertext (+ optional SKDMs) into GMS. Optional messageType:
+	// 0/1 body, 4 status (2/3 rejected — use delete/edit). Live
+	// delivery to the accepted roster is group:receive:message
+	// (handler RouteToUsers).
 	SendGroupMessage = "group:send:message"
 
 	// SendGroupMessageAck is the server → originating-socket-only
@@ -948,10 +950,10 @@ const (
 	// GMS roster that accepted a send, edit, or all-success delete
 	// (including the sender). Same `message` envelope as other
 	// outbound frames. Data matches one group:messages:list item
-	// plus groupId (messageType 1 body, 2 delete, or 3 edit). Delete
-	// emits one frame per ok item. Clients dedupe on messageId (the
-	// calling socket also got the write ack). Offline sessions are
-	// not replayed here. Not an inbound event.
+	// plus groupId (messageType 1 body, 2 delete, 3 edit, or 4
+	// status). Delete emits one frame per ok item. Clients dedupe on
+	// messageId (the calling socket also got the write ack). Offline
+	// sessions are not replayed here. Not an inbound event.
 	GroupReceiveMessage = "group:receive:message"
 
 	// GroupFenceMismatch is the server → originating-socket reply when
