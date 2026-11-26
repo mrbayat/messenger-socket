@@ -518,7 +518,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	getgroupmembersonlineService := getgroupmembersonlineuc.NewService(presenceresolverService)
 	groupchatjoinService := groupchatjoinuc.NewService(groupinfoService, accountService, getgroupmembersonlineService, presencesubscriberService, routingDispatcher, runner, socketerrorService, socketSessionStore)
 	groupchatjoinHandler := groupchatjoinhandler.NewHandler(groupchatjoinService)
-	groupchatleaveService := groupchatleaveuc.NewService(groupinfoService, accountService, presencesubscriberService, runner, socketerrorService, socketSessionStore)
+	groupchatleaveService := groupchatleaveuc.NewService(presencesubscriberService, runner, socketerrorService, socketSessionStore)
 	groupchatleaveHandler := groupchatleavehandler.NewHandler(groupchatleaveService)
 	getgroupfenceService := getgroupfenceuc.NewService(groupMessagingClient)
 	getgroupfenceHandler := getgroupfencehandler.NewHandler(socketSessionStore, getgroupfenceService, routingDispatcher, socketerrorService)

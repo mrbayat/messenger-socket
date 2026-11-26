@@ -1,24 +1,16 @@
 // Package groupchatleave orchestrates the group:chat:leave Socket.IO
 // event — the group counterpart of CHAT_LEAVE and the symmetric close
-// of group:chat:join. Validates groupId, then in parallel loads the
-// roster (GetGroupMemberIDs) and the viewer's last-seen privacy
-// (LastSeenVisibilityClosed). On membership miss → warn log and stop
-// (no client emit). When last-seen is open, schedules UnsubscribeGroup
-// on the bounded async pool. Closed last-seen skips presence work. No
-// leave ack and no members-online emit.
+// of group:chat:join. Validates groupId and schedules UnsubscribeGroup
+// on the bounded async pool. No leave ack and no members-online emit.
 package groupchatleave
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 
 	"github.com/matfagroup/otelkit/logkit"
-	"golang.org/x/sync/errgroup"
 
 	"socket-gateway-service/internal/application/port"
-	accountsvc "socket-gateway-service/internal/application/service/account"
-	"socket-gateway-service/internal/application/service/groupinfo"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
@@ -33,8 +25,6 @@ type UseCase interface {
 
 // Service is the canonical implementation.
 type Service struct {
-	groups   groupinfo.GroupInfoService
-	accounts accountsvc.UserAccountService
 	presence presencesubscribersvc.PresenceSubscriber
 	async    port.AsyncRunner
 	errors   domainsocketio.SocketErrorResponder
@@ -43,16 +33,12 @@ type Service struct {
 
 // NewService wires the use case from its ports.
 func NewService(
-	groups groupinfo.GroupInfoService,
-	accounts accountsvc.UserAccountService,
 	presence presencesubscribersvc.PresenceSubscriber,
 	async port.AsyncRunner,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Service {
 	return &Service{
-		groups:   groups,
-		accounts: accounts,
 		presence: presence,
 		async:    async,
 		errors:   errors,
@@ -60,10 +46,8 @@ func NewService(
 	}
 }
 
-// Handle validates the payload, loads roster + last-seen privacy in
-// parallel, silently stops on miss/non-member (log only), and when
-// last-seen is open schedules UnsubscribeGroup (no leave ack, no
-// members-online).
+// Handle validates the payload and schedules UnsubscribeGroup (no leave
+// ack, no members-online).
 func (s *Service) Handle(ctx context.Context, socketID string, req groupmessaging.GroupChatLeavePayload) error {
 	session, ok := s.sessions.Get(socketID)
 	if !ok {
@@ -85,46 +69,6 @@ func (s *Service) Handle(ctx context.Context, socketID string, req groupmessagin
 		return s.errors.EmitBadRequest(ctx, socketID)
 	}
 
-	var (
-		roster         []string
-		rosterErr      error
-		lastSeenClosed bool
-	)
-	g, gctx := errgroup.WithContext(ctx)
-	g.Go(func() error {
-		roster, rosterErr = s.groups.GetGroupMemberIDs(gctx, req.GroupID, "")
-		// Soft miss: return nil so errgroup does not cancel privacy.
-		if isGroupMiss(rosterErr) {
-			return nil
-		}
-		return rosterErr
-	})
-	g.Go(func() error {
-		var err error
-		lastSeenClosed, err = s.accounts.LastSeenVisibilityClosed(gctx, session.UserID)
-		return err
-	})
-	if err := g.Wait(); err != nil {
-		slog.Warn("group-leave: parallel roster/privacy fetch failed",
-			"socket_id", socketID,
-			"group_id", req.GroupID,
-			"user_id", session.UserID,
-			"err", err)
-		return s.errors.EmitInternalError(ctx, socketID)
-	}
-	if rosterErr != nil || !containsID(roster, session.UserID) {
-		slog.Warn("group-leave: roster miss or non-member (silent)",
-			"socket_id", socketID,
-			"group_id", req.GroupID,
-			"user_id", session.UserID,
-			"err", rosterErr)
-		return nil
-	}
-
-	if lastSeenClosed {
-		return nil
-	}
-
 	groupID := req.GroupID
 	userID := session.UserID
 	s.async.Run(func(asyncCtx context.Context) {
@@ -141,19 +85,4 @@ func (s *Service) unsubscribeGroup(ctx context.Context, groupID, userID string) 
 			"user_id", userID,
 			"err", err)
 	}
-}
-
-func containsID(ids []string, want string) bool {
-	for _, id := range ids {
-		if id == want {
-			return true
-		}
-	}
-	return false
-}
-
-func isGroupMiss(err error) bool {
-	return errors.Is(err, port.ErrGRPCNotFound) ||
-		errors.Is(err, port.ErrGRPCFailedPrecondition) ||
-		errors.Is(err, groupinfo.ErrEmptyGroupID)
 }
