@@ -263,8 +263,8 @@ func provideDirectMessageID(cache port.Cache, ids directmessage.MessageIDGenerat
 	return directmessageidsvc.NewService(cache, ids, ttl.DirectMessageID)
 }
 
-func provideAdminOnlineDevice(cache port.Cache, ttl config.RedisTTLConfig) *adminonlinedevicesvc.Service {
-	return adminonlinedevicesvc.NewServiceWithTTL(cache, ttl.AdminOnlineDevice)
+func provideAdminOnlineDevice(cache port.Cache) *adminonlinedevicesvc.Service {
+	return adminonlinedevicesvc.NewService(cache)
 }
 
 func provideDeviceBootstrap(

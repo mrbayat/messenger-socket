@@ -26,7 +26,6 @@ redis:
   # Key TTLs this process writes. Routing lease/conn/reap_lock and
   # ratelimit.key_ttl stay in those sections.
   ttl:
-    admin_online_device: 60m
     presence_subscribers: 1h
     call_room: 24h
     call_members: 24h

@@ -21,7 +21,6 @@ type RedisConfig struct {
 // RedisTTLConfig is the lifetime of Redis keys this process writes
 // (except routing lease/conn/reap_lock and ratelimit.key_ttl).
 type RedisTTLConfig struct {
-	AdminOnlineDevice   time.Duration
 	PresenceSubscribers time.Duration
 	CallRoom            time.Duration
 	CallMembers         time.Duration

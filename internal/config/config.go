@@ -68,7 +68,6 @@ type RedisTimeoutsConfig struct {
 // RedisTTLConfig is the lifetime of every Redis key this process writes.
 // Routing lease/conn/reap_lock and ratelimit.key_ttl stay in those sections.
 type RedisTTLConfig struct {
-	AdminOnlineDevice   Duration `yaml:"admin_online_device"`
 	PresenceSubscribers Duration `yaml:"presence_subscribers"`
 	CallRoom            Duration `yaml:"call_room"`
 	CallMembers         Duration `yaml:"call_members"`

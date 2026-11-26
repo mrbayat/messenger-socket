@@ -66,13 +66,6 @@ func (p *GroupChatLeavePayload) Validate() error {
 	return validate.UUIDv7("groupId", p.GroupID)
 }
 
-// GroupJoinAckData is the success data for group:chat:join:ack.
-// Skeleton phase carries only groupId; later fields (onlineCount,
-// presence, …) land here without renaming the ack event.
-type GroupJoinAckData struct {
-	GroupID string `json:"groupId"`
-}
-
 // ToGetFenceAckData maps a RosterFence onto the socket ack shape.
 // ParticipantHash and DeviceHash are lowercase hex; nil UserIDs become [].
 func ToGetFenceAckData(groupID string, fence RosterFence) GetFenceAckData {

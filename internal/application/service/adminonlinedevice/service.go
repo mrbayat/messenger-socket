@@ -9,7 +9,6 @@ package adminonlinedevice
 import (
 	"context"
 	"log/slog"
-	"time"
 
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
@@ -33,9 +32,8 @@ type Service struct {
 	cache port.Cache
 }
 
-// NewServiceWithTTL wires the read-only service. The ttl parameter is
-// retained for config/DI compatibility.
-func NewServiceWithTTL(cache port.Cache, _ time.Duration) *Service {
+// NewService wires the read-only service.
+func NewService(cache port.Cache) *Service {
 	return &Service{cache: cache}
 }
 

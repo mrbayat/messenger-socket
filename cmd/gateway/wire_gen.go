@@ -415,7 +415,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	chattypingendService := chattypingend.NewService(routingDispatcher, socketSessionStore)
 	chattypingendHandler := chattypingend2.NewHandler(chattypingendService)
 	notificationpublisherService := notificationpublisher.NewService(notificationBuffer)
-	adminonlinedeviceService := provideAdminOnlineDevice(client, redisTTLConfig)
+	adminonlinedeviceService := provideAdminOnlineDevice(client)
 	callincomingnotificationService := callincomingnotification.NewService(adminonlinedeviceService, accountService, notificationpublisherService, runner)
 	callpermissionService := callpermission.NewService(accountService, userblockService, usercontactService)
 	callincomingpersistService := callincomingpersist.NewService(deviceeventstoreClient, eventdispatcherService)
