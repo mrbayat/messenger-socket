@@ -245,7 +245,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	// commented out.
 	// Invoking a stub method logs a warning — never silent.
 	// userpresence fan-out now uses routingDispatcher.RouteToDevice.
-	deferredNoopEmitter := deferrednoop.NewDeferredNoopEmitter()
 	deferredNoopRoomJoiner := deferrednoop.NewDeferredNoopRoomJoiner()
 	grpcConfig := config.GRPCCfg(configConfig)
 	atomicMetrics := resilience.NewAtomicMetrics()
@@ -427,7 +426,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	calljoinwithwebrtcHandler := calljoinwithwebrtc.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
 	callconnectwebrtcHandler := callconnectwebrtc.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
 	callrestarticeHandler := callrestartice.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
-	callproduceHandler := callproduce.NewHandler(socketSessionStore, callstateService, mediaClient, deferredNoopEmitter, routingDispatcher, socketerrorService)
+	callproduceHandler := callproduce.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
 	callconsumeHandler := callconsume.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
 	callsetpreferredlayersHandler := callsetpreferredlayers.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
 	callgetproducersHandler := callgetproducers.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
@@ -435,7 +434,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	callstatusHandler := callstatus.NewHandler(socketSessionStore, callstateService, routingDispatcher, socketerrorService)
 	callreconnectedHandler := callreconnected.NewHandler(socketSessionStore, callstateService, mediaClient, routingDispatcher, socketerrorService)
 	callendednotificationService := callendednotification.NewService(adminonlinedeviceService, accountService, notificationpublisherService, runner)
-	callleavedHandler := callleaved.NewHandler(socketSessionStore, callstateService, mediaClient, deferredNoopRoomJoiner, deferredNoopEmitter, routingDispatcher, callendednotificationService, socketerrorService)
+	callleavedHandler := callleaved.NewHandler(socketSessionStore, callstateService, mediaClient, deferredNoopRoomJoiner, routingDispatcher, callendednotificationService, socketerrorService)
 	directmessagevalidatorService := directmessagevalidator.NewService()
 	directmessageresponseService := directmessageresponse.NewService()
 	directmessageidService := provideDirectMessageID(client, uuiDv7Generator, redisTTLConfig)

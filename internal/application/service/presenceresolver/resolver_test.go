@@ -37,9 +37,6 @@ type stubPresence struct {
 	err    error
 }
 
-func (s stubPresence) GetUserPresence(context.Context, string) (presence.UserPresence, error) {
-	return presence.UserPresence{}, nil
-}
 func (s stubPresence) GetUsersPresenceMany(_ context.Context, ids []string) (map[string]presence.UserPresence, error) {
 	if s.err != nil {
 		return nil, s.err

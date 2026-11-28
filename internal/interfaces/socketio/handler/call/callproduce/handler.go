@@ -75,7 +75,6 @@ type Handler struct {
 	sessions  socketsession.SocketSessionStore
 	callState call.CallStateStore
 	media     port.MediaClient
-	emit      port.Emitter
 	dispatch  dispatcher.Dispatcher
 	errors    domainsocketio.SocketErrorResponder
 }
@@ -85,7 +84,6 @@ func NewHandler(
 	sessions socketsession.SocketSessionStore,
 	callState call.CallStateStore,
 	media port.MediaClient,
-	emit port.Emitter,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
@@ -93,7 +91,6 @@ func NewHandler(
 		sessions:  sessions,
 		callState: callState,
 		media:     media,
-		emit:      emit,
 		dispatch:  dispatch,
 		errors:    errors,
 	}

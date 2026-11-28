@@ -95,7 +95,6 @@ type Handler struct {
 	callState    call.CallStateStore
 	media        port.MediaClient
 	rooms        port.RoomJoiner
-	emit         port.Emitter
 	dispatch     dispatcher.Dispatcher
 	notification call.CallEndedNotificationProcessor
 	errors       domainsocketio.SocketErrorResponder
@@ -113,7 +112,6 @@ func NewHandler(
 	callState call.CallStateStore,
 	media port.MediaClient,
 	rooms port.RoomJoiner,
-	emit port.Emitter,
 	dispatch dispatcher.Dispatcher,
 	notification call.CallEndedNotificationProcessor,
 	errors domainsocketio.SocketErrorResponder,
@@ -123,7 +121,6 @@ func NewHandler(
 		callState:    callState,
 		media:        media,
 		rooms:        rooms,
-		emit:         emit,
 		dispatch:     dispatch,
 		notification: notification,
 		errors:       errors,

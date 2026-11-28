@@ -275,8 +275,6 @@ var routingSet = wire.NewSet(
 	provideRoutingDispatcher,
 	wire.FieldsOf(new(*routingmodule.Module), "Heartbeat", "Deregister"),
 	wire.Bind(new(disconnectuc.SessionDeregistrar), new(*routingusecase.DeregisterConnection)),
-	deferrednoop.NewDeferredNoopEmitter,
-	wire.Bind(new(port.Emitter), new(*deferrednoop.DeferredNoopEmitter)),
 	deferrednoop.NewDeferredNoopRoomJoiner,
 	wire.Bind(new(port.RoomJoiner), new(*deferrednoop.DeferredNoopRoomJoiner)),
 )

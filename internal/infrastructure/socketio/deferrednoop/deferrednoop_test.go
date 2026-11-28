@@ -12,19 +12,6 @@ import (
 // "never error, never panic" so a wired call site degrades safely. A
 // smoke test locks that contract in.
 
-func TestDeferredNoopEmitter_AllMethodsReturnNil(t *testing.T) {
-	e := NewDeferredNoopEmitter()
-	require.NotNil(t, e)
-	ctx := context.Background()
-
-	assert.NoError(t, e.EmitToSocket(ctx, "sock", "payload"))
-	assert.NoError(t, e.EmitToRoom(ctx, "room", "payload"))
-	assert.NoError(t, e.EmitToRoomExcept(ctx, "room", "sock", "payload"))
-	assert.NoError(t, e.EmitToRooms(ctx, []string{"a", "b"}, "payload"))
-	assert.NoError(t, e.EmitToRooms(ctx, nil, "payload"))
-	assert.NoError(t, e.EmitToAll(ctx, "payload"))
-}
-
 func TestDeferredNoopRoomJoiner_AllMethodsReturnNil(t *testing.T) {
 	j := NewDeferredNoopRoomJoiner()
 	require.NotNil(t, j)
