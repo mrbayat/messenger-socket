@@ -106,15 +106,16 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	groupID := payload.GroupID
 	clientMessageID := payload.ClientMessageID
 	result, err := h.uc.Execute(ctx, editgroupmessageuc.Command{
-		UserID:          session.UserID,
-		DeviceID:        session.DeviceID,
-		GroupID:         groupID,
-		TargetMessageID: payload.TargetMessageID,
-		ClientMessageID: clientMessageID,
-		Epoch:           payload.Epoch,
-		ParticipantHash: payload.Hash(),
-		Ciphertext:      payload.CiphertextBytes(),
-		Distributions:   payload.Envelopes(),
+		UserID:                    session.UserID,
+		DeviceID:                  session.DeviceID,
+		GroupID:                   groupID,
+		TargetMessageID:           payload.TargetMessageID,
+		ClientMessageID:           clientMessageID,
+		Epoch:                     payload.Epoch,
+		ParticipantMobileRevision: payload.ParticipantMobileRevision,
+		ParticipantWebRevision:    payload.ParticipantWebRevision,
+		Ciphertext:                payload.CiphertextBytes(),
+		Distributions:             payload.Envelopes(),
 	})
 	if err != nil {
 		if errors.Is(err, port.ErrGRPCInvalidArgument) {

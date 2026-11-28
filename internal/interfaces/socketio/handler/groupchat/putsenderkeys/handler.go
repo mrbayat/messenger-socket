@@ -104,12 +104,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	groupID := payload.GroupID
 	result, err := h.uc.Execute(ctx, putsenderkeysuc.Command{
-		UserID:          session.UserID,
-		DeviceID:        session.DeviceID,
-		GroupID:         groupID,
-		Epoch:           payload.Epoch,
-		ParticipantHash: payload.Hash(),
-		Distributions:   payload.Envelopes(),
+		UserID:                    session.UserID,
+		DeviceID:                  session.DeviceID,
+		GroupID:                   groupID,
+		Epoch:                     payload.Epoch,
+		ParticipantMobileRevision: payload.ParticipantMobileRevision,
+		ParticipantWebRevision:    payload.ParticipantWebRevision,
+		Distributions:             payload.Envelopes(),
 	})
 	if err != nil {
 		if errors.Is(err, port.ErrGRPCInvalidArgument) {

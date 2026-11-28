@@ -19,12 +19,13 @@ type UseCase interface {
 
 // Command is the validated put input (session identity + decoded body).
 type Command struct {
-	UserID          string
-	DeviceID        string
-	GroupID         string
-	Epoch           int32
-	ParticipantHash []byte
-	Distributions   []groupmessaging.DeviceEnvelope
+	UserID                    string
+	DeviceID                  string
+	GroupID                   string
+	Epoch                     int32
+	ParticipantMobileRevision string
+	ParticipantWebRevision    string
+	Distributions             []groupmessaging.DeviceEnvelope
 }
 
 // Result is the use-case outcome.
@@ -50,12 +51,13 @@ func NewService(gms port.GroupMessagingClient) *Service {
 // Execute calls PutSenderKeys. Caller must pass validated fields.
 func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 	resp, err := s.gms.PutSenderKeys(ctx, groupmessaging.PutSenderKeysRequest{
-		GroupID:         cmd.GroupID,
-		Epoch:           cmd.Epoch,
-		ParticipantHash: cmd.ParticipantHash,
-		Distributions:   cmd.Distributions,
-		SenderUserID:    cmd.UserID,
-		SenderDeviceID:  cmd.DeviceID,
+		GroupID:                   cmd.GroupID,
+		Epoch:                     cmd.Epoch,
+		ParticipantMobileRevision: cmd.ParticipantMobileRevision,
+		ParticipantWebRevision:    cmd.ParticipantWebRevision,
+		Distributions:             cmd.Distributions,
+		SenderUserID:              cmd.UserID,
+		SenderDeviceID:            cmd.DeviceID,
 	})
 	if err != nil {
 		var mismatch *groupmessaging.FenceMismatchError

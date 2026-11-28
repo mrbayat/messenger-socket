@@ -23,27 +23,26 @@ const (
 // SendRequest is the domain input for SendGroupMessage.
 // MessageType: 0/unset or 1 = body, 4 = status. GMS rejects 2/3.
 type SendRequest struct {
-	GroupID         string
-	ClientMessageID string
-	Epoch           int32
-	ParticipantHash []byte
-	Ciphertext      []byte
-	MessageType     int32
-	Distributions   []DeviceEnvelope
-	SenderUserID    string
-	SenderDeviceID  string
+	GroupID                   string
+	ClientMessageID           string
+	Epoch                     int32
+	ParticipantMobileRevision string
+	ParticipantWebRevision    string
+	Ciphertext                []byte
+	MessageType               int32
+	Distributions             []DeviceEnvelope
+	SenderUserID              string
+	SenderDeviceID            string
 }
 
 // SendResponse is the domain output of SendGroupMessage.
 // UserIDs is the active GMS roster that accepted the write
 // (canonical sort). Empty on an idempotent replay. Never nil.
-// Revision is always 0 on a body row.
 type SendResponse struct {
 	MessageID string
 	SentAtMs  int64
 	Epoch     int32
 	UserIDs   []string
-	Revision  int32
 }
 
 // SenderKeyQuery asks for one (group, sender device, epoch) SKDM.
@@ -77,12 +76,13 @@ type GetSenderKeysResponse struct {
 
 // PutSenderKeysRequest is the domain input for PutSenderKeys.
 type PutSenderKeysRequest struct {
-	GroupID         string
-	Epoch           int32
-	ParticipantHash []byte
-	Distributions   []DeviceEnvelope
-	SenderUserID    string
-	SenderDeviceID  string
+	GroupID                   string
+	Epoch                     int32
+	ParticipantMobileRevision string
+	ParticipantWebRevision    string
+	Distributions             []DeviceEnvelope
+	SenderUserID              string
+	SenderDeviceID            string
 }
 
 // PutSenderKeysResponse is the domain output of PutSenderKeys.
@@ -100,15 +100,13 @@ type DeleteRequest struct {
 }
 
 // DeleteItem is one target outcome. Error is empty on success;
-// otherwise MessageID is empty and SentAtMs / Epoch / Revision are 0.
-// Revision is target.revision+1 on success.
+// otherwise MessageID is empty and SentAtMs / Epoch are 0.
 type DeleteItem struct {
 	TargetMessageID string
 	MessageID       string
 	SentAtMs        int64
 	Epoch           int32
 	Error           string
-	Revision        int32
 }
 
 // DeleteResponse is the domain output of DeleteGroupMessage.
@@ -229,42 +227,37 @@ type ReceiptsResponse struct {
 
 // EditRequest is the domain input for EditGroupMessage.
 type EditRequest struct {
-	GroupID         string
-	TargetMessageID string
-	ClientMessageID string
-	Epoch           int32
-	ParticipantHash []byte
-	Ciphertext      []byte
-	Distributions   []DeviceEnvelope
-	SenderUserID    string
-	SenderDeviceID  string
+	GroupID                   string
+	TargetMessageID           string
+	ClientMessageID           string
+	Epoch                     int32
+	ParticipantMobileRevision string
+	ParticipantWebRevision    string
+	Ciphertext                []byte
+	Distributions             []DeviceEnvelope
+	SenderUserID              string
+	SenderDeviceID            string
 }
 
 // EditResponse is the domain output of EditGroupMessage.
 // UserIDs is the active GMS roster that accepted the write
 // (canonical sort). Empty on an idempotent replay. Never nil.
-// Revision is target.revision+1.
 type EditResponse struct {
 	MessageID       string
 	SentAtMs        int64
 	Epoch           int32
 	TargetMessageID string
 	UserIDs         []string
-	Revision        int32
 }
 
 // RosterFence is the current group roster fence (GetGroupFence success
 // body, and FailedPrecondition detail on fence mismatch). UserIDs is
 // never nil — an empty answer is an empty slice.
-//
-// CurrentDeviceHash is the 32-byte DeviceSetHash of current
-// group_devices IDs, computed on GMS read. An empty device set is
-// still 32 bytes (sha256 of empty input), not a stored counter.
 type RosterFence struct {
-	CurrentEpoch           int32
-	CurrentParticipantHash []byte
-	UserIDs                []string
-	CurrentDeviceHash      []byte
+	CurrentEpoch                     int32
+	CurrentParticipantMobileRevision string
+	UserIDs                          []string
+	CurrentParticipantWebRevision    string
 }
 
 // GroupDevice is one registered device in a group (GetGroupDevices).
@@ -276,8 +269,8 @@ type GroupDevice struct {
 // GetGroupDevicesResult is the domain output of GetGroupDevices.
 // Devices is never nil — an empty answer is an empty slice.
 type GetGroupDevicesResult struct {
-	Devices           []GroupDevice
-	CurrentDeviceHash []byte
+	Devices                       []GroupDevice
+	CurrentParticipantWebRevision string
 }
 
 // SyncGroupCursor identifies one group and its exclusive lower-bound
@@ -297,8 +290,7 @@ type SyncRequest struct {
 
 // SyncMessageItem is one raw timeline record streamed by SyncGroups.
 // Ciphertext is raw bytes (not base64). TargetMessageID is empty on
-// body/status rows; Revision is 0 on body/status and target.revision+1
-// on edit/delete.
+// body/status rows.
 type SyncMessageItem struct {
 	MessageID       string
 	SentAtMs        int64
@@ -308,7 +300,6 @@ type SyncMessageItem struct {
 	Epoch           int32
 	Ciphertext      []byte
 	TargetMessageID string
-	Revision        int32
 }
 
 // SyncBatch is one streamed batch of records for a single group.

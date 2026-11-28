@@ -20,15 +20,16 @@ type UseCase interface {
 // Command is the validated send input (session identity + decoded body).
 // MessageType is 1 (body) or 4 (status); Validate already normalized 0→1.
 type Command struct {
-	UserID          string
-	DeviceID        string
-	GroupID         string
-	ClientMessageID string
-	Epoch           int32
-	ParticipantHash []byte
-	Ciphertext      []byte
-	MessageType     int32
-	Distributions   []groupmessaging.DeviceEnvelope
+	UserID                    string
+	DeviceID                  string
+	GroupID                   string
+	ClientMessageID           string
+	Epoch                     int32
+	ParticipantMobileRevision string
+	ParticipantWebRevision    string
+	Ciphertext                []byte
+	MessageType               int32
+	Distributions             []groupmessaging.DeviceEnvelope
 }
 
 // Result is the use-case outcome.
@@ -54,15 +55,16 @@ func NewService(gms port.GroupMessagingClient) *Service {
 // Execute calls SendGroupMessage. Caller must pass validated fields.
 func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 	resp, err := s.gms.SendGroupMessage(ctx, groupmessaging.SendRequest{
-		GroupID:         cmd.GroupID,
-		ClientMessageID: cmd.ClientMessageID,
-		Epoch:           cmd.Epoch,
-		ParticipantHash: cmd.ParticipantHash,
-		Ciphertext:      cmd.Ciphertext,
-		MessageType:     cmd.MessageType,
-		Distributions:   cmd.Distributions,
-		SenderUserID:    cmd.UserID,
-		SenderDeviceID:  cmd.DeviceID,
+		GroupID:                   cmd.GroupID,
+		ClientMessageID:           cmd.ClientMessageID,
+		Epoch:                     cmd.Epoch,
+		ParticipantMobileRevision: cmd.ParticipantMobileRevision,
+		ParticipantWebRevision:    cmd.ParticipantWebRevision,
+		Ciphertext:                cmd.Ciphertext,
+		MessageType:               cmd.MessageType,
+		Distributions:             cmd.Distributions,
+		SenderUserID:              cmd.UserID,
+		SenderDeviceID:            cmd.DeviceID,
 	})
 	if err != nil {
 		var mismatch *groupmessaging.FenceMismatchError

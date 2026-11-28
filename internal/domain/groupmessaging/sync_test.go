@@ -121,7 +121,6 @@ func TestToSyncBatchData_And_ToSyncDoneData(t *testing.T) {
 					SenderDeviceID: "d1",
 					Epoch:          3,
 					Ciphertext:     []byte("secret-bytes"),
-					Revision:       0,
 				},
 				{
 					MessageID:       validTimeUUID,
@@ -132,7 +131,6 @@ func TestToSyncBatchData_And_ToSyncDoneData(t *testing.T) {
 					Epoch:           3,
 					Ciphertext:      nil,
 					TargetMessageID: validTimeUUID,
-					Revision:        1,
 				},
 			},
 			NextCursor: "gms-opaque-cursor",
@@ -142,7 +140,6 @@ func TestToSyncBatchData_And_ToSyncDoneData(t *testing.T) {
 		assert.Equal(t, base64.StdEncoding.EncodeToString([]byte("secret-bytes")), batch.Items[0].Ciphertext)
 		assert.Equal(t, "", batch.Items[1].Ciphertext)
 		assert.Equal(t, validTimeUUID, batch.Items[1].TargetMessageID)
-		assert.Equal(t, int32(1), batch.Items[1].Revision)
 	})
 
 	t.Run("ToSyncDoneData preserves status, hasMore, nextCursor, resyncRequired verbatim", func(t *testing.T) {

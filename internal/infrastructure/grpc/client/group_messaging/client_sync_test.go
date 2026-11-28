@@ -85,7 +85,7 @@ func TestSyncGroups_StreamsInOrderWithoutBufferingAndIgnoresUnaryTimeout(t *test
 				GroupId:    "g1",
 				NextCursor: "cur-2",
 				Items: []*pb.GroupMessageRecord{
-					{MessageId: "m2", SentAtMs: 20, MessageType: 3, Ciphertext: []byte("c2"), TargetMessageId: "m1", Revision: 1},
+					{MessageId: "m2", SentAtMs: 20, MessageType: 3, Ciphertext: []byte("c2"), TargetMessageId: "m1"},
 				},
 			}}},
 			{Payload: &pb.SyncGroupsResponse_GroupStatus{GroupStatus: &pb.GroupSyncStatus{

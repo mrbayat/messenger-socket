@@ -35,12 +35,12 @@ const (
 	GroupMessaging_PutSenderKeys_FullMethodName            = "/groupmessaging.v1.GroupMessaging/PutSenderKeys"
 	GroupMessaging_DeleteGroupMessage_FullMethodName       = "/groupmessaging.v1.GroupMessaging/DeleteGroupMessage"
 	GroupMessaging_EditGroupMessage_FullMethodName         = "/groupmessaging.v1.GroupMessaging/EditGroupMessage"
-	GroupMessaging_GetGroupDevices_FullMethodName          = "/groupmessaging.v1.GroupMessaging/GetGroupDevices"
 	GroupMessaging_HideGroupMessages_FullMethodName        = "/groupmessaging.v1.GroupMessaging/HideGroupMessages"
 	GroupMessaging_ClearGroupMessages_FullMethodName       = "/groupmessaging.v1.GroupMessaging/ClearGroupMessages"
 	GroupMessaging_AckGroupMessageDelivered_FullMethodName = "/groupmessaging.v1.GroupMessaging/AckGroupMessageDelivered"
 	GroupMessaging_AckGroupMessageRead_FullMethodName      = "/groupmessaging.v1.GroupMessaging/AckGroupMessageRead"
 	GroupMessaging_GetGroupMessageReceipts_FullMethodName  = "/groupmessaging.v1.GroupMessaging/GetGroupMessageReceipts"
+	GroupMessaging_GetGroupDevices_FullMethodName          = "/groupmessaging.v1.GroupMessaging/GetGroupDevices"
 	GroupMessaging_SyncGroups_FullMethodName               = "/groupmessaging.v1.GroupMessaging/SyncGroups"
 )
 
@@ -54,12 +54,12 @@ type GroupMessagingClient interface {
 	PutSenderKeys(ctx context.Context, in *PutSenderKeysRequest, opts ...grpc.CallOption) (*PutSenderKeysResponse, error)
 	DeleteGroupMessage(ctx context.Context, in *DeleteGroupMessageRequest, opts ...grpc.CallOption) (*DeleteGroupMessageResponse, error)
 	EditGroupMessage(ctx context.Context, in *EditGroupMessageRequest, opts ...grpc.CallOption) (*EditGroupMessageResponse, error)
-	GetGroupDevices(ctx context.Context, in *GetGroupDevicesRequest, opts ...grpc.CallOption) (*GetGroupDevicesResponse, error)
 	HideGroupMessages(ctx context.Context, in *HideGroupMessagesRequest, opts ...grpc.CallOption) (*HideGroupMessagesResponse, error)
 	ClearGroupMessages(ctx context.Context, in *ClearGroupMessagesRequest, opts ...grpc.CallOption) (*ClearGroupMessagesResponse, error)
 	AckGroupMessageDelivered(ctx context.Context, in *AckGroupMessageDeliveredRequest, opts ...grpc.CallOption) (*AckGroupMessageDeliveredResponse, error)
 	AckGroupMessageRead(ctx context.Context, in *AckGroupMessageReadRequest, opts ...grpc.CallOption) (*AckGroupMessageReadResponse, error)
 	GetGroupMessageReceipts(ctx context.Context, in *GetGroupMessageReceiptsRequest, opts ...grpc.CallOption) (*GetGroupMessageReceiptsResponse, error)
+	GetGroupDevices(ctx context.Context, in *GetGroupDevicesRequest, opts ...grpc.CallOption) (*GetGroupDevicesResponse, error)
 	SyncGroups(ctx context.Context, in *SyncGroupsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SyncGroupsResponse], error)
 }
 
@@ -131,16 +131,6 @@ func (c *groupMessagingClient) EditGroupMessage(ctx context.Context, in *EditGro
 	return out, nil
 }
 
-func (c *groupMessagingClient) GetGroupDevices(ctx context.Context, in *GetGroupDevicesRequest, opts ...grpc.CallOption) (*GetGroupDevicesResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GetGroupDevicesResponse)
-	err := c.cc.Invoke(ctx, GroupMessaging_GetGroupDevices_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *groupMessagingClient) HideGroupMessages(ctx context.Context, in *HideGroupMessagesRequest, opts ...grpc.CallOption) (*HideGroupMessagesResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(HideGroupMessagesResponse)
@@ -191,6 +181,16 @@ func (c *groupMessagingClient) GetGroupMessageReceipts(ctx context.Context, in *
 	return out, nil
 }
 
+func (c *groupMessagingClient) GetGroupDevices(ctx context.Context, in *GetGroupDevicesRequest, opts ...grpc.CallOption) (*GetGroupDevicesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetGroupDevicesResponse)
+	err := c.cc.Invoke(ctx, GroupMessaging_GetGroupDevices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *groupMessagingClient) SyncGroups(ctx context.Context, in *SyncGroupsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SyncGroupsResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	stream, err := c.cc.NewStream(ctx, &GroupMessaging_ServiceDesc.Streams[0], GroupMessaging_SyncGroups_FullMethodName, cOpts...)
@@ -220,12 +220,12 @@ type GroupMessagingServer interface {
 	PutSenderKeys(context.Context, *PutSenderKeysRequest) (*PutSenderKeysResponse, error)
 	DeleteGroupMessage(context.Context, *DeleteGroupMessageRequest) (*DeleteGroupMessageResponse, error)
 	EditGroupMessage(context.Context, *EditGroupMessageRequest) (*EditGroupMessageResponse, error)
-	GetGroupDevices(context.Context, *GetGroupDevicesRequest) (*GetGroupDevicesResponse, error)
 	HideGroupMessages(context.Context, *HideGroupMessagesRequest) (*HideGroupMessagesResponse, error)
 	ClearGroupMessages(context.Context, *ClearGroupMessagesRequest) (*ClearGroupMessagesResponse, error)
 	AckGroupMessageDelivered(context.Context, *AckGroupMessageDeliveredRequest) (*AckGroupMessageDeliveredResponse, error)
 	AckGroupMessageRead(context.Context, *AckGroupMessageReadRequest) (*AckGroupMessageReadResponse, error)
 	GetGroupMessageReceipts(context.Context, *GetGroupMessageReceiptsRequest) (*GetGroupMessageReceiptsResponse, error)
+	GetGroupDevices(context.Context, *GetGroupDevicesRequest) (*GetGroupDevicesResponse, error)
 	SyncGroups(*SyncGroupsRequest, grpc.ServerStreamingServer[SyncGroupsResponse]) error
 	mustEmbedUnimplementedGroupMessagingServer()
 }
@@ -255,9 +255,6 @@ func (UnimplementedGroupMessagingServer) DeleteGroupMessage(context.Context, *De
 func (UnimplementedGroupMessagingServer) EditGroupMessage(context.Context, *EditGroupMessageRequest) (*EditGroupMessageResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method EditGroupMessage not implemented")
 }
-func (UnimplementedGroupMessagingServer) GetGroupDevices(context.Context, *GetGroupDevicesRequest) (*GetGroupDevicesResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method GetGroupDevices not implemented")
-}
 func (UnimplementedGroupMessagingServer) HideGroupMessages(context.Context, *HideGroupMessagesRequest) (*HideGroupMessagesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method HideGroupMessages not implemented")
 }
@@ -272,6 +269,9 @@ func (UnimplementedGroupMessagingServer) AckGroupMessageRead(context.Context, *A
 }
 func (UnimplementedGroupMessagingServer) GetGroupMessageReceipts(context.Context, *GetGroupMessageReceiptsRequest) (*GetGroupMessageReceiptsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetGroupMessageReceipts not implemented")
+}
+func (UnimplementedGroupMessagingServer) GetGroupDevices(context.Context, *GetGroupDevicesRequest) (*GetGroupDevicesResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetGroupDevices not implemented")
 }
 func (UnimplementedGroupMessagingServer) SyncGroups(*SyncGroupsRequest, grpc.ServerStreamingServer[SyncGroupsResponse]) error {
 	return status.Errorf(codes.Unimplemented, "method SyncGroups not implemented")
@@ -405,24 +405,6 @@ func _GroupMessaging_EditGroupMessage_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
-func _GroupMessaging_GetGroupDevices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GetGroupDevicesRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(GroupMessagingServer).GetGroupDevices(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: GroupMessaging_GetGroupDevices_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(GroupMessagingServer).GetGroupDevices(ctx, req.(*GetGroupDevicesRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _GroupMessaging_HideGroupMessages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(HideGroupMessagesRequest)
 	if err := dec(in); err != nil {
@@ -513,6 +495,24 @@ func _GroupMessaging_GetGroupMessageReceipts_Handler(srv interface{}, ctx contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _GroupMessaging_GetGroupDevices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetGroupDevicesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(GroupMessagingServer).GetGroupDevices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: GroupMessaging_GetGroupDevices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(GroupMessagingServer).GetGroupDevices(ctx, req.(*GetGroupDevicesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _GroupMessaging_SyncGroups_Handler(srv interface{}, stream grpc.ServerStream) error {
 	m := new(SyncGroupsRequest)
 	if err := stream.RecvMsg(m); err != nil {
@@ -556,10 +556,6 @@ var GroupMessaging_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _GroupMessaging_EditGroupMessage_Handler,
 		},
 		{
-			MethodName: "GetGroupDevices",
-			Handler:    _GroupMessaging_GetGroupDevices_Handler,
-		},
-		{
 			MethodName: "HideGroupMessages",
 			Handler:    _GroupMessaging_HideGroupMessages_Handler,
 		},
@@ -578,6 +574,10 @@ var GroupMessaging_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetGroupMessageReceipts",
 			Handler:    _GroupMessaging_GetGroupMessageReceipts_Handler,
+		},
+		{
+			MethodName: "GetGroupDevices",
+			Handler:    _GroupMessaging_GetGroupDevices_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

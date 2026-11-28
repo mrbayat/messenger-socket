@@ -22,9 +22,9 @@ type UseCase interface {
 // (success envelope). Devices/DeviceHash are set only on success;
 // Devices is never nil.
 type Result struct {
-	Devices    []groupmessaging.GroupDevice
-	DeviceHash []byte
-	NotFound   bool
+	Devices                []groupmessaging.GroupDevice
+	ParticipantWebRevision string
+	NotFound               bool
 }
 
 // Service is the canonical implementation.
@@ -58,7 +58,7 @@ func (s *Service) Execute(ctx context.Context, userID, deviceID, groupID string)
 	if devices == nil {
 		devices = []groupmessaging.GroupDevice{}
 	}
-	return Result{Devices: devices, DeviceHash: resp.CurrentDeviceHash}, nil
+	return Result{Devices: devices, ParticipantWebRevision: resp.CurrentParticipantWebRevision}, nil
 }
 
 func isDevicesMiss(err error) bool {

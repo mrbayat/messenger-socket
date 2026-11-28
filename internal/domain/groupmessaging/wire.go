@@ -2,7 +2,6 @@ package groupmessaging
 
 import (
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -24,15 +23,13 @@ func (p *GetFencePayload) Validate() error {
 }
 
 // GetFenceAckData is the success data for group:fence:ack.
-// ParticipantHash and DeviceHash are lowercase hex (no 0x);
-// UserIDs is never null. DeviceHash is always present (empty string
-// only if CurrentDeviceHash is nil/empty — not omitempty).
+// UserIDs is never null.
 type GetFenceAckData struct {
-	GroupID         string   `json:"groupId"`
-	Epoch           int32    `json:"epoch"`
-	ParticipantHash string   `json:"participantHash"`
-	DeviceHash      string   `json:"deviceHash"`
-	UserIDs         []string `json:"userIds"`
+	GroupID                   string   `json:"groupId"`
+	Epoch                     int32    `json:"epoch"`
+	ParticipantMobileRevision string   `json:"participantMobileRevision"`
+	ParticipantWebRevision    string   `json:"participantWebRevision"`
+	UserIDs                   []string `json:"userIds"`
 }
 
 // GroupRef is the data payload for group:notfound.
@@ -67,18 +64,18 @@ func (p *GroupChatLeavePayload) Validate() error {
 }
 
 // ToGetFenceAckData maps a RosterFence onto the socket ack shape.
-// ParticipantHash and DeviceHash are lowercase hex; nil UserIDs become [].
+// Nil UserIDs become [].
 func ToGetFenceAckData(groupID string, fence RosterFence) GetFenceAckData {
 	userIDs := fence.UserIDs
 	if userIDs == nil {
 		userIDs = []string{}
 	}
 	return GetFenceAckData{
-		GroupID:         groupID,
-		Epoch:           fence.CurrentEpoch,
-		ParticipantHash: hex.EncodeToString(fence.CurrentParticipantHash),
-		DeviceHash:      hex.EncodeToString(fence.CurrentDeviceHash),
-		UserIDs:         userIDs,
+		GroupID:                   groupID,
+		Epoch:                     fence.CurrentEpoch,
+		ParticipantMobileRevision: fence.CurrentParticipantMobileRevision,
+		ParticipantWebRevision:    fence.CurrentParticipantWebRevision,
+		UserIDs:                   userIDs,
 	}
 }
 
@@ -101,12 +98,11 @@ type GroupPresenceUpdateData struct {
 }
 
 // GetDevicesAckData is the success data for group:devices:get:ack.
-// Devices is never null. DeviceHash is lowercase hex (no 0x); the
-// JSON key is always present (not omitempty).
+// Devices is never null.
 type GetDevicesAckData struct {
-	GroupID    string              `json:"groupId"`
-	Devices    []GetDevicesAckItem `json:"devices"`
-	DeviceHash string              `json:"deviceHash"`
+	GroupID                string              `json:"groupId"`
+	Devices                []GetDevicesAckItem `json:"devices"`
+	ParticipantWebRevision string              `json:"participantWebRevision"`
 }
 
 // GetDevicesAckItem is one registered device on the wire.
@@ -115,9 +111,9 @@ type GetDevicesAckItem struct {
 	DeviceID string `json:"deviceId"`
 }
 
-// ToGetDevicesAckData maps devices + hash onto the socket ack shape.
-// Nil devices become []. DeviceHash is lowercase hex.
-func ToGetDevicesAckData(groupID string, devices []GroupDevice, deviceHash []byte) GetDevicesAckData {
+// ToGetDevicesAckData maps devices + participant web revision onto the socket ack shape.
+// Nil devices become [].
+func ToGetDevicesAckData(groupID string, devices []GroupDevice, participantWebRevision string) GetDevicesAckData {
 	items := make([]GetDevicesAckItem, 0, len(devices))
 	for _, d := range devices {
 		items = append(items, GetDevicesAckItem{
@@ -126,9 +122,9 @@ func ToGetDevicesAckData(groupID string, devices []GroupDevice, deviceHash []byt
 		})
 	}
 	return GetDevicesAckData{
-		GroupID:    groupID,
-		Devices:    items,
-		DeviceHash: hex.EncodeToString(deviceHash),
+		GroupID:                groupID,
+		Devices:                items,
+		ParticipantWebRevision: participantWebRevision,
 	}
 }
 
@@ -136,15 +132,15 @@ func ToGetDevicesAckData(groupID string, devices []GroupDevice, deviceHash []byt
 // Identity is never taken from the payload.
 // MessageType: omit/0/1 = body, 4 = status; 2/3 rejected (use delete/edit).
 type SendPayload struct {
-	GroupID         string             `json:"groupId"`
-	ClientMessageID string             `json:"clientMessageId"`
-	Epoch           int32              `json:"epoch"`
-	ParticipantHash string             `json:"participantHash"` // hex
-	Ciphertext      string             `json:"ciphertext"`      // base64
-	MessageType     int32              `json:"messageType"`
-	Distributions   []SendDistribution `json:"distributions"`
+	GroupID                   string             `json:"groupId"`
+	ClientMessageID           string             `json:"clientMessageId"`
+	Epoch                     int32              `json:"epoch"`
+	ParticipantMobileRevision string             `json:"participantMobileRevision"`
+	ParticipantWebRevision    string             `json:"participantWebRevision"`
+	Ciphertext                string             `json:"ciphertext"` // base64
+	MessageType               int32              `json:"messageType"`
+	Distributions             []SendDistribution `json:"distributions"`
 
-	hash       []byte
 	ciphertext []byte
 	envelopes  []DeviceEnvelope
 }
@@ -158,7 +154,7 @@ type SendDistribution struct {
 
 // SendAckData is the success data for group:send:message:ack.
 // UserIDs is never null. Empty means GMS replayed an idempotent
-// send — not that the group is gone. Revision is always 0 on a body.
+// send — not that the group is gone.
 type SendAckData struct {
 	GroupID         string   `json:"groupId"`
 	MessageID       string   `json:"messageId"`
@@ -166,7 +162,6 @@ type SendAckData struct {
 	SentAtMs        int64    `json:"sentAtMs"`
 	Epoch           int32    `json:"epoch"`
 	UserIDs         []string `json:"userIds"`
-	Revision        int32    `json:"revision"`
 }
 
 // ToSendAckData maps a send result onto the socket ack.
@@ -183,14 +178,12 @@ func ToSendAckData(groupID, clientMessageID string, ack SendResponse) SendAckDat
 		SentAtMs:        ack.SentAtMs,
 		Epoch:           ack.Epoch,
 		UserIDs:         userIDs,
-		Revision:        ack.Revision,
 	}
 }
 
 // ReceiveData is the success data for group:receive:message. Ciphertext
 // is standard base64. MessageType is 1 body, 2 delete, 3 edit, or 4
 // status. TargetMessageID is empty on body/status, set on delete/edit.
-// Revision is 0 on body/status; target.revision+1 on edit/delete.
 type ReceiveData struct {
 	GroupID         string `json:"groupId"`
 	MessageID       string `json:"messageId"`
@@ -201,7 +194,6 @@ type ReceiveData struct {
 	Epoch           int32  `json:"epoch"`
 	Ciphertext      string `json:"ciphertext"`
 	TargetMessageID string `json:"targetMessageId"`
-	Revision        int32  `json:"revision"`
 }
 
 // ToReceiveData builds a receive frame from the session sender, the
@@ -221,7 +213,6 @@ func ToReceiveData(groupID, senderUserID, senderDeviceID string, ciphertext []by
 		Epoch:           ack.Epoch,
 		Ciphertext:      base64.StdEncoding.EncodeToString(ciphertext),
 		TargetMessageID: "",
-		Revision:        ack.Revision,
 	}
 }
 
@@ -238,7 +229,6 @@ func ToReceiveEdit(groupID, senderUserID, senderDeviceID string, ciphertext []by
 		Epoch:           ack.Epoch,
 		Ciphertext:      base64.StdEncoding.EncodeToString(ciphertext),
 		TargetMessageID: ack.TargetMessageID,
-		Revision:        ack.Revision,
 	}
 }
 
@@ -255,7 +245,6 @@ func ToReceiveDelete(groupID, senderUserID, senderDeviceID string, item DeleteIt
 		Epoch:           item.Epoch,
 		Ciphertext:      "",
 		TargetMessageID: item.TargetMessageID,
-		Revision:        item.Revision,
 	}
 }
 
@@ -276,18 +265,16 @@ func FanoutTargets(userIDs []string) []string {
 }
 
 // SendFenceMismatchData is the success data for group:fence:mismatch.
-// DeviceHash follows the same hex rules as GetFenceAckData.
 type SendFenceMismatchData struct {
-	GroupID         string   `json:"groupId"`
-	ClientMessageID string   `json:"clientMessageId"`
-	Epoch           int32    `json:"epoch"`
-	ParticipantHash string   `json:"participantHash"`
-	DeviceHash      string   `json:"deviceHash"`
-	UserIDs         []string `json:"userIds"`
+	GroupID                   string   `json:"groupId"`
+	ClientMessageID           string   `json:"clientMessageId"`
+	Epoch                     int32    `json:"epoch"`
+	ParticipantMobileRevision string   `json:"participantMobileRevision"`
+	ParticipantWebRevision    string   `json:"participantWebRevision"`
+	UserIDs                   []string `json:"userIds"`
 }
 
 const (
-	participantHashLen = 32
 	maxClientMessageID = 128
 	maxDistributions   = 64
 	minKeyQueries      = 1
@@ -387,7 +374,8 @@ func ToGetKeysAckData(records []SenderKeyRecord) GetKeysAckData {
 func (p *SendPayload) Validate() error {
 	p.GroupID = strings.TrimSpace(p.GroupID)
 	p.ClientMessageID = strings.TrimSpace(p.ClientMessageID)
-	p.ParticipantHash = strings.TrimSpace(p.ParticipantHash)
+	p.ParticipantMobileRevision = strings.TrimSpace(p.ParticipantMobileRevision)
+	p.ParticipantWebRevision = strings.TrimSpace(p.ParticipantWebRevision)
 	p.Ciphertext = strings.TrimSpace(p.Ciphertext)
 
 	if err := validate.UUIDv7("groupId", p.GroupID); err != nil {
@@ -407,9 +395,8 @@ func (p *SendPayload) Validate() error {
 		return fmt.Errorf("messageType: must be %d (body) or %d (status)", MessageTypeBody, MessageTypeStatus)
 	}
 
-	hash, err := decodeParticipantHash(p.ParticipantHash)
-	if err != nil {
-		return err
+	if p.ParticipantMobileRevision == "" && p.ParticipantWebRevision == "" {
+		return errors.New("participantMobileRevision or participantWebRevision is required")
 	}
 
 	ct, err := base64.StdEncoding.DecodeString(p.Ciphertext)
@@ -428,23 +415,9 @@ func (p *SendPayload) Validate() error {
 		return err
 	}
 
-	p.hash = hash
 	p.ciphertext = ct
 	p.envelopes = envelopes
 	return nil
-}
-
-// decodeParticipantHash hex-decodes a trimmed participantHash and
-// requires exactly participantHashLen bytes.
-func decodeParticipantHash(s string) ([]byte, error) {
-	hash, err := hex.DecodeString(s)
-	if err != nil {
-		return nil, fmt.Errorf("participantHash: invalid hex: %w", err)
-	}
-	if len(hash) != participantHashLen {
-		return nil, fmt.Errorf("participantHash: must decode to %d bytes (got %d)", participantHashLen, len(hash))
-	}
-	return hash, nil
 }
 
 // decodeDistributions validates each SKDM row (UUIDv7 recipient ids,
@@ -477,9 +450,6 @@ func decodeDistributions(dists []SendDistribution) ([]DeviceEnvelope, error) {
 	}
 	return envelopes, nil
 }
-
-// Hash returns the validated 32-byte participant hash.
-func (p *SendPayload) Hash() []byte { return p.hash }
 
 // CiphertextBytes returns the validated ciphertext bytes.
 func (p *SendPayload) CiphertextBytes() []byte { return p.ciphertext }
@@ -535,7 +505,7 @@ func (p *EditPayload) Validate() error {
 
 // EditAckData is the success data for group:edit:message:ack.
 // UserIDs is never null. Empty means GMS replayed an idempotent
-// edit — not that the group is gone. Revision is target.revision+1.
+// edit — not that the group is gone.
 type EditAckData struct {
 	GroupID         string   `json:"groupId"`
 	MessageID       string   `json:"messageId"`
@@ -544,7 +514,6 @@ type EditAckData struct {
 	Epoch           int32    `json:"epoch"`
 	TargetMessageID string   `json:"targetMessageId"`
 	UserIDs         []string `json:"userIds"`
-	Revision        int32    `json:"revision"`
 }
 
 // ToEditAckData maps an edit result onto the socket ack.
@@ -562,7 +531,6 @@ func ToEditAckData(groupID, clientMessageID string, ack EditResponse) EditAckDat
 		Epoch:           ack.Epoch,
 		TargetMessageID: ack.TargetMessageID,
 		UserIDs:         userIDs,
-		Revision:        ack.Revision,
 	}
 }
 
@@ -571,25 +539,24 @@ func ToEditAckData(groupID, clientMessageID string, ack EditResponse) EditAckDat
 func ToSendFenceMismatchData(groupID, clientMessageID string, fence RosterFence) SendFenceMismatchData {
 	ack := ToGetFenceAckData(groupID, fence)
 	return SendFenceMismatchData{
-		GroupID:         ack.GroupID,
-		ClientMessageID: clientMessageID,
-		Epoch:           ack.Epoch,
-		ParticipantHash: ack.ParticipantHash,
-		DeviceHash:      ack.DeviceHash,
-		UserIDs:         ack.UserIDs,
+		GroupID:                   ack.GroupID,
+		ClientMessageID:           clientMessageID,
+		Epoch:                     ack.Epoch,
+		ParticipantMobileRevision: ack.ParticipantMobileRevision,
+		ParticipantWebRevision:    ack.ParticipantWebRevision,
+		UserIDs:                   ack.UserIDs,
 	}
 }
 
 // PutKeysPayload is the inbound JSON for group:keys:put.
-// Identity is never taken from the payload. No ciphertext,
-// clientMessageId, or deviceHash.
+// Identity is never taken from the payload.
 type PutKeysPayload struct {
-	GroupID         string             `json:"groupId"`
-	Epoch           int32              `json:"epoch"`
-	ParticipantHash string             `json:"participantHash"` // hex
-	Distributions   []SendDistribution `json:"distributions"`
+	GroupID                   string             `json:"groupId"`
+	Epoch                     int32              `json:"epoch"`
+	ParticipantMobileRevision string             `json:"participantMobileRevision"`
+	ParticipantWebRevision    string             `json:"participantWebRevision"`
+	Distributions             []SendDistribution `json:"distributions"`
 
-	hash      []byte
 	envelopes []DeviceEnvelope
 }
 
@@ -605,19 +572,20 @@ type PutKeysAckData struct {
 // rejected group:keys:put. Same fence fields as send's mismatch but
 // without clientMessageId (put has none).
 type PutKeysFenceMismatchData struct {
-	GroupID         string   `json:"groupId"`
-	Epoch           int32    `json:"epoch"`
-	ParticipantHash string   `json:"participantHash"`
-	DeviceHash      string   `json:"deviceHash"`
-	UserIDs         []string `json:"userIds"`
+	GroupID                   string   `json:"groupId"`
+	Epoch                     int32    `json:"epoch"`
+	ParticipantMobileRevision string   `json:"participantMobileRevision"`
+	ParticipantWebRevision    string   `json:"participantWebRevision"`
+	UserIDs                   []string `json:"userIds"`
 }
 
-// Validate trims string fields, checks bounds, and decodes hex/base64
-// into hash / envelopes for the use case. distributions is required
+// Validate trims string fields, checks bounds, and decodes base64
+// into envelopes for the use case. distributions is required
 // (1..maxDistributions). Never logs decoded SKDM bytes.
 func (p *PutKeysPayload) Validate() error {
 	p.GroupID = strings.TrimSpace(p.GroupID)
-	p.ParticipantHash = strings.TrimSpace(p.ParticipantHash)
+	p.ParticipantMobileRevision = strings.TrimSpace(p.ParticipantMobileRevision)
+	p.ParticipantWebRevision = strings.TrimSpace(p.ParticipantWebRevision)
 
 	if err := validate.UUIDv7("groupId", p.GroupID); err != nil {
 		return err
@@ -625,9 +593,8 @@ func (p *PutKeysPayload) Validate() error {
 	if p.Epoch < 1 {
 		return errors.New("epoch: must be >= 1")
 	}
-	hash, err := decodeParticipantHash(p.ParticipantHash)
-	if err != nil {
-		return err
+	if p.ParticipantMobileRevision == "" && p.ParticipantWebRevision == "" {
+		return errors.New("participantMobileRevision or participantWebRevision is required")
 	}
 	if n := len(p.Distributions); n < 1 || n > maxDistributions {
 		return fmt.Errorf("distributions: length must be 1..%d (got %d)", maxDistributions, n)
@@ -637,13 +604,9 @@ func (p *PutKeysPayload) Validate() error {
 		return err
 	}
 
-	p.hash = hash
 	p.envelopes = envelopes
 	return nil
 }
-
-// Hash returns the validated 32-byte participant hash.
-func (p *PutKeysPayload) Hash() []byte { return p.hash }
 
 // Envelopes returns the validated device envelopes (never nil).
 func (p *PutKeysPayload) Envelopes() []DeviceEnvelope {
@@ -846,11 +809,11 @@ func (p *DeletePayload) Validate() error {
 func ToPutKeysFenceMismatchData(groupID string, fence RosterFence) PutKeysFenceMismatchData {
 	ack := ToGetFenceAckData(groupID, fence)
 	return PutKeysFenceMismatchData{
-		GroupID:         ack.GroupID,
-		Epoch:           ack.Epoch,
-		ParticipantHash: ack.ParticipantHash,
-		DeviceHash:      ack.DeviceHash,
-		UserIDs:         ack.UserIDs,
+		GroupID:                   ack.GroupID,
+		Epoch:                     ack.Epoch,
+		ParticipantMobileRevision: ack.ParticipantMobileRevision,
+		ParticipantWebRevision:    ack.ParticipantWebRevision,
+		UserIDs:                   ack.UserIDs,
 	}
 }
 
@@ -1082,7 +1045,6 @@ type SyncBatchItem struct {
 	Epoch           int32  `json:"epoch"`
 	Ciphertext      string `json:"ciphertext"`
 	TargetMessageID string `json:"targetMessageId"`
-	Revision        int32  `json:"revision"`
 }
 
 // SyncBatchData is the outbound data payload for group:sync:batch.
@@ -1108,7 +1070,6 @@ func ToSyncBatchData(requestID string, batch SyncBatch) SyncBatchData {
 			Epoch:           it.Epoch,
 			Ciphertext:      base64.StdEncoding.EncodeToString(it.Ciphertext),
 			TargetMessageID: it.TargetMessageID,
-			Revision:        it.Revision,
 		})
 	}
 	return SyncBatchData{

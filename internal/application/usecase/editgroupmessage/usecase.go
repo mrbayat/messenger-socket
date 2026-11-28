@@ -20,15 +20,16 @@ type UseCase interface {
 
 // Command is the validated edit input (session identity + decoded body).
 type Command struct {
-	UserID          string
-	DeviceID        string
-	GroupID         string
-	TargetMessageID string
-	ClientMessageID string
-	Epoch           int32
-	ParticipantHash []byte
-	Ciphertext      []byte
-	Distributions   []groupmessaging.DeviceEnvelope
+	UserID                    string
+	DeviceID                  string
+	GroupID                   string
+	TargetMessageID           string
+	ClientMessageID           string
+	Epoch                     int32
+	ParticipantMobileRevision string
+	ParticipantWebRevision    string
+	Ciphertext                []byte
+	Distributions             []groupmessaging.DeviceEnvelope
 }
 
 // Result is the use-case outcome. At most one flag (or Mismatch) is set:
@@ -68,15 +69,16 @@ func NewService(gms port.GroupMessagingClient) *Service {
 // BAD_REQUEST; other errs → INTERNAL.
 func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 	resp, err := s.gms.EditGroupMessage(ctx, groupmessaging.EditRequest{
-		GroupID:         cmd.GroupID,
-		TargetMessageID: cmd.TargetMessageID,
-		ClientMessageID: cmd.ClientMessageID,
-		Epoch:           cmd.Epoch,
-		ParticipantHash: cmd.ParticipantHash,
-		Ciphertext:      cmd.Ciphertext,
-		Distributions:   cmd.Distributions,
-		SenderUserID:    cmd.UserID,
-		SenderDeviceID:  cmd.DeviceID,
+		GroupID:                   cmd.GroupID,
+		TargetMessageID:           cmd.TargetMessageID,
+		ClientMessageID:           cmd.ClientMessageID,
+		Epoch:                     cmd.Epoch,
+		ParticipantMobileRevision: cmd.ParticipantMobileRevision,
+		ParticipantWebRevision:    cmd.ParticipantWebRevision,
+		Ciphertext:                cmd.Ciphertext,
+		Distributions:             cmd.Distributions,
+		SenderUserID:              cmd.UserID,
+		SenderDeviceID:            cmd.DeviceID,
 	})
 	if err != nil {
 		var mismatch *groupmessaging.FenceMismatchError

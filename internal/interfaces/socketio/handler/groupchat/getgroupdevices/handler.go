@@ -121,7 +121,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	ack := response.Success(event.GetGroupDevicesAck, groupmessaging.ToGetDevicesAckData(groupID, result.Devices, result.DeviceHash))
+	ack := response.Success(event.GetGroupDevicesAck, groupmessaging.ToGetDevicesAckData(groupID, result.Devices, result.ParticipantWebRevision))
 	if emitErr := h.dispatch.EmitLocal(ctx, socketID, ack); emitErr != nil {
 		slog.Warn("get-group-devices: ack emit failed",
 			"socket_id", socketID,

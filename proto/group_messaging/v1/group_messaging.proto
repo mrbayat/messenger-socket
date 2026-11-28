@@ -20,30 +20,26 @@ service GroupMessaging {
   rpc PutSenderKeys(PutSenderKeysRequest) returns (PutSenderKeysResponse);
   rpc DeleteGroupMessage(DeleteGroupMessageRequest) returns (DeleteGroupMessageResponse);
   rpc EditGroupMessage(EditGroupMessageRequest) returns (EditGroupMessageResponse);
-  rpc GetGroupDevices(GetGroupDevicesRequest) returns (GetGroupDevicesResponse);
   rpc HideGroupMessages(HideGroupMessagesRequest) returns (HideGroupMessagesResponse);
   rpc ClearGroupMessages(ClearGroupMessagesRequest) returns (ClearGroupMessagesResponse);
   rpc AckGroupMessageDelivered(AckGroupMessageDeliveredRequest) returns (AckGroupMessageDeliveredResponse);
   rpc AckGroupMessageRead(AckGroupMessageReadRequest) returns (AckGroupMessageReadResponse);
   rpc GetGroupMessageReceipts(GetGroupMessageReceiptsRequest) returns (GetGroupMessageReceiptsResponse);
+  rpc GetGroupDevices(GetGroupDevicesRequest) returns (GetGroupDevicesResponse);
   rpc SyncGroups(SyncGroupsRequest) returns (stream SyncGroupsResponse);
 }
 
 message SendGroupMessageRequest {
-  string group_id          = 1;
-  string client_message_id = 2;
-  int32  epoch             = 3;
-  // 32 raw SHA-256 bytes of the active user-id set (ParticipantHash).
-  // Sorted join: aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa,bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
-  // sha256 hex:  36a010b42cf98fecc26992d72592800588b14790e279c56c2b7b8a5828a482e0
-  bytes  participant_hash  = 4;
-  bytes  ciphertext        = 5;
-  // 0 or unset = body (1). Allowed: 1 body, 4 status. Reject 2/3 (use Delete/Edit RPCs).
-  int32  message_type      = 6;
+  string group_id                    = 1;
+  string client_message_id           = 2;
+  int32  epoch                       = 3;
+  string participant_mobile_revision = 4;
+  bytes  ciphertext                  = 5;
+  int32  message_type                = 6;
   repeated DeviceEnvelope distributions = 7;
-  // Set by the peer service after API-key auth, not by a public client.
-  string sender_user_id   = 8;   // from gateway session; required
-  string sender_device_id = 9;   // from gateway session; required
+  string sender_user_id              = 8;
+  string sender_device_id            = 9;
+  string participant_web_revision    = 10;
 }
 
 message DeviceEnvelope {
@@ -53,14 +49,17 @@ message DeviceEnvelope {
 }
 
 message SendGroupMessageResponse {
-  string message_id = 1;   // TIMEUUID canonical string
-  int64  sent_at_ms = 2;   // Unix ms extracted from that TIMEUUID
+  string message_id = 1;
+  int64  sent_at_ms = 2;
   int32  epoch      = 3;
-  // Active GMS roster at the fence that accepted this write.
-  // Canonical sort. Empty on an idempotent replay. Never null.
   repeated string user_ids = 4;
-  // Always 0 on a body row.
-  int32  revision   = 5;
+}
+
+message RosterFence {
+  int32           current_epoch                       = 1;
+  string          current_participant_mobile_revision = 2;
+  repeated string user_ids                            = 3;
+  string          current_participant_web_revision    = 4;
 }
 
 message SenderKeyQuery {
@@ -70,8 +69,6 @@ message SenderKeyQuery {
 }
 
 message GetSenderKeysRequest {
-  // Set by the peer after API-key auth (gateway session), not by a
-  // public client. recipient_device_id is the partition key.
   string recipient_user_id   = 1;
   string recipient_device_id = 2;
   repeated SenderKeyQuery queries = 3;
@@ -81,96 +78,159 @@ message SenderKeyRecord {
   string group_id         = 1;
   string sender_device_id = 2;
   int32  epoch            = 3;
-  string sender_user_id   = 4;  // as stored; empty if the column is unset
+  string sender_user_id   = 4;
   bytes  skdm             = 5;
 }
 
 message GetSenderKeysResponse {
-  repeated SenderKeyRecord keys = 1; // hits only, query order preserved
+  repeated SenderKeyRecord keys = 1;
 }
 
 message GetGroupFenceRequest {
   string group_id  = 1;
-  // Set by the peer after API-key auth (gateway session).
-  string user_id   = 2; // caller
-  // From gateway session; required. Caller device must be registered
-  // in group_devices. Read-only: GetGroupFence never writes group_devices.
+  string user_id   = 2;
   string device_id = 3;
 }
 
 message PutSenderKeysRequest {
-  string group_id         = 1;
-  int32  epoch            = 2;
-  bytes  participant_hash = 3;   // 32-byte SHA-256; same as send
-  repeated DeviceEnvelope distributions = 4;
-  // Set by the peer after API-key auth (gateway session).
-  string sender_user_id   = 5;
-  string sender_device_id = 6;
+  string                  group_id                    = 1;
+  int32                   epoch                       = 2;
+  string                  participant_mobile_revision = 3;
+  repeated DeviceEnvelope distributions               = 4;
+  string                  sender_user_id              = 5;
+  string                  sender_device_id            = 6;
+  string                  participant_web_revision    = 7;
 }
 
 message PutSenderKeysResponse {
-  int32 epoch   = 1;  // accepted fence
-  int32 written = 2;  // rows upserted after dedup
+  int32 epoch   = 1;
+  int32 written = 2;
 }
 
 message DeleteGroupMessageRequest {
-  string group_id = 1;
-  repeated string target_message_ids = 2; // 1..30 TIMEUUID of original MESSAGE rows
-  // Set by the peer after API-key auth (gateway session).
-  string sender_user_id    = 3;
-  string sender_device_id  = 4;
+  string          group_id           = 1;
+  repeated string target_message_ids = 2;
+  string          sender_user_id     = 3;
+  string          sender_device_id   = 4;
 }
 
 message DeleteMessageItem {
-  string target_message_id = 1; // canonical original
-  string message_id        = 2; // DELETE row TIMEUUID; empty on error
-  int64  sent_at_ms        = 3; // 0 on error
-  int32  epoch             = 4; // 0 on error
-  string error             = 5; // empty = ok
-  // DELETE row revision (target.revision+1); 0 on error.
-  int32  revision          = 6;
+  string target_message_id = 1;
+  string message_id        = 2;
+  int64  sent_at_ms        = 3;
+  int32  epoch             = 4;
+  string error             = 5;
 }
 
 message DeleteGroupMessageResponse {
-  reserved 1, 2, 3, 4;
-  reserved "message_id", "sent_at_ms", "epoch", "target_message_id";
-  repeated DeleteMessageItem items = 5; // after dedup, first-seen order
-  // Active GMS roster when this call inserted at least one new
-  // DELETE row. Canonical sort. Empty when every ok item was a
-  // replay or an item-error. Never null.
-  repeated string user_ids = 6;
+  repeated DeleteMessageItem items    = 5;
+  repeated string            user_ids = 6;
 }
 
 message EditGroupMessageRequest {
-  string group_id          = 1;
-  string target_message_id = 2; // TIMEUUID of the original MESSAGE row
-  string client_message_id = 3;
-  int32  epoch             = 4;
-  bytes  participant_hash  = 5; // 32-byte SHA-256; same as send
-  bytes  ciphertext        = 6; // new body; required
-  repeated DeviceEnvelope distributions = 7;
-  // Set by the peer after API-key auth (gateway session).
-  string sender_user_id    = 8;
-  string sender_device_id  = 9;
+  string                  group_id                    = 1;
+  string                  target_message_id           = 2;
+  string                  client_message_id           = 3;
+  int32                   epoch                       = 4;
+  string                  participant_mobile_revision = 5;
+  bytes                   ciphertext                  = 6;
+  repeated DeviceEnvelope distributions               = 7;
+  string                  sender_user_id              = 8;
+  string                  sender_device_id            = 9;
+  string                  participant_web_revision    = 10;
 }
 
 message EditGroupMessageResponse {
-  string message_id        = 1; // TIMEUUID of the EDIT row
-  int64  sent_at_ms        = 2;
-  int32  epoch             = 3; // accepted fence
-  string target_message_id = 4; // canonical original TIMEUUID
-  // Active GMS roster at the fence that accepted this write.
-  // Canonical sort. Empty on an idempotent replay. Never null.
-  repeated string user_ids = 5;
-  // EDIT row revision (target.revision+1).
-  int32  revision          = 6;
+  string          message_id        = 1;
+  int64           sent_at_ms        = 2;
+  int32           epoch             = 3;
+  string          target_message_id = 4;
+  repeated string user_ids          = 5;
+}
+
+message HideGroupMessagesRequest {
+  string          group_id           = 1;
+  repeated string target_message_ids = 2;
+  string          user_id            = 3;
+  string          device_id          = 4;
+}
+
+message HideGroupMessagesResponse {
+  repeated string target_message_ids = 1;
+}
+
+message ClearGroupMessagesRequest {
+  string group_id  = 1;
+  string user_id   = 2;
+  string device_id = 3;
+}
+
+message ClearGroupMessagesResponse {
+  string cleared_before = 1;
+  int64  cleared_at_ms  = 2;
+}
+
+message AckGroupMessageDeliveredRequest {
+  string          group_id    = 1;
+  repeated string message_ids = 2;
+  string          user_id     = 3;
+  string          device_id   = 4;
+}
+
+message AckDeliveredItem {
+  string message_id               = 1;
+  bool   applied                  = 2;
+  int32  delivered_count          = 3;
+  int32  expected_recipient_count = 4;
+  string error                    = 6;
+}
+
+message AckGroupMessageDeliveredResponse {
+  repeated AckDeliveredItem items = 1;
+}
+
+message AckGroupMessageReadRequest {
+  string          group_id    = 1;
+  repeated string message_ids = 2;
+  string          user_id     = 3;
+  string          device_id   = 4;
+}
+
+message AckReadItem {
+  string message_id               = 1;
+  bool   applied                  = 2;
+  int32  delivered_count          = 3;
+  int32  read_count               = 4;
+  int32  expected_recipient_count = 5;
+  string error                    = 7;
+}
+
+message AckGroupMessageReadResponse {
+  repeated AckReadItem items = 1;
+}
+
+message GetGroupMessageReceiptsRequest {
+  string group_id   = 1;
+  string message_id = 2;
+  string user_id    = 3;
+  string device_id  = 4;
+}
+
+message GroupMessageReceiptEntry {
+  string user_id         = 1;
+  int64  delivered_at_ms = 2;
+  int64  read_at_ms      = 3;
+}
+
+message GetGroupMessageReceiptsResponse {
+  string message_id = 1;
+  repeated GroupMessageReceiptEntry receipts = 6;
 }
 
 message GetGroupDevicesRequest {
-  string group_id = 1;
-  // Set by the peer after API-key auth (gateway session later).
-  string user_id   = 2; // caller; must be an active member
-  string device_id = 3; // from gateway session; required
+  string group_id  = 1;
+  string user_id   = 2;
+  string device_id = 3;
 }
 
 message GroupDevice {
@@ -179,157 +239,49 @@ message GroupDevice {
 }
 
 message GetGroupDevicesResponse {
-  repeated GroupDevice devices             = 1; // never null; empty = []
-  bytes                current_device_hash = 2; // DeviceSetHash of those device_ids
-}
-
-message HideGroupMessagesRequest {
-  string group_id = 1;
-  repeated string target_message_ids = 2; // 1..15 TIMEUUID (body ids from send ack)
-  // Set by the peer after API-key auth (gateway session later).
-  string user_id   = 3;
-  string device_id = 4; // from gateway session; required
-}
-
-message HideGroupMessagesResponse {
-  repeated string target_message_ids = 1; // canonical, first-seen; never null
-}
-
-message ClearGroupMessagesRequest {
-  string group_id = 1;
-  // Set by the peer after API-key auth (gateway session later).
-  string user_id   = 2;
-  string device_id = 3; // from gateway session; required
-}
-
-message ClearGroupMessagesResponse {
-  string cleared_before = 1; // canonical TIMEUUID of the cut
-  int64  cleared_at_ms  = 2; // Unix ms from that TIMEUUID
+  repeated GroupDevice devices                          = 1;
+  string               current_participant_web_revision = 2;
 }
 
 message GroupMessageRecord {
   string message_id        = 1;
-  int64  sent_at_ms        = 2; // from the TIMEUUID, not a later clock
-  int32  message_type      = 3; // 1 body, 2 delete, 3 edit, 4 status
+  int64  sent_at_ms        = 2;
+  int32  message_type      = 3;
   string sender_user_id    = 4;
   string sender_device_id  = 5;
   int32  epoch             = 6;
-  // Empty on a delete row. Body and edit carry the stored blob.
   bytes  ciphertext        = 7;
-  // Empty on a body row. Set on delete and edit.
   string target_message_id = 8;
-  // 0 on body; target.revision+1 on edit/delete. Legacy unset rows read as 0.
-  int32  revision          = 9;
-}
-
-message AckGroupMessageDeliveredRequest {
-  string group_id = 1;
-  // 1..messaging.max_ack_targets. Dedup first-seen.
-  repeated string message_ids = 2;
-  // Recipient; set by the gateway after x-api-key auth.
-  string user_id   = 3;
-  string device_id = 4; // from gateway session; required
-}
-
-message AckDeliveredItem {
-  string message_id = 1;              // canonical; empty on bad id
-  bool   applied = 2;                 // true only if delivered_at newly set
-  int32  delivered_count = 3;         // summary after this item; 0 on error
-  int32  expected_recipient_count = 4;
-  reserved 5;
-  reserved "status";
-  string error = 6;                   // empty = ok for that item
-}
-
-message AckGroupMessageDeliveredResponse {
-  repeated AckDeliveredItem items = 1; // never null; first-seen order
-}
-
-message AckGroupMessageReadRequest {
-  string group_id = 1;
-  // 1..messaging.max_ack_targets. Dedup first-seen.
-  repeated string message_ids = 2;
-  // Reader; set by the gateway after x-api-key auth.
-  string user_id   = 3;
-  string device_id = 4; // from gateway session; required
-}
-
-message AckReadItem {
-  string message_id = 1;              // canonical; empty on bad id
-  bool   applied = 2;                 // true only if read_at newly set
-  int32  delivered_count = 3;         // derived; 0 on error
-  int32  read_count = 4;              // derived; 0 on error
-  int32  expected_recipient_count = 5;
-  reserved 6;
-  reserved "status";
-  string error = 7;                   // empty = ok
-}
-
-message AckGroupMessageReadResponse {
-  repeated AckReadItem items = 1; // never null; first-seen order
-}
-
-message GetGroupMessageReceiptsRequest {
-  string group_id   = 1;
-  string message_id = 2; // TIMEUUID of the body row
-  // Caller; gateway session after x-api-key. Must be the message sender.
-  string user_id    = 3;
-  string device_id  = 4; // from gateway session; required
-}
-
-message GroupMessageReceiptEntry {
-  string user_id         = 1; // recipient, canonical
-  int64  delivered_at_ms = 2; // 0 if not delivered yet
-  int64  read_at_ms      = 3; // 0 if not read yet
-}
-
-message GetGroupMessageReceiptsResponse {
-  string message_id = 1;
-  reserved 2, 3, 4, 5;
-  reserved "expected_recipient_count", "delivered_count", "read_count", "status";
-  // Recipients who delivered or read this message. Members who never
-  // acknowledged are omitted. read_at_ms 0 means delivered but not read.
-  // Never null.
-  repeated GroupMessageReceiptEntry receipts = 6;
-}
-
-// Attached as google.golang.org/grpc/status details on FailedPrecondition.
-// Also the success body of GetGroupFence.
-message RosterFence {
-  int32           current_epoch            = 1;
-  bytes           current_participant_hash = 2;
-  repeated string user_ids                 = 3; // active set, canonical sort
-  bytes           current_device_hash      = 4; // 32-byte SHA-256 of active device IDs
 }
 
 message GroupSyncCursor {
-  string group_id        = 1; // UUID
-  string last_message_id = 2; // TIMEUUID; empty = start from allowed floor
+  string group_id        = 1;
+  string last_message_id = 2;
 }
 
 message SyncGroupsRequest {
-  string user_id   = 1; // from gateway session
-  string device_id = 2; // required; ActiveDevice
-  repeated GroupSyncCursor groups = 3; // 1..max_sync_groups
+  string                   user_id   = 1;
+  string                   device_id = 2;
+  repeated GroupSyncCursor groups    = 3;
 }
 
 message SyncGroupsResponse {
   oneof payload {
-    GroupSyncBatch  batch        = 1; // up to sync_batch_size records from one group
-    GroupSyncStatus group_status = 2; // terminal status or group-level error
+    GroupSyncBatch  batch        = 1;
+    GroupSyncStatus group_status = 2;
   }
 }
 
 message GroupSyncBatch {
-  string group_id    = 1;
-  repeated GroupMessageRecord items = 2;
-  string next_cursor = 3; // last raw message_id scanned through this batch
+  string                      group_id    = 1;
+  repeated GroupMessageRecord items       = 2;
+  string                      next_cursor = 3;
 }
 
 message GroupSyncStatus {
   string group_id        = 1;
-  string status          = 2; // OK | NOT_GROUP_DEVICE | INTERNAL_ERROR
-  bool   has_more        = 3; // true if more than max_sync_group_records remain
-  string next_cursor     = 4; // last raw message_id scanned for continuation
-  bool   resync_required = 5; // true if input last_message_id was older than floor / retention
+  string status          = 2;
+  bool   has_more        = 3;
+  string next_cursor     = 4;
+  bool   resync_required = 5;
 }

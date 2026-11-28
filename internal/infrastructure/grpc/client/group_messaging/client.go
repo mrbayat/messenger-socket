@@ -86,15 +86,16 @@ func (c *Client) SendGroupMessage(ctx context.Context, req groupmessaging.SendRe
 	defer cancel()
 
 	resp, err := c.stub.SendGroupMessage(ctx, &pb.SendGroupMessageRequest{
-		GroupId:         req.GroupID,
-		ClientMessageId: req.ClientMessageID,
-		Epoch:           req.Epoch,
-		ParticipantHash: copyBytes(req.ParticipantHash),
-		Ciphertext:      copyBytes(req.Ciphertext),
-		MessageType:     req.MessageType,
-		Distributions:   toProtoEnvelopes(req.Distributions),
-		SenderUserId:    req.SenderUserID,
-		SenderDeviceId:  req.SenderDeviceID,
+		GroupId:                   req.GroupID,
+		ClientMessageId:           req.ClientMessageID,
+		Epoch:                     req.Epoch,
+		ParticipantMobileRevision: req.ParticipantMobileRevision,
+		ParticipantWebRevision:    req.ParticipantWebRevision,
+		Ciphertext:                copyBytes(req.Ciphertext),
+		MessageType:               req.MessageType,
+		Distributions:             toProtoEnvelopes(req.Distributions),
+		SenderUserId:              req.SenderUserID,
+		SenderDeviceId:            req.SenderDeviceID,
 	})
 	if err != nil {
 		return groupmessaging.SendResponse{}, mapRPCError(err)
@@ -104,7 +105,6 @@ func (c *Client) SendGroupMessage(ctx context.Context, req groupmessaging.SendRe
 		SentAtMs:  resp.GetSentAtMs(),
 		Epoch:     resp.GetEpoch(),
 		UserIDs:   copyStrings(resp.GetUserIds()),
-		Revision:  resp.GetRevision(),
 	}, nil
 }
 
@@ -199,12 +199,13 @@ func (c *Client) PutSenderKeys(ctx context.Context, req groupmessaging.PutSender
 	defer cancel()
 
 	resp, err := c.stub.PutSenderKeys(ctx, &pb.PutSenderKeysRequest{
-		GroupId:         req.GroupID,
-		Epoch:           req.Epoch,
-		ParticipantHash: copyBytes(req.ParticipantHash),
-		Distributions:   toProtoEnvelopes(req.Distributions),
-		SenderUserId:    req.SenderUserID,
-		SenderDeviceId:  req.SenderDeviceID,
+		GroupId:                   req.GroupID,
+		Epoch:                     req.Epoch,
+		ParticipantMobileRevision: req.ParticipantMobileRevision,
+		ParticipantWebRevision:    req.ParticipantWebRevision,
+		Distributions:             toProtoEnvelopes(req.Distributions),
+		SenderUserId:              req.SenderUserID,
+		SenderDeviceId:            req.SenderDeviceID,
 	})
 	if err != nil {
 		return groupmessaging.PutSenderKeysResponse{}, mapRPCError(err)
@@ -255,7 +256,6 @@ func (c *Client) DeleteGroupMessage(ctx context.Context, req groupmessaging.Dele
 			SentAtMs:        it.GetSentAtMs(),
 			Epoch:           it.GetEpoch(),
 			Error:           it.GetError(),
-			Revision:        it.GetRevision(),
 		})
 	}
 	return groupmessaging.DeleteResponse{
@@ -345,15 +345,16 @@ func (c *Client) EditGroupMessage(ctx context.Context, req groupmessaging.EditRe
 	defer cancel()
 
 	resp, err := c.stub.EditGroupMessage(ctx, &pb.EditGroupMessageRequest{
-		GroupId:         req.GroupID,
-		TargetMessageId: req.TargetMessageID,
-		ClientMessageId: req.ClientMessageID,
-		Epoch:           req.Epoch,
-		ParticipantHash: copyBytes(req.ParticipantHash),
-		Ciphertext:      copyBytes(req.Ciphertext),
-		Distributions:   toProtoEnvelopes(req.Distributions),
-		SenderUserId:    req.SenderUserID,
-		SenderDeviceId:  req.SenderDeviceID,
+		GroupId:                   req.GroupID,
+		TargetMessageId:           req.TargetMessageID,
+		ClientMessageId:           req.ClientMessageID,
+		Epoch:                     req.Epoch,
+		ParticipantMobileRevision: req.ParticipantMobileRevision,
+		ParticipantWebRevision:    req.ParticipantWebRevision,
+		Ciphertext:                copyBytes(req.Ciphertext),
+		Distributions:             toProtoEnvelopes(req.Distributions),
+		SenderUserId:              req.SenderUserID,
+		SenderDeviceId:            req.SenderDeviceID,
 	})
 	if err != nil {
 		return groupmessaging.EditResponse{}, mapRPCError(err)
@@ -364,7 +365,6 @@ func (c *Client) EditGroupMessage(ctx context.Context, req groupmessaging.EditRe
 		Epoch:           resp.GetEpoch(),
 		TargetMessageID: resp.GetTargetMessageId(),
 		UserIDs:         copyStrings(resp.GetUserIds()),
-		Revision:        resp.GetRevision(),
 	}, nil
 }
 
@@ -405,8 +405,8 @@ func (c *Client) GetGroupDevices(ctx context.Context, groupID, userID, deviceID 
 		})
 	}
 	return groupmessaging.GetGroupDevicesResult{
-		Devices:           devices,
-		CurrentDeviceHash: copyBytes(resp.GetCurrentDeviceHash()),
+		Devices:                       devices,
+		CurrentParticipantWebRevision: resp.GetCurrentParticipantWebRevision(),
 	}, nil
 }
 
@@ -615,7 +615,6 @@ func (c *Client) SyncGroups(
 					Epoch:           it.GetEpoch(),
 					Ciphertext:      copyBytes(it.GetCiphertext()),
 					TargetMessageID: it.GetTargetMessageId(),
-					Revision:        it.GetRevision(),
 				})
 			}
 			if err := onBatch(groupmessaging.SyncBatch{
@@ -690,10 +689,10 @@ func mapFence(f *pb.RosterFence) groupmessaging.RosterFence {
 		return groupmessaging.RosterFence{UserIDs: []string{}}
 	}
 	return groupmessaging.RosterFence{
-		CurrentEpoch:           f.GetCurrentEpoch(),
-		CurrentParticipantHash: copyBytes(f.GetCurrentParticipantHash()),
-		UserIDs:                copyStrings(f.GetUserIds()),
-		CurrentDeviceHash:      copyBytes(f.GetCurrentDeviceHash()),
+		CurrentEpoch:                     f.GetCurrentEpoch(),
+		CurrentParticipantMobileRevision: f.GetCurrentParticipantMobileRevision(),
+		UserIDs:                          copyStrings(f.GetUserIds()),
+		CurrentParticipantWebRevision:    f.GetCurrentParticipantWebRevision(),
 	}
 }
 
