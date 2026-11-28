@@ -6,7 +6,6 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	deviceeventstorev1 "socket-gateway-service/internal/infrastructure/grpc/gen/device_event_store/v1"
-	groupv1 "socket-gateway-service/internal/infrastructure/grpc/gen/group/v1"
 	groupmessagingv1 "socket-gateway-service/internal/infrastructure/grpc/gen/group_messaging/v1"
 	mediav1 "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	messagestatev1 "socket-gateway-service/internal/infrastructure/grpc/gen/message_state/v1"
@@ -22,9 +21,8 @@ func TestIsIdempotent_KnownIdempotent(t *testing.T) {
 		useraccountv1.UserAccountInternalService_GetUserPrivacySettings_FullMethodName,
 		useraccountv1.UserAccountInternalService_GetUsersPrivacySettings_FullMethodName,
 		useraccountv1.UserAccountInternalService_GetUserNotificationSettings_FullMethodName,
-		groupv1.GroupInternalService_GetGroupConfig_FullMethodName,
-		groupv1.GroupInternalService_GetGroupMembers_FullMethodName,
-		groupv1.GroupInternalService_ListUserActiveGroups_FullMethodName,
+		groupmessagingv1.GroupInternalService_GetGroupMembers_FullMethodName,
+		groupmessagingv1.GroupInternalService_ListUserActiveGroups_FullMethodName,
 		groupmessagingv1.GroupMessaging_SendGroupMessage_FullMethodName,
 		groupmessagingv1.GroupMessaging_GetSenderKeys_FullMethodName,
 		groupmessagingv1.GroupMessaging_GetGroupFence_FullMethodName,

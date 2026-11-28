@@ -1,10 +1,10 @@
 // Package groupinfo is the application-layer orchestration for group
-// reads. Cache-first on group:info:{groupID} / group:members:{groupID}
-// / user:groups:{userID}, gRPC fallback via GroupInternalClient
-// (except IsUserInGroup — Redis-only).
+// reads. Cache-first on group:members:summaries:{groupID} and
+// user:groups:{userID} (JSON strings), gRPC fallback via
+// GroupInternalClient.
 //
-// Onion: depends only on application ports (Cache, GroupInternalClient)
-// and on domain types. No infrastructure imports.
+// Onion: depends only on application ports (Cache, GroupInternalClient).
+// No infrastructure imports.
 package groupinfo
 
 import (
@@ -13,15 +13,20 @@ import (
 
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
-	"socket-gateway-service/internal/domain/group"
 )
+
+const memberStatusActive int16 = 1
+
+type cachedMemberSummary struct {
+	UserID string `json:"user_id"`
+	Role   int16  `json:"role"`
+	Status int16  `json:"status"`
+}
 
 // GroupInfoService is the reusable application-layer surface for
 // group reads. Interface so later use cases depend on the
 // abstraction (and tests can stub it).
 type GroupInfoService interface {
-	GetGroupInfo(ctx context.Context, groupID string) (group.Group, error)
-
 	// GetGroupMemberIDs returns the active roster as user IDs only.
 	// When excludeUserID is non-empty, that id is omitted from the
 	// result (e.g. the typing sender). Empty excludeUserID means no
@@ -29,15 +34,10 @@ type GroupInfoService interface {
 	GetGroupMemberIDs(ctx context.Context, groupID, excludeUserID string) ([]string, error)
 
 	// ListUserActiveGroups returns active, non-deleted group ids for
-	// one user. Cache-first on user:groups:{userID} (Redis SET);
+	// one user. Cache-first on user:groups:{userID} (JSON array);
 	// miss falls through to GroupInternalClient.ListUserActiveGroups.
 	// Empty slice (never nil on success) when the user has no groups.
 	ListUserActiveGroups(ctx context.Context, userID string) ([]string, error)
-
-	// IsUserInGroup reports whether groupID is in the user's active
-	// groups SET (user:groups:{userID}). Redis-only — no gRPC
-	// fallback. Missing key / absent member → (false, nil).
-	IsUserInGroup(ctx context.Context, userID, groupID string) (bool, error)
 }
 
 // Service is the canonical implementation. Cache-first orchestration
@@ -52,38 +52,18 @@ func NewService(cache port.Cache, client port.GroupInternalClient) *Service {
 	return &Service{cache: cache, client: client}
 }
 
-// GetGroupInfo runs the cache-first read for one group's info.
+// GetGroupMemberIDs runs the cache-first read for one group's active
+// member user IDs.
 //
 // Sequence:
 //  1. Validate groupID (fail fast before any I/O).
-//  2. Try Redis at group:info:{groupID}. Hit + valid JSON → return.
-//  3. Miss / backend error / bad JSON → call GetGroupConfig and
-//     return its result (or its error, unchanged).
-//
-// Cache writes are out of scope — group-service owns the write path.
-func (s *Service) GetGroupInfo(ctx context.Context, groupID string) (group.Group, error) {
-	if groupID == "" {
-		return group.Group{}, ErrEmptyGroupID
-	}
-	if v, hit := fetchJSON[group.Group](ctx, s.cache, keys.GroupInfo(groupID)); hit {
-		return v, nil
-	}
-	return s.client.GetGroupConfig(ctx, groupID)
-}
-
-// GetGroupMemberIDs runs the cache-first read for one group's member
-// user IDs.
-//
-// Sequence:
-//  1. Validate groupID (fail fast before any I/O).
-//  2. Try Redis HASH at group:members:{groupID}. Field names are the
-//     user IDs; values ({role, joinedAt, customTitle}) are ignored.
-//     Key present (even if empty) → return those IDs.
-//  3. Miss / backend error → call GetGroupMembers and return its
-//     user IDs (or its error, unchanged).
+//  2. GET group:members:summaries:{groupID}. Hit + valid JSON → filter
+//     records with status == 1 (ACTIVE) and return their user_id values.
+//  3. Miss / backend error / bad JSON → call GetGroupMembers and return
+//     its user IDs (or its error, unchanged).
 //  4. If excludeUserID is set, drop that id from the result.
 //
-// Cache writes are out of scope — group-service owns the write path.
+// Cache writes are out of scope — group-messaging-service owns the write path.
 func (s *Service) GetGroupMemberIDs(ctx context.Context, groupID, excludeUserID string) ([]string, error) {
 	if groupID == "" {
 		return nil, ErrEmptyGroupID
@@ -96,7 +76,7 @@ func (s *Service) GetGroupMemberIDs(ctx context.Context, groupID, excludeUserID 
 		if err != nil {
 			return nil, err
 		}
-		ids = memberIDs(list)
+		ids = filterNonEmpty(list)
 	}
 	return withoutUserID(ids, excludeUserID), nil
 }
@@ -106,14 +86,12 @@ func (s *Service) GetGroupMemberIDs(ctx context.Context, groupID, excludeUserID 
 //
 // Sequence:
 //  1. Validate userID (fail fast before any I/O).
-//  2. Try Redis SET at user:groups:{userID}. Key present → return
-//     SMEMBERS with the empty-list sentinel "_" filtered out (a SET
-//     of only "_" means cached empty membership — do NOT gRPC).
-//  3. Miss / backend error → call ListUserActiveGroups and return
-//     its ids (or its error, unchanged).
+//  2. GET user:groups:{userID}. Hit + valid JSON → return []string
+//     (an empty array "[]" is a negative-cache hit — do NOT gRPC).
+//  3. Miss / backend error / bad JSON → call ListUserActiveGroups and
+//     return its ids (or its error, unchanged).
 //
-// Cache writes are out of scope — group-service owns the SADD path
-// (including writing "_" when the user has no groups).
+// Cache writes are out of scope — group-messaging-service owns the write path.
 func (s *Service) ListUserActiveGroups(ctx context.Context, userID string) ([]string, error) {
 	if userID == "" {
 		return nil, ErrEmptyUserID
@@ -131,23 +109,6 @@ func (s *Service) ListUserActiveGroups(ctx context.Context, userID string) ([]st
 	return ids, nil
 }
 
-// IsUserInGroup checks membership via a single SISMEMBER on
-// user:groups:{userID} for groupID. No gRPC, no other Redis keys.
-//
-// Sequence:
-//  1. Validate userID and groupID (fail fast before any I/O).
-//  2. SISMEMBER user:groups:{userID} groupID.
-//  3. Return the boolean (missing key → false) or the cache error.
-func (s *Service) IsUserInGroup(ctx context.Context, userID, groupID string) (bool, error) {
-	if userID == "" {
-		return false, ErrEmptyUserID
-	}
-	if groupID == "" {
-		return false, ErrEmptyGroupID
-	}
-	return s.cache.SIsMember(ctx, keys.UserActiveGroups(userID), groupID)
-}
-
 // withoutUserID drops excludeUserID from ids. Empty exclude → ids unchanged.
 func withoutUserID(ids []string, excludeUserID string) []string {
 	if excludeUserID == "" || len(ids) == 0 {
@@ -163,60 +124,42 @@ func withoutUserID(ids []string, excludeUserID string) []string {
 	return out
 }
 
-// fetchJSON is the same graceful-degradation contract as account:
-// cache errors and bad JSON fall through to the caller (gRPC).
-func fetchJSON[T any](ctx context.Context, c port.Cache, key string) (T, bool) {
-	var zero T
+// fetchMemberIDs reads the JSON array of member summaries at key and
+// returns user IDs with status == ACTIVE (1). Cache errors or invalid
+// JSON degrade to a miss so the caller falls through to gRPC.
+func fetchMemberIDs(ctx context.Context, c port.Cache, key string) ([]string, bool) {
 	raw, found, err := c.Get(ctx, key)
 	if err != nil || !found {
-		return zero, false
-	}
-	var v T
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return zero, false
-	}
-	return v, true
-}
-
-// fetchMemberIDs reads HASH field names at key. EXISTS distinguishes a
-// present (possibly empty) roster from a miss. Cache errors degrade
-// to a miss so the caller can fall through to gRPC.
-func fetchMemberIDs(ctx context.Context, c port.Cache, key string) ([]string, bool) {
-	exists, err := c.Exists(ctx, key)
-	if err != nil || !exists {
 		return nil, false
 	}
-	pairs, err := c.HGetAll(ctx, key)
-	if err != nil {
+	var summaries []cachedMemberSummary
+	if err := json.Unmarshal(raw, &summaries); err != nil {
 		return nil, false
 	}
-	ids := make([]string, 0, len(pairs))
-	for id := range pairs {
-		if id == "" {
-			continue
+	ids := make([]string, 0, len(summaries))
+	for _, m := range summaries {
+		if m.Status == memberStatusActive && m.UserID != "" {
+			ids = append(ids, m.UserID)
 		}
-		ids = append(ids, id)
 	}
 	return ids, true
 }
 
-// fetchActiveGroupIDs reads SET members at key. EXISTS distinguishes a
-// present set from a miss — SMembers alone cannot, because a missing
-// key also returns []. The empty-membership sentinel "_" is stripped
-// so callers see [] and never gRPC on a cached-empty hit. Cache errors
-// degrade to a miss so the caller can fall through to gRPC.
+// fetchActiveGroupIDs reads the JSON array of group IDs at key. Cache
+// errors or invalid JSON degrade to a miss so the caller falls through
+// to gRPC. An empty JSON array "[]" is a valid negative-cache hit.
 func fetchActiveGroupIDs(ctx context.Context, c port.Cache, key string) ([]string, bool) {
-	exists, err := c.Exists(ctx, key)
-	if err != nil || !exists {
+	raw, found, err := c.Get(ctx, key)
+	if err != nil || !found {
 		return nil, false
 	}
-	members, err := c.SMembers(ctx, key)
-	if err != nil {
+	var ids []string
+	if err := json.Unmarshal(raw, &ids); err != nil {
 		return nil, false
 	}
-	out := make([]string, 0, len(members))
-	for _, id := range members {
-		if id == "" || id == keys.UserActiveGroupsEmptySentinel {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id == "" {
 			continue
 		}
 		out = append(out, id)
@@ -224,13 +167,13 @@ func fetchActiveGroupIDs(ctx context.Context, c port.Cache, key string) ([]strin
 	return out, true
 }
 
-func memberIDs(list group.MemberList) []string {
-	out := make([]string, 0, len(list.Members))
-	for _, m := range list.Members {
-		if m.UserID == "" {
+func filterNonEmpty(ids []string) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id == "" {
 			continue
 		}
-		out = append(out, m.UserID)
+		out = append(out, id)
 	}
 	return out
 }

@@ -1,0 +1,31 @@
+// GroupInternalService contract — gateway → group-messaging-service (s2s only).
+//
+// The protobuf package is `group.internal.v1` so the wire service name
+// matches `group.internal.v1.GroupInternalService`.
+// go_package points at this gateway's generated output.
+syntax = "proto3";
+
+package group.internal.v1;
+
+option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/group_messaging/v1;groupmessagingv1";
+
+service GroupInternalService {
+  rpc ListUserActiveGroups(ListUserActiveGroupsRequest) returns (ListUserActiveGroupsResponse);
+  rpc GetGroupMembers(GetGroupMembersRequest) returns (GetGroupMembersResponse);
+}
+
+message ListUserActiveGroupsRequest {
+  string user_id = 1;
+}
+
+message ListUserActiveGroupsResponse {
+  repeated string group_ids = 1;
+}
+
+message GetGroupMembersRequest {
+  string group_id = 1;
+}
+
+message GetGroupMembersResponse {
+  repeated string user_ids = 1;
+}

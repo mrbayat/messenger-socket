@@ -333,7 +333,7 @@ Connection management: `internal/infrastructure/grpc/manager/`. Eight peers are 
 | `user_device_cache` (peer → signal-keys `UserDeviceService`) | `CacheUserDevices` |
 | `device_event_store` | `AppendBatch`, `LoadBatch` |
 | `message_state` | `GetChatStates` (IDENTIFY), `GetChatState` (receipt acks) |
-| `group` | `GetGroupConfig`, `GetGroupMembers`, `ListUserActiveGroups` (client ready; no gateway consumer yet) |
+| `group` | `GetGroupMembers`, `ListUserActiveGroups` |
 | `group_messaging` | `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` via `group:keys:put`; `DeleteGroupMessage` via `group:delete:message`; `HideGroupMessages` via `group:delete:message:me`; `EditGroupMessage` via `group:edit:message`; `ClearGroupMessages` via `group:clear:chat`; `AckGroupMessageDelivered` via `group:message:delivered`; `AckGroupMessageRead` via `group:message:read`; `GetGroupMessageReceipts` via `group:message:info`; `SyncGroups` (server-streaming) via `group:sync` |
 
 ### 5.2 Asynchronous — Kafka producers

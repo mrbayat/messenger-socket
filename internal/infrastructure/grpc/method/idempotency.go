@@ -19,7 +19,6 @@ package method
 
 import (
 	deviceeventstorev1 "socket-gateway-service/internal/infrastructure/grpc/gen/device_event_store/v1"
-	groupv1 "socket-gateway-service/internal/infrastructure/grpc/gen/group/v1"
 	groupmessagingv1 "socket-gateway-service/internal/infrastructure/grpc/gen/group_messaging/v1"
 	mediav1 "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	messagestatev1 "socket-gateway-service/internal/infrastructure/grpc/gen/message_state/v1"
@@ -43,9 +42,8 @@ var idempotent = map[string]struct{}{
 	useraccountv1.UserAccountInternalService_GetUserNotificationSettings_FullMethodName: {},
 
 	// group — GroupInternalService reads (no membership gate; s2s).
-	groupv1.GroupInternalService_GetGroupConfig_FullMethodName:       {},
-	groupv1.GroupInternalService_GetGroupMembers_FullMethodName:      {},
-	groupv1.GroupInternalService_ListUserActiveGroups_FullMethodName: {},
+	groupmessagingv1.GroupInternalService_GetGroupMembers_FullMethodName:      {},
+	groupmessagingv1.GroupInternalService_ListUserActiveGroups_FullMethodName: {},
 
 	// group_messaging — reads and mutations with server-side
 	// idempotency keys (send/edit/delete/put); Get* and SyncGroups are

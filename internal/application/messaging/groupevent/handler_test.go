@@ -40,10 +40,6 @@ type stubMembers struct {
 	calls []string
 }
 
-func (s *stubMembers) GetGroupInfo(context.Context, string) (group.Group, error) {
-	return group.Group{}, nil
-}
-
 func (s *stubMembers) GetGroupMemberIDs(_ context.Context, groupID, excludeUserID string) ([]string, error) {
 	s.calls = append(s.calls, groupID)
 	if s.err != nil {
@@ -61,10 +57,6 @@ func (s *stubMembers) GetGroupMemberIDs(_ context.Context, groupID, excludeUserI
 
 func (s *stubMembers) ListUserActiveGroups(context.Context, string) ([]string, error) {
 	return []string{}, nil
-}
-
-func (s *stubMembers) IsUserInGroup(context.Context, string, string) (bool, error) {
-	return false, nil
 }
 
 func testHandler(fanOut group.StateChangedFanOut) *groupevent.Handler {

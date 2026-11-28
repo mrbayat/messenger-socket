@@ -16,10 +16,8 @@ func TestAccountKeys(t *testing.T) {
 }
 
 func TestGroupKeys(t *testing.T) {
-	assert.Equal(t, "group:info:g1", GroupInfo("g1"))
-	assert.Equal(t, "group:members:g1", GroupMembers("g1"))
+	assert.Equal(t, "group:members:summaries:g1", GroupMembers("g1"))
 	assert.Equal(t, "user:groups:u1", UserActiveGroups("u1"))
-	assert.Equal(t, "_", UserActiveGroupsEmptySentinel)
 }
 
 func TestCallKeys(t *testing.T) {
