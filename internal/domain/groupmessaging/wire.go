@@ -1120,3 +1120,18 @@ type SyncErrorData struct {
 	RequestID string `json:"requestId"`
 	Code      string `json:"code"`
 }
+
+// ActiveGroupsAckData is the outbound data payload for group:active:list:ack.
+// GroupIDs is never null.
+type ActiveGroupsAckData struct {
+	GroupIDs []string `json:"groupIds"`
+}
+
+// ToActiveGroupsAckData maps active group IDs onto the socket ack shape.
+// Nil groupIDs become [].
+func ToActiveGroupsAckData(groupIDs []string) ActiveGroupsAckData {
+	if groupIDs == nil {
+		groupIDs = []string{}
+	}
+	return ActiveGroupsAckData{GroupIDs: groupIDs}
+}

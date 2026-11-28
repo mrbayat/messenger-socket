@@ -179,6 +179,7 @@ import (
 	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
+	listuseractivegroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listuseractivegroups"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
@@ -519,6 +520,9 @@ var handlersSet = wire.NewSet(
 	getgroupdevicesuc.NewService,
 	wire.Bind(new(getgroupdevicesuc.UseCase), new(*getgroupdevicesuc.Service)),
 	getgroupdeviceshandler.NewHandler,
+
+	// group:active:list — cache-first read of the caller's active groups.
+	listuseractivegroupshandler.NewHandler,
 
 	// getgroupmembersonline usecase — shared by group:chat:join async
 	// push (no standalone inbound Socket.IO event).
