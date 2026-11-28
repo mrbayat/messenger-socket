@@ -1,6 +1,10 @@
 package port
 
-import "context"
+import (
+	"context"
+
+	"socket-gateway-service/internal/domain/userdevice"
+)
 
 // UserDeviceCacheClient is the application-side abstraction over the
 // signal-keys-service's UserDeviceService.CacheUserDevices RPC —
@@ -32,13 +36,13 @@ import "context"
 // "user_device_cache"; the gRPC wire name is UserDeviceService.
 type UserDeviceCacheClient interface {
 	// CacheUserDevices asks the signal-keys-service to refresh its
-	// Redis cache of userID's registered devices. Returns true when
-	// at least one device was cached server-side; false when the
-	// user has no devices.
+	// Redis cache of userID's registered devices and returns the
+	// hydrated devices directly so callers do not need a follow-up
+	// Redis round-trip on cache miss.
 	//
 	// Returns a non-nil error on transport failure, auth failure,
 	// context cancellation, or server-side error. The returned
 	// error wraps a port.ErrGRPC* sentinel for status-code
 	// classification.
-	CacheUserDevices(ctx context.Context, userID string) (cached bool, err error)
+	CacheUserDevices(ctx context.Context, userID string) (cached bool, devices []userdevice.UserDeviceInfo, err error)
 }

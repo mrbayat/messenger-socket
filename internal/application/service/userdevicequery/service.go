@@ -91,11 +91,6 @@ type UserDeviceQueryService interface {
 	// userID EXCEPT excludedDeviceID. Full-object analog of
 	// GetOtherUserDeviceIDs.
 	GetOtherUserDevices(ctx context.Context, userID, excludedDeviceID string) ([]userdevice.UserDeviceInfo, error)
-
-	// EnsureUserDevicesCached triggers gRPC hydration of the device
-	// cache if it's missing. Fire-and-forget — submits one task to
-	// the AsyncRunner and returns immediately. Never rejects.
-	EnsureUserDevicesCached(ctx context.Context, userID string)
 }
 
 // Service is the concrete UserDeviceQueryService. Stateless; safe
@@ -103,99 +98,79 @@ type UserDeviceQueryService interface {
 type Service struct {
 	cache       port.Cache
 	deviceCache port.UserDeviceCacheClient
-	async       port.AsyncRunner
 }
 
-// NewService wires the service from its three ports.
+// NewService wires the service from its two ports.
 func NewService(
 	cache port.Cache,
 	deviceCache port.UserDeviceCacheClient,
-	async port.AsyncRunner,
 ) *Service {
 	return &Service{
 		cache:       cache,
 		deviceCache: deviceCache,
-		async:       async,
 	}
 }
 
 // ensureCachePopulated runs the SHARED bootstrap sub-flow:
 //
-//  1. EXISTS — on hit, return (true, nil) immediately.
-//  2. On miss, call the resilient UserDeviceCacheClient to ask the
-//     signal-keys-service to populate the HASH from its source of
-//     truth.
-//  3. Re-check EXISTS — handles cached=false (zero-device user;
-//     server never writes the key) and the rare eviction race.
+//  1. EXISTS — on hit, return (nil, true, nil) so the caller reads
+//     from Redis.
+//  2. On miss, call the resilient UserDeviceCacheClient to hydrate
+//     Redis and return the hydrated devices directly (no second
+//     EXISTS and no follow-up HGETALL).
 //
-// Returns:
-//   - (true, nil)  — key is populated and ready for the caller's
-//     final read (HGETALL).
-//   - (false, nil) — best-effort hydration finished but the key is
-//     still absent. Callers should return [].
-//   - (_, err)     — Redis-transport failure. Callers propagate so
-//     the handler emits INTERNAL_SERVER_ERROR.
-//
-// gRPC errors are caught HERE (log warn, return false, nil) — the
-// resilient client's retry budget has already been spent; further
-// retry up the stack would be redundant.
-func (s *Service) ensureCachePopulated(ctx context.Context, userID, key string) (bool, error) {
+// gRPC errors are caught HERE (log warn, return empty slice, false, nil)
+// — the resilient client's retry budget has already been spent.
+func (s *Service) ensureCachePopulated(ctx context.Context, userID, key string) ([]userdevice.UserDeviceInfo, bool, error) {
 	exists, err := s.cache.Exists(ctx, key)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	if exists {
 		slog.Info("user-device query: cache hit",
 			"user_id", userID, "key", key)
-		return true, nil
+		return nil, true, nil
 	}
 
 	slog.Info("user-device query: cache miss; triggering hydration",
 		"user_id", userID, "key", key)
 
-	cached, grpcErr := s.deviceCache.CacheUserDevices(ctx, userID)
+	cached, devices, grpcErr := s.deviceCache.CacheUserDevices(ctx, userID)
 	if grpcErr != nil {
 		slog.Warn("user-device query: gRPC hydration failed",
 			"user_id", userID, "err", grpcErr)
-		return false, nil
+		return []userdevice.UserDeviceInfo{}, false, nil
 	}
 	slog.Info("user-device query: gRPC hydration completed",
-		"user_id", userID, "cached", cached)
+		"user_id", userID, "cached", cached, "device_count", len(devices))
 
-	existsAfter, err := s.cache.Exists(ctx, key)
-	if err != nil {
-		return false, err
+	if devices == nil {
+		devices = []userdevice.UserDeviceInfo{}
 	}
-	if !existsAfter {
-		slog.Info("user-device query: cache still empty after hydration",
-			"user_id", userID)
-		return false, nil
-	}
-	return true, nil
+	return devices, false, nil
 }
 
-// GetUserDeviceIDs returns the user's device IDs. Cheap path: after
-// the shared bootstrap, HGetAll's keys are taken without parsing
-// values. The Go-project port.Cache does not expose HKEYS; HGetAll
-// with map-key iteration is the established equivalent.
-//
-// Contract preservation note: this method is the read used by
-// GET_MY_DEVICES (via GetOtherUserDeviceIDs) and the IDENTIFY
-// pre-ACK fetch. The refactor changes only the internal structure
-// (extracted bootstrap); the signature, return shape, and failure
-// modes are unchanged.
+// GetUserDeviceIDs returns the user's device IDs. On cache hit it reads
+// the HASH keys from Redis; on cache miss it extracts device IDs directly
+// from the gRPC hydration response without an extra Redis round-trip.
 func (s *Service) GetUserDeviceIDs(ctx context.Context, userID string) ([]string, error) {
 	if userID == "" {
 		return nil, nil
 	}
 	key := keys.UserDevices(userID)
 
-	populated, err := s.ensureCachePopulated(ctx, userID, key)
+	hydrated, cacheHit, err := s.ensureCachePopulated(ctx, userID, key)
 	if err != nil {
 		return nil, err
 	}
-	if !populated {
-		return []string{}, nil
+	if !cacheHit {
+		ids := make([]string, 0, len(hydrated))
+		for _, d := range hydrated {
+			if d.DeviceID != "" {
+				ids = append(ids, d.DeviceID)
+			}
+		}
+		return ids, nil
 	}
 
 	ids, err := s.fetchDeviceIDs(ctx, key, userID)
@@ -246,12 +221,12 @@ func (s *Service) GetUserDevices(ctx context.Context, userID string) ([]userdevi
 	}
 	key := keys.UserDevices(userID)
 
-	populated, err := s.ensureCachePopulated(ctx, userID, key)
+	hydrated, cacheHit, err := s.ensureCachePopulated(ctx, userID, key)
 	if err != nil {
 		return nil, err
 	}
-	if !populated {
-		return []userdevice.UserDeviceInfo{}, nil
+	if !cacheHit {
+		return hydrated, nil
 	}
 
 	devices, err := s.fetchDevices(ctx, key, userID)
@@ -280,23 +255,6 @@ func (s *Service) GetOtherUserDevices(ctx context.Context, userID, excludedDevic
 		}
 	}
 	return out, nil
-}
-
-// EnsureUserDevicesCached submits one async task that runs the
-// shared bootstrap. Used by callers that want hydration but do
-// not read the result (the IDENTIFY pre-warm migrated to the
-// synchronous Get* path; this remains for any future caller).
-func (s *Service) EnsureUserDevicesCached(_ context.Context, userID string) {
-	if userID == "" {
-		return
-	}
-	s.async.Run(func(taskCtx context.Context) {
-		key := keys.UserDevices(userID)
-		if _, err := s.ensureCachePopulated(taskCtx, userID, key); err != nil {
-			slog.Warn("user-device query: ensure — Redis failure",
-				"user_id", userID, "err", err)
-		}
-	})
 }
 
 // fetchDeviceIDs HGetAll's the HASH and returns just the field

@@ -5,36 +5,19 @@
 //   package signalkeys.userdevice.v1
 //   service UserDeviceService
 //
-// Versioned at v1 — schema-breaking changes go to v2 alongside this
-// file rather than mutating the existing one, so peer services can
-// roll out independently. The Go output stays under
-// gen/user_device/v1/ via `option go_package` so a future v2
-// ships alongside without renaming the Go import.
-//
 // Generated Go code lands at:
 //   internal/infrastructure/grpc/gen/user_device/v1/
 //
-// The server side of this contract is hosted by signal-keys-service
-// (which has its OWN go_package pointing into its own repo); this
-// proto's go_package below targets THIS project's gen-directory so
-// the gateway-side client compiles against its own generated stubs.
-//
-// CONTRACT: gateway consumes CacheUserDevices today (asks
-// signal-keys to refresh its Redis cache of a user's registered
-// devices). The upstream service also exposes CountUserDevices /
-// LogoutWebDevice / DeleteUser; those are omitted here until a
-// gateway consumer needs them — adding an RPC is additive and
-// wire-compatible as long as package + service name stay aligned.
+// CONTRACT: gateway consumes CacheUserDevices only. Other RPCs on the
+// upstream service (CacheUsersDevices / CountUserDevices /
+// LogoutWebDevice / DeleteUser) are omitted here until needed.
 syntax = "proto3";
 
 package signalkeys.userdevice.v1;
 
 option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/user_device/v1;userdevicev1";
 
-// UserDeviceService — signal-keys-service's user-device gRPC surface.
 service UserDeviceService {
-  // CacheUserDevices asks the server to (re)populate its cache of
-  // the given user's registered devices.
   rpc CacheUserDevices(CacheUserDevicesRequest) returns (CacheUserDevicesResponse);
 }
 
@@ -43,7 +26,23 @@ message CacheUserDevicesRequest {
 }
 
 message CacheUserDevicesResponse {
-  // True when at least one device was cached for the user; false
-  // when the user has no registered devices.
   bool cached = 1;
+  repeated UserDevice devices = 2;
+}
+
+message UserDevice {
+  string device_id = 1;
+  string platform = 2;
+  string os = 3;
+  string os_version = 4;
+  string screen_resolution = 5;
+  string app_version = 6;
+  string display_name = 7;
+  DeviceLocation location = 8;
+}
+
+message DeviceLocation {
+  string country = 1;
+  string city = 2;
+  string ip_address = 3;
 }

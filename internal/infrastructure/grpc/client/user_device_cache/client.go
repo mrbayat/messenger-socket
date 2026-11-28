@@ -27,6 +27,7 @@ import (
 	"errors"
 	"fmt"
 
+	"socket-gateway-service/internal/domain/userdevice"
 	"socket-gateway-service/internal/infrastructure/config"
 	grpcinfra "socket-gateway-service/internal/infrastructure/grpc"
 	pb "socket-gateway-service/internal/infrastructure/grpc/gen/user_device/v1"
@@ -74,9 +75,9 @@ func (c *Client) withTimeout(ctx context.Context) (context.Context, context.Canc
 // Errors from the stub are mapped through grpcinfra.MapError so
 // caller-side errors.Is checks against port.ErrGRPC* sentinels
 // work without an infrastructure import.
-func (c *Client) CacheUserDevices(ctx context.Context, userID string) (bool, error) {
+func (c *Client) CacheUserDevices(ctx context.Context, userID string) (bool, []userdevice.UserDeviceInfo, error) {
 	if userID == "" {
-		return false, errors.New("CacheUserDevices: userID is required")
+		return false, nil, errors.New("CacheUserDevices: userID is required")
 	}
 
 	ctx, cancel := c.withTimeout(ctx)
@@ -86,7 +87,32 @@ func (c *Client) CacheUserDevices(ctx context.Context, userID string) (bool, err
 		UserId: userID,
 	})
 	if err != nil {
-		return false, grpcinfra.MapError(err)
+		return false, nil, grpcinfra.MapError(err)
 	}
-	return resp.GetCached(), nil
+
+	src := resp.GetDevices()
+	devices := make([]userdevice.UserDeviceInfo, 0, len(src))
+	for _, d := range src {
+		if d == nil || d.GetDeviceId() == "" {
+			continue
+		}
+		info := userdevice.UserDeviceInfo{
+			DeviceID:         d.GetDeviceId(),
+			DisplayName:      d.GetDisplayName(),
+			Platform:         d.GetPlatform(),
+			OS:               d.GetOs(),
+			OSVersion:        d.GetOsVersion(),
+			ScreenResolution: d.GetScreenResolution(),
+			AppVersion:       d.GetAppVersion(),
+		}
+		if loc := d.GetLocation(); loc != nil {
+			info.Location = &userdevice.DeviceLocation{
+				Country:   loc.GetCountry(),
+				City:      loc.GetCity(),
+				IPAddress: loc.GetIpAddress(),
+			}
+		}
+		devices = append(devices, info)
+	}
+	return resp.GetCached(), devices, nil
 }

@@ -328,7 +328,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		cleanup()
 		return nil, nil, err
 	}
-	userdevicequeryService := userdevicequery.NewService(client, userdevicecacheClient, runner)
+	userdevicequeryService := userdevicequery.NewService(client, userdevicecacheClient)
 	// routingModule/routingDispatcher composed earlier (step 3c: before eventdispatcher).
 	deviceeventstoreClient, err := deviceeventstoreclient.New(connectionManager, grpcConfig)
 	if err != nil {

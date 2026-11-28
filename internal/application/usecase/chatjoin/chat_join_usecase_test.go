@@ -183,8 +183,6 @@ func (s stubDevices) GetUserDevices(context.Context, string) ([]userdevice.UserD
 func (s stubDevices) GetOtherUserDevices(context.Context, string, string) ([]userdevice.UserDeviceInfo, error) {
 	return nil, nil
 }
-func (s stubDevices) EnsureUserDevicesCached(context.Context, string) {}
-
 // stubPrivacy provides a configurable CanViewLastSeen result and records
 // the (viewer, target) pairs it was asked about.
 type stubPrivacy struct {

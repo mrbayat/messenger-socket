@@ -101,8 +101,6 @@ func (s *stubDevices) GetUserDevices(context.Context, string) ([]userdevice.User
 func (s *stubDevices) GetOtherUserDevices(context.Context, string, string) ([]userdevice.UserDeviceInfo, error) {
 	return nil, nil
 }
-func (s *stubDevices) EnsureUserDevicesCached(context.Context, string) {}
-
 func toMap(v any) map[string]any {
 	b, err := json.Marshal(v)
 	if err != nil {

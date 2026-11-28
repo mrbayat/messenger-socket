@@ -56,8 +56,6 @@ func (s *stubDevices) GetUserDevices(context.Context, string) ([]userdevice.User
 func (s *stubDevices) GetOtherUserDevices(context.Context, string, string) ([]userdevice.UserDeviceInfo, error) {
 	return nil, errors.New("not implemented")
 }
-func (s *stubDevices) EnsureUserDevicesCached(context.Context, string) {}
-
 func envelope(action string, data map[string]any) []byte {
 	raw, _ := json.Marshal(map[string]any{
 		"id":        "019abcde-0000-7000-8000-000000000001",
