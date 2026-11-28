@@ -18,5 +18,4 @@ func TestDeferredNoopRoomJoiner_AllMethodsReturnNil(t *testing.T) {
 	ctx := context.Background()
 
 	assert.NoError(t, j.Join(ctx, "sock", "room"))
-	assert.NoError(t, j.Leave(ctx, "sock", "room"))
 }

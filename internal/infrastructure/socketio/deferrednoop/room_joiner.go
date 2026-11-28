@@ -24,9 +24,3 @@ func (DeferredNoopRoomJoiner) Join(_ context.Context, socketID, roomName string)
 		"socket_id", socketID, "room", roomName)
 	return nil
 }
-
-func (DeferredNoopRoomJoiner) Leave(_ context.Context, socketID, roomName string) error {
-	slog.Warn("deferrednoop.RoomJoiner.Leave invoked — deferred TODO(routing) site still wired to stub; not a real leave",
-		"socket_id", socketID, "room", roomName)
-	return nil
-}

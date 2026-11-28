@@ -15,5 +15,4 @@ import "context"
 // extra binding without buying any consumer real isolation.
 type RoomJoiner interface {
 	Join(ctx context.Context, socketID, roomName string) error
-	Leave(ctx context.Context, socketID, roomName string) error
 }
