@@ -20,6 +20,8 @@ type stubGMS struct {
 		req groupmessaging.SyncRequest,
 		onBatch func(groupmessaging.SyncBatch) error,
 		onStatus func(groupmessaging.SyncGroupStatus) error,
+		onStarted func(groupmessaging.SyncStarted) error,
+		onSenderKeys func(groupmessaging.SyncSenderKeys) error,
 	) error
 }
 
@@ -28,8 +30,10 @@ func (s *stubGMS) SyncGroups(
 	req groupmessaging.SyncRequest,
 	onBatch func(groupmessaging.SyncBatch) error,
 	onStatus func(groupmessaging.SyncGroupStatus) error,
+	onStarted func(groupmessaging.SyncStarted) error,
+	onSenderKeys func(groupmessaging.SyncSenderKeys) error,
 ) error {
-	return s.fn(ctx, req, onBatch, onStatus)
+	return s.fn(ctx, req, onBatch, onStatus, onStarted, onSenderKeys)
 }
 
 func (*stubGMS) SendGroupMessage(context.Context, groupmessaging.SendRequest) (groupmessaging.SendResponse, error) {
@@ -70,12 +74,32 @@ func (*stubGMS) GetGroupMessageReceipts(context.Context, groupmessaging.Receipts
 }
 
 type recordEmitter struct {
-	batches   []groupmessaging.SyncBatchData
-	done      []groupmessaging.SyncDoneData
-	errs      []groupmessaging.SyncErrorData
-	found     bool
-	batchErr  error
-	dropAfter int
+	started           []groupmessaging.SyncStartedData
+	senderKeys        []groupmessaging.SyncSenderKeysData
+	batches           []groupmessaging.SyncBatchData
+	done              []groupmessaging.SyncDoneData
+	errs              []groupmessaging.SyncErrorData
+	found             bool
+	batchErr          error
+	dropAfter         int
+	dropOnStarted     bool
+	dropOnSenderKeys  bool
+}
+
+func (e *recordEmitter) EmitStarted(_ context.Context, data groupmessaging.SyncStartedData) (bool, error) {
+	e.started = append(e.started, data)
+	if e.dropOnStarted {
+		return false, nil
+	}
+	return e.found, nil
+}
+
+func (e *recordEmitter) EmitSenderKeys(_ context.Context, data groupmessaging.SyncSenderKeysData) (bool, error) {
+	e.senderKeys = append(e.senderKeys, data)
+	if e.dropOnSenderKeys {
+		return false, nil
+	}
+	return e.found, nil
 }
 
 func (e *recordEmitter) EmitBatch(_ context.Context, data groupmessaging.SyncBatchData) (bool, error) {
@@ -107,10 +131,27 @@ func TestExecute_StreamsBatchesImmediatelyAndAggregatesMultipleStatuses(t *testi
 			req groupmessaging.SyncRequest,
 			onBatch func(groupmessaging.SyncBatch) error,
 			onStatus func(groupmessaging.SyncGroupStatus) error,
+			onStarted func(groupmessaging.SyncStarted) error,
+			onSenderKeys func(groupmessaging.SyncSenderKeys) error,
 		) error {
 			assert.Equal(t, "u1", req.UserID)
 			assert.Equal(t, "d1", req.DeviceID)
 			require.Len(t, req.Groups, 3)
+			assert.Equal(t, int64(7), req.Groups[0].HistoryVersion)
+			assert.Equal(t, int32(2), req.Groups[0].Epoch)
+
+			require.NoError(t, onStarted(groupmessaging.SyncStarted{
+				GroupID: "g1", HistoryVersion: 7, ResyncRequired: false, StartCursor: "floor-1",
+			}))
+			require.Len(t, em.started, 1)
+
+			require.NoError(t, onSenderKeys(groupmessaging.SyncSenderKeys{
+				GroupID: "g1",
+				Keys: []groupmessaging.SenderKeyRecord{
+					{GroupID: "g1", SenderDeviceID: "d2", Epoch: 2, SenderUserID: "u2", SKDM: []byte("sk")},
+				},
+			}))
+			require.Len(t, em.senderKeys, 1)
 
 			require.NoError(t, onBatch(groupmessaging.SyncBatch{
 				GroupID:    "g1",
@@ -119,7 +160,6 @@ func TestExecute_StreamsBatchesImmediatelyAndAggregatesMultipleStatuses(t *testi
 					{MessageID: "m1", SentAtMs: 100, MessageType: 1, Ciphertext: []byte("hello")},
 				},
 			}))
-			// Verify batch 1 was emitted immediately before batch 2 is produced.
 			require.Len(t, em.batches, 1)
 			assert.Equal(t, "cur-1", em.batches[0].NextCursor)
 
@@ -131,10 +171,10 @@ func TestExecute_StreamsBatchesImmediatelyAndAggregatesMultipleStatuses(t *testi
 			require.Len(t, em.batches, 2)
 
 			require.NoError(t, onStatus(groupmessaging.SyncGroupStatus{
-				GroupID: "g1", Status: "OK", HasMore: true, NextCursor: "cur-2", ResyncRequired: false,
+				GroupID: "g1", Status: "OK", HasMore: true, NextCursor: "cur-2", ResyncRequired: false, HistoryVersion: 7,
 			}))
 			require.NoError(t, onStatus(groupmessaging.SyncGroupStatus{
-				GroupID: "g2", Status: "NOT_GROUP_DEVICE", HasMore: false, NextCursor: "", ResyncRequired: true,
+				GroupID: "g2", Status: "GROUP_NOT_FOUND", HasMore: false, NextCursor: "", ResyncRequired: true,
 			}))
 			require.NoError(t, onStatus(groupmessaging.SyncGroupStatus{
 				GroupID: "g3", Status: "INTERNAL_ERROR", HasMore: false, NextCursor: "", ResyncRequired: false,
@@ -148,12 +188,22 @@ func TestExecute_StreamsBatchesImmediatelyAndAggregatesMultipleStatuses(t *testi
 		DeviceID:  "d1",
 		RequestID: "req-1",
 		Groups: []groupmessaging.SyncGroupCursor{
-			{GroupID: "g1", LastMessageID: ""},
+			{GroupID: "g1", LastMessageID: "", HistoryVersion: 7, Epoch: 2},
 			{GroupID: "g2", LastMessageID: "m0"},
 			{GroupID: "g3", LastMessageID: ""},
 		},
 	}, em)
 	require.NoError(t, err)
+
+	require.Len(t, em.started, 1)
+	assert.Equal(t, "req-1", em.started[0].RequestID)
+	assert.Equal(t, int64(7), em.started[0].HistoryVersion)
+	assert.Equal(t, "floor-1", em.started[0].StartCursor)
+
+	require.Len(t, em.senderKeys, 1)
+	assert.Equal(t, "req-1", em.senderKeys[0].RequestID)
+	require.Len(t, em.senderKeys[0].Keys, 1)
+	assert.Equal(t, base64.StdEncoding.EncodeToString([]byte("sk")), em.senderKeys[0].Keys[0].SKDM)
 
 	require.Len(t, em.batches, 2)
 	assert.Equal(t, "req-1", em.batches[0].RequestID)
@@ -164,7 +214,8 @@ func TestExecute_StreamsBatchesImmediatelyAndAggregatesMultipleStatuses(t *testi
 	require.Len(t, em.done[0].Groups, 3)
 	assert.Equal(t, "OK", em.done[0].Groups[0].Status)
 	assert.True(t, em.done[0].Groups[0].HasMore)
-	assert.Equal(t, "NOT_GROUP_DEVICE", em.done[0].Groups[1].Status)
+	assert.Equal(t, int64(7), em.done[0].Groups[0].HistoryVersion)
+	assert.Equal(t, "GROUP_NOT_FOUND", em.done[0].Groups[1].Status)
 	assert.True(t, em.done[0].Groups[1].ResyncRequired)
 	assert.Equal(t, "INTERNAL_ERROR", em.done[0].Groups[2].Status)
 	assert.Empty(t, em.errs)
@@ -179,6 +230,8 @@ func TestExecute_SocketDisconnectedMidStream_ReturnsCanceledToGMSWithoutDoneOrEr
 			_ groupmessaging.SyncRequest,
 			onBatch func(groupmessaging.SyncBatch) error,
 			_ func(groupmessaging.SyncGroupStatus) error,
+			_ func(groupmessaging.SyncStarted) error,
+			_ func(groupmessaging.SyncSenderKeys) error,
 		) error {
 			if err := onBatch(groupmessaging.SyncBatch{GroupID: "g1", NextCursor: "c1"}); err != nil {
 				onBatchErr = err
@@ -205,9 +258,82 @@ func TestExecute_SocketDisconnectedMidStream_ReturnsCanceledToGMSWithoutDoneOrEr
 	assert.Empty(t, em.errs)
 }
 
+func TestExecute_SocketDisconnectedDuringStarted_ReturnsCanceledWithoutDoneOrError(t *testing.T) {
+	var onStartedErr error
+	batchReached := false
+	gms := &stubGMS{
+		fn: func(
+			_ context.Context,
+			_ groupmessaging.SyncRequest,
+			onBatch func(groupmessaging.SyncBatch) error,
+			_ func(groupmessaging.SyncGroupStatus) error,
+			onStarted func(groupmessaging.SyncStarted) error,
+			_ func(groupmessaging.SyncSenderKeys) error,
+		) error {
+			if err := onStarted(groupmessaging.SyncStarted{GroupID: "g1", HistoryVersion: 1}); err != nil {
+				onStartedErr = err
+				return err
+			}
+			batchReached = true
+			return onBatch(groupmessaging.SyncBatch{GroupID: "g1"})
+		},
+	}
+
+	em := &recordEmitter{found: true, dropOnStarted: true}
+	err := syncgroups.NewService(gms).Execute(context.Background(), syncgroups.Command{
+		UserID: "u1", DeviceID: "d1", RequestID: "req-disc-started",
+		Groups: []groupmessaging.SyncGroupCursor{{GroupID: "g1"}},
+	}, em)
+	require.NoError(t, err)
+	assert.ErrorIs(t, onStartedErr, context.Canceled)
+	assert.False(t, batchReached)
+	assert.Empty(t, em.done)
+	assert.Empty(t, em.errs)
+}
+
+func TestExecute_SocketDisconnectedDuringSenderKeys_ReturnsCanceledWithoutDoneOrError(t *testing.T) {
+	var onKeysErr error
+	batchReached := false
+	gms := &stubGMS{
+		fn: func(
+			_ context.Context,
+			_ groupmessaging.SyncRequest,
+			onBatch func(groupmessaging.SyncBatch) error,
+			_ func(groupmessaging.SyncGroupStatus) error,
+			_ func(groupmessaging.SyncStarted) error,
+			onSenderKeys func(groupmessaging.SyncSenderKeys) error,
+		) error {
+			if err := onSenderKeys(groupmessaging.SyncSenderKeys{GroupID: "g1"}); err != nil {
+				onKeysErr = err
+				return err
+			}
+			batchReached = true
+			return onBatch(groupmessaging.SyncBatch{GroupID: "g1"})
+		},
+	}
+
+	em := &recordEmitter{found: true, dropOnSenderKeys: true}
+	err := syncgroups.NewService(gms).Execute(context.Background(), syncgroups.Command{
+		UserID: "u1", DeviceID: "d1", RequestID: "req-disc-keys",
+		Groups: []groupmessaging.SyncGroupCursor{{GroupID: "g1"}},
+	}, em)
+	require.NoError(t, err)
+	assert.ErrorIs(t, onKeysErr, context.Canceled)
+	assert.False(t, batchReached)
+	assert.Empty(t, em.done)
+	assert.Empty(t, em.errs)
+}
+
 func TestExecute_ContextCanceled_EmitsNeitherDoneNorError(t *testing.T) {
 	gms := &stubGMS{
-		fn: func(context.Context, groupmessaging.SyncRequest, func(groupmessaging.SyncBatch) error, func(groupmessaging.SyncGroupStatus) error) error {
+		fn: func(
+			context.Context,
+			groupmessaging.SyncRequest,
+			func(groupmessaging.SyncBatch) error,
+			func(groupmessaging.SyncGroupStatus) error,
+			func(groupmessaging.SyncStarted) error,
+			func(groupmessaging.SyncSenderKeys) error,
+		) error {
 			return context.Canceled
 		},
 	}
@@ -237,7 +363,14 @@ func TestExecute_ErrorMapping(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			gms := &stubGMS{
-				fn: func(context.Context, groupmessaging.SyncRequest, func(groupmessaging.SyncBatch) error, func(groupmessaging.SyncGroupStatus) error) error {
+				fn: func(
+					context.Context,
+					groupmessaging.SyncRequest,
+					func(groupmessaging.SyncBatch) error,
+					func(groupmessaging.SyncGroupStatus) error,
+					func(groupmessaging.SyncStarted) error,
+					func(groupmessaging.SyncSenderKeys) error,
+				) error {
 					return tc.gmsErr
 				},
 			}

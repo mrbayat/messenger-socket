@@ -33,13 +33,15 @@ type Command struct {
 }
 
 // Result is the use-case outcome.
-//   - Mismatch non-nil → emit group:fence:mismatch (check before NotFound)
+//   - Mismatch non-nil → emit group:fence:mismatch (check before AccessDenied / NotFound)
+//   - AccessDenied → emit ACCESS_DENIED (e.g. SendNewMessages == false or non-member)
 //   - NotFound → emit group:notfound
 //   - else Ack → emit group:send:message:ack
 type Result struct {
-	Ack      groupmessaging.SendResponse
-	NotFound bool
-	Mismatch *groupmessaging.RosterFence
+	Ack          groupmessaging.SendResponse
+	AccessDenied bool
+	NotFound     bool
+	Mismatch     *groupmessaging.RosterFence
 }
 
 // Service is the canonical implementation.
@@ -72,6 +74,9 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 			fence := mismatch.Fence
 			return Result{Mismatch: &fence}, nil
 		}
+		if errors.Is(err, port.ErrGRPCPermissionDenied) {
+			return Result{AccessDenied: true}, nil
+		}
 		if isSendMiss(err) {
 			return Result{NotFound: true}, nil
 		}
@@ -82,6 +87,5 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 
 func isSendMiss(err error) bool {
 	return errors.Is(err, port.ErrGRPCFailedPrecondition) ||
-		errors.Is(err, port.ErrGRPCPermissionDenied) ||
 		errors.Is(err, port.ErrGRPCNotFound)
 }

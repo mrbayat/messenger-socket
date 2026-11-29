@@ -95,5 +95,7 @@ type GroupMessagingClient interface {
 		req groupmessaging.SyncRequest,
 		onBatch func(groupmessaging.SyncBatch) error,
 		onStatus func(groupmessaging.SyncGroupStatus) error,
+		onStarted func(groupmessaging.SyncStarted) error,
+		onSenderKeys func(groupmessaging.SyncSenderKeys) error,
 	) error
 }

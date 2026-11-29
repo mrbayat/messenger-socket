@@ -249,6 +249,20 @@ type socketSyncEmitter struct {
 	isConnected func() bool
 }
 
+func (e *socketSyncEmitter) EmitStarted(_ context.Context, data groupmessaging.SyncStartedData) (bool, error) {
+	if e.connCtx.Err() != nil || !e.isConnected() {
+		return false, nil
+	}
+	return e.handler.emitLocal(e.connCtx, e.socketID, response.Success(event.GroupSyncStarted, data))
+}
+
+func (e *socketSyncEmitter) EmitSenderKeys(_ context.Context, data groupmessaging.SyncSenderKeysData) (bool, error) {
+	if e.connCtx.Err() != nil || !e.isConnected() {
+		return false, nil
+	}
+	return e.handler.emitLocal(e.connCtx, e.socketID, response.Success(event.GroupSyncSenderKeys, data))
+}
+
 func (e *socketSyncEmitter) EmitBatch(_ context.Context, data groupmessaging.SyncBatchData) (bool, error) {
 	if e.connCtx.Err() != nil || !e.isConnected() {
 		return false, nil

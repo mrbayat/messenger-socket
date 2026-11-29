@@ -63,6 +63,8 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 		switch {
 		case errors.Is(err, port.ErrGRPCPermissionDenied):
 			return Result{AccessDenied: true}, nil
+		case errors.Is(err, groupmessaging.ErrGroupNotFound):
+			return Result{NotFound: true}, nil
 		case errors.Is(err, port.ErrGRPCNotFound):
 			return Result{MessageMiss: true}, nil
 		case errors.Is(err, port.ErrGRPCFailedPrecondition):

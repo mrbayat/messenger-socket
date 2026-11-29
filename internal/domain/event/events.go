@@ -1109,9 +1109,19 @@ const (
 	GroupMessageInfoAck = "group:message:info:ack"
 
 	// GroupSync is the client → server batched group history sync
-	// request ({requestId, groups: [{groupId, lastMessageId}]}) backed
-	// by GMS SyncGroups server streaming.
+	// request ({requestId, groups: [{groupId, lastMessageId,
+	// historyVersion, epoch}]}) backed by GMS SyncGroups server streaming.
 	GroupSync = "group:sync"
+
+	// GroupSyncStarted is the server → originating-socket prelude frame
+	// for one group before batches / sender-keys. Data:
+	// {"requestId","groupId","historyVersion","resyncRequired","startCursor"}.
+	GroupSyncStarted = "group:sync:started"
+
+	// GroupSyncSenderKeys is the server → originating-socket frame
+	// carrying SKDM hits for one group during sync. Data:
+	// {"requestId","groupId","keys"}. keys is never null.
+	GroupSyncSenderKeys = "group:sync:sender-keys"
 
 	// GroupSyncBatch is the server → originating-socket streamed frame
 	// carrying one batch of raw timeline records for a single group.
@@ -1122,7 +1132,7 @@ const (
 	// GroupSyncDone is the server → originating-socket terminal frame
 	// emitted once the SyncGroups stream finishes cleanly. Data:
 	// {"requestId","groups":[{groupId,status,hasMore,nextCursor,
-	// resyncRequired}]}. groups is never null.
+	// resyncRequired,historyVersion}]}. groups is never null.
 	GroupSyncDone = "group:sync:done"
 
 	// GroupSyncError is the server → originating-socket error frame

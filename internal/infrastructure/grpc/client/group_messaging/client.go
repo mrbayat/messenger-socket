@@ -24,6 +24,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -558,6 +559,8 @@ func (c *Client) SyncGroups(
 	req groupmessaging.SyncRequest,
 	onBatch func(groupmessaging.SyncBatch) error,
 	onStatus func(groupmessaging.SyncGroupStatus) error,
+	onStarted func(groupmessaging.SyncStarted) error,
+	onSenderKeys func(groupmessaging.SyncSenderKeys) error,
 ) error {
 	if req.UserID == "" {
 		return errors.New("SyncGroups: UserID is required")
@@ -572,8 +575,10 @@ func (c *Client) SyncGroups(
 	groups := make([]*pb.GroupSyncCursor, 0, len(req.Groups))
 	for _, g := range req.Groups {
 		groups = append(groups, &pb.GroupSyncCursor{
-			GroupId:       g.GroupID,
-			LastMessageId: g.LastMessageID,
+			GroupId:        g.GroupID,
+			LastMessageId:  g.LastMessageID,
+			HistoryVersion: g.HistoryVersion,
+			Epoch:          g.Epoch,
 		})
 	}
 
@@ -634,6 +639,43 @@ func (c *Client) SyncGroups(
 				HasMore:        payload.GroupStatus.GetHasMore(),
 				NextCursor:     payload.GroupStatus.GetNextCursor(),
 				ResyncRequired: payload.GroupStatus.GetResyncRequired(),
+				HistoryVersion: payload.GroupStatus.GetHistoryVersion(),
+			}); err != nil {
+				return err
+			}
+		case *pb.SyncGroupsResponse_Started:
+			if payload.Started == nil || onStarted == nil {
+				continue
+			}
+			if err := onStarted(groupmessaging.SyncStarted{
+				GroupID:        payload.Started.GetGroupId(),
+				HistoryVersion: payload.Started.GetHistoryVersion(),
+				ResyncRequired: payload.Started.GetResyncRequired(),
+				StartCursor:    payload.Started.GetStartCursor(),
+			}); err != nil {
+				return err
+			}
+		case *pb.SyncGroupsResponse_SenderKeys:
+			if payload.SenderKeys == nil || onSenderKeys == nil {
+				continue
+			}
+			src := payload.SenderKeys.GetKeys()
+			keys := make([]groupmessaging.SenderKeyRecord, 0, len(src))
+			for _, k := range src {
+				if k == nil {
+					continue
+				}
+				keys = append(keys, groupmessaging.SenderKeyRecord{
+					GroupID:        k.GetGroupId(),
+					SenderDeviceID: k.GetSenderDeviceId(),
+					Epoch:          k.GetEpoch(),
+					SenderUserID:   k.GetSenderUserId(),
+					SKDM:           copyBytes(k.GetSkdm()),
+				})
+			}
+			if err := onSenderKeys(groupmessaging.SyncSenderKeys{
+				GroupID: payload.SenderKeys.GetGroupId(),
+				Keys:    keys,
 			}); err != nil {
 				return err
 			}
@@ -654,12 +696,29 @@ func mapStreamError(ctx context.Context, err error) error {
 }
 
 // mapRPCError decodes a RosterFence FailedPrecondition detail into
-// FenceMismatchError; otherwise delegates to MapError.
+// FenceMismatchError and distinguishes group-not-found from
+// message-not-found on codes.NotFound; otherwise delegates to MapError.
 func mapRPCError(err error) error {
 	if fence, ok := extractFenceMismatch(err); ok {
 		return &groupmessaging.FenceMismatchError{Fence: fence}
 	}
+	if isGroupNotFoundStatus(err) {
+		return fmt.Errorf("%w: %w", groupmessaging.ErrGroupNotFound, grpcinfra.MapError(err))
+	}
 	return grpcinfra.MapError(err)
+}
+
+func isGroupNotFoundStatus(err error) bool {
+	st, ok := status.FromError(err)
+	if !ok || st.Code() != codes.NotFound {
+		return false
+	}
+	msg := strings.ToUpper(st.Message())
+	return strings.Contains(msg, "GROUP_NOT_FOUND") ||
+		strings.Contains(msg, "GROUP NOT FOUND") ||
+		strings.Contains(msg, "NOT_GROUP_MEMBER") ||
+		strings.Contains(msg, "NOT A GROUP MEMBER") ||
+		strings.Contains(msg, "NOT_ACTIVE_MEMBER")
 }
 
 func extractFenceMismatch(err error) (groupmessaging.RosterFence, bool) {

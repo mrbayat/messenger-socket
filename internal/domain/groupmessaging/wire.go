@@ -967,8 +967,10 @@ const (
 
 // SyncGroupCursorPayload is one group entry on the inbound group:sync payload.
 type SyncGroupCursorPayload struct {
-	GroupID       string `json:"groupId"`
-	LastMessageID string `json:"lastMessageId"`
+	GroupID        string `json:"groupId"`
+	LastMessageID  string `json:"lastMessageId"`
+	HistoryVersion int64  `json:"historyVersion"`
+	Epoch          int32  `json:"epoch"`
 }
 
 // SyncPayload is the inbound JSON for group:sync.
@@ -1006,13 +1008,21 @@ func (p *SyncPayload) Validate(maxGroups int) error {
 				return err
 			}
 		}
+		if g.HistoryVersion < 0 {
+			return fmt.Errorf("groups[%d].historyVersion: must be >= 0", i)
+		}
+		if g.Epoch < 0 {
+			return fmt.Errorf("groups[%d].epoch: must be >= 0", i)
+		}
 		if _, dup := seen[gid]; dup {
 			continue
 		}
 		seen[gid] = struct{}{}
 		unique = append(unique, SyncGroupCursorPayload{
-			GroupID:       gid,
-			LastMessageID: lastID,
+			GroupID:        gid,
+			LastMessageID:  lastID,
+			HistoryVersion: g.HistoryVersion,
+			Epoch:          g.Epoch,
 		})
 	}
 	if n := len(unique); n > maxGroups {
@@ -1027,8 +1037,10 @@ func (p *SyncPayload) ToSyncCursors() []SyncGroupCursor {
 	out := make([]SyncGroupCursor, 0, len(p.Groups))
 	for _, g := range p.Groups {
 		out = append(out, SyncGroupCursor{
-			GroupID:       g.GroupID,
-			LastMessageID: g.LastMessageID,
+			GroupID:        g.GroupID,
+			LastMessageID:  g.LastMessageID,
+			HistoryVersion: g.HistoryVersion,
+			Epoch:          g.Epoch,
 		})
 	}
 	return out
@@ -1080,6 +1092,45 @@ func ToSyncBatchData(requestID string, batch SyncBatch) SyncBatchData {
 	}
 }
 
+// SyncStartedData is the outbound data payload for group:sync:started.
+type SyncStartedData struct {
+	RequestID      string `json:"requestId"`
+	GroupID        string `json:"groupId"`
+	HistoryVersion int64  `json:"historyVersion"`
+	ResyncRequired bool   `json:"resyncRequired"`
+	StartCursor    string `json:"startCursor"`
+}
+
+// ToSyncStartedData maps a domain SyncStarted onto the socket wire shape.
+func ToSyncStartedData(requestID string, started SyncStarted) SyncStartedData {
+	return SyncStartedData{
+		RequestID:      requestID,
+		GroupID:        started.GroupID,
+		HistoryVersion: started.HistoryVersion,
+		ResyncRequired: started.ResyncRequired,
+		StartCursor:    started.StartCursor,
+	}
+}
+
+// SyncSenderKeysData is the outbound data payload for group:sync:sender-keys.
+// Keys is never null.
+type SyncSenderKeysData struct {
+	RequestID string            `json:"requestId"`
+	GroupID   string            `json:"groupId"`
+	Keys      []GetKeysAckItem  `json:"keys"`
+}
+
+// ToSyncSenderKeysData maps streamed sender keys onto the socket wire shape.
+// Nil keys become [].
+func ToSyncSenderKeysData(requestID string, keys SyncSenderKeys) SyncSenderKeysData {
+	ack := ToGetKeysAckData(keys.Keys)
+	return SyncSenderKeysData{
+		RequestID: requestID,
+		GroupID:   keys.GroupID,
+		Keys:      ack.Keys,
+	}
+}
+
 // SyncDoneGroupItem is one group's terminal status on group:sync:done.
 type SyncDoneGroupItem struct {
 	GroupID        string `json:"groupId"`
@@ -1087,6 +1138,7 @@ type SyncDoneGroupItem struct {
 	HasMore        bool   `json:"hasMore"`
 	NextCursor     string `json:"nextCursor"`
 	ResyncRequired bool   `json:"resyncRequired"`
+	HistoryVersion int64  `json:"historyVersion"`
 }
 
 // SyncDoneData is the outbound data payload for group:sync:done.
@@ -1107,6 +1159,7 @@ func ToSyncDoneData(requestID string, statuses []SyncGroupStatus) SyncDoneData {
 			HasMore:        st.HasMore,
 			NextCursor:     st.NextCursor,
 			ResyncRequired: st.ResyncRequired,
+			HistoryVersion: st.HistoryVersion,
 		})
 	}
 	return SyncDoneData{

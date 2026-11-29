@@ -23,9 +23,12 @@ type Command struct {
 }
 
 // Emitter delivers sync frames to the originating socket.
-// EmitBatch returns found == false when the target socket is gone so
-// the use case can abort the upstream gRPC stream immediately.
+// EmitBatch / EmitStarted / EmitSenderKeys return found == false when
+// the target socket is gone so the use case can abort the upstream
+// gRPC stream immediately.
 type Emitter interface {
+	EmitStarted(ctx context.Context, data groupmessaging.SyncStartedData) (found bool, err error)
+	EmitSenderKeys(ctx context.Context, data groupmessaging.SyncSenderKeysData) (found bool, err error)
 	EmitBatch(ctx context.Context, data groupmessaging.SyncBatchData) (found bool, err error)
 	EmitDone(ctx context.Context, data groupmessaging.SyncDoneData) error
 	EmitError(ctx context.Context, data groupmessaging.SyncErrorData) error
@@ -76,6 +79,32 @@ func (s *Service) Execute(ctx context.Context, cmd Command, emit Emitter) error 
 		},
 		func(st groupmessaging.SyncGroupStatus) error {
 			statuses = append(statuses, st)
+			return nil
+		},
+		func(started groupmessaging.SyncStarted) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			found, emitErr := emit.EmitStarted(ctx, groupmessaging.ToSyncStartedData(cmd.RequestID, started))
+			if emitErr != nil {
+				return emitErr
+			}
+			if !found {
+				return context.Canceled
+			}
+			return nil
+		},
+		func(keys groupmessaging.SyncSenderKeys) error {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			found, emitErr := emit.EmitSenderKeys(ctx, groupmessaging.ToSyncSenderKeysData(cmd.RequestID, keys))
+			if emitErr != nil {
+				return emitErr
+			}
+			if !found {
+				return context.Canceled
+			}
 			return nil
 		},
 	)

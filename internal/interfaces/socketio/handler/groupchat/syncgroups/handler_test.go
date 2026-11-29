@@ -415,4 +415,119 @@ func TestHandle_ValidationFailures(t *testing.T) {
 		assert.Equal(t, groupmessaging.SyncErrBadRequest, errResp.Data.Code)
 		assert.Equal(t, 0, errs.badRequest)
 	})
+
+	t.Run("valid requestId with negative epoch or historyVersion emits group:sync:error BAD_REQUEST without calling uc", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			group map[string]any
+		}{
+			{"negative epoch", map[string]any{"groupId": testGrpID1, "epoch": -1, "historyVersion": 0}},
+			{"negative historyVersion", map[string]any{"groupId": testGrpID1, "epoch": 0, "historyVersion": -1}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				var ucCalled atomic.Bool
+				uc := &stubUC{
+					fn: func(context.Context, syncgroupsuc.Command, syncgroupsuc.Emitter) error {
+						ucCalled.Store(true)
+						return nil
+					},
+				}
+				dispatch := &stubDispatch{found: true}
+				errs := &stubErrors{}
+				h := NewHandler(
+					&stubSessions{ok: true, data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"}},
+					uc,
+					dispatch,
+					errs,
+					MaxSyncGroups(5),
+					SyncStreamTimeout(5*time.Second),
+					MaxConcurrentSyncsPerSocket(5),
+				)
+				state := newSocketSyncState(5)
+
+				require.NoError(t, h.handle(context.Background(), "s1", func() bool { return true }, state, []any{map[string]any{
+					"requestId": testReqID1,
+					"groups":    []map[string]any{tc.group},
+				}}))
+
+				assert.False(t, ucCalled.Load())
+				assert.Equal(t, 0, state.activeCount())
+				assert.Equal(t, 0, errs.badRequest)
+				emits := dispatch.snapshot()
+				require.Len(t, emits, 1)
+				errResp, ok := emits[0].(domainresponse.ResponsePayload[groupmessaging.SyncErrorData])
+				require.True(t, ok)
+				assert.Equal(t, event.GroupSyncError, errResp.Event)
+				assert.Equal(t, testReqID1, errResp.Data.RequestID)
+				assert.Equal(t, groupmessaging.SyncErrBadRequest, errResp.Data.Code)
+			})
+		}
+	})
+}
+
+func TestSocketSyncEmitter_StartedAndSenderKeys_AndDisconnectSuppression(t *testing.T) {
+	dispatch := &stubDispatch{found: true}
+	h := NewHandler(
+		&stubSessions{ok: true, data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"}},
+		&stubUC{},
+		dispatch,
+		&stubErrors{},
+		MaxSyncGroups(5),
+		SyncStreamTimeout(5*time.Second),
+		MaxConcurrentSyncsPerSocket(5),
+	)
+	state := newSocketSyncState(5)
+	var connected atomic.Bool
+	connected.Store(true)
+
+	em := &socketSyncEmitter{
+		handler:     h,
+		socketID:    "s1",
+		connCtx:     state.connCtx,
+		isConnected: connected.Load,
+	}
+
+	found, err := em.EmitStarted(context.Background(), groupmessaging.SyncStartedData{
+		RequestID:      testReqID1,
+		GroupID:        testGrpID1,
+		HistoryVersion: 3,
+		ResyncRequired: false,
+		StartCursor:    "cur-0",
+	})
+	require.NoError(t, err)
+	assert.True(t, found)
+
+	found, err = em.EmitSenderKeys(context.Background(), groupmessaging.SyncSenderKeysData{
+		RequestID: testReqID1,
+		GroupID:   testGrpID1,
+		Keys:      []groupmessaging.GetKeysAckItem{},
+	})
+	require.NoError(t, err)
+	assert.True(t, found)
+
+	emits := dispatch.snapshot()
+	require.Len(t, emits, 2)
+	startedResp, ok := emits[0].(domainresponse.ResponsePayload[groupmessaging.SyncStartedData])
+	require.True(t, ok)
+	assert.Equal(t, event.GroupSyncStarted, startedResp.Event)
+	assert.Equal(t, int64(3), startedResp.Data.HistoryVersion)
+
+	keysResp, ok := emits[1].(domainresponse.ResponsePayload[groupmessaging.SyncSenderKeysData])
+	require.True(t, ok)
+	assert.Equal(t, event.GroupSyncSenderKeys, keysResp.Event)
+	assert.Equal(t, testGrpID1, keysResp.Data.GroupID)
+
+	// After state.close() / disconnect, both emitters must suppress dispatch and return (false, nil).
+	connected.Store(false)
+	state.close()
+
+	found, err = em.EmitStarted(context.Background(), groupmessaging.SyncStartedData{RequestID: testReqID1, GroupID: testGrpID1})
+	require.NoError(t, err)
+	assert.False(t, found)
+
+	found, err = em.EmitSenderKeys(context.Background(), groupmessaging.SyncSenderKeysData{RequestID: testReqID1, GroupID: testGrpID1})
+	require.NoError(t, err)
+	assert.False(t, found)
+
+	assert.Len(t, dispatch.snapshot(), 2)
 }

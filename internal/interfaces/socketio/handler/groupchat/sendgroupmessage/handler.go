@@ -135,6 +135,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		}
 		return nil
 	}
+	if result.AccessDenied {
+		slog.Warn("group-send: access denied",
+			"user_id", session.UserID,
+			"group_id", groupID)
+		_ = h.errors.EmitAccessDenied(ctx, socketID)
+		return nil
+	}
 	if result.NotFound {
 		ack := response.Success(event.GroupNotFound, groupmessaging.GroupRef{GroupID: groupID})
 		if emitErr := h.dispatch.EmitLocal(ctx, socketID, ack); emitErr != nil {

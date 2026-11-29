@@ -276,8 +276,10 @@ type GetGroupDevicesResult struct {
 // SyncGroupCursor identifies one group and its exclusive lower-bound
 // cursor (empty = start from the user's allowed floor) for SyncGroups.
 type SyncGroupCursor struct {
-	GroupID       string
-	LastMessageID string
+	GroupID        string
+	LastMessageID  string
+	HistoryVersion int64
+	Epoch          int32
 }
 
 // SyncRequest is the domain input for SyncGroups. UserID and DeviceID
@@ -310,6 +312,21 @@ type SyncBatch struct {
 	NextCursor string
 }
 
+// SyncStarted is the per-group stream prelude from GMS before batches.
+type SyncStarted struct {
+	GroupID        string
+	HistoryVersion int64
+	ResyncRequired bool
+	StartCursor    string
+}
+
+// SyncSenderKeys is a streamed SKDM distribution for one group during
+// SyncGroups (same shape as GetSenderKeys hits, scoped to one group).
+type SyncSenderKeys struct {
+	GroupID string
+	Keys    []SenderKeyRecord
+}
+
 // SyncGroupStatus is the per-group terminal outcome streamed by GMS
 // and aggregated into group:sync:done. All fields are forwarded verbatim
 // from GMS.
@@ -319,4 +336,5 @@ type SyncGroupStatus struct {
 	HasMore        bool
 	NextCursor     string
 	ResyncRequired bool
+	HistoryVersion int64
 }

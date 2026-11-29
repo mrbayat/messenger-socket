@@ -257,6 +257,8 @@ message GroupMessageRecord {
 message GroupSyncCursor {
   string group_id        = 1;
   string last_message_id = 2;
+  int64  history_version = 3;
+  int32  epoch           = 4;
 }
 
 message SyncGroupsRequest {
@@ -267,9 +269,23 @@ message SyncGroupsRequest {
 
 message SyncGroupsResponse {
   oneof payload {
-    GroupSyncBatch  batch        = 1;
-    GroupSyncStatus group_status = 2;
+    GroupSyncBatch   batch        = 1;
+    GroupSyncStatus  group_status = 2;
+    GroupSyncStarted started      = 3;
+    GroupSenderKeys  sender_keys  = 4;
   }
+}
+
+message GroupSenderKeys {
+  string group_id = 1;
+  repeated SenderKeyRecord keys = 2;
+}
+
+message GroupSyncStarted {
+  string group_id        = 1;
+  int64  history_version = 2;
+  bool   resync_required = 3;
+  string start_cursor    = 4;
 }
 
 message GroupSyncBatch {
@@ -284,4 +300,5 @@ message GroupSyncStatus {
   bool   has_more        = 3;
   string next_cursor     = 4;
   bool   resync_required = 5;
+  int64  history_version = 6;
 }

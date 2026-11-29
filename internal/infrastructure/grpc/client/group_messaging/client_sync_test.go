@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strconv"
 	"testing"
 	"time"
 
@@ -74,6 +75,15 @@ func TestSyncGroups_StreamsInOrderWithoutBufferingAndIgnoresUnaryTimeout(t *test
 	stream := &fakeSyncStream{
 		delay: 15 * time.Millisecond,
 		responses: []*pb.SyncGroupsResponse{
+			{Payload: &pb.SyncGroupsResponse_Started{Started: &pb.GroupSyncStarted{
+				GroupId: "g1", HistoryVersion: 9, ResyncRequired: false, StartCursor: "floor-1",
+			}}},
+			{Payload: &pb.SyncGroupsResponse_SenderKeys{SenderKeys: &pb.GroupSenderKeys{
+				GroupId: "g1",
+				Keys: []*pb.SenderKeyRecord{
+					{GroupId: "g1", SenderDeviceId: "d2", Epoch: 3, SenderUserId: "u2", Skdm: []byte("sk")},
+				},
+			}}},
 			{Payload: &pb.SyncGroupsResponse_Batch{Batch: &pb.GroupSyncBatch{
 				GroupId:    "g1",
 				NextCursor: "cur-1",
@@ -94,6 +104,7 @@ func TestSyncGroups_StreamsInOrderWithoutBufferingAndIgnoresUnaryTimeout(t *test
 				HasMore:        true,
 				NextCursor:     "cur-2",
 				ResyncRequired: false,
+				HistoryVersion: 9,
 			}}},
 		},
 	}
@@ -108,6 +119,8 @@ func TestSyncGroups_StreamsInOrderWithoutBufferingAndIgnoresUnaryTimeout(t *test
 				assert.Equal(t, "u1", in.GetUserId())
 				assert.Equal(t, "d1", in.GetDeviceId())
 				require.Len(t, in.GetGroups(), 1)
+				assert.Equal(t, int64(9), in.GetGroups()[0].GetHistoryVersion())
+				assert.Equal(t, int32(3), in.GetGroups()[0].GetEpoch())
 				return stream, nil
 			},
 		},
@@ -123,21 +136,35 @@ func TestSyncGroups_StreamsInOrderWithoutBufferingAndIgnoresUnaryTimeout(t *test
 		groupmessaging.SyncRequest{
 			UserID:   "u1",
 			DeviceID: "d1",
-			Groups:   []groupmessaging.SyncGroupCursor{{GroupID: "g1", LastMessageID: ""}},
+			Groups:   []groupmessaging.SyncGroupCursor{{GroupID: "g1", LastMessageID: "", HistoryVersion: 9, Epoch: 3}},
 		},
 		func(b groupmessaging.SyncBatch) error {
 			events = append(events, "batch:"+b.NextCursor)
 			return nil
 		},
 		func(st groupmessaging.SyncGroupStatus) error {
-			events = append(events, "status:"+st.GroupID+":"+st.Status)
+			events = append(events, "status:"+st.GroupID+":"+st.Status+":"+strconv.FormatInt(st.HistoryVersion, 10))
+			return nil
+		},
+		func(s groupmessaging.SyncStarted) error {
+			events = append(events, "started:"+s.GroupID+":"+s.StartCursor)
+			return nil
+		},
+		func(k groupmessaging.SyncSenderKeys) error {
+			events = append(events, "keys:"+k.GroupID+":"+strconv.Itoa(len(k.Keys)))
 			return nil
 		},
 	)
 	require.NoError(t, err)
 	assert.True(t, hasDeadline)
 	assert.Equal(t, wantDeadline, capturedDeadline)
-	assert.Equal(t, []string{"batch:cur-1", "batch:cur-2", "status:g1:OK"}, events)
+	assert.Equal(t, []string{
+		"started:g1:floor-1",
+		"keys:g1:1",
+		"batch:cur-1",
+		"batch:cur-2",
+		"status:g1:OK:9",
+	}, events)
 }
 
 func TestSyncGroups_ClientCancelReturnsContextCanceled(t *testing.T) {
@@ -158,7 +185,7 @@ func TestSyncGroups_ClientCancelReturnsContextCanceled(t *testing.T) {
 	err := c.SyncGroups(ctx, groupmessaging.SyncRequest{
 		UserID: "u1", DeviceID: "d1",
 		Groups: []groupmessaging.SyncGroupCursor{{GroupID: "g1"}},
-	}, nil, nil)
+	}, nil, nil, nil, nil)
 	assert.ErrorIs(t, err, context.Canceled)
 }
 
@@ -177,7 +204,7 @@ func TestSyncGroups_ServerSideCanceledWhenClientActive_MapsToInternalError(t *te
 	err := c.SyncGroups(context.Background(), groupmessaging.SyncRequest{
 		UserID: "u1", DeviceID: "d1",
 		Groups: []groupmessaging.SyncGroupCursor{{GroupID: "g1"}},
-	}, nil, nil)
+	}, nil, nil, nil, nil)
 	require.Error(t, err)
 	assert.False(t, errors.Is(err, context.Canceled), "server-side cancel must not be treated as client disconnect")
 	assert.ErrorIs(t, err, port.ErrGRPCInternal)
@@ -206,7 +233,7 @@ func TestSyncGroups_StatusErrorMapping(t *testing.T) {
 			err := c.SyncGroups(context.Background(), groupmessaging.SyncRequest{
 				UserID: "u1", DeviceID: "d1",
 				Groups: []groupmessaging.SyncGroupCursor{{GroupID: "g1"}},
-			}, nil, nil)
+			}, nil, nil, nil, nil)
 			assert.ErrorIs(t, err, tc.wantPort)
 		})
 	}
@@ -237,6 +264,8 @@ func TestSyncGroups_OnBatchErrorStopsRecvImmediately(t *testing.T) {
 		},
 		func(groupmessaging.SyncBatch) error { return stopErr },
 		nil,
+		nil,
+		nil,
 	)
 	assert.ErrorIs(t, err, stopErr)
 	assert.Equal(t, 1, stream.recvCalls, "must stop reading after first onBatch error")
@@ -244,7 +273,7 @@ func TestSyncGroups_OnBatchErrorStopsRecvImmediately(t *testing.T) {
 
 func TestSyncGroups_ValidatesRequiredFields(t *testing.T) {
 	c := &Client{}
-	require.Error(t, c.SyncGroups(context.Background(), groupmessaging.SyncRequest{DeviceID: "d1", Groups: []groupmessaging.SyncGroupCursor{{GroupID: "g1"}}}, nil, nil))
-	require.Error(t, c.SyncGroups(context.Background(), groupmessaging.SyncRequest{UserID: "u1", Groups: []groupmessaging.SyncGroupCursor{{GroupID: "g1"}}}, nil, nil))
-	require.Error(t, c.SyncGroups(context.Background(), groupmessaging.SyncRequest{UserID: "u1", DeviceID: "d1"}, nil, nil))
+	require.Error(t, c.SyncGroups(context.Background(), groupmessaging.SyncRequest{DeviceID: "d1", Groups: []groupmessaging.SyncGroupCursor{{GroupID: "g1"}}}, nil, nil, nil, nil))
+	require.Error(t, c.SyncGroups(context.Background(), groupmessaging.SyncRequest{UserID: "u1", Groups: []groupmessaging.SyncGroupCursor{{GroupID: "g1"}}}, nil, nil, nil, nil))
+	require.Error(t, c.SyncGroups(context.Background(), groupmessaging.SyncRequest{UserID: "u1", DeviceID: "d1"}, nil, nil, nil, nil))
 }
