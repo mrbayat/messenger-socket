@@ -138,7 +138,6 @@ type GRPCConfig struct {
 	UserDeviceCache  GRPCServiceConfig    `yaml:"user_device_cache"`
 	DeviceEventStore GRPCServiceConfig    `yaml:"device_event_store"`
 	MessageState     GRPCServiceConfig    `yaml:"message_state"`
-	Group            GRPCServiceConfig    `yaml:"group"`
 	GroupMessaging   GRPCServiceConfig    `yaml:"group_messaging"`
 }
 

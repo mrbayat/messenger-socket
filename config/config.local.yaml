@@ -156,14 +156,6 @@ grpc:
     keepalive_timeout: 10s
     keepalive_permit_without_stream: false
     insecure: true
-  group:
-    host: localhost
-    port: 50051
-    timeout: 5s
-    keepalive_time: 30s
-    keepalive_timeout: 10s
-    keepalive_permit_without_stream: false
-    insecure: true
   group_messaging:
     host: localhost
     port: 9095

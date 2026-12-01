@@ -30,13 +30,13 @@ type Client struct {
 // manager so service constructors can be added freely without each one
 // needing a dedicated *grpc.ClientConn provider.
 func New(m *manager.ConnectionManager, cfg config.GRPCConfig) (*Client, error) {
-	conn, err := m.Get(manager.Group)
+	conn, err := m.Get(manager.GroupMessaging)
 	if err != nil {
 		return nil, fmt.Errorf("group client: %w", err)
 	}
 	return &Client{
 		stub:    pb.NewGroupInternalServiceClient(conn),
-		timeout: cfg.Group,
+		timeout: cfg.GroupMessaging,
 	}, nil
 }
 

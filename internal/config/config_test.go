@@ -329,7 +329,6 @@ func fillTestSecrets(cfg *Config) {
 			UserDeviceCacheAPIKey:  "k",
 			DeviceEventStoreAPIKey: "k",
 			MessageStateAPIKey:     "k",
-			GroupAPIKey:            "k",
 			GroupMessagingAPIKey:   "k",
 		},
 		NATS: NATSSecrets{URL: "nats://localhost:4222", User: "app", Password: "pass"},

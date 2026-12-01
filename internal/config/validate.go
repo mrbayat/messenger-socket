@@ -175,7 +175,6 @@ func (c *Config) Validate(service, env string) error {
 		{"grpc.user_device_cache", c.GRPC.UserDeviceCache},
 		{"grpc.device_event_store", c.GRPC.DeviceEventStore},
 		{"grpc.message_state", c.GRPC.MessageState},
-		{"grpc.group", c.GRPC.Group},
 		{"grpc.group_messaging", c.GRPC.GroupMessaging},
 	} {
 		if strings.TrimSpace(svc.cfg.Host) == "" {
