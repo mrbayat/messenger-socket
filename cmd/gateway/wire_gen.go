@@ -107,6 +107,7 @@ import (
 	"socket-gateway-service/internal/infrastructure/cache/redis"
 	"socket-gateway-service/internal/infrastructure/config"
 	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
+	devicesyncclient "socket-gateway-service/internal/infrastructure/grpc/client/device_sync"
 	groupclient "socket-gateway-service/internal/infrastructure/grpc/client/group"
 	groupmessagingclient "socket-gateway-service/internal/infrastructure/grpc/client/group_messaging"
 	"socket-gateway-service/internal/infrastructure/grpc/client/media"
@@ -387,6 +388,18 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		cleanup()
 		return nil, nil, err
 	}
+	deviceSyncClient, err := devicesyncclient.New(connectionManager, grpcConfig)
+	if err != nil {
+		cleanup8()
+		cleanupRouting()
+		cleanup6()
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
 	groupinfoService := groupinfo.NewService(client, groupClient)
 	userpresenceHandler := userpresence2.NewHandler(routingDispatcher, presencesubscriberService, groupinfoService, userPresenceSubject)
 	groupstatechangedService := groupstatechanged.NewService(routingDispatcher)
@@ -640,6 +653,7 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 		Media:                 mediaClient,
 		Group:                 groupClient,
 		GroupMessaging:        groupMessagingClient,
+		DeviceSync:            deviceSyncClient,
 		EventDispatcher:       eventdispatcherService,
 		AsyncRunner:           runner,
 		KafkaConsumerRunner:   consumerRunner,

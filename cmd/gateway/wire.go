@@ -117,6 +117,7 @@ import (
 	cacheredis "socket-gateway-service/internal/infrastructure/cache/redis"
 	"socket-gateway-service/internal/infrastructure/config"
 	deviceeventstoreclient "socket-gateway-service/internal/infrastructure/grpc/client/device_event_store"
+	devicesyncclient "socket-gateway-service/internal/infrastructure/grpc/client/device_sync"
 	groupclient "socket-gateway-service/internal/infrastructure/grpc/client/group"
 	groupmessagingclient "socket-gateway-service/internal/infrastructure/grpc/client/group_messaging"
 	mediaclient "socket-gateway-service/internal/infrastructure/grpc/client/media"
@@ -755,6 +756,11 @@ var grpcSet = wire.NewSet(
 	// handlers will inject the port.
 	groupmessagingclient.New,
 	wire.Bind(new(port.GroupMessagingClient), new(*groupmessagingclient.Client)),
+
+	// DeviceSyncClient — gateway → device-sync-service (s2s).
+	// Constructed this phase; ZERO method consumers.
+	devicesyncclient.New,
+	wire.Bind(new(port.DeviceSyncClient), new(*devicesyncclient.Client)),
 )
 
 // asyncSet wires the bounded worker pool that backs the AsyncRunner

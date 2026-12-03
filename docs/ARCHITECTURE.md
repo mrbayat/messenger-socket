@@ -318,7 +318,7 @@ This service exposes **no** inbound gRPC or GraphQL server. It is a gRPC **clien
 
 ### 5.1 Synchronous — gRPC clients
 
-Connection management: `internal/infrastructure/grpc/manager/`. Eight peers are configured under `grpc.<peer>` (host, port, timeout, keepalive, `insecure`); the API key comes from Vault (`self/grpc`). Details:
+Connection management: `internal/infrastructure/grpc/manager/`. Nine peers are configured under `grpc.<peer>` (host, port, timeout, keepalive, `insecure`); the API key comes from Vault (`self/grpc`). Details:
 - **Interceptor chain:** unary chain is circuit breaker (outermost, one per peer) → retry → `x-api-key` metadata (omitted when the key is empty), plus OTel instrumentation; server-streaming RPCs (`SyncGroups`) attach `x-api-key` via `grpc.WithChainStreamInterceptor(interceptor.StreamAPIKey(...))`.
 - **Retry:** idempotent methods are retried on any configured retryable code; non-idempotent methods (`grpc/method/idempotency.go`) are retried only on `UNAVAILABLE`.
 - **Policy:** one global retry and breaker policy (`grpc.resilience`) applies to all peers.
@@ -334,6 +334,7 @@ Connection management: `internal/infrastructure/grpc/manager/`. Eight peers are 
 | `device_event_store` | `AppendBatch`, `LoadBatch` |
 | `message_state` | `GetChatStates` (IDENTIFY), `GetChatState` (receipt acks) |
 | `group_messaging` | `GetGroupMembers`, `ListUserActiveGroups` (`GroupInternalService`); `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` via `group:keys:put`; `DeleteGroupMessage` via `group:delete:message`; `HideGroupMessages` via `group:delete:message:me`; `EditGroupMessage` via `group:edit:message`; `ClearGroupMessages` via `group:clear:chat`; `AckGroupMessageDelivered` via `group:message:delivered`; `AckGroupMessageRead` via `group:message:read`; `GetGroupMessageReceipts` via `group:message:info`; `SyncGroups` (server-streaming) via `group:sync` |
+| `device_sync` | peer constructed, no consumers yet (phase 1): `RequestBootstrap`, `AcceptBootstrap`, `AppendBatch`, `GetConversations`, `CompleteBootstrap`, `GetSessionInfo` (`DeviceSyncService`); no socket event calls it |
 
 ### 5.2 Asynchronous — Kafka producers
 
@@ -485,7 +486,7 @@ There are no defaults in code for YAML keys (a missing key is the zero value and
 | `shared/otel` | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_VERSION` |
 | `shared/nats` | `NATS_URL`, `NATS_USER`, `NATS_PASSWORD` |
 | `self/jwt` | `JWT_MOBILE_ACCESS_SECRET` (required) |
-| `self/grpc` | `<PEER>_GRPC_API_KEY` for `USER_PRESENCE`, `USER_ACCOUNT`, `MEDIA`, `USER_DEVICE_CACHE`, `DEVICE_EVENT_STORE`, `MESSAGE_STATE`, `GROUP` |
+| `self/grpc` | `<PEER>_GRPC_API_KEY` for `USER_PRESENCE`, `USER_ACCOUNT`, `MEDIA`, `USER_DEVICE_CACHE`, `DEVICE_EVENT_STORE`, `MESSAGE_STATE`, `GROUP`, `DEVICE_SYNC` |
 
 **YAML sections:** `server` (`internal_port`, `run_mode`), `identity`, `otel`, `redis` (pool, timeouts, `ttl.*`), `kafka` (client id, consumer group, SASL/TLS), `nats` (subjects, queue group, timeouts), `socketio` (path, ping, buffer size, `websocket_only`, CORS, `adapter_channel_prefix`, `lanes.*`), `grpc.<peer>` + `grpc.resilience.{retry,breaker}`, `async_runner`, `notification_buffer`, `device_replay`, `bootstrap`, `identify`, `auth`, `ratelimit`, `routing`.
 
@@ -540,7 +541,7 @@ flowchart TD
     UC -->|rate-limit buckets| REDIS
 
     UC --> GRPC[gRPC clients<br/>breaker → retry → x-api-key]
-    GRPC --> PEERS[(user_presence, user_account, media,<br/>user_device_cache, device_event_store,<br/>message_state, group, group_messaging)]
+    GRPC --> PEERS[(user_presence, user_account, media,<br/>user_device_cache, device_event_store,<br/>message_state, group, group_messaging,<br/>device_sync)]
 
     KAFKA[(Kafka)] --> CONS
     UC -->|send-notification, message-state,<br/>cache populate| KAFKA

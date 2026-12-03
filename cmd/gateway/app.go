@@ -63,6 +63,7 @@ type app struct {
 	Media          port.MediaClient
 	Group          port.GroupInternalClient
 	GroupMessaging port.GroupMessagingClient
+	DeviceSync     port.DeviceSyncClient
 
 	// Phase 1 device-event substrate. The dispatcher is the SOLE
 	// entry point for the new device:event channel.
