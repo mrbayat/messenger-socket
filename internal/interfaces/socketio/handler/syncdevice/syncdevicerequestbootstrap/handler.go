@@ -3,16 +3,20 @@
 // bootstrap request (Bootstrap Sync — Phase 1).
 //
 // Transport-only responsibilities (SOLID-S): admin-device gate,
-// delegate to the BootstrapService, and emit the result frame. ALL
-// session-state logic (primary-device lookup, create-or-reuse, the
-// atomic SET NX EX) lives in devicebootstrap.Service so Phase 2
-// extends the service, not this handler.
+// delegate to port.DeviceSyncClient, and emit the result frame. ALL
+// session-state logic (primary-device lookup, create-or-reuse) lives in
+// device-sync-service. The scope, bootstrap timeout and notify timestamp
+// advertised to clients come from the gateway's own config, never from
+// the service response.
 //
 // Error policy:
-//   - Client-fault (admin device, device not permitted to bootstrap)
-//     → emit a structured sync:error frame and return nil (handled).
-//   - Server-fault (Redis outage, etc.) → return the error so
-//     WithErrorRecovery emits the cross-cutting INTERNAL_SERVER_ERROR.
+//   - Client-fault (admin device, device not permitted to bootstrap,
+//     primary device offline) → emit a structured sync:error frame and
+//     return nil (handled).
+//   - Anything else (transport failure, validation error) → return the
+//     error so WithErrorRecovery emits the cross-cutting
+//     INTERNAL_SERVER_ERROR. The service's error text never reaches
+//     the client.
 //
 // A raw error is NEVER thrown back to the client.
 //
@@ -30,10 +34,11 @@ import (
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/devicesync"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -41,12 +46,13 @@ import (
 
 // sync:error codes emitted on the client-fault path.
 const (
-	codeAdminNotAllowed     = "ADMIN_NOT_ALLOWED"
-	codeBootstrapNotAllowed = "BOOTSTRAP_NOT_ALLOWED"
+	codeAdminNotAllowed      = "ADMIN_NOT_ALLOWED"
+	codeBootstrapNotAllowed  = "BOOTSTRAP_NOT_ALLOWED"
+	codePrimaryDeviceOffline = "PRIMARY_DEVICE_OFFLINE"
 )
 
 // scopeModeRecentPerChat is the fixed sync-scope mode advertised in the
-// Phase 3 primary-device notification. Frozen for this phase.
+// primary-device notification.
 const scopeModeRecentPerChat = "recent_per_chat"
 
 // Handler implements handler.Registrar for sync:device:request_bootstrap.
@@ -54,14 +60,14 @@ type Handler struct {
 	dispatch         dispatcher.Dispatcher
 	errors           domainsocketio.SocketErrorResponder
 	sessions         socketsession.SocketSessionStore
-	bootstrap        devicebootstrapsvc.BootstrapService
+	deviceSync       port.DeviceSyncClient
 	lastMessageCount ScopeLastMessageCount
 	timeout          BootstrapTimeout
 }
 
 // NewHandler wires the handler.
 func NewHandler(
-	bootstrap devicebootstrapsvc.BootstrapService,
+	deviceSync port.DeviceSyncClient,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
@@ -69,7 +75,7 @@ func NewHandler(
 	timeout BootstrapTimeout,
 ) *Handler {
 	return &Handler{
-		bootstrap:        bootstrap,
+		deviceSync:       deviceSync,
 		dispatch:         dispatch,
 		errors:           errors,
 		sessions:         sessions,
@@ -99,18 +105,20 @@ func (h *Handler) Bind(s *socket.Socket) {
 	})
 }
 
-// handle runs the Phase 1 flow:
+// handle runs the request_bootstrap flow:
 //
 //  1. Session lookup (defensive — auth middleware already gated it).
 //  2. Reject admin devices — this flow is for normal user devices only.
-//  3. Delegate to BootstrapService (primary-device lookup + idempotent
-//     create-or-reuse of the Redis session).
-//  4. Notify the ONLINE primary (mobile) device (Phase 3, best-effort).
+//  3. Delegate to DeviceSyncClient (primary-device lookup + idempotent
+//     create-or-reuse of the session).
+//  4. Notify the user's devices with sync:device:bootstrap:requested
+//     (best-effort).
 //  5. Emit sync:device:bootstrap:started.
 //
 // Returns nil for every HANDLED outcome (success, admin reject, missing
-// session). Non-nil is reserved for genuinely unexpected server-side
-// failures so WithErrorRecovery emits INTERNAL_SERVER_ERROR.
+// session, service-side client-fault). Non-nil is reserved for
+// genuinely unexpected failures so WithErrorRecovery emits
+// INTERNAL_SERVER_ERROR.
 func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 	// (1) Session check.
 	session, ok := h.sessions.Get(socketID)
@@ -129,23 +137,25 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 
 	// (3) Create or idempotently reuse the bootstrap session. Identity
 	// comes from the authenticated session, never a client payload.
-	sess, err := h.bootstrap.StartBootstrap(ctx, session.UserID, session.DeviceID)
+	resp, err := h.deviceSync.RequestBootstrap(ctx, devicesync.RequestBootstrapRequest{
+		UserID:   session.UserID,
+		DeviceID: session.DeviceID,
+		IsMobile: false,
+	})
 	if err != nil {
-		// Permission denied (the bootstrap-allow key is absent) is an
-		// AUTHORIZATION reject, not a server fault → clean sync:error,
-		// handled (mirrors the admin-not-allowed gate above).
-		if errors.Is(err, devicebootstrapsvc.ErrBootstrapNotAllowed) {
-			h.emitError(ctx, socketID, codeBootstrapNotAllowed)
+		if code, handled := clientFaultCode(err); handled {
+			h.emitError(ctx, socketID, code)
 			return nil
 		}
-		// Infrastructure failure — propagate so WithErrorRecovery
-		// emits INTERNAL_SERVER_ERROR. sync:error is reserved for
-		// client-fault outcomes only.
+		// Infrastructure failure or unexpected validation error —
+		// propagate so WithErrorRecovery emits INTERNAL_SERVER_ERROR.
+		// sync:error is reserved for client-fault outcomes only.
 		return fmt.Errorf("sync request_bootstrap: %w", err)
 	}
-	// (4) Phase 3 — notify the user's primary (mobile) device if it is
-	// online. Best-effort: a notify failure must never affect the web
-	// client's started ack below.
+	sess := resp.Session
+
+	// (4) Notify the user's devices. Best-effort: a notify failure must
+	// never affect the web client's started ack below.
 	h.notifyPrimaryDevice(ctx, sess)
 
 	// (5) Acknowledge with the initial bootstrap state.
@@ -154,7 +164,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		Status:           sess.Status,
 		PrimaryDeviceID:  sess.PrimaryDeviceID,
 		PrimaryStatus:    sess.PrimaryStatus,
-		NextBatchIndex:   sess.NextBatchIndex,
+		NextBatchIndex:   int(sess.NextBatchIndex),
 		BootstrapTimeout: int(h.timeout),
 	})
 	if err := h.dispatch.EmitLocal(ctx, socketID, started); err != nil {
@@ -166,24 +176,32 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 	return nil
 }
 
-// notifyPrimaryDevice emits sync:device:bootstrap:requested to the
-// user's PRIMARY (mobile) device when it is online (Phase 3).
-//
-//   - Online gate: emit only when the resolved primary device is
-//     online AND a primaryDeviceId is known. Offline/unknown is NOT an
-//     error — skip silently; a later phase handles offline/push.
-//   - Target: the PRIMARY device's UserDevice room (room.UserDevice for
-//     the same user + primaryDeviceId) — never the requesting web
-//     device. targetDeviceId in the payload IS the requesting web
-//     device so the mobile knows which device the bootstrap is for.
-//   - Best-effort: a notify failure is logged and swallowed; it must
-//     not affect the web client's started ack.
-func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicebootstrapsvc.Session) {
+// clientFaultCode maps a service rejection that the client may act on
+// to its sync:error code.
+func clientFaultCode(err error) (string, bool) {
+	switch {
+	case errors.Is(err, devicesync.ErrBootstrapNotAllowed):
+		return codeBootstrapNotAllowed, true
+	case errors.Is(err, devicesync.ErrAdminNotAllowed):
+		return codeAdminNotAllowed, true
+	case errors.Is(err, devicesync.ErrPrimaryDeviceOffline):
+		return codePrimaryDeviceOffline, true
+	default:
+		return "", false
+	}
+}
+
+// notifyPrimaryDevice emits sync:device:bootstrap:requested to every
+// live session of the user. targetDeviceId in the payload IS the
+// requesting web device so the primary knows which device the
+// bootstrap is for. A notify failure is logged and swallowed; it must
+// not affect the web client's started ack.
+func (h *Handler) notifyPrimaryDevice(ctx context.Context, sess devicesync.Session) {
 	frame := response.Success(event.SyncDeviceBootstrapRequested, bootstrapRequestedData{
 		SessionID:      sess.SessionID,
 		TargetDeviceID: sess.DeviceID, // the requesting web device
 		Status:         sess.Status,
-		NextBatchIndex: sess.NextBatchIndex,
+		NextBatchIndex: int(sess.NextBatchIndex),
 		Timestamp:      time.Now().UnixMilli(),
 		Scope: bootstrapScope{
 			Mode:             scopeModeRecentPerChat,

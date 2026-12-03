@@ -758,7 +758,8 @@ var grpcSet = wire.NewSet(
 	wire.Bind(new(port.GroupMessagingClient), new(*groupmessagingclient.Client)),
 
 	// DeviceSyncClient — gateway → device-sync-service (s2s).
-	// Constructed this phase; ZERO method consumers.
+	// Consumed by the request_bootstrap and bootstrap:session:info
+	// handlers; the remaining sync handlers still use devicebootstrapsvc.
 	devicesyncclient.New,
 	wire.Bind(new(port.DeviceSyncClient), new(*devicesyncclient.Client)),
 )

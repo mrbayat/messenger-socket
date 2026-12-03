@@ -572,10 +572,10 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	estimatedSecondsPerBatch := provideBootstrapEstimatedSecondsPerBatch(bootstrapConfig)
 	estimatedDurationMax := provideBootstrapEstimatedDurationMax(bootstrapConfig)
 	bootstrapTimeout := provideBootstrapTimeout(bootstrapConfig)
-	syncdevicerequestbootstrapHandler := syncdevicerequestbootstrap.NewHandler(devicebootstrapService, routingDispatcher, socketerrorService, socketSessionStore, scopeLastMessageCount, bootstrapTimeout)
+	syncdevicerequestbootstrapHandler := syncdevicerequestbootstrap.NewHandler(deviceSyncClient, routingDispatcher, socketerrorService, socketSessionStore, scopeLastMessageCount, bootstrapTimeout)
 	syncdevicebootstrapacceptedHandler := syncdevicebootstrapaccepted.NewHandler(devicebootstrapService, routingDispatcher, socketerrorService, socketSessionStore, scopeLastMessageCount, estimatedSecondsPerBatch, estimatedDurationMax)
 	syncdevicebootstrapbatchHandler := syncdevicebootstrapbatch.NewHandler(devicebootstrapService, routingDispatcher, socketerrorService, socketSessionStore)
-	syncdevicebootstrapsessioninfoHandler := syncdevicebootstrapsessioninfo.NewHandler(devicebootstrapService, routingDispatcher, socketerrorService, socketSessionStore)
+	syncdevicebootstrapsessioninfoHandler := syncdevicebootstrapsessioninfo.NewHandler(deviceSyncClient, routingDispatcher, socketerrorService, socketSessionStore)
 	syncdevicebootstrapgetconversionsHandler := syncdevicebootstrapgetconversions.NewHandler(devicebootstrapService, routingDispatcher, socketerrorService, socketSessionStore)
 	syncdevicebootstrapcompletedHandler := syncdevicebootstrapcompleted.NewHandler(devicebootstrapService, routingDispatcher, socketerrorService, socketSessionStore)
 
