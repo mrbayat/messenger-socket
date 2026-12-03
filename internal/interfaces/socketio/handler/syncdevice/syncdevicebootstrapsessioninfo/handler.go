@@ -4,14 +4,15 @@
 //
 // Access: the requesting user's userId must own the session; non-admins may
 // only read their OWN device's session, admins may read any of the user's
-// device sessions. ALL session/Redis logic lives in the service; this
-// handler is transport-only and mutates nothing.
+// device sessions. ALL session logic lives in device-sync-service (reached
+// through port.DeviceSyncClient); this handler is transport-only and
+// mutates nothing.
 //
 // Error policy (mirrors the sibling bootstrap handlers):
 //   - Client-fault (bad shape, missing session, user/device mismatch) → emit
 //     a structured sync:error frame and return nil (handled).
-//   - Server-fault (Redis outage) → return the error so WithErrorRecovery
-//     emits the cross-cutting INTERNAL_SERVER_ERROR.
+//   - Anything else (transport failure) → return the error so
+//     WithErrorRecovery emits the cross-cutting INTERNAL_SERVER_ERROR.
 //
 // Auth-gated like every inbound event after IDENTIFY.
 package syncdevicebootstrapsessioninfo
@@ -19,6 +20,7 @@ package syncdevicebootstrapsessioninfo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -26,10 +28,11 @@ import (
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/devicesync"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/domain/validate"
@@ -42,24 +45,24 @@ const codeInvalidPayload2 = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo 2"
 
 // Handler implements handler.Registrar for sync:device:bootstrap:session:info.
 type Handler struct {
-	bootstrap devicebootstrapsvc.BootstrapService
-	dispatch  dispatcher.Dispatcher
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
+	deviceSync port.DeviceSyncClient
+	dispatch   dispatcher.Dispatcher
+	errors     domainsocketio.SocketErrorResponder
+	sessions   socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler.
 func NewHandler(
-	bootstrap devicebootstrapsvc.BootstrapService,
+	deviceSync port.DeviceSyncClient,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		bootstrap: bootstrap,
-		dispatch:  dispatch,
-		errors:    errors,
-		sessions:  sessions,
+		deviceSync: deviceSync,
+		dispatch:   dispatch,
+		errors:     errors,
+		sessions:   sessions,
 	}
 }
 
@@ -106,22 +109,28 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	isAdmin := socketsession.IsMobile(session.Role)
-	sess, valid, err := h.bootstrap.SessionInfo(ctx, payload.DeviceID, session.UserID, session.DeviceID, isAdmin)
+	resp, err := h.deviceSync.GetSessionInfo(ctx, devicesync.GetSessionInfoRequest{
+		DeviceID:       payload.DeviceID,
+		CallerUserID:   session.UserID,
+		CallerDeviceID: session.DeviceID,
+		IsMobile:       socketsession.IsMobile(session.Role),
+	})
 	if err != nil {
+		var validationErr *devicesync.ValidationError
+		if errors.Is(err, devicesync.ErrSessionNotFound) || errors.As(err, &validationErr) {
+			h.emitError(ctx, socketID, codeInvalidPayload2)
+			return nil
+		}
 		return fmt.Errorf("sync bootstrap:session:info: %w", err)
 	}
-	if !valid {
-		h.emitError(ctx, socketID, codeInvalidPayload2)
-		return nil
-	}
+	sess := resp.Session
 
 	data := sessionInfoData{
 		SessionID:       sess.SessionID,
 		PrimaryDeviceID: sess.PrimaryDeviceID,
-		NextBatchIndex:  sess.NextBatchIndex,
-		TotalBatches:    sess.TotalBatches,
-		ChatsBatchSize:  sess.ChatsBatchSize,
+		NextBatchIndex:  int(sess.NextBatchIndex),
+		TotalBatches:    int(sess.TotalBatches),
+		ChatsBatchSize:  int(sess.ChatsBatchSize),
 		TargetDeviceID:  payload.DeviceID,
 		Status:          sess.Status,
 	}
