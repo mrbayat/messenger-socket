@@ -70,6 +70,7 @@ func run() error {
 	printSecret("DEVICE_EVENT_STORE_GRPC_API_KEY", cfg.Secrets.GRPC.DeviceEventStoreAPIKey)
 	printSecret("MESSAGE_STATE_GRPC_API_KEY", cfg.Secrets.GRPC.MessageStateAPIKey)
 	printSecret("GROUP_MESSAGING_GRPC_API_KEY", cfg.Secrets.GRPC.GroupMessagingAPIKey)
+	printSecret("DEVICE_SYNC_GRPC_API_KEY", cfg.Secrets.GRPC.DeviceSyncAPIKey)
 	printSecret("NATS_URL", cfg.Secrets.NATS.URL)
 	printSecret("NATS_USER", cfg.Secrets.NATS.User)
 	printSecret("NATS_PASSWORD", cfg.Secrets.NATS.Password)

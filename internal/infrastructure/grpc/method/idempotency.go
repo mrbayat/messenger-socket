@@ -19,6 +19,7 @@ package method
 
 import (
 	deviceeventstorev1 "socket-gateway-service/internal/infrastructure/grpc/gen/device_event_store/v1"
+	devicesyncv1 "socket-gateway-service/internal/infrastructure/grpc/gen/device_sync/v1"
 	groupmessagingv1 "socket-gateway-service/internal/infrastructure/grpc/gen/group_messaging/v1"
 	mediav1 "socket-gateway-service/internal/infrastructure/grpc/gen/media/v1"
 	messagestatev1 "socket-gateway-service/internal/infrastructure/grpc/gen/message_state/v1"
@@ -64,6 +65,18 @@ var idempotent = map[string]struct{}{
 	groupmessagingv1.GroupMessaging_AckGroupMessageRead_FullMethodName:      {},
 	groupmessagingv1.GroupMessaging_GetGroupMessageReceipts_FullMethodName:  {},
 	groupmessagingv1.GroupMessaging_SyncGroups_FullMethodName:               {},
+
+	// device_sync — RequestBootstrap reuses the existing session;
+	// AcceptBootstrap is a no-op the second time; AppendBatch answers
+	// DUPLICATE for a repeated batch_index; GetConversations and
+	// GetSessionInfo are reads; CompleteBootstrap answers
+	// already_completed on replay.
+	devicesyncv1.DeviceSyncService_RequestBootstrap_FullMethodName:  {},
+	devicesyncv1.DeviceSyncService_AcceptBootstrap_FullMethodName:   {},
+	devicesyncv1.DeviceSyncService_AppendBatch_FullMethodName:       {},
+	devicesyncv1.DeviceSyncService_GetConversations_FullMethodName:  {},
+	devicesyncv1.DeviceSyncService_CompleteBootstrap_FullMethodName: {},
+	devicesyncv1.DeviceSyncService_GetSessionInfo_FullMethodName:    {},
 
 	// user_device (signal-keys UserDeviceService) — populate-cache is
 	// idempotent by userID.

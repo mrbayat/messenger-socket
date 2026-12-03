@@ -74,6 +74,7 @@ func TestGRPCConfig_Validate_AggregatesSubConfigs(t *testing.T) {
 		DeviceEventStore: valid,
 		MessageState:     valid,
 		GroupMessaging:   valid,
+		DeviceSync:       valid,
 	}
 	require.NoError(t, c.Validate())
 
@@ -82,4 +83,11 @@ func TestGRPCConfig_Validate_AggregatesSubConfigs(t *testing.T) {
 	err := c.Validate()
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrMissingField)
+
+	c.Media = valid
+	c.DeviceSync.Port = 0
+	err = c.Validate()
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrInvalidValue)
+	assert.Contains(t, err.Error(), "DEVICE_SYNC_GRPC")
 }

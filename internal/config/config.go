@@ -139,6 +139,7 @@ type GRPCConfig struct {
 	DeviceEventStore GRPCServiceConfig    `yaml:"device_event_store"`
 	MessageState     GRPCServiceConfig    `yaml:"message_state"`
 	GroupMessaging   GRPCServiceConfig    `yaml:"group_messaging"`
+	DeviceSync       GRPCServiceConfig    `yaml:"device_sync"`
 }
 
 type GRPCResilienceConfig struct {

@@ -164,6 +164,14 @@ grpc:
     keepalive_timeout: 10s
     keepalive_permit_without_stream: false
     insecure: true
+  device_sync:
+    host: localhost
+    port: 9096
+    timeout: 10s
+    keepalive_time: 30s
+    keepalive_timeout: 10s
+    keepalive_permit_without_stream: false
+    insecure: true
 
 async_runner:
   task_timeout: 5s

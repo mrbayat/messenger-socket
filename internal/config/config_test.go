@@ -330,7 +330,36 @@ func fillTestSecrets(cfg *Config) {
 			DeviceEventStoreAPIKey: "k",
 			MessageStateAPIKey:     "k",
 			GroupMessagingAPIKey:   "k",
+			DeviceSyncAPIKey:       "k",
 		},
 		NATS: NATSSecrets{URL: "nats://localhost:4222", User: "app", Password: "pass"},
+	}
+}
+
+func TestDeviceSyncGRPCYAMLAndValidation(t *testing.T) {
+	for _, env := range []string{"develop", "qa", "local"} {
+		t.Run(env, func(t *testing.T) {
+			cfg := mustLoadYAML(t, env)
+			fillTestSecrets(cfg)
+			if cfg.GRPC.DeviceSync.Host == "" || cfg.GRPC.DeviceSync.Port == 0 {
+				t.Fatalf("grpc.device_sync not configured: %+v", cfg.GRPC.DeviceSync)
+			}
+			if cfg.GRPC.DeviceSync.Timeout.Duration() != 10*time.Second {
+				t.Fatalf("grpc.device_sync.timeout=%s", cfg.GRPC.DeviceSync.Timeout.Duration())
+			}
+			inf, err := cfg.ToInfra()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if inf.GRPC.DeviceSync.APIKey != "k" {
+				t.Fatalf("device_sync api key not mapped")
+			}
+
+			cfg.GRPC.DeviceSync = GRPCServiceConfig{}
+			err = cfg.Validate("socket-gateway-service", env)
+			if err == nil || !strings.Contains(err.Error(), "grpc.device_sync.host is required") {
+				t.Fatalf("expected grpc.device_sync.host error, got %v", err)
+			}
+		})
 	}
 }

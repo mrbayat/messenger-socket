@@ -12,4 +12,5 @@ const (
 	DeviceEventStore = "device_event_store"
 	MessageState     = "message_state"
 	GroupMessaging   = "group_messaging"
+	DeviceSync       = "device_sync"
 )

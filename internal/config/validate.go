@@ -176,6 +176,7 @@ func (c *Config) Validate(service, env string) error {
 		{"grpc.device_event_store", c.GRPC.DeviceEventStore},
 		{"grpc.message_state", c.GRPC.MessageState},
 		{"grpc.group_messaging", c.GRPC.GroupMessaging},
+		{"grpc.device_sync", c.GRPC.DeviceSync},
 	} {
 		if strings.TrimSpace(svc.cfg.Host) == "" {
 			errs = append(errs, svc.name+".host is required")
