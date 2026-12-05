@@ -1,6 +1,7 @@
 package syncdevicebootstrapgetconversions
 
 import (
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -51,6 +52,14 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 				BatchIndex: batchIndex(-1),
 			},
 			contains: []string{"batchIndex: must be non-negative"},
+		},
+		{
+			name: "batch_index_over_int32",
+			payload: getConversionsPayload{
+				SessionID:  validSessionID,
+				BatchIndex: batchIndex(math.MaxInt32 + 1),
+			},
+			contains: []string{"batchIndex: exceeds int32"},
 		},
 		{
 			name: "multiple_violations",

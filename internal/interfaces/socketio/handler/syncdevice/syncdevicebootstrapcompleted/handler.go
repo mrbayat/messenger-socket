@@ -1,8 +1,26 @@
+// Package syncdevicebootstrapcompleted is the Socket.IO event handler for
+// sync:device:bootstrap:completed — the requesting web device's signal that
+// it has finished consuming the bootstrap transfer.
+//
+// Session-state transition lives in device-sync-service (reached through
+// port.DeviceSyncClient). This handler is transport-only: decode + validate
+// the payload, reject admin devices, call CompleteBootstrap, and emit
+// cancelled / sync:error only on rejection. A successful complete (including
+// an already-completed replay) emits nothing.
+//
+// Error policy:
+//   - Client-fault (bad shape, admin device, missing/mismatched session,
+//     wrong status) → emit sync:error or cancelled and return nil.
+//   - Anything else (transport failure) → emit cancelled and return the
+//     error so WithErrorRecovery emits INTERNAL_SERVER_ERROR.
+//
+// Auth-gated like every inbound event after IDENTIFY.
 package syncdevicebootstrapcompleted
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -10,10 +28,11 @@ import (
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/devicesync"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	"socket-gateway-service/internal/domain/validate"
@@ -27,23 +46,23 @@ const (
 )
 
 type Handler struct {
-	bootstrap devicebootstrapsvc.BootstrapService
-	dispatch  dispatcher.Dispatcher
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
+	deviceSync port.DeviceSyncClient
+	dispatch   dispatcher.Dispatcher
+	errors     domainsocketio.SocketErrorResponder
+	sessions   socketsession.SocketSessionStore
 }
 
 func NewHandler(
-	bootstrap devicebootstrapsvc.BootstrapService,
+	deviceSync port.DeviceSyncClient,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		bootstrap: bootstrap,
-		dispatch:  dispatch,
-		errors:    errors,
-		sessions:  sessions,
+		deviceSync: deviceSync,
+		dispatch:   dispatch,
+		errors:     errors,
+		sessions:   sessions,
 	}
 }
 
@@ -87,14 +106,23 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	_, valid, err := h.bootstrap.CompleteBootstrap(ctx, payload.SessionID, session.UserID, session.DeviceID)
+	_, err := h.deviceSync.CompleteBootstrap(ctx, devicesync.CompleteBootstrapRequest{
+		SessionID:      payload.SessionID,
+		CallerUserID:   session.UserID,
+		CallerDeviceID: session.DeviceID,
+		IsMobile:       false,
+	})
 	if err != nil {
+		if errors.Is(err, devicesync.ErrAdminNotAllowed) {
+			h.emitError(ctx, socketID, codeAdminNotAllowed)
+			return nil
+		}
+		if isClientRejection(err) {
+			syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
+			return nil
+		}
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return fmt.Errorf("sync bootstrap:completed: %w", err)
-	}
-	if !valid {
-		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
-		return nil
 	}
 	return nil
 }
@@ -105,6 +133,25 @@ func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 		slog.Warn("sync bootstrap:completed: error emit failed",
 			"socket_id", socketID, "code", code, "err", err)
 	}
+}
+
+func isClientRejection(err error) bool {
+	var validationErr *devicesync.ValidationError
+	if errors.As(err, &validationErr) {
+		return true
+	}
+	for _, sentinel := range clientRejectionSentinels {
+		if errors.Is(err, sentinel) {
+			return true
+		}
+	}
+	return false
+}
+
+var clientRejectionSentinels = []error{
+	devicesync.ErrSessionNotFound,
+	devicesync.ErrSessionMismatch,
+	devicesync.ErrSessionNotInProgress,
 }
 
 func decode(args []any) (completedPayload, bool) {

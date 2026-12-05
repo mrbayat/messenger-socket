@@ -20,8 +20,9 @@ import (
 //
 // CURRENT CONSUMERS: syncdevicerequestbootstrap (RequestBootstrap),
 // syncdevicebootstrapaccepted (AcceptBootstrap), syncdevicebootstrapbatch
-// (AppendBatch) and syncdevicebootstrapsessioninfo (GetSessionInfo). The
-// remaining methods have no consumers yet.
+// (AppendBatch), syncdevicebootstrapsessioninfo (GetSessionInfo),
+// syncdevicebootstrapgetconversions (GetConversations) and
+// syncdevicebootstrapcompleted (CompleteBootstrap).
 type DeviceSyncClient interface {
 	RequestBootstrap(ctx context.Context, req devicesync.RequestBootstrapRequest) (devicesync.RequestBootstrapResponse, error)
 	AcceptBootstrap(ctx context.Context, req devicesync.AcceptBootstrapRequest) (devicesync.AcceptBootstrapResponse, error)

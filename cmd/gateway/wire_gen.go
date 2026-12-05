@@ -171,13 +171,13 @@ import (
 	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
-	listuseractivegroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listuseractivegroups"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
+	listuseractivegroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listuseractivegroups"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	syncgroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncgroups"
@@ -566,7 +566,8 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	syncgroupsHandler := syncgroupshandler.NewHandler(socketSessionStore, syncgroupsService, routingDispatcher, socketerrorService, maxSyncGroups, syncStreamTimeout, maxConcurrentSyncsPerSocket)
 	bootstrapConfig := config.BootstrapCfg(configConfig)
 	chatsBatchSize := provideChatsBatchSize(bootstrapConfig)
-	devicebootstrapService := provideDeviceBootstrap(client, adminonlinedeviceService, uuiDv7Generator, chatsBatchSize, redisTTLConfig)
+	// devicebootstrapsvc remains constructed until phase 5 removes Redis bootstrap.
+	_ = provideDeviceBootstrap(client, adminonlinedeviceService, uuiDv7Generator, chatsBatchSize, redisTTLConfig)
 
 	scopeLastMessageCount := provideBootstrapScopeLastMessageCount(bootstrapConfig)
 	estimatedSecondsPerBatch := provideBootstrapEstimatedSecondsPerBatch(bootstrapConfig)
@@ -576,8 +577,8 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	syncdevicebootstrapacceptedHandler := syncdevicebootstrapaccepted.NewHandler(deviceSyncClient, routingDispatcher, socketerrorService, socketSessionStore, scopeLastMessageCount, estimatedSecondsPerBatch, estimatedDurationMax)
 	syncdevicebootstrapbatchHandler := syncdevicebootstrapbatch.NewHandler(deviceSyncClient, routingDispatcher, socketerrorService, socketSessionStore)
 	syncdevicebootstrapsessioninfoHandler := syncdevicebootstrapsessioninfo.NewHandler(deviceSyncClient, routingDispatcher, socketerrorService, socketSessionStore)
-	syncdevicebootstrapgetconversionsHandler := syncdevicebootstrapgetconversions.NewHandler(devicebootstrapService, routingDispatcher, socketerrorService, socketSessionStore)
-	syncdevicebootstrapcompletedHandler := syncdevicebootstrapcompleted.NewHandler(devicebootstrapService, routingDispatcher, socketerrorService, socketSessionStore)
+	syncdevicebootstrapgetconversionsHandler := syncdevicebootstrapgetconversions.NewHandler(deviceSyncClient, routingDispatcher, socketerrorService, socketSessionStore)
+	syncdevicebootstrapcompletedHandler := syncdevicebootstrapcompleted.NewHandler(deviceSyncClient, routingDispatcher, socketerrorService, socketSessionStore)
 
 	usercachebootstrapService := usercachebootstrap.NewService(client, syncProducer, runner)
 	identifyConfig := config.IdentifyCfg(configConfig)

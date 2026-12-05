@@ -1,18 +1,38 @@
+// Package syncdevicebootstrapgetconversions is the Socket.IO event handler
+// for sync:device:bootstrap:get:conversions — a READ-ONLY query that returns
+// one persisted bootstrap batch to the requesting web socket.
+//
+// Session and batch state live in device-sync-service (reached through
+// port.DeviceSyncClient). This handler is transport-only: decode + validate
+// the payload, reject admin devices, call GetConversations, and emit the
+// ack (or a sync:error). Conversations and clientState arrive as separate
+// JSON documents from the service.
+//
+// Error policy:
+//   - Client-fault (bad shape, admin device, missing/mismatched session,
+//     wrong status, missing batch) → emit a structured sync:error frame
+//     and return nil (handled).
+//   - Anything else (transport failure) → return the error so
+//     WithErrorRecovery emits the cross-cutting INTERNAL_SERVER_ERROR.
+//
+// Auth-gated like every inbound event after IDENTIFY.
 package syncdevicebootstrapgetconversions
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/devicesync"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -24,23 +44,23 @@ const (
 )
 
 type Handler struct {
-	bootstrap devicebootstrapsvc.BootstrapService
-	dispatch  dispatcher.Dispatcher
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
+	deviceSync port.DeviceSyncClient
+	dispatch   dispatcher.Dispatcher
+	errors     domainsocketio.SocketErrorResponder
+	sessions   socketsession.SocketSessionStore
 }
 
 func NewHandler(
-	bootstrap devicebootstrapsvc.BootstrapService,
+	deviceSync port.DeviceSyncClient,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		bootstrap: bootstrap,
-		dispatch:  dispatch,
-		errors:    errors,
-		sessions:  sessions,
+		deviceSync: deviceSync,
+		dispatch:   dispatch,
+		errors:     errors,
+		sessions:   sessions,
 	}
 }
 
@@ -80,37 +100,46 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 
-	isAdmin := socketsession.IsMobile(session.Role)
-	if isAdmin {
+	if socketsession.IsMobile(session.Role) {
 		h.emitError(ctx, socketID, codeAdminNotAllowed)
 		return nil
 	}
 
-	sess, valid, err := h.bootstrap.SessionInfo(ctx, session.DeviceID, session.UserID, session.DeviceID, isAdmin)
+	// batchIndex is validated non-nil, non-negative and within int32
+	// above, so the deref and the conversion are safe. IsMobile is false
+	// because the admin gate above already rejected mobile callers.
+	resp, err := h.deviceSync.GetConversations(ctx, devicesync.GetConversationsRequest{
+		SessionID:      payload.SessionID,
+		CallerUserID:   session.UserID,
+		CallerDeviceID: session.DeviceID,
+		BatchIndex:     int32(*payload.BatchIndex),
+		IsMobile:       false,
+	})
 	if err != nil {
+		if errors.Is(err, devicesync.ErrAdminNotAllowed) {
+			h.emitError(ctx, socketID, codeAdminNotAllowed)
+			return nil
+		}
+		if isInvalidPayload(err) {
+			h.emitError(ctx, socketID, codeInvalidPayload)
+			return nil
+		}
 		return fmt.Errorf("sync bootstrap:get:conversions: %w", err)
 	}
-	if !valid || sess.SessionID != payload.SessionID || sess.Status != devicebootstrapsvc.StatusInProgress {
-		h.emitError(ctx, socketID, codeInvalidPayload)
-		return nil
-	}
 
-	blob, found, err := h.bootstrap.GetBatch(ctx, payload.SessionID, *payload.BatchIndex)
-	if err != nil {
-		return fmt.Errorf("sync bootstrap:get:conversions: %w", err)
-	}
-	if !found {
-		h.emitError(ctx, socketID, codeInvalidPayload)
-		return nil
-	}
-	conversations, clientState := splitBatchBlob(blob)
-
-	frame := response.Success(event.SyncDeviceBootstrapGetConversionsAck, conversionsData{
+	data := conversionsData{
 		SessionID:     payload.SessionID,
 		BatchIndex:    *payload.BatchIndex,
-		Conversations: conversations,
-		ClientState:   clientState,
-	})
+		Conversations: json.RawMessage(resp.Conversations),
+	}
+	if len(resp.Conversations) == 0 {
+		data.Conversations = json.RawMessage("[]")
+	}
+	if len(resp.ClientState) > 0 {
+		data.ClientState = json.RawMessage(resp.ClientState)
+	}
+
+	frame := response.Success(event.SyncDeviceBootstrapGetConversionsAck, data)
 	if err := h.dispatch.EmitLocal(ctx, socketID, frame); err != nil {
 		slog.Warn("sync bootstrap:get:conversions: emit failed (best-effort)",
 			"socket_id", socketID, "session_id", payload.SessionID, "batch_index", *payload.BatchIndex, "err", err)
@@ -126,34 +155,24 @@ func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 	}
 }
 
-// splitBatchBlob unpacks a Redis batch value into conversations (+
-// optional clientState). Legacy blobs are a bare conversations array;
-// newer blobs with clientState are {conversations, clientState}.
-func splitBatchBlob(blob []byte) (conversations, clientState json.RawMessage) {
-	if len(blob) == 0 {
-		return json.RawMessage("[]"), nil
+func isInvalidPayload(err error) bool {
+	var validationErr *devicesync.ValidationError
+	if errors.As(err, &validationErr) {
+		return true
 	}
-	trim := blob
-	for len(trim) > 0 && (trim[0] == ' ' || trim[0] == '\t' || trim[0] == '\n' || trim[0] == '\r') {
-		trim = trim[1:]
+	for _, sentinel := range invalidPayloadSentinels {
+		if errors.Is(err, sentinel) {
+			return true
+		}
 	}
-	if len(trim) == 0 {
-		return json.RawMessage("[]"), nil
-	}
-	if trim[0] == '[' {
-		return json.RawMessage(blob), nil
-	}
-	var wrap struct {
-		Conversations json.RawMessage `json:"conversations"`
-		ClientState   json.RawMessage `json:"clientState"`
-	}
-	if err := json.Unmarshal(blob, &wrap); err != nil || len(wrap.Conversations) == 0 {
-		return json.RawMessage("[]"), nil
-	}
-	if len(wrap.ClientState) == 0 || string(wrap.ClientState) == "null" {
-		return wrap.Conversations, nil
-	}
-	return wrap.Conversations, wrap.ClientState
+	return false
+}
+
+var invalidPayloadSentinels = []error{
+	devicesync.ErrSessionNotFound,
+	devicesync.ErrSessionMismatch,
+	devicesync.ErrSessionNotInProgress,
+	devicesync.ErrBatchNotFound,
 }
 
 func decode(args []any) (getConversionsPayload, bool) {
