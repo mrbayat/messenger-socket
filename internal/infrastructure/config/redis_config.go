@@ -24,8 +24,6 @@ type RedisTTLConfig struct {
 	PresenceSubscribers time.Duration
 	CallRoom            time.Duration
 	CallMembers         time.Duration
-	BootstrapSession    time.Duration
-	BootstrapBatch      time.Duration
 	DirectMessageID     time.Duration
 }
 

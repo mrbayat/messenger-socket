@@ -74,8 +74,6 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 			PresenceSubscribers: c.Redis.TTL.PresenceSubscribers.Duration(),
 			CallRoom:            c.Redis.TTL.CallRoom.Duration(),
 			CallMembers:         c.Redis.TTL.CallMembers.Duration(),
-			BootstrapSession:    c.Redis.TTL.BootstrapSession.Duration(),
-			BootstrapBatch:      c.Redis.TTL.BootstrapBatch.Duration(),
 			DirectMessageID:     c.Redis.TTL.DirectMessageID.Duration(),
 		},
 		Kafka: infracfg.KafkaConfig{
@@ -153,7 +151,6 @@ func (c *Config) ToInfra() (*infracfg.Config, error) {
 		},
 		Bootstrap: infracfg.BootstrapConfig{
 			LastMessageCount:         c.Bootstrap.LastMessageCount,
-			ChatsBatchSize:           c.Bootstrap.ChatsBatchSize,
 			EstimatedSecondsPerBatch: c.Bootstrap.EstimatedSecondsPerBatch,
 			EstimatedDurationMax:     c.Bootstrap.EstimatedDurationMax,
 			TimeoutSeconds:           c.Bootstrap.TimeoutSeconds,

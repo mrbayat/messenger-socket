@@ -26,7 +26,6 @@ import (
 	callstatesvc "socket-gateway-service/internal/application/service/callstate"
 	chatfoldersyncsvc "socket-gateway-service/internal/application/service/chatfoldersync"
 	chatlockstatesyncsvc "socket-gateway-service/internal/application/service/chatlockstatesync"
-	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	directmessageclearsyncsvc "socket-gateway-service/internal/application/service/directmessageclearsync"
 	directmessagedeletechatsyncsvc "socket-gateway-service/internal/application/service/directmessagedeletechatsync"
 	directmessagedeleteforeveryonesyncsvc "socket-gateway-service/internal/application/service/directmessagedeleteforeveryonesync"
@@ -102,13 +101,13 @@ import (
 	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
-	listuseractivegroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listuseractivegroups"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
+	listuseractivegroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listuseractivegroups"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	syncgroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncgroups"
@@ -247,12 +246,6 @@ func provideBootstrapScopeLastMessageCount(cfg config.BootstrapConfig) syncdevic
 	return syncdevicerequestbootstraphandler.ScopeLastMessageCount(cfg.LastMessageCount)
 }
 
-// provideChatsBatchSize translates the infrastructure-side bootstrap
-// config into the devicebootstrap service's typed chats-per-batch value.
-// A non-positive configured value is soft-corrected to the 5 default
-// here (matching the Load-time CHATS_BATCH_SIZE default), mirroring
-// provideBootstrapScopeLastMessageCount — so an invalid knob degrades
-// gracefully rather than failing startup or dividing by zero downstream.
 func providePresenceSubscriber(cache port.Cache, ttl config.RedisTTLConfig) *presencesubscribersvc.Service {
 	return presencesubscribersvc.NewServiceWithTTL(cache, ttl.PresenceSubscribers)
 }
@@ -267,24 +260,6 @@ func provideDirectMessageID(cache port.Cache, ids directmessage.MessageIDGenerat
 
 func provideAdminOnlineDevice(cache port.Cache) *adminonlinedevicesvc.Service {
 	return adminonlinedevicesvc.NewService(cache)
-}
-
-func provideDeviceBootstrap(
-	cache port.Cache,
-	primary adminonlinedevicesvc.AdminOnlineDeviceService,
-	idgen devicebootstrapsvc.SessionIDGenerator,
-	batchSize devicebootstrapsvc.ChatsBatchSize,
-	ttl config.RedisTTLConfig,
-) *devicebootstrapsvc.Service {
-	return devicebootstrapsvc.NewServiceWithTTL(cache, primary, idgen, batchSize, ttl.BootstrapSession, ttl.BootstrapBatch)
-}
-
-func provideChatsBatchSize(cfg config.BootstrapConfig) devicebootstrapsvc.ChatsBatchSize {
-	const defaultChatsBatchSize = 5
-	if cfg.ChatsBatchSize <= 0 {
-		return devicebootstrapsvc.ChatsBatchSize(defaultChatsBatchSize)
-	}
-	return devicebootstrapsvc.ChatsBatchSize(cfg.ChatsBatchSize)
 }
 
 func provideBootstrapEstimatedSecondsPerBatch(cfg config.BootstrapConfig) syncdevicebootstrapacceptedhandler.EstimatedSecondsPerBatch {
@@ -468,16 +443,16 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.Heartbeat:                 signal,
 		event.AppState:                  signal, // publishes to NATS on every event
 		// Expensive reads (cache + gRPC).
-		event.GetMyDevices:      read,
-		event.GetUserDevices:    read,
-		event.GetMyFullDevices:  read,
-		event.GetGroupFence:    read,
-		event.GetSenderKeys:    read,
+		event.GetMyDevices:         read,
+		event.GetUserDevices:       read,
+		event.GetMyFullDevices:     read,
+		event.GetGroupFence:        read,
+		event.GetSenderKeys:        read,
 		event.GetGroupDevices:      read,
 		event.GroupMessageInfo:     read,
 		event.ListUserActiveGroups: read,
-		event.GroupSync:        groupSync, // dedicated bucket independent of other group events
-		event.DeviceSyncNext:   withCost(room, 2), // paging read; room cadence + cost 2
+		event.GroupSync:            groupSync,         // dedicated bucket independent of other group events
+		event.DeviceSyncNext:       withCost(room, 2), // paging read; room cadence + cost 2
 
 		// Room / lifecycle.
 		event.ChatJoin:                room,

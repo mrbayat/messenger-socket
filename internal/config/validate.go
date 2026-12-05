@@ -65,8 +65,6 @@ func (c *Config) Validate(service, env string) error {
 		{"redis.ttl.presence_subscribers", c.Redis.TTL.PresenceSubscribers},
 		{"redis.ttl.call_room", c.Redis.TTL.CallRoom},
 		{"redis.ttl.call_members", c.Redis.TTL.CallMembers},
-		{"redis.ttl.bootstrap_session", c.Redis.TTL.BootstrapSession},
-		{"redis.ttl.bootstrap_batch", c.Redis.TTL.BootstrapBatch},
 		{"redis.ttl.direct_message_id", c.Redis.TTL.DirectMessageID},
 	} {
 		if item.d.Duration() <= 0 {
@@ -278,9 +276,6 @@ func (c *Config) Validate(service, env string) error {
 	}
 	if c.Bootstrap.LastMessageCount <= 0 {
 		errs = append(errs, "bootstrap.last_message_count must be > 0")
-	}
-	if c.Bootstrap.ChatsBatchSize <= 0 {
-		errs = append(errs, "bootstrap.chats_batch_size must be > 0")
 	}
 	if c.Bootstrap.EstimatedSecondsPerBatch <= 0 {
 		errs = append(errs, "bootstrap.estimated_seconds_per_batch must be > 0")

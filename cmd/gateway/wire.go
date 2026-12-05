@@ -34,7 +34,6 @@ import (
 	chatlockstatesyncpersistsvc "socket-gateway-service/internal/application/service/chatlockstatesyncpersist"
 	chatstateacksvc "socket-gateway-service/internal/application/service/chatstateack"
 	chatstatepublishersvc "socket-gateway-service/internal/application/service/chatstatepublisher"
-	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	devicelastactivitysvc "socket-gateway-service/internal/application/service/devicelastactivity"
 	devicereplaysvc "socket-gateway-service/internal/application/service/devicereplay"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
@@ -180,13 +179,13 @@ import (
 	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
-	listuseractivegroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listuseractivegroups"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	getsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getsenderkeys"
 	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
+	listuseractivegroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listuseractivegroups"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	syncgroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncgroups"
@@ -310,8 +309,6 @@ var handlersSet = wire.NewSet(
 
 	uuidinfra.NewV7Generator,
 	wire.Bind(new(directmessage.MessageIDGenerator), new(*uuidinfra.UUIDv7Generator)),
-	// Same UUIDv7 generator backs the bootstrap session id (server-owned).
-	wire.Bind(new(devicebootstrapsvc.SessionIDGenerator), new(*uuidinfra.UUIDv7Generator)),
 
 	directmessageresponsesvc.NewService,
 	wire.Bind(new(directmessage.DirectMessageSendResponseBuilder), new(*directmessageresponsesvc.Service)),
@@ -758,9 +755,9 @@ var grpcSet = wire.NewSet(
 	wire.Bind(new(port.GroupMessagingClient), new(*groupmessagingclient.Client)),
 
 	// DeviceSyncClient — gateway → device-sync-service (s2s).
-	// Consumed by all six sync:device bootstrap handlers
+	// Sole transport for all six sync:device bootstrap handlers
 	// (request_bootstrap, accepted, batch, session:info, get:conversions,
-	// completed). devicebootstrapsvc remains wired until phase 5.
+	// completed). Session/batch state lives in that peer.
 	devicesyncclient.New,
 	wire.Bind(new(port.DeviceSyncClient), new(*devicesyncclient.Client)),
 )
@@ -915,29 +912,18 @@ var applicationServicesSet = wire.NewSet(
 	devicesyncsvc.NewService,
 	devicesyncnexthandler.NewHandler,
 
-	// Bootstrap Sync — Phase 1. The bootstrap service owns the Redis
-	// session lifecycle (primary-device lookup + idempotent
-	// create-or-reuse via SET NX EX); the handler is the
-	// sync:device:request_bootstrap transport seam. The session id is
-	// the server-owned UUIDv7 (same generator bound for message/call
-	// ids, exposed to this domain via its own SessionIDGenerator).
-	provideDeviceBootstrap,
-	wire.Bind(new(devicebootstrapsvc.BootstrapService), new(*devicebootstrapsvc.Service)),
+	// Bootstrap Sync — six Socket.IO handlers over DeviceSyncClient.
+	// Session/batch persistence and chats-per-batch sizing live in
+	// device-sync-service; the gateway only validates, maps identity
+	// from the socket session, and emits wire frames. Remaining
+	// provide* knobs shape client-facing scope / ETA / timeout metadata.
 	provideBootstrapScopeLastMessageCount,
-	provideChatsBatchSize,
 	provideBootstrapEstimatedSecondsPerBatch,
 	provideBootstrapEstimatedDurationMax,
 	provideBootstrapTimeout,
 	syncdevicerequestbootstraphandler.NewHandler,
-	// Phase 4 — the primary device's silent acceptance
-	// (sync:device:bootstrap:accepted), advancing the session
-	// pending → in_progress. Reuses the same BootstrapService.
 	syncdevicebootstrapacceptedhandler.NewHandler,
-	// Phase 2 — batch transfer (sync:device:bootstrap:batch). Reuses the
-	// same BootstrapService (persist-first + atomic CAS advance), relays
-	// to the targetDeviceId web device via sync:device:bootstrap:data.
 	syncdevicebootstrapbatchhandler.NewHandler,
-	// Read-only session-info query (sync:device:bootstrap:session:info).
 	syncdevicebootstrapsessioninfohandler.NewHandler,
 	syncdevicebootstrapgetconversionshandler.NewHandler,
 	syncdevicebootstrapcompletedhandler.NewHandler,

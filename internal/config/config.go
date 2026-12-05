@@ -71,8 +71,6 @@ type RedisTTLConfig struct {
 	PresenceSubscribers Duration `yaml:"presence_subscribers"`
 	CallRoom            Duration `yaml:"call_room"`
 	CallMembers         Duration `yaml:"call_members"`
-	BootstrapSession    Duration `yaml:"bootstrap_session"`
-	BootstrapBatch      Duration `yaml:"bootstrap_batch"`
 	DirectMessageID     Duration `yaml:"direct_message_id"`
 }
 
@@ -210,7 +208,6 @@ type GroupMessagingConfig struct {
 
 type BootstrapConfig struct {
 	LastMessageCount         int     `yaml:"last_message_count"`
-	ChatsBatchSize           int     `yaml:"chats_batch_size"`
 	EstimatedSecondsPerBatch float64 `yaml:"estimated_seconds_per_batch"`
 	EstimatedDurationMax     float64 `yaml:"estimated_duration_max"`
 	TimeoutSeconds           int     `yaml:"timeout_seconds"`

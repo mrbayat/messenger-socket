@@ -565,9 +565,6 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	maxConcurrentSyncsPerSocket := provideMaxConcurrentSyncsPerSocket(groupMessagingConfig)
 	syncgroupsHandler := syncgroupshandler.NewHandler(socketSessionStore, syncgroupsService, routingDispatcher, socketerrorService, maxSyncGroups, syncStreamTimeout, maxConcurrentSyncsPerSocket)
 	bootstrapConfig := config.BootstrapCfg(configConfig)
-	chatsBatchSize := provideChatsBatchSize(bootstrapConfig)
-	// devicebootstrapsvc remains constructed until phase 5 removes Redis bootstrap.
-	_ = provideDeviceBootstrap(client, adminonlinedeviceService, uuiDv7Generator, chatsBatchSize, redisTTLConfig)
 
 	scopeLastMessageCount := provideBootstrapScopeLastMessageCount(bootstrapConfig)
 	estimatedSecondsPerBatch := provideBootstrapEstimatedSecondsPerBatch(bootstrapConfig)

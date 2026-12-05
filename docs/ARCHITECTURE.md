@@ -248,6 +248,9 @@ Client implementation order (one file per event): [`group-events/00-overview.md`
 Device-event fan-out (send, edit, delete, clear, pin, archive, folder sync, lock-state sync) is persisted first via `AppendBatch` and each emitted frame carries its `deviceEventSeq` (§7.1).
 
 #### Device bootstrap sync (new web device ← primary mobile device)
+
+Session and batch state live in **device-sync-service** (Cassandra + service TTL). Gateway handlers call `DeviceSyncClient` only; Redis bootstrap session/batch keys are not written here.
+
 | Event | Input | Output |
 |---|---|---|
 | `sync:device:request_bootstrap` | — | `sync:device:bootstrap:started`; `sync:device:bootstrap:requested` to the primary device. Mobile role → `sync:error{ADMIN_NOT_ALLOWED}` |
@@ -448,8 +451,7 @@ From `internal/application/cache/keys/` (TTL values from `redis.ttl.*` in YAML):
 | `admin:online-device:{userId}` | STRING (TTL) | Gateway-owned (mobile device online tracking) |
 | `call:room:{callRoomId}`, `call:members:{callRoomId}` | STRING / HASH deviceId → userId | Gateway-owned call state |
 | `dm:msgid:{senderId}:{clientMessageId}` | STRING (SETNX, TTL) | Direct-message id dedup |
-| `sync:device:bootstrap:session:{deviceId}`, `sync:device:bootstrap:batches:{sessionId}:{idx}` | STRING (TTL) | Bootstrap sync |
-| `sync:device:bootstrap:allow:{deviceId}` | STRING | Written by the pairing flow; existence checked here |
+| `sync:device:bootstrap:allow:{deviceId}` | STRING | Written by pairing; read by device-sync-service (gateway no longer owns session/batch keys) |
 | `rl:{event}:u:{userId}`, `rl:{event}:ip:{ip}` | Token bucket (Lua) | Rate limiting |
 
 Routing keys are listed in §6.4.

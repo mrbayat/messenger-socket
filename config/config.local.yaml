@@ -29,8 +29,6 @@ redis:
     presence_subscribers: 1h
     call_room: 24h
     call_members: 24h
-    bootstrap_session: 2h
-    bootstrap_batch: 2h
     direct_message_id: 24h
 
 kafka:
@@ -195,7 +193,6 @@ group_messaging:
 
 bootstrap:
   last_message_count: 20
-  chats_batch_size: 10
   estimated_seconds_per_batch: 10
   estimated_duration_max: 20
   timeout_seconds: 35

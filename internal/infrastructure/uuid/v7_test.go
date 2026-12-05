@@ -44,9 +44,8 @@ func TestNewMessageID_KSortable(t *testing.T) {
 func TestSiblingGenerators_ProduceValidV7(t *testing.T) {
 	g := NewV7Generator()
 	for name, id := range map[string]string{
-		"NewCallRoomID":         g.NewCallRoomID(),
-		"NewBootstrapSessionID": g.NewBootstrapSessionID(),
-		"NewTraceID":            g.NewTraceID(),
+		"NewCallRoomID": g.NewCallRoomID(),
+		"NewTraceID":    g.NewTraceID(),
 	} {
 		parsed, err := uuid.Parse(id)
 		require.NoErrorf(t, err, "%s must produce a valid UUID", name)

@@ -53,10 +53,3 @@ func TestUserDeviceKeys(t *testing.T) {
 func TestDirectMessageKeys(t *testing.T) {
 	assert.Equal(t, "dm:msgid:u1:c1", DirectMessageID("u1", "c1"))
 }
-
-func TestSyncKeys(t *testing.T) {
-	assert.Equal(t, "sync:device:bootstrap:session:d1", BootstrapSession("d1"))
-	assert.Equal(t, "sync:device:bootstrap:allow:d1", BootstrapAllow("d1"))
-	assert.Equal(t, "sync:device:bootstrap:batches:s1:0", BootstrapBatch("s1", 0))
-	assert.Equal(t, "sync:device:bootstrap:batches:s1:42", BootstrapBatch("s1", 42))
-}
