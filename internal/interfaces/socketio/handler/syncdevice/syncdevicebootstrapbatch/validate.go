@@ -3,6 +3,7 @@ package syncdevicebootstrapbatch
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"socket-gateway-service/internal/domain/chat"
@@ -22,6 +23,8 @@ func (p batchPayload) validate() error {
 		errs = append(errs, errors.New("batchIndex: required"))
 	} else if *p.BatchIndex < 0 {
 		errs = append(errs, errors.New("batchIndex: must be non-negative"))
+	} else if int64(*p.BatchIndex) > math.MaxInt32 {
+		errs = append(errs, errors.New("batchIndex: exceeds int32"))
 	}
 	if p.ClientState != nil {
 		if p.BatchIndex == nil || *p.BatchIndex != 1 {

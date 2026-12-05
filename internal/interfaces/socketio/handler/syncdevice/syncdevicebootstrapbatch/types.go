@@ -26,17 +26,9 @@ type clientState struct {
 	LockState string `json:"lockState,omitempty"`
 }
 
-// persistedBatchBlob is the Redis shape when clientState is present.
-// Without clientState the batch key still stores a bare conversations
-// array (legacy / common path). get:conversions accepts both.
-type persistedBatchBlob struct {
-	Conversations []conversation `json:"conversations"`
-	ClientState   *clientState   `json:"clientState,omitempty"`
-}
-
 // conversation / batchMessage mirror the nested inbound payload shape.
-// Conversations persist as an opaque JSON blob on the BootstrapBatch
-// Redis key, so optional client fields ride along when sent.
+// Conversations are forwarded to the service as an opaque JSON document,
+// so optional client fields ride along when sent.
 //
 // ReceiverDisplayName is optional (missing / empty OK; omitempty).
 // FolderIds is optional (omit entirely OK). If present it must be a
@@ -58,7 +50,7 @@ type conversation struct {
 // ReplyToMessageID is *optional* — `omitempty` keeps it off the wire
 // unless the message is a reply. MessageStatus is optional too (SENT /
 // DELIVERED / READ when present). IsForward, CanSeen, and IsDeleted are
-// optional booleans: omitted / false stays off the persisted blob
+// optional booleans: omitted / false stays off the forwarded document
 // (omitempty); explicit true is preserved.
 type batchMessage struct {
 	MessageID        string  `json:"messageId"`
@@ -73,14 +65,14 @@ type batchMessage struct {
 	// CanSeen is optional; omitted / false means canSeen is not set.
 	CanSeen bool `json:"canSeen,omitempty"`
 	// IsDeleted is optional; omitted / false means the message is not
-	// marked deleted. Explicit true is preserved on the Redis blob.
+	// marked deleted. Explicit true is preserved in the forwarded document.
 	IsDeleted bool `json:"isDeleted,omitempty"`
 }
 
 // dataFrame is the data block of the sync:device:bootstrap:batch:ack
 // frame relayed to the web client (rides inside the standard
 // {event, status, data} envelope). Conversations stay server-side
-// (persisted on the batch key); they are not forwarded to web.
+// (persisted by the service); they are not forwarded to web.
 type dataFrame struct {
 	SessionID   string `json:"sessionId"`
 	BatchIndex  int    `json:"batchIndex"`

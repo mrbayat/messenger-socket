@@ -2,24 +2,28 @@
 // sync:device:bootstrap:batch — the PRIMARY (mobile) device streaming one
 // ordered batch of conversations during a bootstrap transfer (Phase 2).
 //
-// Pipeline (Mobile → Server → Web): validate the payload + the session
-// state, delegate to BootstrapService.AppendBatch (which persists the batch
-// to Redis FIRST, then atomically advances nextBatchIndex/lastDeliveredBatch),
-// and relay a batch:ack (without conversations) to the targetDeviceId WEB
-// device via sync:device:bootstrap:batch:ack. ALL session-state + Redis logic lives in the
-// service; this handler is transport-only.
+// Pipeline (Mobile → Server → Web): validate the payload shape, delegate to
+// port.DeviceSyncClient.AppendBatch (device-sync-service validates the session
+// state, persists the batch, and advances the session cursor), and relay a
+// batch:ack (without conversations) to the targetDeviceId WEB device via
+// sync:device:bootstrap:batch:ack. ALL session-state logic lives in the
+// service; this handler is transport-only. The gateway sends conversations
+// and clientState as separate JSON documents; the service builds the stored
+// blob.
 //
-// The session is resolved directly by targetDeviceId (the web device — the
-// session's Redis key); the caller's deviceId comes from the AUTHENTICATED
-// socket session (the mobile) and the service enforces caller ==
-// primaryDeviceId.
+// The session is resolved by targetDeviceId (the web device); the caller's
+// deviceId comes from the AUTHENTICATED socket session (the mobile) and the
+// service enforces caller == primaryDeviceId.
 //
-// Error policy (mirrors the sibling request/accepted handlers):
-//   - Client-fault (missing/mismatched session, wrong status, non-primary
-//     caller, out-of-order index, too many conversations, bad shape) → emit a
-//     structured sync:error frame and return nil (handled).
-//   - Server-fault (Redis outage, exhausted CAS retries) → return the error
-//     so WithErrorRecovery emits the cross-cutting INTERNAL_SERVER_ERROR.
+// Error policy:
+//   - Undecodable payload → sync:error INVALID_PAYLOAD; invalid shape →
+//     cancelled to the sender socket only; both return nil.
+//   - Service rejection (missing/mismatched session, wrong status, non-primary
+//     caller, out-of-order index, oversize batch/payload, validation) →
+//     cancelled to the web device and the sender socket; returns nil.
+//   - Anything else (transport failure, unexpected outcome) → cancelled to
+//     the sender socket and the error is returned so WithErrorRecovery emits
+//     the cross-cutting INTERNAL_SERVER_ERROR.
 //
 // Auth-gated like every inbound event after IDENTIFY.
 package syncdevicebootstrapbatch
@@ -27,16 +31,18 @@ package syncdevicebootstrapbatch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/devicesync"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -50,24 +56,24 @@ const codeInvalidPayload = "INVALID_PAYLOAD syncdevicebootstrapbatch"
 
 // Handler implements handler.Registrar for sync:device:bootstrap:batch.
 type Handler struct {
-	bootstrap devicebootstrapsvc.BootstrapService
-	dispatch  dispatcher.Dispatcher
-	errors    domainsocketio.SocketErrorResponder
-	sessions  socketsession.SocketSessionStore
+	deviceSync port.DeviceSyncClient
+	dispatch   dispatcher.Dispatcher
+	errors     domainsocketio.SocketErrorResponder
+	sessions   socketsession.SocketSessionStore
 }
 
 // NewHandler wires the handler.
 func NewHandler(
-	bootstrap devicebootstrapsvc.BootstrapService,
+	deviceSync port.DeviceSyncClient,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
 ) *Handler {
 	return &Handler{
-		bootstrap: bootstrap,
-		dispatch:  dispatch,
-		errors:    errors,
-		sessions:  sessions,
+		deviceSync: deviceSync,
+		dispatch:   dispatch,
+		errors:     errors,
+		sessions:   sessions,
 	}
 }
 
@@ -114,44 +120,56 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return nil
 	}
-	// Normalise nil → [] so the persisted blob carries an empty array
-	// (never "null") for an empty batch.
+	// Normalise nil → [] so an empty batch carries an empty array
+	// (never "null").
 	if payload.Conversations == nil {
 		payload.Conversations = []conversation{}
 	}
-	// Persist conversations alone (legacy array blob) unless clientState
-	// is set — then wrap so get:conversions can return both.
-	blob, err := marshalBatchBlob(payload.Conversations, payload.ClientState)
+	conversationsJSON, clientStateJSON, err := marshalBatchParts(payload)
 	if err != nil {
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return fmt.Errorf("sync bootstrap:batch: marshal batch: %w", err)
 	}
-	sess, outcome, err := h.bootstrap.AppendBatch(
-		ctx, payload.SessionID, payload.TargetDeviceID, session.DeviceID,
-		*payload.BatchIndex, len(payload.Conversations), blob)
+	// batchIndex is validated non-nil, non-negative and within int32
+	// above, so the deref and the conversion are safe.
+	resp, err := h.deviceSync.AppendBatch(ctx, devicesync.AppendBatchRequest{
+		SessionID:      payload.SessionID,
+		TargetDeviceID: payload.TargetDeviceID,
+		CallerDeviceID: session.DeviceID,
+		BatchIndex:     int32(*payload.BatchIndex),
+		Conversations:  conversationsJSON,
+		ClientState:    clientStateJSON,
+	})
 	if err != nil {
+		if isRejection(err) {
+			slog.Warn("sync bootstrap:batch: batch rejected",
+				"socket_id", socketID, "session_id", payload.SessionID, "err", err)
+			syncdevicehandler.EmitCancelledToWebAndSocket(ctx, h.dispatch, socketID, session.UserID, payload.TargetDeviceID, payload.SessionID)
+			return nil
+		}
 		// Infrastructure failure → INTERNAL_SERVER_ERROR via WithErrorRecovery.
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return fmt.Errorf("sync bootstrap:batch: %w", err)
 	}
-	if outcome == devicebootstrapsvc.BatchRejected {
-		syncdevicehandler.EmitCancelledToWebAndSocket(ctx, h.dispatch, socketID, session.UserID, payload.TargetDeviceID, payload.SessionID)
-		return nil
+	if resp.Outcome != devicesync.BatchOutcomeApplied && resp.Outcome != devicesync.BatchOutcomeDuplicate {
+		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
+		return fmt.Errorf("sync bootstrap:batch: unexpected outcome %q", resp.Outcome)
 	}
+	sess := resp.Session
 
 	// Compute isLastBatch ONCE here so the web relay and the sender ack
 	// carry an identical value for this batchIndex. Indexing is 1-based
 	// (nextBatchIndex defaults to 1), so batches are numbered 1..totalBatches
 	// and the LAST batch is batchIndex == totalBatches. The TotalBatches > 0
 	// guard keeps isLast false when there are no batches (chatsCount == 0).
-	isLast := sess.TotalBatches > 0 && *payload.BatchIndex == sess.TotalBatches
+	isLast := sess.TotalBatches > 0 && *payload.BatchIndex == int(sess.TotalBatches)
 	h.relayToWeb(ctx, sess, *payload.BatchIndex, isLast)
 	// ALWAYS ack the SENDER (mobile) socket — for a duplicate too, re-emitting
 	// the SAME ack (same payload, rebuilt from the unchanged session) so the
 	// client can continue safely. sess.NextBatchIndex is the session cursor
 	// (post-increment for a fresh non-last batch; unchanged for the last batch
 	// and for a duplicate), so the duplicate's ack matches the original's.
-	h.emitAck(ctx, socketID, payload.SessionID, payload.TargetDeviceID, *payload.BatchIndex, sess.NextBatchIndex, isLast)
+	h.emitAck(ctx, socketID, payload.SessionID, payload.TargetDeviceID, *payload.BatchIndex, int(sess.NextBatchIndex), isLast)
 	return nil
 }
 
@@ -160,7 +178,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 // included. isLast is computed once by the caller and shared with the
 // sender ack. Best-effort: a relay failure is logged, not surfaced —
 // the batch is already persisted.
-func (h *Handler) relayToWeb(ctx context.Context, sess devicebootstrapsvc.Session, batchIndex int, isLast bool) {
+func (h *Handler) relayToWeb(ctx context.Context, sess devicesync.Session, batchIndex int, isLast bool) {
 	frame := response.Success(event.SyncDeviceBootstrapBatchAck, dataFrame{
 		SessionID:   sess.SessionID,
 		BatchIndex:  batchIndex,
@@ -201,17 +219,46 @@ func (h *Handler) emitError(ctx context.Context, socketID, code string) {
 	}
 }
 
-// marshalBatchBlob encodes the Redis batch value. Without clientState the
-// blob is the conversations array (unchanged wire for get:conversions).
-// With clientState it is {conversations, clientState}.
-func marshalBatchBlob(conversations []conversation, state *clientState) ([]byte, error) {
-	if state == nil {
-		return json.Marshal(conversations)
+// marshalBatchParts encodes the two JSON documents sent to the service:
+// the conversations array and, only when present, the clientState object.
+func marshalBatchParts(p batchPayload) (conversations, clientState []byte, err error) {
+	conversations, err = json.Marshal(p.Conversations)
+	if err != nil {
+		return nil, nil, err
 	}
-	return json.Marshal(persistedBatchBlob{
-		Conversations: conversations,
-		ClientState:   state,
-	})
+	if p.ClientState == nil {
+		return conversations, nil, nil
+	}
+	clientState, err = json.Marshal(p.ClientState)
+	if err != nil {
+		return nil, nil, err
+	}
+	return conversations, clientState, nil
+}
+
+// isRejection reports whether err is a service-side refusal of the batch
+// (as opposed to an infrastructure failure).
+func isRejection(err error) bool {
+	var validationErr *devicesync.ValidationError
+	if errors.As(err, &validationErr) {
+		return true
+	}
+	for _, sentinel := range rejectionSentinels {
+		if errors.Is(err, sentinel) {
+			return true
+		}
+	}
+	return false
+}
+
+var rejectionSentinels = []error{
+	devicesync.ErrSessionNotFound,
+	devicesync.ErrSessionMismatch,
+	devicesync.ErrNotPrimaryDevice,
+	devicesync.ErrSessionNotInProgress,
+	devicesync.ErrBatchOutOfOrder,
+	devicesync.ErrBatchSizeExceeded,
+	devicesync.ErrPayloadTooLarge,
 }
 
 // decode pulls args[0] and unmarshals it into the payload. Empty args is a
