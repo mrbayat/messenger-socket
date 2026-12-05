@@ -18,9 +18,10 @@ import (
 // (errors.As) and still match port.ErrGRPCInvalidArgument. An opaque
 // INTERNAL from the server maps to port.ErrGRPCInternal only.
 //
-// CURRENT CONSUMERS: syncdevicerequestbootstrap (RequestBootstrap) and
-// syncdevicebootstrapsessioninfo (GetSessionInfo). The remaining methods have
-// no consumers yet.
+// CURRENT CONSUMERS: syncdevicerequestbootstrap (RequestBootstrap),
+// syncdevicebootstrapaccepted (AcceptBootstrap), syncdevicebootstrapbatch
+// (AppendBatch) and syncdevicebootstrapsessioninfo (GetSessionInfo). The
+// remaining methods have no consumers yet.
 type DeviceSyncClient interface {
 	RequestBootstrap(ctx context.Context, req devicesync.RequestBootstrapRequest) (devicesync.RequestBootstrapResponse, error)
 	AcceptBootstrap(ctx context.Context, req devicesync.AcceptBootstrapRequest) (devicesync.AcceptBootstrapResponse, error)
