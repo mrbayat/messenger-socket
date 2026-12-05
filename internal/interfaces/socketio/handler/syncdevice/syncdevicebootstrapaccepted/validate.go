@@ -2,6 +2,7 @@ package syncdevicebootstrapaccepted
 
 import (
 	"errors"
+	"math"
 	"strings"
 
 	"socket-gateway-service/internal/domain/validate"
@@ -18,6 +19,8 @@ func (p acceptedPayload) validate() error {
 		errs = append(errs, errors.New("chatsCount: required"))
 	} else if *p.ChatsCount < 0 {
 		errs = append(errs, errors.New("chatsCount: must be non-negative"))
+	} else if int64(*p.ChatsCount) > math.MaxInt32 {
+		errs = append(errs, errors.New("chatsCount: exceeds int32"))
 	}
 	return errors.Join(errs...)
 }

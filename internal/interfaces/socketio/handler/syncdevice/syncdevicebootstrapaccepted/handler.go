@@ -2,8 +2,9 @@
 // for sync:device:bootstrap:accepted — the PRIMARY (mobile) device's
 // acceptance of a bootstrap request (Bootstrap Sync — Phase 4).
 //
-// It advances the bootstrap session pending → in_progress via the
-// BootstrapService and, on every AUTHORIZED accept:
+// It advances the bootstrap session pending → in_progress via
+// port.DeviceSyncClient (device-sync-service) and, on every successful
+// accept:
 //   - emits sync:device:bootstrap:start_transfer back to the accepting
 //     socket (the primary) instructing it to begin the batch transfer
 //   - emits sync:device:bootstrap:accepted to the requesting web device
@@ -12,18 +13,19 @@
 //
 // Rejection paths emit sync:device:bootstrap:cancelled {sessionId}:
 //   - invalid payload / missing socket session → sender socket only
-//   - infra failure / unauthorized accept → sender socket and the
+//   - any service rejection or failure → sender socket and the
 //     requesting web device (payload.targetDeviceId)
 //
 // Transport responsibilities only: decode + validate the payload
 // ({sessionId, targetDeviceId, chatsCount} — chatsCount is a REQUIRED
 // non-negative integer), read the CALLER's deviceId from the
 // authenticated socket session (never the payload), delegate, and emit.
-// The validated chatsCount is forwarded to BootstrapService, which
+// The validated chatsCount is forwarded to device-sync-service, which
 // persists it onto the session and derives totalBatches =
-// ceil(chatsCount / CHATS_BATCH_SIZE). All authorization, the
+// ceil(chatsCount / chats_batch_size). All authorization, the
 // batch-count math, and the pending-only / idempotency rules live in
-// BootstrapService.
+// the service. The scope and estimatedDuration advertised to clients
+// come from the gateway's own config, never from the service response.
 //
 // Auth-gated like every inbound event after IDENTIFY.
 package syncdevicebootstrapaccepted
@@ -36,10 +38,11 @@ import (
 	"github.com/matfagroup/otelkit/wskit"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	"socket-gateway-service/internal/application/port"
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
-	devicebootstrapsvc "socket-gateway-service/internal/application/service/devicebootstrap"
 	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/devicesync"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
@@ -48,13 +51,12 @@ import (
 )
 
 // scopeModeRecentPerChat is the fixed sync-scope mode advertised in the
-// start_transfer frame. Mirrors the request-bootstrap handler; frozen
-// for this phase.
+// start_transfer frame. Mirrors the request-bootstrap handler.
 const scopeModeRecentPerChat = "recent_per_chat"
 
 // Handler implements handler.Registrar for sync:device:bootstrap:accepted.
 type Handler struct {
-	bootstrap            devicebootstrapsvc.BootstrapService
+	deviceSync           port.DeviceSyncClient
 	dispatch             dispatcher.Dispatcher
 	errors               domainsocketio.SocketErrorResponder
 	sessions             socketsession.SocketSessionStore
@@ -64,13 +66,12 @@ type Handler struct {
 }
 
 // NewHandler wires the handler. errors is used by the WithErrorRecovery
-// wrapper for panic safety; emit delivers the start_transfer frame back
-// to the accepting socket on an authorized accept. The chats batch size
-// is NOT injected here — the service snapshots it onto the session, and
-// the handler echoes that persisted value (sess.ChatsBatchSize) so the
-// client is told exactly what was stored.
+// wrapper for panic safety. The chats batch size is NOT injected here —
+// the service snapshots it onto the session, and the handler echoes that
+// persisted value (sess.ChatsBatchSize) so the client is told exactly
+// what was stored.
 func NewHandler(
-	bootstrap devicebootstrapsvc.BootstrapService,
+	deviceSync port.DeviceSyncClient,
 	dispatch dispatcher.Dispatcher,
 	errors domainsocketio.SocketErrorResponder,
 	sessions socketsession.SocketSessionStore,
@@ -79,7 +80,7 @@ func NewHandler(
 	estimatedDurationMax EstimatedDurationMax,
 ) *Handler {
 	return &Handler{
-		bootstrap:            bootstrap,
+		deviceSync:           deviceSync,
 		dispatch:             dispatch,
 		errors:               errors,
 		sessions:             sessions,
@@ -113,7 +114,7 @@ func (h *Handler) Bind(s *socket.Socket) {
 
 // handle decodes the payload, resolves the caller's authenticated
 // device, delegates the transition, and emits start_transfer back to
-// the accepting socket on an AUTHORIZED accept. Failure paths emit
+// the accepting socket on a successful accept. Failure paths emit
 // cancelled and still return nil.
 func (h *Handler) handle(ctx context.Context, socketID string, args []any) error {
 	payload, ok := decode(args)
@@ -138,32 +139,34 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 
 	// The caller's deviceId comes from the AUTHENTICATED socket session,
 	// never the payload — the service enforces caller == primaryDeviceId.
-	// chatsCount is validated non-nil + non-negative above, so the deref
-	// is safe.
-	sess, authorized, err := h.bootstrap.AcceptBootstrap(ctx, payload.SessionID, payload.TargetDeviceID, session.DeviceID, *payload.ChatsCount)
+	// chatsCount is validated non-nil, non-negative and within int32
+	// above, so the deref and the conversion are safe.
+	resp, err := h.deviceSync.AcceptBootstrap(ctx, devicesync.AcceptBootstrapRequest{
+		SessionID:      payload.SessionID,
+		TargetDeviceID: payload.TargetDeviceID,
+		CallerDeviceID: session.DeviceID,
+		ChatsCount:     int32(*payload.ChatsCount),
+	})
 	if err != nil {
 		slog.Warn("sync bootstrap:accepted: accept failed",
 			"socket_id", socketID, "target_device_id", payload.TargetDeviceID, "err", err)
 		syncdevicehandler.EmitCancelledToWebAndSocket(ctx, h.dispatch, socketID, session.UserID, payload.TargetDeviceID, payload.SessionID)
 		return nil
 	}
-	if !authorized {
-		syncdevicehandler.EmitCancelledToWebAndSocket(ctx, h.dispatch, socketID, session.UserID, payload.TargetDeviceID, payload.SessionID)
-		return nil
-	}
+	sess := resp.Session
 	// Tell the accepting (primary) device to begin the batch transfer.
 	// Best-effort: a dropped socket is logged, not surfaced.
 	frame := response.Success(event.SyncDeviceBootstrapStartTransfer, startTransferData{
 		SessionID:      sess.SessionID,
 		TargetDeviceID: sess.DeviceID,
 		Status:         sess.Status,
-		NextBatchIndex: sess.NextBatchIndex,
+		NextBatchIndex: int(sess.NextBatchIndex),
 		// totalBatches and chatsBatchSize both come from the session the
 		// service just persisted — the client is told exactly what was
 		// stored, and splits its chats with the same batch size the
 		// server counted with.
-		TotalBatches:   sess.TotalBatches,
-		ChatsBatchSize: sess.ChatsBatchSize,
+		TotalBatches:   int(sess.TotalBatches),
+		ChatsBatchSize: int(sess.ChatsBatchSize),
 		Scope: bootstrapScope{
 			Mode:             scopeModeRecentPerChat,
 			LastMessageCount: int(h.lastMessageCount),
@@ -181,7 +184,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 // notifyWebDevice emits sync:device:bootstrap:accepted to the
 // requesting web device (sess.DeviceID) so it knows the primary
 // accepted. Best-effort: a notify failure is logged and swallowed.
-func (h *Handler) notifyWebDevice(ctx context.Context, sess devicebootstrapsvc.Session) {
+func (h *Handler) notifyWebDevice(ctx context.Context, sess devicesync.Session) {
 	slog.Info("sync bootstrap:accepted: routing accepted to web device",
 		"session_id", sess.SessionID,
 		"user_id", sess.UserID,
@@ -190,9 +193,9 @@ func (h *Handler) notifyWebDevice(ctx context.Context, sess devicebootstrapsvc.S
 	frame := response.Success(event.SyncDeviceBootstrapAccepted, acceptedNotifyData{
 		SessionID:         sess.SessionID,
 		PrimaryDeviceID:   sess.PrimaryDeviceID,
-		NextBatchIndex:    sess.NextBatchIndex,
-		TotalBatches:      sess.TotalBatches,
-		EstimatedDuration: h.estimatedDuration(sess.TotalBatches),
+		NextBatchIndex:    int(sess.NextBatchIndex),
+		TotalBatches:      int(sess.TotalBatches),
+		EstimatedDuration: h.estimatedDuration(int(sess.TotalBatches)),
 	})
 	if err := h.dispatch.RouteToDevice(ctx, sess.UserID, sess.DeviceID, frame); err != nil {
 		slog.Warn("sync bootstrap:accepted: notify web device failed (best-effort)",
