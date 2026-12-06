@@ -86,17 +86,6 @@ func (c *Client) LeaveRoom(ctx context.Context, req *mediapb.LeaveRoomRequest) (
 	return resp, nil
 }
 
-// EndRoom implements port.MediaClient.
-func (c *Client) EndRoom(ctx context.Context, req *mediapb.EndRoomRequest) (*mediapb.EndRoomResponse, error) {
-	ctx, cancel := c.withTimeout(ctx)
-	defer cancel()
-	resp, err := c.stub.EndRoom(ctx, req)
-	if err != nil {
-		return nil, grpcinfra.MapError(err)
-	}
-	return resp, nil
-}
-
 // ─── WebRTC transport ───────────────────────────────────────────
 
 // CreateWebRtcTransport implements port.MediaClient.

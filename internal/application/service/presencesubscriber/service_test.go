@@ -23,10 +23,6 @@ func (noopCache) Get(context.Context, string) ([]byte, bool, error)           { 
 func (noopCache) Set(context.Context, string, []byte, time.Duration) error    { return nil }
 func (noopCache) Delete(context.Context, string) error                        { return nil }
 func (noopCache) Expire(context.Context, string, time.Duration) (bool, error) { return false, nil }
-func (noopCache) IncrBatch(context.Context, []string) error                   { return nil }
-func (noopCache) Incr(context.Context, string) (int64, error)                 { return 0, nil }
-func (noopCache) IncrBatchValues(context.Context, []string) ([]int64, error)  { return nil, nil }
-func (noopCache) SetCardinality(context.Context, string) (int64, error)       { return 0, nil }
 func (noopCache) SetCardinalityMany(context.Context, []string) (map[string]int64, error) {
 	return map[string]int64{}, nil
 }
@@ -54,9 +50,6 @@ func (noopCache) ExpireBatch(context.Context, []string, time.Duration) error { r
 func (noopCache) Eval(context.Context, string, []string, []any) (int64, error) {
 	return 0, nil
 }
-func (noopCache) EvalInt64s(context.Context, string, []string, []any) ([]int64, error) {
-	return nil, nil
-}
 func (noopCache) EvalBatch(context.Context, string, []port.EvalCall) ([]port.EvalResult, error) {
 	return nil, nil
 }
@@ -67,12 +60,12 @@ func (noopCache) SetNX(context.Context, string, []byte, time.Duration) (bool, er
 
 type stubCache struct {
 	noopCache
-	hsetFn           func(ctx context.Context, key, field, value string, ttl time.Duration) error
-	hdelFn           func(ctx context.Context, key string, fields ...string) error
-	hgetAllFn        func(ctx context.Context, key string) (map[string]string, error)
-	saddFn           func(ctx context.Context, items []port.SAddItem, ttl time.Duration) error
-	sremFn           func(ctx context.Context, key string, members ...string) error
-	smembersBatchFn  func(ctx context.Context, keys []string) ([][]string, error)
+	hsetFn          func(ctx context.Context, key, field, value string, ttl time.Duration) error
+	hdelFn          func(ctx context.Context, key string, fields ...string) error
+	hgetAllFn       func(ctx context.Context, key string) (map[string]string, error)
+	saddFn          func(ctx context.Context, items []port.SAddItem, ttl time.Duration) error
+	sremFn          func(ctx context.Context, key string, members ...string) error
+	smembersBatchFn func(ctx context.Context, keys []string) ([][]string, error)
 }
 
 func (c *stubCache) HSetWithExpire(ctx context.Context, key, field, value string, ttl time.Duration) error {

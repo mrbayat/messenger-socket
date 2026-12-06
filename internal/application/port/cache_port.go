@@ -37,46 +37,6 @@ type Cache interface {
 	// round-trip.
 	Expire(ctx context.Context, key string, ttl time.Duration) (existed bool, err error)
 
-	// IncrBatch issues an INCR on every key in a single network
-	// round-trip via the cache backend's pipeline primitive.
-	// Implementations must NOT issue one round-trip per key.
-	//
-	// Empty keys is a no-op (returns nil without contacting the backend).
-	// Per-key INCR results are intentionally discarded — this is the
-	// fire-and-forget counter-bump variant; callers that need the new
-	// values back use IncrBatchValues.
-	//
-	// NOTE: no caller today (the former unread-counter consumer was
-	// removed). Kept as the values-discarding counterpart to
-	// IncrBatchValues; wire it up or drop it if still unused later.
-	IncrBatch(ctx context.Context, keys []string) error
-
-	// Incr atomically increments the integer value at key by 1 and
-	// returns the new value. Redis INCR semantics: the key is created
-	// with initial value 1 if missing. Single round-trip.
-	//
-	// Used by the device-sequence service to allocate monotonic
-	// per-device sequence numbers. The atomicity is the entire
-	// correctness guarantee against concurrent callers.
-	Incr(ctx context.Context, key string) (int64, error)
-
-	// IncrBatchValues is IncrBatch + return the values. Pipelines
-	// every INCR into a single round-trip and returns the new values
-	// in the SAME order as keys.
-	//
-	// Used by the device-sequence service to allocate sequence
-	// numbers for a fanout of devices in one round-trip (vs N
-	// sequential INCRs). Empty keys returns (nil, nil).
-	//
-	// Implementations must NOT issue one round-trip per key.
-	IncrBatchValues(ctx context.Context, keys []string) ([]int64, error)
-
-	// SetCardinality returns the number of members in the SET stored
-	// at key (Redis SCARD). Returns 0 with err==nil for a missing key
-	// — that matches Redis semantics and lets callers branch on
-	// "online devices" without a separate exists-check round-trip.
-	SetCardinality(ctx context.Context, key string) (int64, error)
-
 	// SetCardinalityMany returns the cardinality of multiple SETs in a
 	// single pipelined round-trip. The returned map is keyed by the
 	// input keys. Missing keys appear with count 0 (Redis SCARD
@@ -207,15 +167,6 @@ type Cache interface {
 	// primitives can't express safely (read-modify-write under
 	// concurrent writers).
 	Eval(ctx context.Context, script string, keys []string, args []any) (int64, error)
-
-	// EvalInt64s runs a Lua script whose reply is an ARRAY of integers,
-	// returning them as []int64 index-aligned with the script's return
-	// table. Same server-side atomicity and KEYS[]/ARGV[] binding as
-	// Eval — this is the array-returning sibling for batch operations
-	// that need a per-element result (e.g. a per-messageId
-	// first-claim mask). A nil-bulk reply normalises to (nil, nil).
-	// A non-array reply, or a non-integer element, is a typed error.
-	EvalInt64s(ctx context.Context, script string, keys []string, args []any) ([]int64, error)
 
 	// EvalBatch runs the same Lua script once per call in a single
 	// pipelined round-trip. Each script run is atomic on its own; the

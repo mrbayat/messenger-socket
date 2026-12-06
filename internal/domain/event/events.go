@@ -610,17 +610,9 @@ const (
 	// is IDENTIFY chatStates.pinned.
 	PinChatSync = "PIN_CHAT_SYNC"
 
-	// PinChatSyncAck is retained for wire compatibility with older
-	// clients; the live handler does not emit it.
-	PinChatSyncAck = "PIN_CHAT_SYNC_ACK"
-
 	// ArchiveChatSync inbound: {chatId, archived}. Outbound fan-out
 	// adds deviceId. Structural twin of PinChatSync.
 	ArchiveChatSync = "ARCHIVE_CHAT_SYNC"
-
-	// ArchiveChatSyncAck is retained for wire compatibility with
-	// older clients; the live handler does not emit it.
-	ArchiveChatSyncAck = "ARCHIVE_CHAT_SYNC_ACK"
 
 	// ChatFolderSync — encrypted chat-folder snapshot to companion
 	// devices. Top-level [{deviceId, ciphertext}] (1..2). Gateway

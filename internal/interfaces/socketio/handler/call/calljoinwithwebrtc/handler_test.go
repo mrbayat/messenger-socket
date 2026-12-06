@@ -377,10 +377,6 @@ func (m *stubMedia) LeaveRoom(ctx context.Context, req *mediapb.LeaveRoomRequest
 	return &mediapb.LeaveRoomResponse{Success: true}, nil
 }
 
-func (m *stubMedia) EndRoom(context.Context, *mediapb.EndRoomRequest) (*mediapb.EndRoomResponse, error) {
-	return nil, errors.New("unexpected EndRoom")
-}
-
 func (m *stubMedia) CreateWebRtcTransport(ctx context.Context, req *mediapb.CreateWebRtcTransportRequest) (*mediapb.CreateWebRtcTransportResponse, error) {
 	m.mu.Lock()
 	m.createTransportCalls++

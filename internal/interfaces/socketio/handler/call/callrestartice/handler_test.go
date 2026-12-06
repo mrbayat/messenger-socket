@@ -314,9 +314,6 @@ func (m *stubMedia) CreateRoom(context.Context, *mediapb.CreateRoomRequest) (*me
 func (m *stubMedia) LeaveRoom(context.Context, *mediapb.LeaveRoomRequest) (*mediapb.LeaveRoomResponse, error) {
 	return nil, errors.New("unexpected LeaveRoom")
 }
-func (m *stubMedia) EndRoom(context.Context, *mediapb.EndRoomRequest) (*mediapb.EndRoomResponse, error) {
-	return nil, errors.New("unexpected EndRoom")
-}
 func (m *stubMedia) CreateWebRtcTransport(context.Context, *mediapb.CreateWebRtcTransportRequest) (*mediapb.CreateWebRtcTransportResponse, error) {
 	return nil, errors.New("unexpected CreateWebRtcTransport")
 }

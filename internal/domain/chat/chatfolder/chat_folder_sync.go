@@ -51,7 +51,7 @@ type ChatFolderSyncPayload []ChatFolderSyncDeviceCiphertext
 // originating socket. EMPTY by spec — marshals to {} via the
 // zero-field struct. A named type (vs. inline `struct{}{}`)
 // documents the intent and gives a stable spot to add fields if
-// the contract ever evolves. Mirrors pinchat.PinChatSyncAckPayload
+// the contract ever evolves.
 // exactly.
 type ChatFolderSyncAckPayload struct{}
 

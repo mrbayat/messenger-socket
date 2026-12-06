@@ -23,8 +23,8 @@ const (
 	testTarget   = "01890a5d-ac96-774b-bcce-b302099a8059"
 	testSession  = "01890a5d-ac96-774b-bcce-b302099a805a"
 
-	invalidCode1 = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo 1"
-	invalidCode2 = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo 2"
+	invalidCode1 = "INVALID_PAYLOAD"
+	invalidCode2 = "INVALID_PAYLOAD"
 )
 
 type emission struct {

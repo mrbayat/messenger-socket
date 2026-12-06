@@ -23,10 +23,6 @@ func (noopCache) Get(context.Context, string) ([]byte, bool, error)           { 
 func (noopCache) Set(context.Context, string, []byte, time.Duration) error    { return nil }
 func (noopCache) Delete(context.Context, string) error                        { return nil }
 func (noopCache) Expire(context.Context, string, time.Duration) (bool, error) { return false, nil }
-func (noopCache) IncrBatch(context.Context, []string) error                   { return nil }
-func (noopCache) Incr(context.Context, string) (int64, error)                 { return 0, nil }
-func (noopCache) IncrBatchValues(context.Context, []string) ([]int64, error)  { return nil, nil }
-func (noopCache) SetCardinality(context.Context, string) (int64, error)       { return 0, nil }
 func (noopCache) SetCardinalityMany(context.Context, []string) (map[string]int64, error) {
 	return map[string]int64{}, nil
 }
@@ -53,9 +49,6 @@ func (noopCache) SRem(context.Context, string, ...string) error              { r
 func (noopCache) ExpireBatch(context.Context, []string, time.Duration) error { return nil }
 func (noopCache) Eval(context.Context, string, []string, []any) (int64, error) {
 	return 0, nil
-}
-func (noopCache) EvalInt64s(context.Context, string, []string, []any) ([]int64, error) {
-	return nil, nil
 }
 func (noopCache) EvalBatch(context.Context, string, []port.EvalCall) ([]port.EvalResult, error) {
 	return nil, nil
@@ -225,8 +218,8 @@ func TestIsEitherBlockedMany_SelfAndDuplicatesAndBlocks(t *testing.T) {
 		assert.Equal(t, keys.UserBlockList("viewer"), ks[0])
 		assert.Len(t, ks, 3)
 		return [][]string{
-			{"t1"}, // viewer blocks t1
-			{},     // t1's set
+			{"t1"},     // viewer blocks t1
+			{},         // t1's set
 			{"viewer"}, // t2 blocks viewer
 		}, nil
 	}}

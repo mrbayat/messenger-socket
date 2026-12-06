@@ -167,16 +167,6 @@ func (c *Client) Expire(ctx context.Context, key string, ttl time.Duration) (boo
 	return c.inner.Expire(ctx, key, ttl).Result()
 }
 
-// SetCardinality returns the SCARD of the set at key. Missing key
-// returns 0 with err==nil — Redis SCARD semantics; callers can branch
-// on "any online devices?" without a separate EXISTS round-trip.
-func (c *Client) SetCardinality(ctx context.Context, key string) (int64, error) {
-	if c.closed.Load() {
-		return 0, ErrClientClosed
-	}
-	return c.inner.SCard(ctx, key).Result()
-}
-
 // SetCardinalityMany returns SCARD for every key via a single
 // pipelined round-trip. Missing keys appear as 0. Empty keys returns
 // an empty non-nil map with no I/O.
@@ -381,79 +371,6 @@ func (c *Client) HExists(ctx context.Context, key, field string) (bool, error) {
 	return c.inner.HExists(ctx, key, field).Result()
 }
 
-// IncrBatch increments every key in a single Redis pipeline — one
-// network round-trip regardless of len(keys). The per-key INCR results
-// are discarded; callers that need values back use IncrBatchValues
-// instead.
-//
-// A fresh pipeline is opened per call (pipelines are not safe to share
-// across goroutines, but the underlying *redis.Client is). Per-key
-// errors surface aggregated through pipe.Exec(ctx)'s error return.
-func (c *Client) IncrBatch(ctx context.Context, keys []string) error {
-	if c.closed.Load() {
-		return ErrClientClosed
-	}
-	if len(keys) == 0 {
-		return nil
-	}
-	pipe := c.inner.Pipeline()
-	for _, k := range keys {
-		pipe.Incr(ctx, k)
-	}
-	_, err := pipe.Exec(ctx)
-	return err
-}
-
-// Incr atomically increments the integer value at key by 1 and
-// returns the new value. Redis INCR — single round-trip; key is
-// created with initial value 1 if missing.
-//
-// Used by the device-sequence service to allocate monotonic
-// per-device sequence numbers. The atomicity is the entire
-// correctness guarantee against concurrent callers.
-func (c *Client) Incr(ctx context.Context, key string) (int64, error) {
-	if c.closed.Load() {
-		return 0, ErrClientClosed
-	}
-	return c.inner.Incr(ctx, key).Result()
-}
-
-// IncrBatchValues pipelines INCR for every key in one round-trip and
-// returns the new values in the SAME order as keys. Used by the
-// device-sequence service's fanout-allocation path so a message to
-// N devices allocates N sequence numbers in ONE Redis round-trip,
-// not N.
-//
-// Empty keys returns (nil, nil). A fresh pipeline is opened per call
-// (pipelines are not concurrency-safe; the underlying *redis.Client
-// is). The first per-key error aborts the batch via pipe.Exec(ctx)'s
-// error return.
-func (c *Client) IncrBatchValues(ctx context.Context, keys []string) ([]int64, error) {
-	if c.closed.Load() {
-		return nil, ErrClientClosed
-	}
-	if len(keys) == 0 {
-		return nil, nil
-	}
-	pipe := c.inner.Pipeline()
-	cmds := make([]*redis.IntCmd, len(keys))
-	for i, k := range keys {
-		cmds[i] = pipe.Incr(ctx, k)
-	}
-	if _, err := pipe.Exec(ctx); err != nil {
-		return nil, err
-	}
-	out := make([]int64, len(keys))
-	for i, cmd := range cmds {
-		v, err := cmd.Result()
-		if err != nil {
-			return nil, err
-		}
-		out[i] = v
-	}
-	return out, nil
-}
-
 // SIsMember reports whether member is in the SET at key. A missing key
 // returns (false, nil) — Redis SISMEMBER semantics; callers branch on
 // the bool without an extra EXISTS round-trip.
@@ -571,41 +488,6 @@ func (c *Client) Eval(ctx context.Context, script string, keys []string, args []
 		return 0, err
 	}
 	return res, nil
-}
-
-// EvalInt64s runs a Lua script whose reply is an ARRAY, returning the
-// elements as []int64. keys bind to KEYS[]; args to ARGV[]. A nil-bulk
-// reply (redis.Nil) normalises to (nil, nil). go-redis decodes RESP
-// integers as int64, so a well-formed integer array maps cleanly; a
-// non-array reply or a non-integer element surfaces as a typed error
-// so a caller never silently misreads a mask.
-//
-// Array-returning sibling of Eval. Used by the batch first-ack claim
-// (one HSETNX per field, returning a per-field 1/0 mask).
-func (c *Client) EvalInt64s(ctx context.Context, script string, keys []string, args []any) ([]int64, error) {
-	if c.closed.Load() {
-		return nil, ErrClientClosed
-	}
-	raw, err := c.inner.Eval(ctx, script, keys, args...).Result()
-	if err != nil {
-		if err == redis.Nil {
-			return nil, nil
-		}
-		return nil, err
-	}
-	arr, ok := raw.([]any)
-	if !ok {
-		return nil, fmt.Errorf("redis: eval-int64s: unexpected reply type %T", raw)
-	}
-	out := make([]int64, len(arr))
-	for i, v := range arr {
-		n, ok := v.(int64)
-		if !ok {
-			return nil, fmt.Errorf("redis: eval-int64s: element %d not int64 (%T)", i, v)
-		}
-		out[i] = n
-	}
-	return out, nil
 }
 
 // EvalBatch pipelines one EVALSHA per call into a single round-trip. Calls

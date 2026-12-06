@@ -23,7 +23,7 @@ const (
 	testPrimary  = "01890a5d-ac96-774b-bcce-b302099a8059"
 	testWeb      = "01890a5d-ac96-774b-bcce-b302099a8058"
 	testTarget   = "web-device-1"
-	codeInvalid  = "INVALID_PAYLOAD syncdevicebootstrapbatch"
+	codeInvalid  = "INVALID_PAYLOAD"
 )
 
 type emission struct {

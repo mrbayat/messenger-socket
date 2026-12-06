@@ -44,7 +44,6 @@ type MediaClient interface {
 	// Room lifecycle.
 	CreateRoom(ctx context.Context, req *mediapb.CreateRoomRequest) (*mediapb.CreateRoomResponse, error)
 	LeaveRoom(ctx context.Context, req *mediapb.LeaveRoomRequest) (*mediapb.LeaveRoomResponse, error)
-	EndRoom(ctx context.Context, req *mediapb.EndRoomRequest) (*mediapb.EndRoomResponse, error)
 
 	// WebRTC transport.
 	CreateWebRtcTransport(ctx context.Context, req *mediapb.CreateWebRtcTransportRequest) (*mediapb.CreateWebRtcTransportResponse, error)
