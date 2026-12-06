@@ -40,8 +40,7 @@ import (
 )
 
 // codeInvalidPayload is the sync:error code emitted on every client-fault path.
-const codeInvalidPayload1 = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo 1"
-const codeInvalidPayload2 = "INVALID_PAYLOAD syncdevicebootstrapsessioninfo 2"
+const codeInvalidPayload = "INVALID_PAYLOAD"
 
 // Handler implements handler.Registrar for sync:device:bootstrap:session:info.
 type Handler struct {
@@ -99,13 +98,13 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	payload, ok := decode(args)
 	if !ok {
-		h.emitError(ctx, socketID, codeInvalidPayload1)
+		h.emitError(ctx, socketID, codeInvalidPayload)
 		return nil
 	}
 	if err := validate.UUIDv7("deviceId", strings.TrimSpace(payload.DeviceID)); err != nil {
 		slog.Warn("sync bootstrap:session:info: invalid payload",
 			"socket_id", socketID, "err", err)
-		h.emitError(ctx, socketID, codeInvalidPayload1)
+		h.emitError(ctx, socketID, codeInvalidPayload)
 		return nil
 	}
 
@@ -118,7 +117,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	if err != nil {
 		var validationErr *devicesync.ValidationError
 		if errors.Is(err, devicesync.ErrSessionNotFound) || errors.As(err, &validationErr) {
-			h.emitError(ctx, socketID, codeInvalidPayload2)
+			h.emitError(ctx, socketID, codeInvalidPayload)
 			return nil
 		}
 		return fmt.Errorf("sync bootstrap:session:info: %w", err)

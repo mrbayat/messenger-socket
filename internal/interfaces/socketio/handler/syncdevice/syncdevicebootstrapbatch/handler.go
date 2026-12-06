@@ -52,7 +52,7 @@ import (
 // codeInvalidPayload is the sync:error code emitted on every client-fault
 // path (bad shape AND failed session-state validation). The client's job is
 // to correct/abort the batch; the server never leaks WHY beyond the code.
-const codeInvalidPayload = "INVALID_PAYLOAD syncdevicebootstrapbatch"
+const codeInvalidPayload = "INVALID_PAYLOAD"
 
 // Handler implements handler.Registrar for sync:device:bootstrap:batch.
 type Handler struct {
