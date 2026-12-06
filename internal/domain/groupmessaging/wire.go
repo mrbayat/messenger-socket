@@ -965,6 +965,115 @@ const (
 	SyncErrInternalError          = "INTERNAL_ERROR"
 )
 
+// MaxSyncReceiptGroups is the gateway-side cap aligned with GMS
+// max_sync_receipt_groups (default 20).
+const MaxSyncReceiptGroups = 20
+
+// SyncSenderReceiptsGroupPayload is one group cursor on
+// group:receipts:sync.
+type SyncSenderReceiptsGroupPayload struct {
+	GroupID        string `json:"groupId"`
+	UpdatedAfterMs int64  `json:"updatedAfterMs"`
+}
+
+// SyncSenderReceiptsPayload is the inbound JSON for group:receipts:sync.
+// Identity is never taken from the payload. Page size is server-side
+// (GMS group.sync_receipt_page_size), not client-supplied.
+type SyncSenderReceiptsPayload struct {
+	Groups []SyncSenderReceiptsGroupPayload `json:"groups"`
+}
+
+// Validate trims and checks each groupId (UUIDv7), requires
+// updatedAfterMs >= 0, deduplicates by groupId (first wins), and
+// enforces 1..maxGroups.
+func (p *SyncSenderReceiptsPayload) Validate(maxGroups int) error {
+	if maxGroups <= 0 {
+		return fmt.Errorf("groups: max groups is not configured")
+	}
+	if len(p.Groups) == 0 {
+		return fmt.Errorf("groups: length must be 1..%d (got 0)", maxGroups)
+	}
+
+	seen := make(map[string]struct{}, len(p.Groups))
+	unique := make([]SyncSenderReceiptsGroupPayload, 0, len(p.Groups))
+	for i, g := range p.Groups {
+		gid := strings.TrimSpace(g.GroupID)
+		if err := validate.UUIDv7(fmt.Sprintf("groups[%d].groupId", i), gid); err != nil {
+			return err
+		}
+		if g.UpdatedAfterMs < 0 {
+			return fmt.Errorf("groups[%d].updatedAfterMs: must be >= 0", i)
+		}
+		if _, dup := seen[gid]; dup {
+			continue
+		}
+		seen[gid] = struct{}{}
+		unique = append(unique, SyncSenderReceiptsGroupPayload{
+			GroupID:        gid,
+			UpdatedAfterMs: g.UpdatedAfterMs,
+		})
+	}
+	if len(unique) == 0 {
+		return fmt.Errorf("groups: length must be 1..%d (got 0)", maxGroups)
+	}
+	if len(unique) > maxGroups {
+		return fmt.Errorf("groups: length must be 1..%d (got %d)", maxGroups, len(unique))
+	}
+	p.Groups = unique
+	return nil
+}
+
+// SyncSenderReceiptsItemData is one item on group:receipts:sync:ack.
+type SyncSenderReceiptsItemData struct {
+	GroupID                string `json:"groupId"`
+	MessageID              string `json:"messageId"`
+	Status                 uint32 `json:"status"`
+	ExpectedRecipientCount int32  `json:"expectedRecipientCount"`
+	UpdatedAtMs            int64  `json:"updatedAtMs"`
+}
+
+// SyncSenderReceiptsCursorData is one next-cursor on the ack.
+type SyncSenderReceiptsCursorData struct {
+	GroupID        string `json:"groupId"`
+	UpdatedAfterMs int64  `json:"updatedAfterMs"`
+}
+
+// SyncSenderReceiptsAckData is the data block of group:receipts:sync:ack.
+// Items and NextCursors are never null.
+type SyncSenderReceiptsAckData struct {
+	Items       []SyncSenderReceiptsItemData   `json:"items"`
+	NextCursors []SyncSenderReceiptsCursorData `json:"nextCursors"`
+	HasMore     bool                           `json:"hasMore"`
+}
+
+// ToSyncSenderReceiptsAckData maps a domain response onto the wire ack.
+func ToSyncSenderReceiptsAckData(resp SyncSenderReceiptsResponse) SyncSenderReceiptsAckData {
+	items := make([]SyncSenderReceiptsItemData, 0, len(resp.Items))
+	for _, it := range resp.Items {
+		items = append(items, SyncSenderReceiptsItemData{
+			GroupID:                it.GroupID,
+			MessageID:              it.MessageID,
+			Status:                 it.Status,
+			ExpectedRecipientCount: it.ExpectedRecipientCount,
+			UpdatedAtMs:            it.UpdatedAtMs,
+		})
+	}
+	cursors := make([]SyncSenderReceiptsCursorData, 0, len(resp.NextCursors))
+	for _, c := range resp.NextCursors {
+		cursors = append(cursors, SyncSenderReceiptsCursorData{
+			GroupID:        c.GroupID,
+			UpdatedAfterMs: c.UpdatedAfterMs,
+		})
+	}
+	if items == nil {
+		items = []SyncSenderReceiptsItemData{}
+	}
+	if cursors == nil {
+		cursors = []SyncSenderReceiptsCursorData{}
+	}
+	return SyncSenderReceiptsAckData{Items: items, NextCursors: cursors, HasMore: resp.HasMore}
+}
+
 // SyncGroupCursorPayload is one group entry on the inbound group:sync payload.
 type SyncGroupCursorPayload struct {
 	GroupID        string `json:"groupId"`
@@ -1115,9 +1224,9 @@ func ToSyncStartedData(requestID string, started SyncStarted) SyncStartedData {
 // SyncSenderKeysData is the outbound data payload for group:sync:sender-keys.
 // Keys is never null.
 type SyncSenderKeysData struct {
-	RequestID string            `json:"requestId"`
-	GroupID   string            `json:"groupId"`
-	Keys      []GetKeysAckItem  `json:"keys"`
+	RequestID string           `json:"requestId"`
+	GroupID   string           `json:"groupId"`
+	Keys      []GetKeysAckItem `json:"keys"`
 }
 
 // ToSyncSenderKeysData maps streamed sender keys onto the socket wire shape.

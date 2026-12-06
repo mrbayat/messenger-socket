@@ -338,3 +338,32 @@ type SyncGroupStatus struct {
 	ResyncRequired bool
 	HistoryVersion int64
 }
+
+// SyncSenderReceiptsRequest is the domain input for SyncSenderReceiptStatuses.
+// Page size is owned by GMS config (group.sync_receipt_page_size), not the request.
+type SyncSenderReceiptsRequest struct {
+	UserID string
+	Groups []ReceiptSyncCursor
+}
+
+// ReceiptSyncCursor is one group watermark for sender receipt pull.
+type ReceiptSyncCursor struct {
+	GroupID        string
+	UpdatedAfterMs int64
+}
+
+// SyncSenderReceiptsResponse is the domain output for SyncSenderReceiptStatuses.
+type SyncSenderReceiptsResponse struct {
+	Items       []SenderReceiptStatusItem
+	NextCursors []ReceiptSyncCursor
+	HasMore     bool
+}
+
+// SenderReceiptStatusItem is one aggregate receipt tick for the sender.
+type SenderReceiptStatusItem struct {
+	GroupID                string
+	MessageID              string
+	Status                 uint32
+	ExpectedRecipientCount int32
+	UpdatedAtMs            int64
+}

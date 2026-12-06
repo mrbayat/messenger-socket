@@ -144,18 +144,15 @@ const (
 	// field. Persisted so an offline device receives it on replay.
 	EventTypeUserSyncContacts EventType = "user:sync:contacts"
 
-	// EventTypeGroupMessageDelivered is the substrate-internal
-	// discriminator for the group-wide delivered tick for the sender.
-	// The transformer in groupmessagereceipt/wire.go maps it to wire
-	// event group:message:delivered:sync. Persisted so an offline
-	// sender device receives it on replay.
+	// EventTypeGroupMessageDelivered is retained for historical DES
+	// rows. Live sender ticks use RouteToUser
+	// (group:message:delivered:sync); offline recovery is
+	// SyncSenderReceiptStatuses pull, not DES replay.
 	EventTypeGroupMessageDelivered EventType = "group:message:delivered"
 
-	// EventTypeGroupMessageRead is the substrate-internal discriminator
-	// for the group-wide read tick for the sender. The transformer in
-	// groupmessagereceipt/wire.go maps it to wire event
-	// group:message:read:sync. Persisted so an offline sender device
-	// receives it on replay.
+	// EventTypeGroupMessageRead is retained for historical DES rows.
+	// Live sender ticks use RouteToUser (group:message:read:sync);
+	// offline recovery is SyncSenderReceiptStatuses pull.
 	EventTypeGroupMessageRead EventType = "group:message:read"
 
 	// EventTypeCallIncoming is the realtime discriminator for

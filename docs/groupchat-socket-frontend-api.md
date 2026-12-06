@@ -114,8 +114,8 @@
 | `group:members:online` | بعد از join (اگر onlineCount > 0) |
 | `group:presence:update` | تغییر ONLINE/OFFLINE عضو |
 | `group:state:changed` | Kafka مدیریت گروه |
-| `group:message:delivered:sync` | تیک delivered برای فرستنده (قابل replay) |
-| `group:message:read:sync` | تیک read برای فرستنده (قابل replay) |
+| `group:message:delivered:sync` | تیک delivered زنده برای فرستنده (بدون DES؛ offline با pull) |
+| `group:message:read:sync` | تیک read زنده برای فرستنده (بدون DES؛ offline با pull) |
 | `group:fence:mismatch` | رد fence روی write |
 | `group:notfound` / `group:message:notfound` | missهای امن/شمارشی |
 
@@ -691,9 +691,11 @@ Upsert SKDM بدون پیام چت. Fence-gated مثل send. **بدون live pus
 - `readAtMs = 0` یعنی delivered شده ولی هنوز read نشده.
 - `receipts` هیچ‌وقت `null` نیست.
 
-### ۱۰.۴ Sync تیک برای فرستنده (server push + replay)
+### ۱۰.۴ Sync تیک برای فرستنده (live + pull)
 
-وقتی وضعیت کلی پیام به delivered/read برسد، به **همه دستگاه‌های فرستنده** می‌رود (DeviceEventStore؛ offline هم در `DEVICE_EVENT_BATCH` replay می‌شود).
+وقتی وضعیت کلی پیام به delivered/read برسد، Gateway روی `group.events` تیک زنده را فقط به **sessionهای آنلاین فرستنده** می‌فرستد (`RouteToUser`). **بدون DeviceEventStore** و **بدون `deviceEventSeq`** روی payload زنده — gap را دیگر از DES نگیر.
+
+کلاینت باید هر تیک را با `max(local, remote)` روی status همان `messageId` اعمال کند (Kafka ممکن است duplicate بدهد).
 
 **`group:message:delivered:sync`**
 
@@ -702,7 +704,6 @@ Upsert SKDM بدون پیام چت. Fence-gated مثل send. **بدون live pus
   "event": "group:message:delivered:sync",
   "status": "success",
   "data": {
-    "deviceEventSeq": 42,
     "groupId": "...",
     "messageId": "...",
     "status": 1,
@@ -721,6 +722,46 @@ Upsert SKDM بدون پیام چت. Fence-gated مثل send. **بدون live pus
 | `0` | sent |
 | `1` | delivered |
 | `2` | read |
+
+جزئیات per-recipient همچنان با `group:message:info`.
+
+### ۱۰.۵ Offline pull — `group:receipts:sync`
+
+منبع دوام برای تیک‌های از‌دست‌رفته بعد از قطع: unary به GMS `SyncSenderReceiptStatuses`. اولین بار `updatedAfterMs: 0`؛ بعد cursorهای `nextCursors` را نگه دار. Merge با live و local همیشه `max`.
+
+**Inbound `group:receipts:sync`**
+
+```json
+{
+  "groups": [{ "groupId": "...", "updatedAfterMs": 0 }]
+}
+```
+
+Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ کلاینت `limit` نمی‌فرستد.
+
+**Ack `group:receipts:sync:ack`**
+
+```json
+{
+  "event": "group:receipts:sync:ack",
+  "status": "success",
+  "data": {
+    "items": [{
+      "groupId": "...",
+      "messageId": "...",
+      "status": 1,
+      "expectedRecipientCount": 4,
+      "updatedAtMs": 123
+    }],
+    "nextCursors": [{ "groupId": "...", "updatedAfterMs": 123 }],
+    "hasMore": false
+  }
+}
+```
+
+- هویت از session است؛ `userId` را از body نفرست.
+- سقف تعداد گروه با GMS هم‌تراز است (پیش‌فرض ۲۰).
+- این مسیر را با `group:sync` / SyncGroups قاطی نکن.
 
 ---
 
@@ -1042,7 +1083,8 @@ Upsert SKDM بدون پیام چت. Fence-gated مثل send. **بدون live pus
 - [ ] handlerهای `group:state:changed` (created / you_* / member_* / deleted)
 - [ ] sync stream state machine با `requestId`
 - [ ] hide/clear فقط سمت کاربر فعلی (چنددستگاهی با `deviceId`)
-- [ ] receipt sync با `deviceEventSeq`
+- [ ] receipt live (`*:sync`) بدون اتکا به `deviceEventSeq`
+- [ ] offline pull `group:receipts:sync` با `updatedAfterMs=0` سپس `max` merge
 
 ---
 

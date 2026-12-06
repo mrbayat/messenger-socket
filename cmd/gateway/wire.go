@@ -9,7 +9,6 @@ import (
 	"github.com/zishang520/socket.io/v2/socket"
 
 	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
-	groupreceiptstatushandler "socket-gateway-service/internal/application/messaging/groupreceiptstatus"
 	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
 	signalkeyseventshandler "socket-gateway-service/internal/application/messaging/signalkeysevents"
@@ -57,7 +56,6 @@ import (
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	groupinfosvc "socket-gateway-service/internal/application/service/groupinfo"
-	groupmessagereceiptsvc "socket-gateway-service/internal/application/service/groupmessagereceipt"
 	groupstatechangedsvc "socket-gateway-service/internal/application/service/groupstatechanged"
 	notificationdispatchersvc "socket-gateway-service/internal/application/service/notificationdispatcher"
 	notificationhandlersvc "socket-gateway-service/internal/application/service/notificationhandler"
@@ -79,7 +77,6 @@ import (
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	domaincontact "socket-gateway-service/internal/domain/contact"
 	domaingroup "socket-gateway-service/internal/domain/group"
-	domaingroupmessaging "socket-gateway-service/internal/domain/groupmessaging"
 	domainnotification "socket-gateway-service/internal/domain/notification"
 	domainsession "socket-gateway-service/internal/domain/session"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -110,6 +107,7 @@ import (
 	resumeaccesstokenuc "socket-gateway-service/internal/application/usecase/resumeaccesstoken"
 	sendgroupmessageuc "socket-gateway-service/internal/application/usecase/sendgroupmessage"
 	syncgroupsuc "socket-gateway-service/internal/application/usecase/syncgroups"
+	syncsenderreceiptsuc "socket-gateway-service/internal/application/usecase/syncsenderreceipts"
 	userpresencecontactsuc "socket-gateway-service/internal/application/usecase/userpresencecontacts"
 	userpresenceupdateuc "socket-gateway-service/internal/application/usecase/userpresenceupdate"
 	"socket-gateway-service/internal/infrastructure/async"
@@ -189,6 +187,7 @@ import (
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	syncgroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncgroups"
+	syncsenderreceiptshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncsenderreceipts"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -567,6 +566,10 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(getgroupmessageinfouc.UseCase), new(*getgroupmessageinfouc.Service)),
 	getgroupmessageinfohandler.NewHandler,
 
+	syncsenderreceiptsuc.NewService,
+	wire.Bind(new(syncsenderreceiptsuc.UseCase), new(*syncsenderreceiptsuc.Service)),
+	syncsenderreceiptshandler.NewHandler,
+
 	// group:sync — batched group history sync over GMS SyncGroups
 	// server streaming; per-socket concurrency cap; non-blocking lane.
 	syncgroupsuc.NewService,
@@ -814,12 +817,9 @@ var kafkaConsumerSet = wire.NewSet(
 	// to remaining members. group.member_left fans out group.you_left
 	// to the leaving userId and group.member_left {groupId, userId, version}
 	// to remaining members. group.deleted fans out group.deleted
-	// to memberIds.
+	// to memberIds. ActionGroupMessageReceiptStatus RouteToUser
+	// emits live delivered/read sync to the sender (no DES).
 	groupeventhandler.NewHandler,
-	// GROUP-MESSAGING receipt ticks. One topic/action; delivered vs
-	// read via data.status. Handler decodes and delegates to
-	// ReceiptStatusFanOut (sender RouteToUser).
-	groupreceiptstatushandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )
@@ -870,13 +870,6 @@ var applicationServicesSet = wire.NewSet(
 	// → LogoutFanOut (removed/deleted) and inline device.added emit.
 	groupstatechangedsvc.NewService,
 	wire.Bind(new(domaingroup.StateChangedFanOut), new(*groupstatechangedsvc.Service)),
-
-	// ReceiptStatusFanOut — Kafka group-messaging receipt ticks →
-	// group:message:delivered:sync / group:message:read:sync to every device of
-	// the sender via DeviceEventStore Correlate (same shape as
-	// usercontactsupdated → usersynccontacts).
-	groupmessagereceiptsvc.NewService,
-	wire.Bind(new(domaingroupmessaging.ReceiptStatusFanOut), new(*groupmessagereceiptsvc.Service)),
 
 	userblocksvc.NewService,
 	wire.Bind(new(userblocksvc.UserBlockService), new(*userblocksvc.Service)),

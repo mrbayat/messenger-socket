@@ -75,7 +75,8 @@ import (
 // cleargroupmessages (group:clear:chat → ClearGroupMessages),
 // ackgroupmessagedelivered (group:message:delivered → AckGroupMessageDelivered),
 // ackgroupmessageread (group:message:read → AckGroupMessageRead),
-// getgroupmessageinfo (group:message:info → GetGroupMessageReceipts), and
+// getgroupmessageinfo (group:message:info → GetGroupMessageReceipts),
+// syncsenderreceipts (group:receipts:sync → SyncSenderReceiptStatuses), and
 // syncgroups (group:sync → SyncGroups).
 type GroupMessagingClient interface {
 	SendGroupMessage(ctx context.Context, req groupmessaging.SendRequest) (groupmessaging.SendResponse, error)
@@ -90,6 +91,7 @@ type GroupMessagingClient interface {
 	AckGroupMessageDelivered(ctx context.Context, req groupmessaging.AckDeliveredRequest) (groupmessaging.AckDeliveredResponse, error)
 	AckGroupMessageRead(ctx context.Context, req groupmessaging.AckReadRequest) (groupmessaging.AckReadResponse, error)
 	GetGroupMessageReceipts(ctx context.Context, req groupmessaging.ReceiptsRequest) (groupmessaging.ReceiptsResponse, error)
+	SyncSenderReceiptStatuses(ctx context.Context, req groupmessaging.SyncSenderReceiptsRequest) (groupmessaging.SyncSenderReceiptsResponse, error)
 	SyncGroups(
 		ctx context.Context,
 		req groupmessaging.SyncRequest,

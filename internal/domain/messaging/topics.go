@@ -102,18 +102,15 @@ const (
 	// to remaining members. group.member_left fans out group.you_left
 	// to the leaving userId and group.member_left {groupId, userId, version}
 	// to remaining members. group.deleted fans out group.deleted
-	// to memberIds.
+	// to memberIds. Also carries
+	// ActionGroupMessageReceiptStatus (canonical envelope) for live
+	// sender receipt ticks — see group_receipt_status.go.
 	TopicGroupEvents = "group.events"
 
-	// TopicGroupMessaging carries group-messaging-service receipt
-	// ticks when an Ack crosses the group-wide delivered/read
-	// threshold. One topic, one action
-	// (ActionGroupMessageReceiptStatus); Delivered vs Read is
-	// discriminated by data.status (see group_receipt_status.go).
-	// Kafka key is senderUserId. Consumer fans out
-	// group:message:delivered:sync / group:message:read:sync to every
-	// device of the sender via DeviceEventStore Correlate
-	// (usersynccontacts shape).
+	// TopicGroupMessaging is retained as a legacy topic name constant.
+	// Receipt ticks now publish on TopicGroupEvents as
+	// ActionGroupMessageReceiptStatus (see group_receipt_status.go);
+	// the gateway no longer registers a dedicated consumer here.
 	TopicGroupMessaging = "group-messaging"
 
 	// TopicMessageDeliveryMiss is the directed-routing miss hand-off

@@ -293,7 +293,7 @@ Session and batch state live in **device-sync-service** (Cassandra + service TTL
 | `signal-keys.events` | Actions: `user.device.added` / `user.device.removed` / `user.deleted` / `key_bundle.opk.low` (unknown actions skipped) | `user:update:devices`; `SESSION_LOGOUT` + `user:update:devices`; `DEVICE_OPK_LOW` to the device |
 | `send-notification` | Validate → dispatcher → push provider (placeholder) | — |
 | `user.profile-picture.events` | `uploaded` / `deleted`, contacts gated by profile-photo visibility | `user:update:profile:picture` |
-| `group.events` | created / deleted / member_added / member_removed / member_left | `group:state:changed` `{action, data}` (e.g. `group.you_were_added`, `group.member_added`, …) |
+| `group.events` | created / deleted / member_* / member_left; also `group.message.receipt_status` (slim) | `group:state:changed` …; receipt → live `group:message:delivered:sync` / `group:message:read:sync` via `RouteToUser` (no DES). Offline: `group:receipts:sync` → GMS `SyncSenderReceiptStatuses` |
 
 Topic constants: `internal/domain/messaging/topics.go`; handlers: `internal/application/messaging/<topic>/`.
 
@@ -336,7 +336,7 @@ Connection management: `internal/infrastructure/grpc/manager/`. Nine peers are c
 | `user_device_cache` (peer → signal-keys `UserDeviceService`) | `CacheUserDevices` |
 | `device_event_store` | `AppendBatch`, `LoadBatch` |
 | `message_state` | `GetChatStates` (IDENTIFY), `GetChatState` (receipt acks) |
-| `group_messaging` | `GetGroupMembers`, `ListUserActiveGroups` (`GroupInternalService`); `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` via `group:keys:put`; `DeleteGroupMessage` via `group:delete:message`; `HideGroupMessages` via `group:delete:message:me`; `EditGroupMessage` via `group:edit:message`; `ClearGroupMessages` via `group:clear:chat`; `AckGroupMessageDelivered` via `group:message:delivered`; `AckGroupMessageRead` via `group:message:read`; `GetGroupMessageReceipts` via `group:message:info`; `SyncGroups` (server-streaming) via `group:sync` |
+| `group_messaging` | `GetGroupMembers`, `ListUserActiveGroups` (`GroupInternalService`); `GetGroupFence` via `group:fence`; `SendGroupMessage` via `group:send:message`; `GetSenderKeys` via `group:keys:get`; `GetGroupDevices` via `group:devices:get`; `PutSenderKeys` via `group:keys:put`; `DeleteGroupMessage` via `group:delete:message`; `HideGroupMessages` via `group:delete:message:me`; `EditGroupMessage` via `group:edit:message`; `ClearGroupMessages` via `group:clear:chat`; `AckGroupMessageDelivered` via `group:message:delivered`; `AckGroupMessageRead` via `group:message:read`; `GetGroupMessageReceipts` via `group:message:info`; `SyncSenderReceiptStatuses` via `group:receipts:sync`; `SyncGroups` (server-streaming) via `group:sync` |
 | `device_sync` | `DeviceSyncService`: `RequestBootstrap` (`sync:device:request_bootstrap`), `AcceptBootstrap` (`sync:device:bootstrap:accepted`), `AppendBatch` (`sync:device:bootstrap:batch`), `GetConversations` (`sync:device:bootstrap:get:conversions`), `CompleteBootstrap` (`sync:device:bootstrap:completed`) and `GetSessionInfo` (`sync:device:bootstrap:session:info`) are consumed |
 
 ### 5.2 Asynchronous — Kafka producers

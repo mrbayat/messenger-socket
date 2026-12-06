@@ -65,6 +65,7 @@ var idempotent = map[string]struct{}{
 	groupmessagingv1.GroupMessaging_AckGroupMessageRead_FullMethodName:      {},
 	groupmessagingv1.GroupMessaging_GetGroupMessageReceipts_FullMethodName:  {},
 	groupmessagingv1.GroupMessaging_SyncGroups_FullMethodName:               {},
+	groupmessagingv1.GroupMessaging_SyncSenderReceiptStatuses_FullMethodName: {},
 
 	// device_sync — RequestBootstrap reuses the existing session;
 	// AcceptBootstrap is a no-op the second time; AppendBatch answers

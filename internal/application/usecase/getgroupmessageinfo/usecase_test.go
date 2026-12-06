@@ -24,6 +24,10 @@ func (s *stubGMS) GetGroupMessageReceipts(context.Context, groupmessaging.Receip
 	return s.resp, s.err
 }
 
+func (*stubGMS) SyncSenderReceiptStatuses(context.Context, groupmessaging.SyncSenderReceiptsRequest) (groupmessaging.SyncSenderReceiptsResponse, error) {
+	return groupmessaging.SyncSenderReceiptsResponse{}, nil
+}
+
 func TestExecute_NotFoundSubcasesAndErrorMapping(t *testing.T) {
 	t.Run("ErrGroupNotFound wrapping ErrGRPCNotFound maps to NotFound (group:notfound)", func(t *testing.T) {
 		errIn := fmt.Errorf("%w: %w", groupmessaging.ErrGroupNotFound, port.ErrGRPCNotFound)

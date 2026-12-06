@@ -1066,11 +1066,10 @@ const (
 	// {"groupId","items"} where items mirrors the GMS per-id outcome.
 	GroupMessageDeliveredAck = "group:message:delivered:ack"
 
-	// GroupMessageDeliveredSync is the server → every device of the
-	// original sender fan-out when Kafka receipt status is delivered
-	// (groupreceiptstatus). Persisted via DeviceEventStore. Data:
-	// {"deviceEventSeq","groupId","messageId","status",
-	//  "expectedRecipientCount","timestamp"}.
+	// GroupMessageDeliveredSync is the server → sender live fan-out when
+	// Kafka receipt status is delivered. Data (no deviceEventSeq):
+	// {"groupId","messageId","status","expectedRecipientCount","timestamp"}.
+	// Offline recovery is group:receipts:sync pull.
 	GroupMessageDeliveredSync = "group:message:delivered:sync"
 
 	// GroupMessageRead is the client → server batch ack of read body
@@ -1083,11 +1082,19 @@ const (
 	// {"groupId","items"} where items mirrors the GMS per-id outcome.
 	GroupMessageReadAck = "group:message:read:ack"
 
-	// GroupMessageReadSync is the server → every device of the
-	// original sender fan-out when Kafka receipt status is read
-	// (groupreceiptstatus). Same persist/replay path and data shape
-	// as GroupMessageDeliveredSync.
+	// GroupMessageReadSync is the server → sender live fan-out when
+	// Kafka receipt status is read. Offline recovery is
+	// group:receipts:sync pull (no DES).
 	GroupMessageReadSync = "group:message:read:sync"
+
+	// GroupReceiptsSync is the client → server sender receipt pull
+	// ({groups:[{groupId,updatedAfterMs}], limit?}) backed by GMS
+	// SyncSenderReceiptStatuses. Identity is session userId.
+	GroupReceiptsSync = "group:receipts:sync"
+
+	// GroupReceiptsSyncAck is the server → originating-socket reply
+	// after GroupReceiptsSync. Data: {items, nextCursors, hasMore}.
+	GroupReceiptsSyncAck = "group:receipts:sync:ack"
 
 	// GroupMessageInfo is the client → server sender-only read of
 	// who delivered / read one body message. Payload:

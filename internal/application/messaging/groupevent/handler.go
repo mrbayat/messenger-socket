@@ -10,6 +10,9 @@
 // group.member_left fans out group.you_left to the leaving userId
 // and group.member_left {groupId, userId, version} to remaining members;
 // group.deleted fans out group.deleted to memberIds.
+// ActionGroupMessageReceiptStatus emits live
+// group:message:delivered:sync / group:message:read:sync via
+// RouteToUser to the sender (no DeviceEventStore).
 // Unknown actions are accepted so a new group event never
 // needs a gateway change to be observed.
 //
@@ -19,8 +22,8 @@
 // same split as mediaevent → quality fan-out and
 // signalkeysevents → LogoutFanOut / inline device.added emit.
 //
-// Onion: depends on the fan-out port, GroupInfoService, and domain
-// types. Sarama types never reach this package —
+// Onion: depends on the fan-out port, GroupInfoService, Dispatcher,
+// and domain types. Sarama types never reach this package —
 // kafka.ConsumerRunner strips them before calling Handle.
 package groupevent
 
@@ -29,11 +32,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
+	"time"
 
 	"github.com/matfagroup/otelkit/logkit"
 
 	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/application/response"
+	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/service/groupinfo"
+	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/group"
 	"socket-gateway-service/internal/domain/messaging"
 )
@@ -42,14 +50,19 @@ const component = "group-events"
 
 // Handler implements port.TopicHandler for group.events.
 type Handler struct {
-	fanOut  group.StateChangedFanOut
-	members groupinfo.GroupInfoService
+	fanOut   group.StateChangedFanOut
+	members  groupinfo.GroupInfoService
+	dispatch dispatcher.Dispatcher
 }
 
-// NewHandler wires the handler from the group state-changed fan-out
-// and the cache-first group roster reader.
-func NewHandler(fanOut group.StateChangedFanOut, members groupinfo.GroupInfoService) *Handler {
-	return &Handler{fanOut: fanOut, members: members}
+// NewHandler wires the handler from the group state-changed fan-out,
+// the cache-first group roster reader, and the live dispatcher.
+func NewHandler(
+	fanOut group.StateChangedFanOut,
+	members groupinfo.GroupInfoService,
+	dispatch dispatcher.Dispatcher,
+) *Handler {
+	return &Handler{fanOut: fanOut, members: members, dispatch: dispatch}
 }
 
 // Topic returns the Kafka topic this handler consumes.
@@ -101,8 +114,75 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return h.handleMemberLeft(ctx, env)
 	case messaging.TypeGroupDeleted:
 		return h.handleDeleted(ctx, env)
+	case messaging.ActionGroupMessageReceiptStatus:
+		return h.handleReceiptStatus(ctx, env)
 	default:
 		return nil
+	}
+}
+
+type receiptLivePayload struct {
+	GroupID                string    `json:"groupId"`
+	MessageID              string    `json:"messageId"`
+	Status                 uint8     `json:"status"`
+	ExpectedRecipientCount int       `json:"expectedRecipientCount"`
+	Timestamp              time.Time `json:"timestamp"`
+}
+
+func (h *Handler) handleReceiptStatus(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
+	var data messaging.ReceiptStatusData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		logkit.Error(ctx, "failed to decode group.message.receipt_status data", err,
+			slog.String("envelope_id", env.ID),
+			logkit.Component(component),
+		)
+		return fmt.Errorf("group.events: decode receipt status data: %w", err)
+	}
+
+	wireEvent, ok := receiptWireEvent(data.Status)
+	if !ok {
+		slog.WarnContext(ctx, "Kafka group receipt status unknown status, skipping",
+			slog.String("envelope_id", env.ID),
+			slog.Uint64("event.status", uint64(data.Status)),
+			logkit.Component(component),
+		)
+		return nil
+	}
+
+	userID := strings.TrimSpace(data.SenderUserID)
+	if userID == "" {
+		return fmt.Errorf("group.events: missing senderUserId in receipt status payload")
+	}
+
+	msg := response.Success(wireEvent, receiptLivePayload{
+		GroupID:                data.GroupID,
+		MessageID:              data.MessageID,
+		Status:                 data.Status,
+		ExpectedRecipientCount: data.ExpectedRecipientCount,
+		Timestamp:              env.Timestamp.UTC(),
+	})
+	if err := h.dispatch.RouteToUser(ctx, userID, msg); err != nil {
+		slog.ErrorContext(ctx, "group receipt route to sender failed",
+			slog.String("envelope_id", env.ID),
+			slog.String("sender_user_id", userID),
+			slog.String("group_id", data.GroupID),
+			slog.String("message_id", data.MessageID),
+			slog.String("event", wireEvent),
+			slog.Any("err", err),
+			logkit.Component(component),
+		)
+	}
+	return nil
+}
+
+func receiptWireEvent(status uint8) (string, bool) {
+	switch status {
+	case messaging.ReceiptStatusDelivered:
+		return event.GroupMessageDeliveredSync, true
+	case messaging.ReceiptStatusRead:
+		return event.GroupMessageReadSync, true
+	default:
+		return "", false
 	}
 }
 
@@ -270,7 +350,8 @@ func knownGroupAction(action string) bool {
 		messaging.TypeGroupMemberAdded,
 		messaging.TypeGroupMemberRemoved,
 		messaging.TypeGroupMemberLeft,
-		messaging.TypeGroupDeleted:
+		messaging.TypeGroupDeleted,
+		messaging.ActionGroupMessageReceiptStatus:
 		return true
 	default:
 		return false

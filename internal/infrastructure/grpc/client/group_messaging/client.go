@@ -551,6 +551,64 @@ func (c *Client) GetGroupMessageReceipts(ctx context.Context, req groupmessaging
 	}, nil
 }
 
+// SyncSenderReceiptStatuses implements port.GroupMessagingClient.
+func (c *Client) SyncSenderReceiptStatuses(ctx context.Context, req groupmessaging.SyncSenderReceiptsRequest) (groupmessaging.SyncSenderReceiptsResponse, error) {
+	if req.UserID == "" {
+		return groupmessaging.SyncSenderReceiptsResponse{}, errors.New("SyncSenderReceiptStatuses: UserID is required")
+	}
+	if len(req.Groups) == 0 {
+		return groupmessaging.SyncSenderReceiptsResponse{}, errors.New("SyncSenderReceiptStatuses: Groups is required")
+	}
+
+	groups := make([]*pb.GroupReceiptSyncCursor, 0, len(req.Groups))
+	for _, g := range req.Groups {
+		groups = append(groups, &pb.GroupReceiptSyncCursor{
+			GroupId:        g.GroupID,
+			UpdatedAfterMs: g.UpdatedAfterMs,
+		})
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.SyncSenderReceiptStatuses(ctx, &pb.SyncSenderReceiptStatusesRequest{
+		UserId: req.UserID,
+		Groups: groups,
+	})
+	if err != nil {
+		return groupmessaging.SyncSenderReceiptsResponse{}, mapRPCError(err)
+	}
+
+	items := make([]groupmessaging.SenderReceiptStatusItem, 0, len(resp.GetItems()))
+	for _, it := range resp.GetItems() {
+		if it == nil {
+			continue
+		}
+		items = append(items, groupmessaging.SenderReceiptStatusItem{
+			GroupID:                it.GetGroupId(),
+			MessageID:              it.GetMessageId(),
+			Status:                 it.GetStatus(),
+			ExpectedRecipientCount: it.GetExpectedRecipientCount(),
+			UpdatedAtMs:            it.GetUpdatedAtMs(),
+		})
+	}
+	cursors := make([]groupmessaging.ReceiptSyncCursor, 0, len(resp.GetNextCursors()))
+	for _, c := range resp.GetNextCursors() {
+		if c == nil {
+			continue
+		}
+		cursors = append(cursors, groupmessaging.ReceiptSyncCursor{
+			GroupID:        c.GetGroupId(),
+			UpdatedAfterMs: c.GetUpdatedAfterMs(),
+		})
+	}
+	return groupmessaging.SyncSenderReceiptsResponse{
+		Items:       items,
+		NextCursors: cursors,
+		HasMore:     resp.GetHasMore(),
+	}, nil
+}
+
 // SyncGroups implements port.GroupMessagingClient over GMS server streaming.
 // Deliberately does NOT apply c.withTimeout (the unary 10s default): the caller
 // provides a dedicated stream timeout (group_messaging.sync_stream_timeout).

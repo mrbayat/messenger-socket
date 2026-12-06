@@ -14,8 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"socket-gateway-service/internal/application/messaging/groupevent"
+	"socket-gateway-service/internal/domain/event"
 	"socket-gateway-service/internal/domain/group"
 	"socket-gateway-service/internal/domain/messaging"
+	"socket-gateway-service/internal/domain/routing"
 )
 
 type stubFanOut struct {
@@ -59,8 +61,27 @@ func (s *stubMembers) ListUserActiveGroups(context.Context, string) ([]string, e
 	return []string{}, nil
 }
 
+type stubDispatch struct {
+	routeUserIDs      []string
+	routeUserPayloads []any
+}
+
+func (s *stubDispatch) EmitLocal(context.Context, string, any) error { return nil }
+func (s *stubDispatch) RouteToUser(_ context.Context, userID string, payload any) error {
+	s.routeUserIDs = append(s.routeUserIDs, userID)
+	s.routeUserPayloads = append(s.routeUserPayloads, payload)
+	return nil
+}
+func (s *stubDispatch) RouteToUsers(context.Context, []string, any) error { return nil }
+func (s *stubDispatch) RouteToDevice(context.Context, string, string, any) error {
+	return nil
+}
+func (s *stubDispatch) Route(context.Context, routing.OutboundMessage) (routing.DeliveryOutcome, error) {
+	return routing.DeliveryOutcome{}, nil
+}
+
 func testHandler(fanOut group.StateChangedFanOut) *groupevent.Handler {
-	return groupevent.NewHandler(fanOut, &stubMembers{})
+	return groupevent.NewHandler(fanOut, &stubMembers{}, &stubDispatch{})
 }
 
 func captureLogs(t *testing.T) *logBuffer {
@@ -235,7 +256,7 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 	}
 	fanOut := &stubFanOut{}
 	members := &stubMembers{ids: []string{"u1", added[0], added[1], "u2"}}
-	h := groupevent.NewHandler(fanOut, members)
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberAdded, memberAddedData())))
 	require.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
@@ -260,7 +281,7 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 func TestHandler_Handle_GroupMemberAdded_RosterLookupError_StillFansOutPersonal(t *testing.T) {
 	fanOut := &stubFanOut{}
 	members := &stubMembers{err: errors.New("roster unavailable")}
-	h := groupevent.NewHandler(fanOut, members)
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberAdded, memberAddedData())))
 	require.Len(t, fanOut.calls, 1)
@@ -270,7 +291,7 @@ func TestHandler_Handle_GroupMemberAdded_RosterLookupError_StillFansOutPersonal(
 func TestHandler_Handle_GroupMemberAdded_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
 	members := &stubMembers{}
-	h := groupevent.NewHandler(fanOut, members)
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberAdded, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_added data")
@@ -282,7 +303,7 @@ func TestHandler_Handle_GroupMemberRemoved_FansOutYouWereRemovedAndRemaining(t *
 	removed := "01a07ae6-118c-7f5d-ae42-242ee08de081"
 	fanOut := &stubFanOut{}
 	members := &stubMembers{ids: []string{"u1", removed, "u2"}}
-	h := groupevent.NewHandler(fanOut, members)
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRemoved, memberRemovedData())))
 	require.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
@@ -306,7 +327,7 @@ func TestHandler_Handle_GroupMemberRemoved_FansOutYouWereRemovedAndRemaining(t *
 func TestHandler_Handle_GroupMemberRemoved_RosterLookupError_StillFansOutPersonal(t *testing.T) {
 	fanOut := &stubFanOut{}
 	members := &stubMembers{err: errors.New("roster unavailable")}
-	h := groupevent.NewHandler(fanOut, members)
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRemoved, memberRemovedData())))
 	require.Len(t, fanOut.calls, 1)
@@ -316,7 +337,7 @@ func TestHandler_Handle_GroupMemberRemoved_RosterLookupError_StillFansOutPersona
 func TestHandler_Handle_GroupMemberRemoved_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
 	members := &stubMembers{}
-	h := groupevent.NewHandler(fanOut, members)
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRemoved, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_removed data")
@@ -328,7 +349,7 @@ func TestHandler_Handle_GroupMemberLeft_FansOutYouLeftAndRemaining(t *testing.T)
 	left := "01a07ae6-118c-70a0-a9b7-47aa99985cc3"
 	fanOut := &stubFanOut{}
 	members := &stubMembers{ids: []string{"u1", left, "u2"}}
-	h := groupevent.NewHandler(fanOut, members)
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, memberLeftData())))
 	require.Equal(t, []string{"01a0811a-a01a-785c-b88d-3acb78ac8578"}, members.calls)
@@ -352,7 +373,7 @@ func TestHandler_Handle_GroupMemberLeft_FansOutYouLeftAndRemaining(t *testing.T)
 func TestHandler_Handle_GroupMemberLeft_RosterLookupError_StillFansOutPersonal(t *testing.T) {
 	fanOut := &stubFanOut{}
 	members := &stubMembers{err: errors.New("roster unavailable")}
-	h := groupevent.NewHandler(fanOut, members)
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
 
 	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, memberLeftData())))
 	require.Len(t, fanOut.calls, 1)
@@ -362,7 +383,7 @@ func TestHandler_Handle_GroupMemberLeft_RosterLookupError_StillFansOutPersonal(t
 func TestHandler_Handle_GroupMemberLeft_InvalidData_ReturnsError(t *testing.T) {
 	fanOut := &stubFanOut{}
 	members := &stubMembers{}
-	h := groupevent.NewHandler(fanOut, members)
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_left data")
@@ -398,4 +419,29 @@ func TestHandler_Handle_MalformedJSON_ReturnsError(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode envelope")
 	assert.Empty(t, fanOut.calls)
+}
+
+func TestHandle_ReceiptStatusRoutesToSender(t *testing.T) {
+	fanOut := &stubFanOut{}
+	dispatch := &stubDispatch{}
+	h := groupevent.NewHandler(fanOut, &stubMembers{}, dispatch)
+	raw := groupEnvelope(messaging.ActionGroupMessageReceiptStatus, map[string]any{
+		"groupId": "g1", "messageId": "m1", "senderUserId": "u1",
+		"status": messaging.ReceiptStatusDelivered, "expectedRecipientCount": 2,
+	})
+	require.NoError(t, h.Handle(context.Background(), raw))
+	assert.Empty(t, fanOut.calls)
+	require.Equal(t, []string{"u1"}, dispatch.routeUserIDs)
+	require.Len(t, dispatch.routeUserPayloads, 1)
+
+	encoded, err := json.Marshal(dispatch.routeUserPayloads[0])
+	require.NoError(t, err)
+	var got map[string]any
+	require.NoError(t, json.Unmarshal(encoded, &got))
+	assert.Equal(t, event.GroupMessageDeliveredSync, got["event"])
+	data, ok := got["data"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "g1", data["groupId"])
+	assert.Equal(t, "m1", data["messageId"])
+	assert.EqualValues(t, messaging.ReceiptStatusDelivered, data["status"])
 }

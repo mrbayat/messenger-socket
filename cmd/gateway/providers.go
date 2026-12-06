@@ -9,7 +9,6 @@ import (
 	"github.com/matfagroup/otelkit/logkit"
 
 	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
-	groupreceiptstatushandler "socket-gateway-service/internal/application/messaging/groupreceiptstatus"
 	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
 	signalkeyseventshandler "socket-gateway-service/internal/application/messaging/signalkeysevents"
@@ -35,7 +34,6 @@ import (
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
 	editdirectmessagedeliverysvc "socket-gateway-service/internal/application/service/editdirectmessagedelivery"
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
-	groupmessagereceiptsvc "socket-gateway-service/internal/application/service/groupmessagereceipt"
 	pinchatsyncsvc "socket-gateway-service/internal/application/service/pinchatsync"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
 	sessionlogoutsvc "socket-gateway-service/internal/application/service/sessionlogout"
@@ -111,6 +109,7 @@ import (
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	syncgroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncgroups"
+	syncsenderreceiptshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncsenderreceipts"
 	appstatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/appstate"
 	userpresencecontactshandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresencecontacts"
 	userpresenceupdatehandler "socket-gateway-service/internal/interfaces/socketio/handler/presence/userpresenceupdate"
@@ -197,6 +196,7 @@ func provideRegistrars(
 	agd *ackgroupmessagedeliveredhandler.Handler,
 	agr *ackgroupmessagereadhandler.Handler,
 	gmi *getgroupmessageinfohandler.Handler,
+	ssr *syncsenderreceiptshandler.Handler,
 	sg *syncgroupshandler.Handler,
 	luag *listuseractivegroupshandler.Handler,
 	sdrb *syncdevicerequestbootstraphandler.Handler,
@@ -210,7 +210,7 @@ func provideRegistrars(
 	id *identifyhandler.Handler,
 	rat *resumeaccesstokenhandler.Handler,
 ) []socketiohandler.Registrar {
-	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, lck, ulk, pcs, acs, cfs, cls, upu, upc, aps, dsn, gmd, gud, gmfd, gj, gl, ggf, gsm, gsk, psk, ggd, dgm, hgm, egm, cgm, agd, agr, gmi, sg, luag, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
+	return []socketiohandler.Registrar{hb, cj, cl, cts, cte, cs, cr, cra, ca, cjw, ccnw, cri, cp, ccon, cspl, cgp, cmt, cst, crc, clv, dms, dmda, dmsa, dmdfm, dmdfe, dmcs, dmdc, edm, pcm, ucm, lck, ulk, pcs, acs, cfs, cls, upu, upc, aps, dsn, gmd, gud, gmfd, gj, gl, ggf, gsm, gsk, psk, ggd, dgm, hgm, egm, cgm, agd, agr, gmi, ssr, sg, luag, sdrb, sdba, sdbb, sdbsi, sdbgc, sdbc, id, rat}
 }
 
 // provideMaxSyncGroups maps group_messaging.max_sync_groups onto the
@@ -450,6 +450,7 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.GetSenderKeys:        read,
 		event.GetGroupDevices:      read,
 		event.GroupMessageInfo:     read,
+		event.GroupReceiptsSync:    read,
 		event.ListUserActiveGroups: read,
 		event.GroupSync:            groupSync,         // dedicated bucket independent of other group events
 		event.DeviceSyncNext:       withCost(room, 2), // paging read; room cadence + cost 2
@@ -546,6 +547,7 @@ func socketLaneTable() lanes.Table {
 		event.GroupMessageDelivered: lanes.Group,
 		event.GroupMessageRead:      lanes.Group,
 		event.GroupMessageInfo:      lanes.Group,
+		event.GroupReceiptsSync:     lanes.Group,
 		event.GroupSync:             lanes.Group,
 		event.ListUserActiveGroups:  lanes.Group,
 
@@ -704,7 +706,6 @@ func provideWireTransformerRegistry() (*wireregistrysvc.Registry, error) {
 		chatlockstatesyncsvc.WireMappings(),
 		sessionlogoutsvc.WireMappings(),
 		usersynccontactssvc.WireMappings(),
-		groupmessagereceiptsvc.WireMappings(),
 		callincomingpersistsvc.WireMappings(),
 	}
 	for _, mappings := range all {
@@ -727,9 +728,8 @@ func provideTopicHandlers(
 	sn *sendnotificationconsumer.Consumer,
 	uppe *userprofilepictureeventshandler.Handler,
 	ge *groupeventhandler.Handler,
-	grs *groupreceiptstatushandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, ske, sn, uppe, ge, grs}
+	return []port.TopicHandler{uc, ub, uas, ske, sn, uppe, ge}
 }
 
 // provideSubjectHandlers collects every NATS subject handler so the

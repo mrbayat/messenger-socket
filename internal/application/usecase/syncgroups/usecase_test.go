@@ -72,6 +72,9 @@ func (*stubGMS) AckGroupMessageRead(context.Context, groupmessaging.AckReadReque
 func (*stubGMS) GetGroupMessageReceipts(context.Context, groupmessaging.ReceiptsRequest) (groupmessaging.ReceiptsResponse, error) {
 	return groupmessaging.ReceiptsResponse{}, errors.New("unused")
 }
+func (*stubGMS) SyncSenderReceiptStatuses(context.Context, groupmessaging.SyncSenderReceiptsRequest) (groupmessaging.SyncSenderReceiptsResponse, error) {
+	return groupmessaging.SyncSenderReceiptsResponse{}, errors.New("unused")
+}
 
 type recordEmitter struct {
 	started           []groupmessaging.SyncStartedData

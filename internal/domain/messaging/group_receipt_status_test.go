@@ -1,6 +1,7 @@
 package messaging_test
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -10,63 +11,71 @@ import (
 	"socket-gateway-service/internal/domain/messaging"
 )
 
-const (
-	fixtureGroupID  = "018f0000-0000-7000-8000-000000000001"
-	fixtureMsgID    = "018f0000-0000-7000-8000-0000000000aa"
-	fixtureSenderID = "018f0000-0000-7000-8000-000000000099"
-)
-
-func TestDecodeReceiptStatusEnvelope_DeliveredFixture(t *testing.T) {
+func TestDecodeEnvelope_ReceiptStatusDelivered(t *testing.T) {
 	raw := []byte(`{
+  "id": "evt-1",
   "action": "group.message.receipt_status",
   "data": {
-    "groupId": "018f0000-0000-7000-8000-000000000001",
-    "messageId": "018f0000-0000-7000-8000-0000000000aa",
-    "senderUserId": "018f0000-0000-7000-8000-000000000099",
+    "groupId": "g1",
+    "messageId": "m1",
+    "senderUserId": "u1",
     "status": 1,
-    "expectedRecipientCount": 2
+    "expectedRecipientCount": 3
   },
-  "timestamp": "2026-11-14T10:15:30.123Z"
+  "timestamp": "2026-01-02T03:04:05Z",
+  "metadata": {}
 }`)
-
-	env, err := messaging.DecodeReceiptStatusEnvelope(raw)
+	env, err := messaging.DecodeEnvelope[messaging.ReceiptStatusData](raw)
 	require.NoError(t, err)
+	assert.Equal(t, "evt-1", env.ID)
 	assert.Equal(t, messaging.ActionGroupMessageReceiptStatus, env.Action)
-	assert.Equal(t, fixtureGroupID, env.Data.GroupID)
-	assert.Equal(t, fixtureMsgID, env.Data.MessageID)
-	assert.Equal(t, fixtureSenderID, env.Data.SenderUserID)
+	assert.Equal(t, "g1", env.Data.GroupID)
+	assert.Equal(t, "u1", env.Data.SenderUserID)
 	assert.Equal(t, messaging.ReceiptStatusDelivered, env.Data.Status)
-	assert.Equal(t, 2, env.Data.ExpectedRecipientCount)
-	assert.True(t, env.Timestamp.Equal(time.Date(2026, 11, 14, 10, 15, 30, 123000000, time.UTC)))
+	assert.Equal(t, 3, env.Data.ExpectedRecipientCount)
+	assert.True(t, env.Timestamp.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)))
 }
 
-func TestDecodeReceiptStatusEnvelope_ReadFixture(t *testing.T) {
+func TestDecodeEnvelope_ReceiptStatusRead(t *testing.T) {
 	raw := []byte(`{
+  "id": "evt-2",
   "action": "group.message.receipt_status",
   "data": {
-    "groupId": "018f0000-0000-7000-8000-000000000001",
-    "messageId": "018f0000-0000-7000-8000-0000000000aa",
-    "senderUserId": "018f0000-0000-7000-8000-000000000099",
+    "groupId": "g1",
+    "messageId": "m2",
+    "senderUserId": "u1",
     "status": 2,
-    "expectedRecipientCount": 2
+    "expectedRecipientCount": 3
   },
-  "timestamp": "2026-11-14T10:16:01.456Z"
+  "timestamp": "2026-01-02T03:04:05Z",
+  "metadata": {}
 }`)
-
-	env, err := messaging.DecodeReceiptStatusEnvelope(raw)
+	env, err := messaging.DecodeEnvelope[messaging.ReceiptStatusData](raw)
 	require.NoError(t, err)
 	assert.Equal(t, messaging.ReceiptStatusRead, env.Data.Status)
-	assert.True(t, env.Timestamp.Equal(time.Date(2026, 11, 14, 10, 16, 1, 456000000, time.UTC)))
-}
-
-func TestDecodeReceiptStatusEnvelope_BadJSON(t *testing.T) {
-	_, err := messaging.DecodeReceiptStatusEnvelope([]byte(`{not-json`))
-	require.Error(t, err)
+	assert.True(t, messaging.IsKnownReceiptStatus(env.Data.Status))
 }
 
 func TestIsKnownReceiptStatus(t *testing.T) {
+	assert.False(t, messaging.IsKnownReceiptStatus(0))
 	assert.True(t, messaging.IsKnownReceiptStatus(messaging.ReceiptStatusDelivered))
 	assert.True(t, messaging.IsKnownReceiptStatus(messaging.ReceiptStatusRead))
-	assert.False(t, messaging.IsKnownReceiptStatus(0))
-	assert.False(t, messaging.IsKnownReceiptStatus(3))
+	assert.False(t, messaging.IsKnownReceiptStatus(9))
+}
+
+func TestDecodeEnvelope_ReceiptStatusBadJSON(t *testing.T) {
+	_, err := messaging.DecodeEnvelope[messaging.ReceiptStatusData]([]byte(`{not-json`))
+	require.Error(t, err)
+}
+
+func TestReceiptStatusData_JSONRoundTrip(t *testing.T) {
+	in := messaging.ReceiptStatusData{
+		GroupID: "g", MessageID: "m", SenderUserID: "s",
+		Status: 1, ExpectedRecipientCount: 2,
+	}
+	raw, err := json.Marshal(in)
+	require.NoError(t, err)
+	var out messaging.ReceiptStatusData
+	require.NoError(t, json.Unmarshal(raw, &out))
+	assert.Equal(t, in, out)
 }
