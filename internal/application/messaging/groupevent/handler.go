@@ -139,8 +139,7 @@ func (h *Handler) handleReceiptStatus(ctx context.Context, env messaging.KafkaEn
 		return fmt.Errorf("group.events: decode receipt status data: %w", err)
 	}
 
-	wireEvent, ok := receiptWireEvent(data.Status)
-	if !ok {
+	if !messaging.IsKnownReceiptStatus(data.Status) {
 		slog.WarnContext(ctx, "Kafka group receipt status unknown status, skipping",
 			slog.String("envelope_id", env.ID),
 			slog.Uint64("event.status", uint64(data.Status)),
@@ -152,6 +151,11 @@ func (h *Handler) handleReceiptStatus(ctx context.Context, env messaging.KafkaEn
 	userID := strings.TrimSpace(data.SenderUserID)
 	if userID == "" {
 		return fmt.Errorf("group.events: missing senderUserId in receipt status payload")
+	}
+
+	wireEvent, ok := receiptWireEvent(data.Status)
+	if !ok {
+		return nil
 	}
 
 	msg := response.Success(wireEvent, receiptLivePayload{
