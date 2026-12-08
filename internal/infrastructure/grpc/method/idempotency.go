@@ -44,7 +44,7 @@ var idempotent = map[string]struct{}{
 
 	// group — GroupInternalService reads (no membership gate; s2s).
 	groupmessagingv1.GroupInternalService_GetGroupMembers_FullMethodName:      {},
-	groupmessagingv1.GroupInternalService_ListUserActiveGroups_FullMethodName: {},
+	groupmessagingv1.GroupInternalService_ListUserGroups_FullMethodName: {},
 
 	// group_messaging — reads and mutations with server-side
 	// idempotency keys (send/edit/delete/put); Get* and SyncGroups are

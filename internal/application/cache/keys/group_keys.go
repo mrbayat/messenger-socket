@@ -6,10 +6,10 @@ package keys
 // Formats:
 //
 //	group:members:summaries:{groupID}  (JSON array of member summaries)
-//	user:groups:{userID}               (JSON array of group IDs)
+//	user:groups:{userID}               (JSON array of {group_id, is_active})
 const (
-	groupMembersPrefix     = "group:members:summaries:"
-	userActiveGroupsPrefix = "user:groups:"
+	groupMembersPrefix = "group:members:summaries:"
+	userGroupsPrefix   = "user:groups:"
 )
 
 // GroupMembers is the Redis string key holding a JSON array of member
@@ -18,9 +18,9 @@ func GroupMembers(groupID string) string {
 	return groupMembersPrefix + groupID
 }
 
-// UserActiveGroups is the Redis string key holding a JSON array of
-// active, non-deleted group IDs for one user. An empty array "[]" is a
-// valid negative-cache hit.
-func UserActiveGroups(userID string) string {
-	return userActiveGroupsPrefix + userID
+// UserGroups is the Redis string key holding a JSON array of
+// {group_id, is_active} for one user. An empty array "[]" is a valid
+// negative-cache hit.
+func UserGroups(userID string) string {
+	return userGroupsPrefix + userID
 }

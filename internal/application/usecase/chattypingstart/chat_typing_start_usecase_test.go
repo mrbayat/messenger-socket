@@ -13,6 +13,7 @@ import (
 	"socket-gateway-service/internal/domain/chat"
 	"socket-gateway-service/internal/domain/chat/chatevent"
 	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/group"
 	domainresponse "socket-gateway-service/internal/domain/response"
 	"socket-gateway-service/internal/domain/routing"
 )
@@ -74,6 +75,9 @@ func (g *stubGroups) GetGroupMemberIDs(_ context.Context, groupID, excludeUserID
 	return out, nil
 }
 
+func (g *stubGroups) ListUserGroups(context.Context, string) ([]group.UserGroup, error) {
+	return []group.UserGroup{}, nil
+}
 func (g *stubGroups) ListUserActiveGroups(context.Context, string) ([]string, error) {
 	return []string{}, nil
 }

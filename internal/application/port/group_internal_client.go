@@ -1,6 +1,10 @@
 package port
 
-import "context"
+import (
+	"context"
+
+	"socket-gateway-service/internal/domain/group"
+)
 
 // GroupInternalClient is the application-side abstraction over
 // group-service's GroupInternalService (s2s, x-api-key, no membership
@@ -18,8 +22,7 @@ type GroupInternalClient interface {
 	// on a cache miss.
 	GetGroupMembers(ctx context.Context, groupID string) ([]string, error)
 
-	// ListUserActiveGroups returns active, non-deleted group ids for
-	// one user (s2s; no membership gate beyond the userId lookup).
-	// Empty slice (never nil) when the user has no active groups.
-	ListUserActiveGroups(ctx context.Context, userID string) ([]string, error)
+	// ListUserGroups returns all user_groups rows for one user (active
+	// and inactive). Empty slice (never nil) when the user has none.
+	ListUserGroups(ctx context.Context, userID string) ([]group.UserGroup, error)
 }

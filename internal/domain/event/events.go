@@ -1140,16 +1140,17 @@ const (
 	// client disconnect. Data: {"requestId","code"}.
 	GroupSyncError = "group:sync:error"
 
-	// ListUserActiveGroups is the client → server read of the caller's
-	// active, non-deleted group IDs (cache-first on user:groups:{userId},
-	// gRPC fallback to GroupInternalService.ListUserActiveGroups).
-	// Carries no payload; userId comes from the socket session.
-	ListUserActiveGroups = "group:active:list"
+	// ListUserGroups is the client → server read of the caller's
+	// groups including inactive memberships (cache-first on
+	// user:groups:{userId}, gRPC fallback to
+	// GroupInternalService.ListUserGroups). Carries no payload; userId
+	// comes from the socket session.
+	ListUserGroups = "group:list"
 
-	// ListUserActiveGroupsAck is the server → originating-socket reply
-	// for ListUserActiveGroups. Data: {"groupIds": [...]}. groupIds is
-	// never null.
-	ListUserActiveGroupsAck = "group:active:list:ack"
+	// ListUserGroupsAck is the server → originating-socket reply for
+	// ListUserGroups. Data: {"groups":[{"groupId","isActive"}]}.
+	// groups is never null.
+	ListUserGroupsAck = "group:list:ack"
 )
 
 // Call-signaling events. CallStart is client-initiated (the entry

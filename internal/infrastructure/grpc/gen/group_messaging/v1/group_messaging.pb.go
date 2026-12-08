@@ -3197,10 +3197,10 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\vnext_cursor\x18\x04 \x01(\tR\n" +
 	"nextCursor\x12'\n" +
 	"\x0fresync_required\x18\x05 \x01(\bR\x0eresyncRequired\x12'\n" +
-	"\x0fhistory_version\x18\x06 \x01(\x03R\x0ehistoryVersion\"\x8b\x01\n" +
+	"\x0fhistory_version\x18\x06 \x01(\x03R\x0ehistoryVersion\"~\n" +
 	" SyncSenderReceiptStatusesRequest\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12A\n" +
-	"\x06groups\x18\x02 \x03(\v2).groupmessaging.v1.GroupReceiptSyncCursorR\x06groupsJ\x04\b\x03\x10\x04R\x05limit\"]\n" +
+	"\x06groups\x18\x02 \x03(\v2).groupmessaging.v1.GroupReceiptSyncCursorR\x06groups\"]\n" +
 	"\x16GroupReceiptSyncCursor\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12(\n" +
 	"\x10updated_after_ms\x18\x02 \x01(\x03R\x0eupdatedAfterMs\"\xce\x01\n" +

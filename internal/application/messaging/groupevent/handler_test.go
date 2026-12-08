@@ -57,6 +57,9 @@ func (s *stubMembers) GetGroupMemberIDs(_ context.Context, groupID, excludeUserI
 	return out, nil
 }
 
+func (s *stubMembers) ListUserGroups(context.Context, string) ([]group.UserGroup, error) {
+	return []group.UserGroup{}, nil
+}
 func (s *stubMembers) ListUserActiveGroups(context.Context, string) ([]string, error) {
 	return []string{}, nil
 }

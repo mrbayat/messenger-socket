@@ -1,4 +1,4 @@
-package listuseractivegroups
+package listusergroups
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 
 	"socket-gateway-service/internal/application/socketsession"
 	"socket-gateway-service/internal/domain/event"
+	"socket-gateway-service/internal/domain/group"
 	"socket-gateway-service/internal/domain/groupmessaging"
 	"socket-gateway-service/internal/domain/response"
 	"socket-gateway-service/internal/domain/routing"
@@ -30,20 +31,24 @@ func (s *stubSessions) UpdateTokenExpireTime(string, time.Time) bool { return fa
 func (s *stubSessions) SetActive(string, bool) (bool, bool)          { return false, false }
 
 type stubGroups struct {
-	groupIDs []string
-	err      error
-	userID   string
-	calls    int
+	groups []group.UserGroup
+	err    error
+	userID string
+	calls  int
 }
 
 func (g *stubGroups) GetGroupMemberIDs(context.Context, string, string) ([]string, error) {
 	return nil, errors.New("unused")
 }
 
-func (g *stubGroups) ListUserActiveGroups(_ context.Context, userID string) ([]string, error) {
+func (g *stubGroups) ListUserGroups(_ context.Context, userID string) ([]group.UserGroup, error) {
 	g.calls++
 	g.userID = userID
-	return g.groupIDs, g.err
+	return g.groups, g.err
+}
+
+func (g *stubGroups) ListUserActiveGroups(context.Context, string) ([]string, error) {
+	return nil, errors.New("unused")
 }
 
 type stubDispatcher struct {
@@ -107,8 +112,11 @@ func TestHandle_MalformedSession_InternalError(t *testing.T) {
 	assert.True(t, errs.internalError)
 }
 
-func TestHandle_Success_EmitsGroupIDs(t *testing.T) {
-	groups := &stubGroups{groupIDs: []string{"g1", "g2"}}
+func TestHandle_Success_EmitsGroupsWithIsActive(t *testing.T) {
+	groups := &stubGroups{groups: []group.UserGroup{
+		{GroupID: "g1", IsActive: true},
+		{GroupID: "g2", IsActive: false},
+	}}
 	dispatch := &stubDispatcher{}
 	h := NewHandler(&stubSessions{
 		ok:   true,
@@ -120,14 +128,17 @@ func TestHandle_Success_EmitsGroupIDs(t *testing.T) {
 	assert.Equal(t, 1, groups.calls)
 	assert.Equal(t, "u1", groups.userID)
 	require.Len(t, dispatch.emits, 1)
-	env, ok := dispatch.emits[0].(response.ResponsePayload[groupmessaging.ActiveGroupsAckData])
+	env, ok := dispatch.emits[0].(response.ResponsePayload[groupmessaging.UserGroupsAckData])
 	require.True(t, ok)
-	assert.Equal(t, event.ListUserActiveGroupsAck, env.Event)
-	assert.Equal(t, []string{"g1", "g2"}, env.Data.GroupIDs)
+	assert.Equal(t, event.ListUserGroupsAck, env.Event)
+	assert.Equal(t, []groupmessaging.UserGroupAckEntry{
+		{GroupID: "g1", IsActive: true},
+		{GroupID: "g2", IsActive: false},
+	}, env.Data.Groups)
 }
 
 func TestHandle_EmptyList_EmitsEmptyArray(t *testing.T) {
-	groups := &stubGroups{groupIDs: nil}
+	groups := &stubGroups{groups: nil}
 	dispatch := &stubDispatcher{}
 	h := NewHandler(&stubSessions{
 		ok:   true,
@@ -137,10 +148,10 @@ func TestHandle_EmptyList_EmitsEmptyArray(t *testing.T) {
 	err := h.handle(context.Background(), "sock-1", nil)
 	require.NoError(t, err)
 	require.Len(t, dispatch.emits, 1)
-	env, ok := dispatch.emits[0].(response.ResponsePayload[groupmessaging.ActiveGroupsAckData])
+	env, ok := dispatch.emits[0].(response.ResponsePayload[groupmessaging.UserGroupsAckData])
 	require.True(t, ok)
-	assert.NotNil(t, env.Data.GroupIDs)
-	assert.Empty(t, env.Data.GroupIDs)
+	assert.NotNil(t, env.Data.Groups)
+	assert.Empty(t, env.Data.Groups)
 }
 
 func TestHandle_ServiceError_Propagates(t *testing.T) {

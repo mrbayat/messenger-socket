@@ -11,6 +11,7 @@ import (
 
 	"socket-gateway-service/internal/application/messaging/userpresence"
 	presencesubscribersvc "socket-gateway-service/internal/application/service/presencesubscriber"
+	"socket-gateway-service/internal/domain/group"
 	"socket-gateway-service/internal/domain/routing"
 )
 
@@ -82,6 +83,9 @@ type stubGroups struct {
 }
 
 func (g *stubGroups) GetGroupMemberIDs(context.Context, string, string) ([]string, error) {
+	return nil, errors.New("unused")
+}
+func (g *stubGroups) ListUserGroups(context.Context, string) ([]group.UserGroup, error) {
 	return nil, errors.New("unused")
 }
 func (g *stubGroups) ListUserActiveGroups(ctx context.Context, userID string) ([]string, error) {

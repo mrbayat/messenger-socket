@@ -14,6 +14,7 @@ import (
 	"fmt"
 
 	"socket-gateway-service/internal/application/port"
+	"socket-gateway-service/internal/domain/group"
 	"socket-gateway-service/internal/infrastructure/config"
 	grpcinfra "socket-gateway-service/internal/infrastructure/grpc"
 	pb "socket-gateway-service/internal/infrastructure/grpc/gen/group_messaging/v1"
@@ -73,26 +74,34 @@ func (c *Client) GetGroupMembers(ctx context.Context, groupID string) ([]string,
 	return out, nil
 }
 
-// ListUserActiveGroups implements port.GroupInternalClient.
-func (c *Client) ListUserActiveGroups(ctx context.Context, userID string) ([]string, error) {
+// ListUserGroups implements port.GroupInternalClient.
+func (c *Client) ListUserGroups(ctx context.Context, userID string) ([]group.UserGroup, error) {
 	if userID == "" {
-		return nil, errors.New("ListUserActiveGroups: userID is required")
+		return nil, errors.New("ListUserGroups: userID is required")
 	}
 
 	ctx, cancel := c.withTimeout(ctx)
 	defer cancel()
 
-	resp, err := c.stub.ListUserActiveGroups(ctx, &pb.ListUserActiveGroupsRequest{UserId: userID})
+	resp, err := c.stub.ListUserGroups(ctx, &pb.ListUserGroupsRequest{UserId: userID})
 	if err != nil {
 		return nil, grpcinfra.MapError(err)
 	}
 
-	ids := resp.GetGroupIds()
-	if ids == nil {
-		return []string{}, nil
+	entries := resp.GetGroups()
+	if entries == nil {
+		return []group.UserGroup{}, nil
 	}
-	out := make([]string, len(ids))
-	copy(out, ids)
+	out := make([]group.UserGroup, 0, len(entries))
+	for _, e := range entries {
+		if e == nil || e.GetGroupId() == "" {
+			continue
+		}
+		out = append(out, group.UserGroup{
+			GroupID:  e.GetGroupId(),
+			IsActive: e.GetIsActive(),
+		})
+	}
 	return out, nil
 }
 

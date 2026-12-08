@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"socket-gateway-service/internal/domain/group"
 	"socket-gateway-service/internal/domain/validate"
 )
 
@@ -1283,17 +1284,30 @@ type SyncErrorData struct {
 	Code      string `json:"code"`
 }
 
-// ActiveGroupsAckData is the outbound data payload for group:active:list:ack.
-// GroupIDs is never null.
-type ActiveGroupsAckData struct {
-	GroupIDs []string `json:"groupIds"`
+// UserGroupAckEntry is one group row on group:list:ack.
+type UserGroupAckEntry struct {
+	GroupID  string `json:"groupId"`
+	IsActive bool   `json:"isActive"`
 }
 
-// ToActiveGroupsAckData maps active group IDs onto the socket ack shape.
-// Nil groupIDs become [].
-func ToActiveGroupsAckData(groupIDs []string) ActiveGroupsAckData {
-	if groupIDs == nil {
-		groupIDs = []string{}
+// UserGroupsAckData is the outbound data payload for group:list:ack.
+// Groups is never null; includes inactive (removed/left) memberships.
+type UserGroupsAckData struct {
+	Groups []UserGroupAckEntry `json:"groups"`
+}
+
+// ToUserGroupsAckData maps domain user groups onto the socket ack shape.
+// Nil groups become [].
+func ToUserGroupsAckData(groups []group.UserGroup) UserGroupsAckData {
+	if groups == nil {
+		return UserGroupsAckData{Groups: []UserGroupAckEntry{}}
 	}
-	return ActiveGroupsAckData{GroupIDs: groupIDs}
+	out := make([]UserGroupAckEntry, 0, len(groups))
+	for _, g := range groups {
+		if g.GroupID == "" {
+			continue
+		}
+		out = append(out, UserGroupAckEntry{GroupID: g.GroupID, IsActive: g.IsActive})
+	}
+	return UserGroupsAckData{Groups: out}
 }

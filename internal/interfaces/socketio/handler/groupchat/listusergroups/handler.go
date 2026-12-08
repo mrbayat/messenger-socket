@@ -1,8 +1,8 @@
-// Package listuseractivegroups is the Socket.IO event handler for
-// group:active:list — returns the authenticated user's active,
-// non-deleted group IDs via GroupInfoService.ListUserActiveGroups
+// Package listusergroups is the Socket.IO event handler for
+// group:list — returns the authenticated user's groups
+// (active and inactive) via GroupInfoService.ListUserGroups
 // (cache-first on Redis user:groups:{userId}, gRPC fallback).
-package listuseractivegroups
+package listusergroups
 
 import (
 	"context"
@@ -21,7 +21,7 @@ import (
 	socketiohandler "socket-gateway-service/internal/interfaces/socketio/handler"
 )
 
-// Handler implements socketiohandler.Registrar for group:active:list.
+// Handler implements socketiohandler.Registrar for group:list.
 type Handler struct {
 	sessions socketsession.SocketSessionStore
 	groups   groupinfo.GroupInfoService
@@ -45,7 +45,7 @@ func NewHandler(
 }
 
 // Event returns the inbound Socket.IO event name.
-func (Handler) Event() string { return event.ListUserActiveGroups }
+func (Handler) Event() string { return event.ListUserGroups }
 
 // Bind installs the listener on s. WithErrorRecovery translates a
 // panic or non-nil return into INTERNAL_SERVER_ERROR.
@@ -71,20 +71,20 @@ func (h *Handler) handle(ctx context.Context, socketID string, _ []any) error {
 		return nil
 	}
 	if session.UserID == "" || session.DeviceID == "" {
-		slog.Warn("list-user-active-groups: malformed session (missing userId or deviceId)",
+		slog.Warn("list-user-groups: malformed session (missing userId or deviceId)",
 			"socket_id", socketID)
 		_ = h.errors.EmitInternalError(ctx, socketID)
 		return nil
 	}
 
-	groupIDs, err := h.groups.ListUserActiveGroups(ctx, session.UserID)
+	groups, err := h.groups.ListUserGroups(ctx, session.UserID)
 	if err != nil {
 		return err
 	}
 
-	ack := response.Success(event.ListUserActiveGroupsAck, groupmessaging.ToActiveGroupsAckData(groupIDs))
+	ack := response.Success(event.ListUserGroupsAck, groupmessaging.ToUserGroupsAckData(groups))
 	if emitErr := h.dispatch.EmitLocal(ctx, socketID, ack); emitErr != nil {
-		slog.Warn("list-user-active-groups: ack emit failed",
+		slog.Warn("list-user-groups: ack emit failed",
 			"socket_id", socketID,
 			"user_id", session.UserID,
 			"err", emitErr)

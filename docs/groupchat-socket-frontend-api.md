@@ -104,7 +104,7 @@
 | `group:message:read` | `group:message:read:ack` |
 | `group:message:info` | `group:message:info:ack` |
 | `group:sync` | stream: `started` / `sender-keys` / `batch` / `done` یا `error` |
-| `group:active:list` | `group:active:list:ack` |
+| `group:list` | `group:list:ack` |
 
 ### ۵.۲ Server → Client (push)
 
@@ -253,23 +253,33 @@
 - `devices` هیچ‌وقت `null` نیست.
 - miss → `group:notfound`.
 
-### ۷.۳ `group:active:list` → `group:active:list:ack`
+### ۷.۳ `group:list` → `group:list:ack`
 
-لیست گروه‌های فعال کاربر فعلی (بدون payload ورودی).
+لیست گروه‌های کاربر فعلی شامل عضویت‌های inactive بعد از leave/remove (بدون payload ورودی). هویت از session.
 
 **Ack**
 
 ```json
 {
-  "event": "group:active:list:ack",
+  "event": "group:list:ack",
   "status": "success",
   "data": {
-    "groupIds": [
-      "018f0000-0000-7000-8000-000000000001"
+    "groups": [
+      {
+        "groupId": "018f0000-0000-7000-8000-000000000001",
+        "isActive": true
+      },
+      {
+        "groupId": "018f0000-0000-7000-8000-000000000002",
+        "isActive": false
+      }
     ]
   }
 }
 ```
+
+- `groups` هیچ‌وقت `null` نیست.
+- `isActive: false` یعنی کاربر از گروه خارج / remove شده ولی ردیف هنوز هست.
 
 ---
 
@@ -1047,7 +1057,7 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
 
 ## ۱۳. جریان پیشنهادی کلاینت (Messaging)
 
-1. بعد از ورود: `group:active:list` → لیست گروه‌ها.
+1. بعد از ورود: `group:list` → لیست گروه‌ها.
 2. باز کردن یک گروه: `group:chat:join` + `group:fence` + در صورت نیاز `group:devices:get` / `group:keys:get`.
 3. تاریخچه: `group:sync` تا `group:sync:done` با `hasMore=false` و `status=OK`.
 4. ارسال body: encrypt → `group:send:message` با `messageType:1` (+ distributions در صورت نیاز SKDM).

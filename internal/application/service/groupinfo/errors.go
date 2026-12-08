@@ -6,6 +6,6 @@ import "errors"
 // Validation happens before any I/O so we fail fast.
 var ErrEmptyGroupID = errors.New("groupinfo service: empty group id")
 
-// ErrEmptyUserID is returned by ListUserActiveGroups when userID is
+// ErrEmptyUserID is returned by ListUserGroups / ListUserActiveGroups when userID is
 // empty. Validation happens before any I/O so we fail fast.
 var ErrEmptyUserID = errors.New("groupinfo service: empty user id")
