@@ -21,6 +21,19 @@ const (
 	// verbatim.
 	TypeChatDirectNew = "chat:direct:new"
 
+	// TypeChatGroupNew is fired when a group message arrives for a
+	// member whose PRIMARY (mobile) device is offline. Payload
+	// contract (owned by the producer):
+	//
+	//	{
+	//	  "groupId": "...",
+	//	  "messageId": "...",
+	//	  "messageType": "...",
+	//	  "senderUserId": "...",
+	//	  "senderDeviceId": "..."
+	//	}
+	TypeChatGroupNew = "chat:group:new"
+
 	// TypeCallIncoming is fired when a voice/video call is
 	// started and the callee's PRIMARY (mobile) device is
 	// OFFLINE. Payload contract (owned by the producer):
@@ -58,6 +71,7 @@ const (
 // the value type later without churn at call sites.
 var supportedTypes = map[string]struct{}{
 	TypeChatDirectNew: {},
+	TypeChatGroupNew:  {},
 	TypeCallIncoming:  {},
 	TypeCallEnded:     {},
 }

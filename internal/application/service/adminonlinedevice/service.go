@@ -24,6 +24,13 @@ type AdminOnlineDeviceService interface {
 	// NOT an error. Empty userID returns ("", false, nil). Returns a
 	// non-nil error only on Redis-transport failure.
 	GetPrimaryDevice(ctx context.Context, userID string) (deviceID string, found bool, err error)
+
+	// OfflineUserIDs returns the subset of userIDs with no PRIMARY
+	// admin device online, in one pipelined round-trip. Order follows
+	// first-seen unique non-empty input. Empty / blank input → empty
+	// non-nil slice with no I/O. Redis-transport failure returns a
+	// non-nil error and a nil slice.
+	OfflineUserIDs(ctx context.Context, userIDs []string) ([]string, error)
 }
 
 // Service is the concrete AdminOnlineDeviceService backed by the
@@ -59,6 +66,60 @@ func (s *Service) GetPrimaryDevice(ctx context.Context, userID string) (string, 
 		return "", false, nil
 	}
 	return string(value), true, nil
+}
+
+// OfflineUserIDs implements AdminOnlineDeviceService.OfflineUserIDs.
+func (s *Service) OfflineUserIDs(ctx context.Context, userIDs []string) ([]string, error) {
+	unique := uniqueNonEmpty(userIDs)
+	if len(unique) == 0 {
+		return []string{}, nil
+	}
+
+	cacheKeys := make([]string, len(unique))
+	keyToUser := make(map[string]string, len(unique))
+	for i, userID := range unique {
+		key := keys.AdminOnlineDevice(userID)
+		cacheKeys[i] = key
+		keyToUser[key] = userID
+	}
+
+	hits, err := s.cache.GetMany(ctx, cacheKeys)
+	if err != nil {
+		slog.Warn("admin-online-device: OfflineUserIDs GetMany failed",
+			"category", "ADMIN_ONLINE_DEVICE",
+			"user_count", len(unique),
+			"err", err)
+		return nil, err
+	}
+
+	out := make([]string, 0, len(unique))
+	for _, userID := range unique {
+		key := keys.AdminOnlineDevice(userID)
+		if value, ok := hits[key]; ok && len(value) > 0 {
+			continue
+		}
+		out = append(out, userID)
+	}
+	return out, nil
+}
+
+func uniqueNonEmpty(userIDs []string) []string {
+	if len(userIDs) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(userIDs))
+	out := make([]string, 0, len(userIDs))
+	for _, id := range userIDs {
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	return out
 }
 
 // Compile-time assertion that Service satisfies the interface.

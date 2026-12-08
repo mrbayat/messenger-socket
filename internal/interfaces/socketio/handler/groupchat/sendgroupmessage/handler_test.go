@@ -65,6 +65,14 @@ func (d *stubDispatch) Route(context.Context, routing.OutboundMessage) (routing.
 	return routing.DeliveryOutcome{}, nil
 }
 
+type stubNotification struct {
+	calls int
+}
+
+func (n *stubNotification) Process(context.Context, string, string, string, string, string, []string) {
+	n.calls++
+}
+
 type stubErrors struct {
 	accessDenied int
 	badRequest   int
@@ -94,6 +102,7 @@ func TestHandle_AccessDeniedEmitsAccessDeniedWithoutFanout(t *testing.T) {
 		&stubSessions{ok: true, data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"}},
 		&stubUC{res: sendgroupmessageuc.Result{AccessDenied: true}},
 		dispatch,
+		&stubNotification{},
 		errs,
 	)
 
@@ -110,6 +119,7 @@ func TestHandle_NotFoundEmitsGroupNotFoundWithoutFanout(t *testing.T) {
 		&stubSessions{ok: true, data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"}},
 		&stubUC{res: sendgroupmessageuc.Result{NotFound: true}},
 		dispatch,
+		&stubNotification{},
 		errs,
 	)
 

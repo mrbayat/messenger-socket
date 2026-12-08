@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strconv"
 
 	"github.com/matfagroup/otelkit/logkit"
 	"github.com/matfagroup/otelkit/wskit"
@@ -28,24 +29,27 @@ import (
 
 // Handler implements socketiohandler.Registrar for group:send:message.
 type Handler struct {
-	sessions socketsession.SocketSessionStore
-	uc       sendgroupmessageuc.UseCase
-	dispatch dispatcher.Dispatcher
-	errors   domainsocketio.SocketErrorResponder
+	sessions     socketsession.SocketSessionStore
+	uc           sendgroupmessageuc.UseCase
+	dispatch     dispatcher.Dispatcher
+	notification groupmessaging.MessageNotificationProcessor
+	errors       domainsocketio.SocketErrorResponder
 }
 
-// NewHandler wires the handler from its four dependencies.
+// NewHandler wires the handler from its dependencies.
 func NewHandler(
 	sessions socketsession.SocketSessionStore,
 	uc sendgroupmessageuc.UseCase,
 	dispatch dispatcher.Dispatcher,
+	notification groupmessaging.MessageNotificationProcessor,
 	errors domainsocketio.SocketErrorResponder,
 ) *Handler {
 	return &Handler{
-		sessions: sessions,
-		uc:       uc,
-		dispatch: dispatch,
-		errors:   errors,
+		sessions:     sessions,
+		uc:           uc,
+		dispatch:     dispatch,
+		notification: notification,
+		errors:       errors,
 	}
 }
 
@@ -175,6 +179,19 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 				"group_id", groupID,
 				"user_id", session.UserID,
 				"err", routeErr)
+		}
+		// Push only for body messages (messageType=1). Status rows
+		// still fan out live but never trigger chat:group:new.
+		if payload.MessageType == groupmessaging.MessageTypeBody {
+			h.notification.Process(
+				ctx,
+				groupID,
+				session.UserID,
+				session.DeviceID,
+				result.Ack.MessageID,
+				strconv.FormatInt(int64(payload.MessageType), 10),
+				targets,
+			)
 		}
 	}
 	return nil

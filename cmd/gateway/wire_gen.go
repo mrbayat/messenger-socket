@@ -50,6 +50,7 @@ import (
 	"socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	"socket-gateway-service/internal/application/service/directmessagedelivery"
 	"socket-gateway-service/internal/application/service/directmessagenotification"
+	"socket-gateway-service/internal/application/service/groupmessagenotification"
 	"socket-gateway-service/internal/application/service/directmessageresponse"
 	"socket-gateway-service/internal/application/service/directmessagesendersync"
 	"socket-gateway-service/internal/application/service/directmessagesendpersist"
@@ -534,7 +535,8 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	getgroupfenceService := getgroupfenceuc.NewService(groupMessagingClient)
 	getgroupfenceHandler := getgroupfencehandler.NewHandler(socketSessionStore, getgroupfenceService, routingDispatcher, socketerrorService)
 	sendgroupmessageService := sendgroupmessageuc.NewService(groupMessagingClient)
-	sendgroupmessageHandler := sendgroupmessagehandler.NewHandler(socketSessionStore, sendgroupmessageService, routingDispatcher, socketerrorService)
+	groupmessagenotificationService := groupmessagenotification.NewService(adminonlinedeviceService, notificationpublisherService, runner)
+	sendgroupmessageHandler := sendgroupmessagehandler.NewHandler(socketSessionStore, sendgroupmessageService, routingDispatcher, groupmessagenotificationService, socketerrorService)
 	getsenderkeysService := getsenderkeysuc.NewService(groupMessagingClient)
 	getsenderkeysHandler := getsenderkeyshandler.NewHandler(socketSessionStore, getsenderkeysService, routingDispatcher, socketerrorService)
 	putsenderkeysService := putsenderkeysuc.NewService(groupMessagingClient)

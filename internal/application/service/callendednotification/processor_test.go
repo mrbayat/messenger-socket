@@ -27,6 +27,9 @@ type fakePresence struct {
 func (p *fakePresence) GetPrimaryDevice(context.Context, string) (string, bool, error) {
 	return "", p.online, p.err
 }
+func (p *fakePresence) OfflineUserIDs(context.Context, []string) ([]string, error) {
+	return nil, errors.New("unused")
+}
 
 type fakeAccount struct {
 	accountsvc.UserAccountService

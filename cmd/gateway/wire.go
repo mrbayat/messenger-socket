@@ -47,6 +47,7 @@ import (
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
 	directmessageidsvc "socket-gateway-service/internal/application/service/directmessageid"
 	directmessagenotificationsvc "socket-gateway-service/internal/application/service/directmessagenotification"
+	groupmessagenotificationsvc "socket-gateway-service/internal/application/service/groupmessagenotification"
 	directmessageresponsesvc "socket-gateway-service/internal/application/service/directmessageresponse"
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
 	directmessagesendpersistsvc "socket-gateway-service/internal/application/service/directmessagesendpersist"
@@ -77,6 +78,7 @@ import (
 	"socket-gateway-service/internal/domain/chat/directmessage"
 	domaincontact "socket-gateway-service/internal/domain/contact"
 	domaingroup "socket-gateway-service/internal/domain/group"
+	"socket-gateway-service/internal/domain/groupmessaging"
 	domainnotification "socket-gateway-service/internal/domain/notification"
 	domainsession "socket-gateway-service/internal/domain/session"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -497,6 +499,12 @@ var handlersSet = wire.NewSet(
 	// Originating socket ack only; no member fan-out this phase.
 	sendgroupmessageuc.NewService,
 	wire.Bind(new(sendgroupmessageuc.UseCase), new(*sendgroupmessageuc.Service)),
+
+	// MessageNotificationProcessor for group:send:message — pipelined
+	// admin-online-device gate, then chat:group:new for offline members.
+	groupmessagenotificationsvc.NewService,
+	wire.Bind(new(groupmessaging.MessageNotificationProcessor), new(*groupmessagenotificationsvc.Service)),
+
 	sendgroupmessagehandler.NewHandler,
 
 	// group:keys:get — batch SKDM lookup for the session device.
