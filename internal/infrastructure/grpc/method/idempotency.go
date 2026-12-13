@@ -44,7 +44,8 @@ var idempotent = map[string]struct{}{
 
 	// group — GroupInternalService reads (no membership gate; s2s).
 	groupmessagingv1.GroupInternalService_GetGroupMembers_FullMethodName:      {},
-	groupmessagingv1.GroupInternalService_ListUserGroups_FullMethodName: {},
+	groupmessagingv1.GroupInternalService_ListUserGroups_FullMethodName:       {},
+	groupmessagingv1.GroupInternalService_GetUserGroupsVersion_FullMethodName: {},
 
 	// group_messaging — reads and mutations with server-side
 	// idempotency keys (send/edit/delete/put); Get* and SyncGroups are
@@ -52,19 +53,19 @@ var idempotent = map[string]struct{}{
 	// Cassandra upserts of the same PK (Clear is forward-only). Ack
 	// delivered/read set delivered_at / read_at once (Applied false on
 	// replay).
-	groupmessagingv1.GroupMessaging_SendGroupMessage_FullMethodName:         {},
-	groupmessagingv1.GroupMessaging_GetSenderKeys_FullMethodName:            {},
-	groupmessagingv1.GroupMessaging_GetGroupFence_FullMethodName:            {},
-	groupmessagingv1.GroupMessaging_PutSenderKeys_FullMethodName:            {},
-	groupmessagingv1.GroupMessaging_DeleteGroupMessage_FullMethodName:       {},
-	groupmessagingv1.GroupMessaging_HideGroupMessages_FullMethodName:        {},
-	groupmessagingv1.GroupMessaging_ClearGroupMessages_FullMethodName:       {},
-	groupmessagingv1.GroupMessaging_EditGroupMessage_FullMethodName:         {},
-	groupmessagingv1.GroupMessaging_GetGroupDevices_FullMethodName:          {},
-	groupmessagingv1.GroupMessaging_AckGroupMessageDelivered_FullMethodName: {},
-	groupmessagingv1.GroupMessaging_AckGroupMessageRead_FullMethodName:      {},
-	groupmessagingv1.GroupMessaging_GetGroupMessageReceipts_FullMethodName:  {},
-	groupmessagingv1.GroupMessaging_SyncGroups_FullMethodName:               {},
+	groupmessagingv1.GroupMessaging_SendGroupMessage_FullMethodName:          {},
+	groupmessagingv1.GroupMessaging_GetSenderKeys_FullMethodName:             {},
+	groupmessagingv1.GroupMessaging_GetGroupFence_FullMethodName:             {},
+	groupmessagingv1.GroupMessaging_PutSenderKeys_FullMethodName:             {},
+	groupmessagingv1.GroupMessaging_DeleteGroupMessage_FullMethodName:        {},
+	groupmessagingv1.GroupMessaging_HideGroupMessages_FullMethodName:         {},
+	groupmessagingv1.GroupMessaging_ClearGroupMessages_FullMethodName:        {},
+	groupmessagingv1.GroupMessaging_EditGroupMessage_FullMethodName:          {},
+	groupmessagingv1.GroupMessaging_GetGroupDevices_FullMethodName:           {},
+	groupmessagingv1.GroupMessaging_AckGroupMessageDelivered_FullMethodName:  {},
+	groupmessagingv1.GroupMessaging_AckGroupMessageRead_FullMethodName:       {},
+	groupmessagingv1.GroupMessaging_GetGroupMessageReceipts_FullMethodName:   {},
+	groupmessagingv1.GroupMessaging_SyncGroups_FullMethodName:                {},
 	groupmessagingv1.GroupMessaging_SyncSenderReceiptStatuses_FullMethodName: {},
 
 	// device_sync — RequestBootstrap reuses the existing session;

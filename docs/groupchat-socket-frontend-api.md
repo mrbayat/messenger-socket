@@ -104,12 +104,12 @@
 | `group:message:read` | `group:message:read:ack` |
 | `group:message:info` | `group:message:info:ack` |
 | `group:sync` | stream: `started` / `sender-keys` / `batch` / `done` یا `error` |
-| `group:list` | `group:list:ack` |
 
 ### ۵.۲ Server → Client (push)
 
 | ایونت | منبع |
 |---|---|
+| `group:list:ack` | بعد از `IDENTIFY` (با `groupVersion?`) — version-gated |
 | `group:receive:message` | ارسال / ویرایش / حذف موفق |
 | `group:members:online` | بعد از join (اگر onlineCount > 0) |
 | `group:presence:update` | تغییر ONLINE/OFFLINE عضو |
@@ -253,17 +253,25 @@
 - `devices` هیچ‌وقت `null` نیست.
 - miss → `group:notfound`.
 
-### ۷.۳ `group:list` → `group:list:ack`
+### ۷.۳ `group:list:ack` (پس از `IDENTIFY`)
 
-لیست گروه‌های کاربر فعلی شامل عضویت‌های inactive بعد از leave/remove (بدون payload ورودی). هویت از session.
+ایونت inbound `group:list` حذف شده است. لیست گروه‌ها بعد از `IDENTIFY` به‌صورت async با `group:list:ack` می‌آید.
 
-**Ack**
+روی `IDENTIFY` فیلد اختیاری `groupVersion` (TIMEUUID) را بفرستید:
+
+- خالی/omit → همیشه لیست کامل
+- برابر با نسخهٔ سرور → `groups: null` (کش معتبر)
+- نابرابر → لیست تازه + `version` سرور
+- نامعتبر → `BAD_REQUEST` + disconnect
+
+**Push** (لیست تازه)
 
 ```json
 {
   "event": "group:list:ack",
   "status": "success",
   "data": {
+    "version": "c232ab00-9414-11ec-b3c8-9f6bdeced846",
     "groups": [
       {
         "groupId": "018f0000-0000-7000-8000-000000000001",
@@ -278,7 +286,21 @@
 }
 ```
 
-- `groups` هیچ‌وقت `null` نیست.
+**Push** (نسخه بدون تغییر)
+
+```json
+{
+  "event": "group:list:ack",
+  "status": "success",
+  "data": {
+    "version": "c232ab00-9414-11ec-b3c8-9f6bdeced846",
+    "groups": null
+  }
+}
+```
+
+- `version` همیشه نسخهٔ سرور است (TimeUUID یا `"-"` وقتی ردیف Cassandra نیست).
+- `groups: null` یعنی کش کلاینت معتبر است؛ آرایهٔ خالی یعنی کاربر گروهی ندارد.
 - `isActive: false` یعنی کاربر از گروه خارج / remove شده ولی ردیف هنوز هست.
 
 ---
@@ -969,6 +991,7 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
   "action": "group.you_were_added",
   "data": {
     "groupId": "...",
+    "systemMessageId": "...",
     "version": 2
   }
 }
@@ -981,6 +1004,7 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
   "action": "group.member_added",
   "data": {
     "groupId": "...",
+    "systemMessageId": "...",
     "userIds": ["...", "..."],
     "version": 2
   }
@@ -993,7 +1017,8 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
 {
   "action": "group.you_were_removed",
   "data": {
-    "groupId": "..."
+    "groupId": "...",
+    "systemMessageId": "..."
   }
 }
 ```
@@ -1005,6 +1030,7 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
   "action": "group.member_removed",
   "data": {
     "groupId": "...",
+    "systemMessageId": "...",
     "userId": "...",
     "version": 3
   }
@@ -1017,7 +1043,8 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
 {
   "action": "group.you_left",
   "data": {
-    "groupId": "..."
+    "groupId": "...",
+    "systemMessageId": "..."
   }
 }
 ```
@@ -1029,8 +1056,39 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
   "action": "group.member_left",
   "data": {
     "groupId": "...",
+    "systemMessageId": "...",
     "userId": "...",
     "version": 4
+  }
+}
+```
+
+#### `group.ownership_transferred` (به همهٔ اعضای فعال)
+
+```json
+{
+  "action": "group.ownership_transferred",
+  "data": {
+    "groupId": "...",
+    "previousOwnerId": "...",
+    "newOwnerId": "...",
+    "newOwnerPreviousRole": 3,
+    "systemMessageId": "..."
+  }
+}
+```
+
+#### `group.member_role_changed` (به همهٔ اعضای فعال)
+
+```json
+{
+  "action": "group.member_role_changed",
+  "data": {
+    "groupId": "...",
+    "userId": "...",
+    "fromRole": 3,
+    "toRole": 2,
+    "systemMessageId": "..."
   }
 }
 ```
@@ -1043,6 +1101,7 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
   "data": {
     "deletedBy": "...",
     "groupId": "...",
+    "systemMessageId": "...",
     "version": 5
   }
 }
@@ -1050,14 +1109,15 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
 
 ### ۱۲.۲ نکته مهم برای Frontend
 
-اکشن‌های متادیتای رمزشده (نام، توضیح، آواتار، settings، role، ownership) **از مسیر Kafka `group:state:changed` بالا نمی‌آیند**؛ از مسیر پیام `messageType = 4` می‌آیند.  
-همزمان برای add/remove/left هم فریم state-changed سروری دارید و هم ممکن است status E2E بیاید — UI را طوری طراحی کنید که هر دو منبع را پوشش دهد و روی `groupId`/action idempotent باشد.
+اکشن‌های متادیتای رمزشده (نام، توضیح، آواتار، settings، role) عمدتاً از مسیر پیام `messageType = 4` می‌آیند.  
+`group.ownership_transferred` علاوه بر status E2E، از Kafka هم به صورت `group:state:changed` برای همهٔ اعضای فعال می‌آید.  
+همزمان برای add/remove/left/ownership هم فریم state-changed سروری دارید و هم ممکن است status E2E بیاید — UI را طوری طراحی کنید که هر دو منبع را پوشش دهد و روی `groupId`/action idempotent باشد.
 
 ---
 
 ## ۱۳. جریان پیشنهادی کلاینت (Messaging)
 
-1. بعد از ورود: `group:list` → لیست گروه‌ها.
+1. بعد از ورود: `IDENTIFY` با `groupVersion?` → بک‌گراند `group:list:ack`.
 2. باز کردن یک گروه: `group:chat:join` + `group:fence` + در صورت نیاز `group:devices:get` / `group:keys:get`.
 3. تاریخچه: `group:sync` تا `group:sync:done` با `hasMore=false` و `status=OK`.
 4. ارسال body: encrypt → `group:send:message` با `messageType:1` (+ distributions در صورت نیاز SKDM).
@@ -1186,6 +1246,7 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
 {
   "action": "group.member_added",
   "data": {
+    "systemMessageId": "018f0000-0000-7000-8000-000000000099",
     "userIds": [
       "018f0000-0000-7000-8000-000000000020",
       "018f0000-0000-7000-8000-000000000021"
@@ -1200,6 +1261,7 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
 {
   "action": "group.member_removed",
   "data": {
+    "systemMessageId": "018f0000-0000-7000-8000-000000000098",
     "userId": "018f0000-0000-7000-8000-000000000020"
   }
 }
@@ -1211,6 +1273,7 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
 {
   "action": "group.member_left",
   "data": {
+    "systemMessageId": "018f0000-0000-7000-8000-000000000097",
     "userId": "018f0000-0000-7000-8000-000000000020"
   }
 }
@@ -1223,12 +1286,14 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
   "action": "group.member_role_changed",
   "data": {
     "userId": "018f0000-0000-7000-8000-000000000020",
-    "role": "ADMIN"
+    "fromRole": 3,
+    "toRole": 2,
+    "systemMessageId": "018f0000-0000-7000-8000-000000000095"
   }
 }
 ```
 
-نقش‌های رایج: `"OWNER"` | `"ADMIN"` | `"MEMBER"`.
+نقش‌های عددی همان enum عضویت هستند (`1=OWNER`, `2=ADMIN`, `3=MEMBER`).
 
 ### ۱۰) انتقال مالکیت — `group.ownership_transferred`
 
@@ -1236,7 +1301,10 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
 {
   "action": "group.ownership_transferred",
   "data": {
-    "newOwnerId": "018f0000-0000-7000-8000-000000000020"
+    "previousOwnerId": "018f0000-0000-7000-8000-000000000010",
+    "newOwnerId": "018f0000-0000-7000-8000-000000000020",
+    "newOwnerPreviousRole": 3,
+    "systemMessageId": "018f0000-0000-7000-8000-000000000096"
   }
 }
 ```
@@ -1253,8 +1321,8 @@ Page size سمت سرور است (`group.sync_receipt_page_size` در GMS)؛ ک�
 | `group.member_added` | `userIds[]` |
 | `group.member_removed` | `userId` |
 | `group.member_left` | `userId` |
-| `group.member_role_changed` | `userId`, `role` |
-| `group.ownership_transferred` | `newOwnerId` |
+| `group.member_role_changed` | `userId`, `fromRole`, `toRole`, `systemMessageId` |
+| `group.ownership_transferred` | `previousOwnerId`, `newOwnerId`, `newOwnerPreviousRole`, `systemMessageId` |
 
 ---
 

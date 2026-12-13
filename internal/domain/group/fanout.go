@@ -11,71 +11,102 @@ import "context"
 // group.member_left becomes YouLeft for the leaving user and
 // MemberLeft for the remaining roster).
 const (
-	YouWereAdded   = "group.you_were_added"
-	YouWereRemoved = "group.you_were_removed"
-	YouLeft        = "group.you_left"
-	MemberAdded    = "group.member_added"
-	MemberRemoved  = "group.member_removed"
-	MemberLeft     = "group.member_left"
+	YouWereAdded         = "group.you_were_added"
+	YouWereRemoved       = "group.you_were_removed"
+	YouLeft              = "group.you_left"
+	MemberAdded          = "group.member_added"
+	MemberRemoved        = "group.member_removed"
+	MemberLeft           = "group.member_left"
+	OwnershipTransferred = "group.ownership_transferred"
+	MemberRoleChanged    = "group.member_role_changed"
 )
 
 // YouWereAddedData is the `data` of group:state:changed when Action
-// is YouWereAdded. GroupID and Version are carried; the recipient
-// already knows their own userId.
+// is YouWereAdded. GroupID, Version, and SystemMessageID are carried;
+// the recipient already knows their own userId.
 type YouWereAddedData struct {
-	GroupID string `json:"groupId"`
-	Version int    `json:"version"`
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
+	Version         int    `json:"version"`
 }
 
 // MemberAddedData is the `data` of group:state:changed when Action
 // is MemberAdded. Sent to remaining members so they can add the
 // new userIds to the local roster and reconcile group version.
 type MemberAddedData struct {
-	GroupID string   `json:"groupId"`
-	UserIDs []string `json:"userIds"`
-	Version int      `json:"version"`
+	GroupID         string   `json:"groupId"`
+	SystemMessageID string   `json:"systemMessageId"`
+	UserIDs         []string `json:"userIds"`
+	Version         int      `json:"version"`
 }
 
 // YouWereRemovedData is the `data` of group:state:changed when Action
-// is YouWereRemoved. Only GroupID is carried; the recipient already
-// knows their own userId.
+// is YouWereRemoved. GroupID and SystemMessageID are carried; the
+// recipient already knows their own userId.
 type YouWereRemovedData struct {
-	GroupID string `json:"groupId"`
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
 }
 
 // YouLeftData is the `data` of group:state:changed when Action is
-// YouLeft. Only GroupID is carried; the recipient already knows
-// their own userId. Distinct from YouWereRemoved: the member left
-// voluntarily.
+// YouLeft. GroupID and SystemMessageID are carried; the recipient
+// already knows their own userId. Distinct from YouWereRemoved: the
+// member left voluntarily.
 type YouLeftData struct {
-	GroupID string `json:"groupId"`
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
 }
 
 // MemberRemovedData is the `data` of group:state:changed when Action
 // is MemberRemoved. Sent to remaining members so they can drop the
 // removed user from the local roster and reconcile group version.
 type MemberRemovedData struct {
-	GroupID string `json:"groupId"`
-	UserID  string `json:"userId"`
-	Version int    `json:"version"`
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
+	UserID          string `json:"userId"`
+	Version         int    `json:"version"`
 }
 
 // MemberLeftData is the `data` of group:state:changed when Action is
 // MemberLeft. Sent to remaining members so they can drop the leaving
 // user from the local roster and reconcile group version.
 type MemberLeftData struct {
-	GroupID string `json:"groupId"`
-	UserID  string `json:"userId"`
-	Version int    `json:"version"`
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
+	UserID          string `json:"userId"`
+	Version         int    `json:"version"`
+}
+
+// OwnershipTransferredData is the `data` of group:state:changed when
+// Action is OwnershipTransferred. Sent to every active member so
+// clients can update local owner/role state.
+type OwnershipTransferredData struct {
+	GroupID              string `json:"groupId"`
+	NewOwnerID           string `json:"newOwnerId"`
+	NewOwnerPreviousRole int    `json:"newOwnerPreviousRole"`
+	PreviousOwnerID      string `json:"previousOwnerId"`
+	SystemMessageID      string `json:"systemMessageId"`
+}
+
+// MemberRoleChangedData is the `data` of group:state:changed when
+// Action is MemberRoleChanged. Sent to every active member so clients
+// can update the target user's role locally.
+type MemberRoleChangedData struct {
+	FromRole        int    `json:"fromRole"`
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
+	ToRole          int    `json:"toRole"`
+	UserID          string `json:"userId"`
 }
 
 // DeletedData is the `data` of group:state:changed when Action is
 // TypeGroupDeleted. MemberIDs from Kafka are not forwarded; each
 // recipient already knows they were in the group.
 type DeletedData struct {
-	DeletedBy string `json:"deletedBy"`
-	GroupID   string `json:"groupId"`
-	Version   int    `json:"version"`
+	DeletedBy       string `json:"deletedBy"`
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
+	Version         int    `json:"version"`
 }
 
 // StateChangedPayload is the `data` of the shared socket event

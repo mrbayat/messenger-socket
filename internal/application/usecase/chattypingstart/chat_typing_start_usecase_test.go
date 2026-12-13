@@ -78,6 +78,10 @@ func (g *stubGroups) GetGroupMemberIDs(_ context.Context, groupID, excludeUserID
 func (g *stubGroups) ListUserGroups(context.Context, string) ([]group.UserGroup, error) {
 	return []group.UserGroup{}, nil
 }
+func (g *stubGroups) GetUserGroupsVersion(context.Context, string) (string, error) {
+	return "-", nil
+}
+
 func (g *stubGroups) ListUserActiveGroups(context.Context, string) ([]string, error) {
 	return []string{}, nil
 }

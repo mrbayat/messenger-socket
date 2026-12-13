@@ -167,6 +167,94 @@ func (x *ListUserGroupsResponse) GetGroups() []*UserGroupEntry {
 	return nil
 }
 
+type GetUserGroupsVersionRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	UserId        string                 `protobuf:"bytes,1,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUserGroupsVersionRequest) Reset() {
+	*x = GetUserGroupsVersionRequest{}
+	mi := &file_group_messaging_v1_group_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUserGroupsVersionRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUserGroupsVersionRequest) ProtoMessage() {}
+
+func (x *GetUserGroupsVersionRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUserGroupsVersionRequest.ProtoReflect.Descriptor instead.
+func (*GetUserGroupsVersionRequest) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GetUserGroupsVersionRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+type GetUserGroupsVersionResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Version       string                 `protobuf:"bytes,1,opt,name=version,proto3" json:"version,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetUserGroupsVersionResponse) Reset() {
+	*x = GetUserGroupsVersionResponse{}
+	mi := &file_group_messaging_v1_group_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetUserGroupsVersionResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetUserGroupsVersionResponse) ProtoMessage() {}
+
+func (x *GetUserGroupsVersionResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_group_messaging_v1_group_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetUserGroupsVersionResponse.ProtoReflect.Descriptor instead.
+func (*GetUserGroupsVersionResponse) Descriptor() ([]byte, []int) {
+	return file_group_messaging_v1_group_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *GetUserGroupsVersionResponse) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
 type GetGroupMembersRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	GroupId       string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
@@ -176,7 +264,7 @@ type GetGroupMembersRequest struct {
 
 func (x *GetGroupMembersRequest) Reset() {
 	*x = GetGroupMembersRequest{}
-	mi := &file_group_messaging_v1_group_proto_msgTypes[3]
+	mi := &file_group_messaging_v1_group_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -188,7 +276,7 @@ func (x *GetGroupMembersRequest) String() string {
 func (*GetGroupMembersRequest) ProtoMessage() {}
 
 func (x *GetGroupMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_group_messaging_v1_group_proto_msgTypes[3]
+	mi := &file_group_messaging_v1_group_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -201,7 +289,7 @@ func (x *GetGroupMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGroupMembersRequest.ProtoReflect.Descriptor instead.
 func (*GetGroupMembersRequest) Descriptor() ([]byte, []int) {
-	return file_group_messaging_v1_group_proto_rawDescGZIP(), []int{3}
+	return file_group_messaging_v1_group_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *GetGroupMembersRequest) GetGroupId() string {
@@ -220,7 +308,7 @@ type GetGroupMembersResponse struct {
 
 func (x *GetGroupMembersResponse) Reset() {
 	*x = GetGroupMembersResponse{}
-	mi := &file_group_messaging_v1_group_proto_msgTypes[4]
+	mi := &file_group_messaging_v1_group_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -232,7 +320,7 @@ func (x *GetGroupMembersResponse) String() string {
 func (*GetGroupMembersResponse) ProtoMessage() {}
 
 func (x *GetGroupMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_group_messaging_v1_group_proto_msgTypes[4]
+	mi := &file_group_messaging_v1_group_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -245,7 +333,7 @@ func (x *GetGroupMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetGroupMembersResponse.ProtoReflect.Descriptor instead.
 func (*GetGroupMembersResponse) Descriptor() ([]byte, []int) {
-	return file_group_messaging_v1_group_proto_rawDescGZIP(), []int{4}
+	return file_group_messaging_v1_group_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetGroupMembersResponse) GetUserIds() []string {
@@ -266,13 +354,18 @@ const file_group_messaging_v1_group_proto_rawDesc = "" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x1b\n" +
 	"\tis_active\x18\x02 \x01(\bR\bisActive\"S\n" +
 	"\x16ListUserGroupsResponse\x129\n" +
-	"\x06groups\x18\x01 \x03(\v2!.group.internal.v1.UserGroupEntryR\x06groups\"3\n" +
+	"\x06groups\x18\x01 \x03(\v2!.group.internal.v1.UserGroupEntryR\x06groups\"6\n" +
+	"\x1bGetUserGroupsVersionRequest\x12\x17\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"8\n" +
+	"\x1cGetUserGroupsVersionResponse\x12\x18\n" +
+	"\aversion\x18\x01 \x01(\tR\aversion\"3\n" +
 	"\x16GetGroupMembersRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\"4\n" +
 	"\x17GetGroupMembersResponse\x12\x19\n" +
-	"\buser_ids\x18\x01 \x03(\tR\auserIds2\xe7\x01\n" +
+	"\buser_ids\x18\x01 \x03(\tR\auserIds2\xe0\x02\n" +
 	"\x14GroupInternalService\x12e\n" +
-	"\x0eListUserGroups\x12(.group.internal.v1.ListUserGroupsRequest\x1a).group.internal.v1.ListUserGroupsResponse\x12h\n" +
+	"\x0eListUserGroups\x12(.group.internal.v1.ListUserGroupsRequest\x1a).group.internal.v1.ListUserGroupsResponse\x12w\n" +
+	"\x14GetUserGroupsVersion\x12..group.internal.v1.GetUserGroupsVersionRequest\x1a/.group.internal.v1.GetUserGroupsVersionResponse\x12h\n" +
 	"\x0fGetGroupMembers\x12).group.internal.v1.GetGroupMembersRequest\x1a*.group.internal.v1.GetGroupMembersResponseB]Z[socket-gateway-service/internal/infrastructure/grpc/gen/group_messaging/v1;groupmessagingv1b\x06proto3"
 
 var (
@@ -287,22 +380,26 @@ func file_group_messaging_v1_group_proto_rawDescGZIP() []byte {
 	return file_group_messaging_v1_group_proto_rawDescData
 }
 
-var file_group_messaging_v1_group_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_group_messaging_v1_group_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_group_messaging_v1_group_proto_goTypes = []any{
-	(*ListUserGroupsRequest)(nil),   // 0: group.internal.v1.ListUserGroupsRequest
-	(*UserGroupEntry)(nil),          // 1: group.internal.v1.UserGroupEntry
-	(*ListUserGroupsResponse)(nil),  // 2: group.internal.v1.ListUserGroupsResponse
-	(*GetGroupMembersRequest)(nil),  // 3: group.internal.v1.GetGroupMembersRequest
-	(*GetGroupMembersResponse)(nil), // 4: group.internal.v1.GetGroupMembersResponse
+	(*ListUserGroupsRequest)(nil),        // 0: group.internal.v1.ListUserGroupsRequest
+	(*UserGroupEntry)(nil),               // 1: group.internal.v1.UserGroupEntry
+	(*ListUserGroupsResponse)(nil),       // 2: group.internal.v1.ListUserGroupsResponse
+	(*GetUserGroupsVersionRequest)(nil),  // 3: group.internal.v1.GetUserGroupsVersionRequest
+	(*GetUserGroupsVersionResponse)(nil), // 4: group.internal.v1.GetUserGroupsVersionResponse
+	(*GetGroupMembersRequest)(nil),       // 5: group.internal.v1.GetGroupMembersRequest
+	(*GetGroupMembersResponse)(nil),      // 6: group.internal.v1.GetGroupMembersResponse
 }
 var file_group_messaging_v1_group_proto_depIdxs = []int32{
 	1, // 0: group.internal.v1.ListUserGroupsResponse.groups:type_name -> group.internal.v1.UserGroupEntry
 	0, // 1: group.internal.v1.GroupInternalService.ListUserGroups:input_type -> group.internal.v1.ListUserGroupsRequest
-	3, // 2: group.internal.v1.GroupInternalService.GetGroupMembers:input_type -> group.internal.v1.GetGroupMembersRequest
-	2, // 3: group.internal.v1.GroupInternalService.ListUserGroups:output_type -> group.internal.v1.ListUserGroupsResponse
-	4, // 4: group.internal.v1.GroupInternalService.GetGroupMembers:output_type -> group.internal.v1.GetGroupMembersResponse
-	3, // [3:5] is the sub-list for method output_type
-	1, // [1:3] is the sub-list for method input_type
+	3, // 2: group.internal.v1.GroupInternalService.GetUserGroupsVersion:input_type -> group.internal.v1.GetUserGroupsVersionRequest
+	5, // 3: group.internal.v1.GroupInternalService.GetGroupMembers:input_type -> group.internal.v1.GetGroupMembersRequest
+	2, // 4: group.internal.v1.GroupInternalService.ListUserGroups:output_type -> group.internal.v1.ListUserGroupsResponse
+	4, // 5: group.internal.v1.GroupInternalService.GetUserGroupsVersion:output_type -> group.internal.v1.GetUserGroupsVersionResponse
+	6, // 6: group.internal.v1.GroupInternalService.GetGroupMembers:output_type -> group.internal.v1.GetGroupMembersResponse
+	4, // [4:7] is the sub-list for method output_type
+	1, // [1:4] is the sub-list for method input_type
 	1, // [1:1] is the sub-list for extension type_name
 	1, // [1:1] is the sub-list for extension extendee
 	0, // [0:1] is the sub-list for field type_name
@@ -319,7 +416,7 @@ func file_group_messaging_v1_group_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_group_messaging_v1_group_proto_rawDesc), len(file_group_messaging_v1_group_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

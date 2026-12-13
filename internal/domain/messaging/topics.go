@@ -96,12 +96,14 @@ const (
 	// multiple action variants (see TypeGroup* in group_events.go).
 	// group.created fans out group:state:changed to memberIds.
 	// group.member_added fans out group.you_were_added to the added
-	// userIds and group.member_added {groupId, userIds, version} to
+	// userIds and group.member_added {groupId, userIds, version, systemMessageId} to
 	// remaining members. group.member_removed fans out group.you_were_removed
 	// to the removed userId and group.member_removed {groupId, userId, version}
 	// to remaining members. group.member_left fans out group.you_left
 	// to the leaving userId and group.member_left {groupId, userId, version}
-	// to remaining members. group.deleted fans out group.deleted
+	// to remaining members. group.ownership_transferred and
+	// group.member_role_changed fan out to every active member
+	// (GetGroupMemberIDs). group.deleted fans out group.deleted
 	// to memberIds. Also carries
 	// ActionGroupMessageReceiptStatus (canonical envelope) for live
 	// sender receipt ticks — see group_receipt_status.go.

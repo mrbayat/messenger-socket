@@ -67,7 +67,6 @@ func (f *fakeChatStateClient) SetChatPinned(context.Context, string, string, boo
 	panic("unexpected SetChatPinned")
 }
 
-
 const (
 	userID      = "user-1"
 	clientToken = int64(1_760_000_000_000)

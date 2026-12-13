@@ -75,6 +75,8 @@ type stubGroupClient struct {
 	membersCalls int
 	groupsFn     func(ctx context.Context, userID string) ([]group.UserGroup, error)
 	groupsCalls  int
+	versionFn    func(ctx context.Context, userID string) (string, error)
+	versionCalls int
 }
 
 func (c *stubGroupClient) GetGroupMembers(ctx context.Context, groupID string) ([]string, error) {
@@ -91,6 +93,14 @@ func (c *stubGroupClient) ListUserGroups(ctx context.Context, userID string) ([]
 		return c.groupsFn(ctx, userID)
 	}
 	return []group.UserGroup{}, nil
+}
+
+func (c *stubGroupClient) GetUserGroupsVersion(ctx context.Context, userID string) (string, error) {
+	c.versionCalls++
+	if c.versionFn != nil {
+		return c.versionFn(ctx, userID)
+	}
+	return "-", nil
 }
 
 func TestGetGroupMemberIDs_EmptyGroupID_ReturnsErrEmptyGroupID(t *testing.T) {
@@ -375,4 +385,88 @@ func TestListUserActiveGroups_EmptyUserID_ReturnsErrEmptyUserID(t *testing.T) {
 	svc := groupinfo.NewService(&stubCache{}, &stubGroupClient{})
 	_, err := svc.ListUserActiveGroups(context.Background(), "")
 	assert.ErrorIs(t, err, groupinfo.ErrEmptyUserID)
+}
+
+func TestGetUserGroupsVersion_EmptyUserID_ReturnsErrEmptyUserID(t *testing.T) {
+	svc := groupinfo.NewService(&stubCache{}, &stubGroupClient{})
+	_, err := svc.GetUserGroupsVersion(context.Background(), "")
+	assert.ErrorIs(t, err, groupinfo.ErrEmptyUserID)
+}
+
+func TestGetUserGroupsVersion_CacheHit_SkipsGRPC(t *testing.T) {
+	client := &stubGroupClient{}
+	cache := &stubCache{
+		getFn: func(_ context.Context, key string) ([]byte, bool, error) {
+			assert.Equal(t, keys.UserGroupsVersion("u1"), key)
+			return []byte("a1b2c3d4-e5f6-7890-abcd-ef1234567890"), true, nil
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.GetUserGroupsVersion(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.Equal(t, "a1b2c3d4-e5f6-7890-abcd-ef1234567890", got)
+	assert.Equal(t, 0, client.versionCalls)
+}
+
+func TestGetUserGroupsVersion_CacheHitSentinel_SkipsGRPC(t *testing.T) {
+	client := &stubGroupClient{}
+	cache := &stubCache{
+		getFn: func(context.Context, string) ([]byte, bool, error) {
+			return []byte("-"), true, nil
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.GetUserGroupsVersion(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.Equal(t, "-", got)
+	assert.Equal(t, 0, client.versionCalls)
+}
+
+func TestGetUserGroupsVersion_CacheMiss_FallsThroughToGRPC(t *testing.T) {
+	client := &stubGroupClient{
+		versionFn: func(_ context.Context, userID string) (string, error) {
+			assert.Equal(t, "u1", userID)
+			return "a1b2c3d4-e5f6-7890-abcd-ef1234567890", nil
+		},
+	}
+	svc := groupinfo.NewService(&stubCache{}, client)
+
+	got, err := svc.GetUserGroupsVersion(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.Equal(t, "a1b2c3d4-e5f6-7890-abcd-ef1234567890", got)
+	assert.Equal(t, 1, client.versionCalls)
+}
+
+func TestGetUserGroupsVersion_CacheError_FallsThroughToGRPC(t *testing.T) {
+	client := &stubGroupClient{
+		versionFn: func(context.Context, string) (string, error) {
+			return "-", nil
+		},
+	}
+	cache := &stubCache{
+		getFn: func(context.Context, string) ([]byte, bool, error) {
+			return nil, false, errors.New("redis down")
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.GetUserGroupsVersion(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.Equal(t, "-", got)
+	assert.Equal(t, 1, client.versionCalls)
+}
+
+func TestGetUserGroupsVersion_GRPCError_Propagates(t *testing.T) {
+	wantErr := errors.New("upstream down")
+	client := &stubGroupClient{
+		versionFn: func(context.Context, string) (string, error) {
+			return "", wantErr
+		},
+	}
+	svc := groupinfo.NewService(&stubCache{}, client)
+
+	_, err := svc.GetUserGroupsVersion(context.Background(), "u1")
+	assert.ErrorIs(t, err, wantErr)
 }

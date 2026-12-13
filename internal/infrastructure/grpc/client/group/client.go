@@ -105,4 +105,20 @@ func (c *Client) ListUserGroups(ctx context.Context, userID string) ([]group.Use
 	return out, nil
 }
 
+// GetUserGroupsVersion implements port.GroupInternalClient.
+func (c *Client) GetUserGroupsVersion(ctx context.Context, userID string) (string, error) {
+	if userID == "" {
+		return "", errors.New("GetUserGroupsVersion: userID is required")
+	}
+
+	ctx, cancel := c.withTimeout(ctx)
+	defer cancel()
+
+	resp, err := c.stub.GetUserGroupsVersion(ctx, &pb.GetUserGroupsVersionRequest{UserId: userID})
+	if err != nil {
+		return "", grpcinfra.MapError(err)
+	}
+	return resp.GetVersion(), nil
+}
+
 var _ port.GroupInternalClient = (*Client)(nil)

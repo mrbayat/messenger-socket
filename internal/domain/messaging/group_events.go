@@ -6,11 +6,13 @@ package messaging
 // implemented variants, delegates socket fan-out to the group
 // state-changed service.
 const (
-	TypeGroupCreated       = "group.created"
-	TypeGroupMemberAdded   = "group.member_added"
-	TypeGroupMemberRemoved = "group.member_removed"
-	TypeGroupMemberLeft    = "group.member_left"
-	TypeGroupDeleted       = "group.deleted"
+	TypeGroupCreated              = "group.created"
+	TypeGroupMemberAdded          = "group.member_added"
+	TypeGroupMemberRemoved        = "group.member_removed"
+	TypeGroupMemberLeft           = "group.member_left"
+	TypeGroupOwnershipTransferred = "group.ownership_transferred"
+	TypeGroupMemberRoleChanged    = "group.member_role_changed"
+	TypeGroupDeleted              = "group.deleted"
 )
 
 // GroupCreatedData is the inbound `data` block for TypeGroupCreated.
@@ -30,47 +32,77 @@ type GroupCreatedData struct {
 // GroupMemberAddedData is the inbound `data` block for
 // TypeGroupMemberAdded. Field names match the producer's contract
 // bit-for-bit. Fan-out is two sockets: group.YouWereAdded to
-// UserIDs, then group.MemberAdded {groupId, userIds, version} to
-// the remaining roster (GetGroupMemberIDs, excluding UserIDs).
+// UserIDs, then group.MemberAdded {groupId, userIds, version,
+// systemMessageId} to the remaining roster (GetGroupMemberIDs,
+// excluding UserIDs).
 type GroupMemberAddedData struct {
-	GroupID string   `json:"groupId"`
-	Role    int      `json:"role"`
-	UserIDs []string `json:"userIds"`
-	Version int      `json:"version"`
+	GroupID         string   `json:"groupId"`
+	Role            int      `json:"role"`
+	SystemMessageID string   `json:"systemMessageId"`
+	UserIDs         []string `json:"userIds"`
+	Version         int      `json:"version"`
 }
 
 // GroupMemberRemovedData is the inbound `data` block for
 // TypeGroupMemberRemoved. Field names match the producer's contract
 // bit-for-bit. Fan-out is two sockets: group.YouWereRemoved to
-// UserID, then group.MemberRemoved {groupId, userId, version} to the
-// remaining roster (GetGroupMemberIDs, excluding UserID).
+// UserID, then group.MemberRemoved {groupId, userId, version,
+// systemMessageId} to the remaining roster (GetGroupMemberIDs,
+// excluding UserID).
 type GroupMemberRemovedData struct {
-	GroupID      string `json:"groupId"`
-	PreviousRole int    `json:"previousRole"`
-	UserID       string `json:"userId"`
-	Version      int    `json:"version"`
+	GroupID         string `json:"groupId"`
+	PreviousRole    int    `json:"previousRole"`
+	SystemMessageID string `json:"systemMessageId"`
+	UserID          string `json:"userId"`
+	Version         int    `json:"version"`
 }
 
 // GroupMemberLeftData is the inbound `data` block for
 // TypeGroupMemberLeft. Field names match the producer's contract
 // bit-for-bit. Fan-out is two sockets: group.YouLeft to UserID,
-// then group.MemberLeft {groupId, userId, version} to the remaining roster
-// (GetGroupMemberIDs, excluding UserID).
+// then group.MemberLeft {groupId, userId, version, systemMessageId}
+// to the remaining roster (GetGroupMemberIDs, excluding UserID).
 type GroupMemberLeftData struct {
-	GroupID      string `json:"groupId"`
-	PreviousRole int    `json:"previousRole"`
-	UserID       string `json:"userId"`
-	Version      int    `json:"version"`
+	GroupID         string `json:"groupId"`
+	PreviousRole    int    `json:"previousRole"`
+	SystemMessageID string `json:"systemMessageId"`
+	UserID          string `json:"userId"`
+	Version         int    `json:"version"`
+}
+
+// GroupOwnershipTransferredData is the inbound `data` block for
+// TypeGroupOwnershipTransferred. Field names match the producer's
+// contract bit-for-bit. Fan-out is group.OwnershipTransferred to
+// every active member (GetGroupMemberIDs; Kafka has no memberIds).
+type GroupOwnershipTransferredData struct {
+	GroupID              string `json:"groupId"`
+	NewOwnerID           string `json:"newOwnerId"`
+	NewOwnerPreviousRole int    `json:"newOwnerPreviousRole"`
+	PreviousOwnerID      string `json:"previousOwnerId"`
+	SystemMessageID      string `json:"systemMessageId"`
+}
+
+// GroupMemberRoleChangedData is the inbound `data` block for
+// TypeGroupMemberRoleChanged. Field names match the producer's
+// contract bit-for-bit. Fan-out is group.MemberRoleChanged to every
+// active member (GetGroupMemberIDs; Kafka has no memberIds).
+type GroupMemberRoleChangedData struct {
+	FromRole        int    `json:"fromRole"`
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
+	ToRole          int    `json:"toRole"`
+	UserID          string `json:"userId"`
 }
 
 // GroupDeletedData is the inbound `data` block for TypeGroupDeleted.
 // Field names match the producer's contract bit-for-bit. MemberIDs
 // are routing-only (roster snapshotted at delete time;
 // GetGroupMemberIDs is not used). The socket payload is
-// group.DeletedData {groupId, deletedBy, version}.
+// group.DeletedData {groupId, deletedBy, version, systemMessageId}.
 type GroupDeletedData struct {
-	DeletedBy string   `json:"deletedBy"`
-	GroupID   string   `json:"groupId"`
-	MemberIDs []string `json:"memberIds"`
-	Version   int      `json:"version"`
+	DeletedBy       string   `json:"deletedBy"`
+	GroupID         string   `json:"groupId"`
+	MemberIDs       []string `json:"memberIds"`
+	SystemMessageID string   `json:"systemMessageId"`
+	Version         int      `json:"version"`
 }

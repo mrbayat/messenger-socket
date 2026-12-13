@@ -122,6 +122,10 @@ func (g *stubGroups) GetGroupMemberIDs(_ context.Context, groupID, _ string) ([]
 func (g *stubGroups) ListUserGroups(context.Context, string) ([]group.UserGroup, error) {
 	return nil, errors.New("unused")
 }
+func (g *stubGroups) GetUserGroupsVersion(context.Context, string) (string, error) {
+	return "-", nil
+}
+
 func (g *stubGroups) ListUserActiveGroups(context.Context, string) ([]string, error) {
 	return nil, errors.New("unused")
 }

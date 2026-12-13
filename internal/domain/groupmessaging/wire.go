@@ -131,7 +131,8 @@ func ToGetDevicesAckData(groupID string, devices []GroupDevice, participantWebRe
 
 // SendPayload is the inbound JSON for group:send:message.
 // Identity is never taken from the payload.
-// MessageType: omit/0/1 = body, 4 = status; 2/3 rejected (use delete/edit).
+// MessageType is ignored by GMS (send is always body); omit/0/1 accepted
+// for wire compat, anything else rejected.
 type SendPayload struct {
 	GroupID                   string             `json:"groupId"`
 	ClientMessageID           string             `json:"clientMessageId"`
@@ -391,9 +392,9 @@ func (p *SendPayload) Validate() error {
 	switch p.MessageType {
 	case 0:
 		p.MessageType = MessageTypeBody
-	case MessageTypeBody, MessageTypeStatus:
+	case MessageTypeBody:
 	default:
-		return fmt.Errorf("messageType: must be %d (body) or %d (status)", MessageTypeBody, MessageTypeStatus)
+		return fmt.Errorf("messageType: must be %d (body)", MessageTypeBody)
 	}
 
 	if p.ParticipantMobileRevision == "" && p.ParticipantWebRevision == "" {
@@ -1291,16 +1292,19 @@ type UserGroupAckEntry struct {
 }
 
 // UserGroupsAckData is the outbound data payload for group:list:ack.
-// Groups is never null; includes inactive (removed/left) memberships.
+// Version is the server user-groups version (TimeUUID or "-").
+// Groups is nil when the client's version already matched (unchanged);
+// otherwise it is a non-nil slice (possibly empty) including inactive rows.
 type UserGroupsAckData struct {
-	Groups []UserGroupAckEntry `json:"groups"`
+	Version string              `json:"version"`
+	Groups  []UserGroupAckEntry `json:"groups"`
 }
 
 // ToUserGroupsAckData maps domain user groups onto the socket ack shape.
-// Nil groups become [].
-func ToUserGroupsAckData(groups []group.UserGroup) UserGroupsAckData {
+// Nil groups become []. version is the server GetUserGroupsVersion value.
+func ToUserGroupsAckData(version string, groups []group.UserGroup) UserGroupsAckData {
 	if groups == nil {
-		return UserGroupsAckData{Groups: []UserGroupAckEntry{}}
+		return UserGroupsAckData{Version: version, Groups: []UserGroupAckEntry{}}
 	}
 	out := make([]UserGroupAckEntry, 0, len(groups))
 	for _, g := range groups {
@@ -1309,5 +1313,11 @@ func ToUserGroupsAckData(groups []group.UserGroup) UserGroupsAckData {
 		}
 		out = append(out, UserGroupAckEntry{GroupID: g.GroupID, IsActive: g.IsActive})
 	}
-	return UserGroupsAckData{Groups: out}
+	return UserGroupsAckData{Version: version, Groups: out}
+}
+
+// ToUserGroupsAckDataUnchanged is the ack when the client's version
+// already matches the server — Groups is nil so the client keeps its cache.
+func ToUserGroupsAckDataUnchanged(version string) UserGroupsAckData {
+	return UserGroupsAckData{Version: version, Groups: nil}
 }

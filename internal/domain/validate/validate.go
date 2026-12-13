@@ -53,6 +53,14 @@ func OptionalUUIDv7(field, value string) error {
 	return UUIDv7(field, value)
 }
 
+// OptionalTIMEUUID is TIMEUUID with an empty value allowed.
+func OptionalTIMEUUID(field, value string) error {
+	if value == "" {
+		return nil
+	}
+	return TIMEUUID(field, value)
+}
+
 // Field prefixes err with the field name; nil stays nil.
 func Field(field string, err error) error {
 	if err == nil {

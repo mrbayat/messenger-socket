@@ -58,6 +58,14 @@ func TestOptionalUUIDv7(t *testing.T) {
 	assert.Error(t, validate.OptionalUUIDv7("id", "bad"))
 }
 
+func TestOptionalTIMEUUID(t *testing.T) {
+	const validV1 = "c232ab00-9414-11ec-b3c8-9f6bdeced846"
+	assert.NoError(t, validate.OptionalTIMEUUID("id", ""))
+	assert.NoError(t, validate.OptionalTIMEUUID("id", validV1))
+	assert.Error(t, validate.OptionalTIMEUUID("id", "bad"))
+	assert.Error(t, validate.OptionalTIMEUUID("id", validID))
+}
+
 func TestField(t *testing.T) {
 	assert.NoError(t, validate.Field("chatId", nil))
 

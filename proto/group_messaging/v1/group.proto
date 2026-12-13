@@ -11,6 +11,7 @@ option go_package = "socket-gateway-service/internal/infrastructure/grpc/gen/gro
 
 service GroupInternalService {
   rpc ListUserGroups(ListUserGroupsRequest) returns (ListUserGroupsResponse);
+  rpc GetUserGroupsVersion(GetUserGroupsVersionRequest) returns (GetUserGroupsVersionResponse);
   rpc GetGroupMembers(GetGroupMembersRequest) returns (GetGroupMembersResponse);
 }
 
@@ -25,6 +26,14 @@ message UserGroupEntry {
 
 message ListUserGroupsResponse {
   repeated UserGroupEntry groups = 1;
+}
+
+message GetUserGroupsVersionRequest {
+  string user_id = 1;
+}
+
+message GetUserGroupsVersionResponse {
+  string version = 1;
 }
 
 message GetGroupMembersRequest {

@@ -36,7 +36,6 @@ message SendGroupMessageRequest {
   int32  epoch                       = 3;
   string participant_mobile_revision = 4;
   bytes  ciphertext                  = 5;
-  int32  message_type                = 6;
   repeated DeviceEnvelope distributions = 7;
   string sender_user_id              = 8;
   string sender_device_id            = 9;

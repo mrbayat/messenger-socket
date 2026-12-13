@@ -185,7 +185,6 @@ import (
 	groupchatjoinhandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatjoin"
 	groupchatleavehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/groupchatleave"
 	hidegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/hidegroupmessage"
-	listusergroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listusergroups"
 	putsenderkeyshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/putsenderkeys"
 	sendgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/sendgroupmessage"
 	syncgroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncgroups"
@@ -524,9 +523,6 @@ var handlersSet = wire.NewSet(
 	wire.Bind(new(getgroupdevicesuc.UseCase), new(*getgroupdevicesuc.Service)),
 	getgroupdeviceshandler.NewHandler,
 
-	// group:list — cache-first read of the caller's groups (with isActive).
-	listusergroupshandler.NewHandler,
-
 	// getgroupmembersonline usecase — shared by group:chat:join async
 	// push (no standalone inbound Socket.IO event).
 	getgroupmembersonlineuc.NewService,
@@ -819,14 +815,16 @@ var kafkaConsumerSet = wire.NewSet(
 	// GROUP-EVENTS consumer. Decode + action branch; group.created
 	// delegates to StateChangedFanOut (group:state:changed).
 	// group.member_added fans out group.you_were_added to the added
-	// userIds and group.member_added {groupId, userIds, version} to
+	// userIds and group.member_added {groupId, userIds, version, systemMessageId} to
 	// remaining members. group.member_removed fans out group.you_were_removed
 	// to the removed userId and group.member_removed {groupId, userId, version}
 	// to remaining members. group.member_left fans out group.you_left
 	// to the leaving userId and group.member_left {groupId, userId, version}
-	// to remaining members. group.deleted fans out group.deleted
-	// to memberIds. ActionGroupMessageReceiptStatus RouteToUser
-	// emits live delivered/read sync to the sender (no DES).
+	// to remaining members. group.ownership_transferred and
+	// group.member_role_changed fan out to every active member.
+	// group.deleted fans out group.deleted to memberIds.
+	// ActionGroupMessageReceiptStatus RouteToUser emits live
+	// delivered/read sync to the sender (no DES).
 	groupeventhandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,

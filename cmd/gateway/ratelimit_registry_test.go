@@ -55,7 +55,6 @@ import (
 	deletegroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/deletegroupmessage"
 	editgroupmessagehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/editgroupmessage"
 	getgroupdeviceshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupdevices"
-	listusergroupshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/listusergroups"
 	getgroupfencehandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupfence"
 	getgroupmessageinfohandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/getgroupmessageinfo"
 	syncsenderreceiptshandler "socket-gateway-service/internal/interfaces/socketio/handler/groupchat/syncsenderreceipts"
@@ -170,7 +169,6 @@ func productionRegistrars() []socketiohandler.Registrar {
 		&getgroupmessageinfohandler.Handler{},
 		&syncsenderreceiptshandler.Handler{},
 		&syncgroupshandler.Handler{},
-		&listusergroupshandler.Handler{},
 		&syncdevicerequestbootstraphandler.Handler{},
 		&syncdevicebootstrapacceptedhandler.Handler{},
 		&syncdevicebootstrapbatchhandler.Handler{},

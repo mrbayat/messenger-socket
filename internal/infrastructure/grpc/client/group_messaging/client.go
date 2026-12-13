@@ -93,7 +93,6 @@ func (c *Client) SendGroupMessage(ctx context.Context, req groupmessaging.SendRe
 		ParticipantMobileRevision: req.ParticipantMobileRevision,
 		ParticipantWebRevision:    req.ParticipantWebRevision,
 		Ciphertext:                copyBytes(req.Ciphertext),
-		MessageType:               req.MessageType,
 		Distributions:             toProtoEnvelopes(req.Distributions),
 		SenderUserId:              req.SenderUserID,
 		SenderDeviceId:            req.SenderDeviceID,

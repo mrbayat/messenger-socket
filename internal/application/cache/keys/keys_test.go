@@ -18,6 +18,7 @@ func TestAccountKeys(t *testing.T) {
 func TestGroupKeys(t *testing.T) {
 	assert.Equal(t, "group:members:summaries:g1", GroupMembers("g1"))
 	assert.Equal(t, "user:groups:u1", UserGroups("u1"))
+	assert.Equal(t, "user:groups:version:u1", UserGroupsVersion("u1"))
 }
 
 func TestCallKeys(t *testing.T) {

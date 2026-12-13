@@ -176,18 +176,18 @@ Installed per connection by `interfaces/socketio/handler/registrar.go` (`Install
 | 6. Handlers | `Registrar.Bind` | 52 registrars (`cmd/gateway/providers.go` `provideRegistrars`), each wrapped with panic recovery. |
 | 7. Unknown events | `s.OnAny` | Emits `NOT_FOUND` for event names not in the registered set. |
 
-`IDENTIFY` is a normal (auth-guarded) event. It optionally carries `{lastDeviceEventSeq, appState, chatStatesUpdatedAfterMs}`. It sets the app state, tracks the admin device for mobile roles (`admin:online-device:{userId}`), fetches the user's other devices and chat states in parallel, and replies `IDENTIFY_ACK`. If the app state is active, it publishes NATS `presence.device.online`. It then starts user-cache bootstrap and triggers device-event replay (`DEVICE_EVENT_BATCH` only if there are rows).
+`IDENTIFY` is a normal (auth-guarded) event. It optionally carries `{lastDeviceEventSeq, appState, chatStatesUpdatedAfterMs, groupVersion?}`. It sets the app state, tracks the admin device for mobile roles (`admin:online-device:{userId}`), fetches the user's other devices and chat states in parallel, and replies `IDENTIFY_ACK`. If the app state is active, it publishes NATS `presence.device.online`. It then starts user-cache bootstrap, triggers device-event replay (`DEVICE_EVENT_BATCH` only if there are rows), and asynchronously refreshes the user's groups (`groupVersion` optional TIMEUUID → `GetUserGroupsVersion` then conditional `ListUserGroups` → `group:list:ack`).
 
 `auth:access-token:resume` `{accessToken}` verifies an HS256 JWT (`exp`, `userId`, `deviceId`, `role` required), requires a mobile session whose user/device match the token, and then extends the stored token expiry.
 
 ### 4.3 Inbound Socket.IO events (client → server)
 
-All 62 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
+All 61 registered events. "Self" = the authenticated session; identity is never read from the payload. Event-name constants live in `internal/domain/event/events.go` (`IDENTIFY`/`IDENTIFY_ACK` are defined in `interfaces/socketio/identify`).
 
 #### Session, presence & devices
 | Event | Input | Output |
 |---|---|---|
-| `IDENTIFY` | `{ lastDeviceEventSeq?, appState?: foreground\|background, chatStatesUpdatedAfterMs? }` | `IDENTIFY_ACK` `{ profile{id}, config{socket, contacts, chat, call}, devices[], messageStates[] (always empty), chatStates[], chatStatesNextUpdatedAfterMs }`; possibly `DEVICE_EVENT_BATCH` |
+| `IDENTIFY` | `{ lastDeviceEventSeq?, appState?: foreground\|background, chatStatesUpdatedAfterMs?, groupVersion? (TIMEUUID) }` | `IDENTIFY_ACK` `{ profile{id}, config{socket, contacts, chat, call}, devices[], messageStates[] (always empty), chatStates[], chatStatesNextUpdatedAfterMs }`; async `group:list:ack`; possibly `DEVICE_EVENT_BATCH` |
 | `auth:access-token:resume` | `{ accessToken }` | No ack on success; `ACCESS_DENIED` on failure (socket kept) |
 | `HEARTBEAT` | — | `HEARTBEAT_ACK` `{}`; refreshes routing TTL; NATS `presence.device.heartbeat` if active |
 | `app:state` | `{ appState }` | `app:state:ack` `{}`; NATS online/offline on change |

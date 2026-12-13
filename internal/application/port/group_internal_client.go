@@ -25,4 +25,9 @@ type GroupInternalClient interface {
 	// ListUserGroups returns all user_groups rows for one user (active
 	// and inactive). Empty slice (never nil) when the user has none.
 	ListUserGroups(ctx context.Context, userID string) ([]group.UserGroup, error)
+
+	// GetUserGroupsVersion returns the user's groups version string
+	// (canonical TimeUUID, or "-" when Cassandra has no row). Used by
+	// GroupInfoService.GetUserGroupsVersion on a cache miss.
+	GetUserGroupsVersion(ctx context.Context, userID string) (string, error)
 }

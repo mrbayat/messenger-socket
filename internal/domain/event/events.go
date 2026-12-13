@@ -1140,16 +1140,10 @@ const (
 	// client disconnect. Data: {"requestId","code"}.
 	GroupSyncError = "group:sync:error"
 
-	// ListUserGroups is the client → server read of the caller's
-	// groups including inactive memberships (cache-first on
-	// user:groups:{userId}, gRPC fallback to
-	// GroupInternalService.ListUserGroups). Carries no payload; userId
-	// comes from the socket session.
-	ListUserGroups = "group:list"
-
-	// ListUserGroupsAck is the server → originating-socket reply for
-	// ListUserGroups. Data: {"groups":[{"groupId","isActive"}]}.
-	// groups is never null.
+	// ListUserGroupsAck is the server → client push of the caller's
+	// groups (active + inactive), emitted asynchronously after IDENTIFY
+	// (version-gated). Data: {"version","groups"} — groups is null when
+	// the client's groupVersion already matched.
 	ListUserGroupsAck = "group:list:ack"
 )
 

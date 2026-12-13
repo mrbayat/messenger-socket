@@ -88,6 +88,10 @@ func (g *stubGroups) GetGroupMemberIDs(context.Context, string, string) ([]strin
 func (g *stubGroups) ListUserGroups(context.Context, string) ([]group.UserGroup, error) {
 	return nil, errors.New("unused")
 }
+func (g *stubGroups) GetUserGroupsVersion(context.Context, string) (string, error) {
+	return "-", nil
+}
+
 func (g *stubGroups) ListUserActiveGroups(ctx context.Context, userID string) ([]string, error) {
 	g.calls++
 	g.userID = userID

@@ -1,6 +1,7 @@
 // Package groupinfo is the application-layer orchestration for group
-// reads. Cache-first on group:members:summaries:{groupID} and
-// user:groups:{userID} (JSON), gRPC fallback via GroupInternalClient.
+// reads. Cache-first on group:members:summaries:{groupID},
+// user:groups:{userID} (JSON), and user:groups:version:{userID}
+// (plain string), gRPC fallback via GroupInternalClient.
 //
 // Onion: depends only on application ports (Cache, GroupInternalClient).
 // No infrastructure imports.
@@ -50,6 +51,12 @@ type GroupInfoService interface {
 	// (IsActive true). Same cache/gRPC path as ListUserGroups, then
 	// filtered. Empty slice (never nil on success) when none are active.
 	ListUserActiveGroups(ctx context.Context, userID string) ([]string, error)
+
+	// GetUserGroupsVersion returns the user's groups version string
+	// (canonical TimeUUID, or "-" when Cassandra has no row).
+	// Cache-first on user:groups:version:{userID}; miss falls through
+	// to GroupInternalClient.GetUserGroupsVersion.
+	GetUserGroupsVersion(ctx context.Context, userID string) (string, error)
 }
 
 // Service is the canonical implementation. Cache-first orchestration
@@ -131,6 +138,27 @@ func (s *Service) ListUserActiveGroups(ctx context.Context, userID string) ([]st
 	return group.ActiveGroupIDs(groups), nil
 }
 
+// GetUserGroupsVersion runs the cache-first read for one user's groups
+// version.
+//
+// Sequence:
+//  1. Validate userID (fail fast before any I/O).
+//  2. GET user:groups:version:{userID}. Hit → return the plain string
+//     (TimeUUID or "-" sentinel is a valid negative-cache hit).
+//  3. Miss / backend error → call GetUserGroupsVersion and return its
+//     version (or its error, unchanged).
+//
+// Cache writes are out of scope — group-messaging-service owns the write path.
+func (s *Service) GetUserGroupsVersion(ctx context.Context, userID string) (string, error) {
+	if userID == "" {
+		return "", ErrEmptyUserID
+	}
+	if version, hit := fetchUserGroupsVersion(ctx, s.cache, keys.UserGroupsVersion(userID)); hit {
+		return version, nil
+	}
+	return s.client.GetUserGroupsVersion(ctx, userID)
+}
+
 // withoutUserID drops excludeUserID from ids. Empty exclude → ids unchanged.
 func withoutUserID(ids []string, excludeUserID string) []string {
 	if excludeUserID == "" || len(ids) == 0 {
@@ -200,6 +228,17 @@ func filterNonEmpty(ids []string) []string {
 		out = append(out, id)
 	}
 	return out
+}
+
+// fetchUserGroupsVersion reads the plain Redis string at key. Cache
+// errors or missing keys degrade to a miss so the caller falls through
+// to gRPC. A present value of "-" is a valid hit (no Cassandra row).
+func fetchUserGroupsVersion(ctx context.Context, c port.Cache, key string) (string, bool) {
+	raw, found, err := c.Get(ctx, key)
+	if err != nil || !found {
+		return "", false
+	}
+	return string(raw), true
 }
 
 var _ GroupInfoService = (*Service)(nil)

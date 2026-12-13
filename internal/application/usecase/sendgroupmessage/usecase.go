@@ -18,7 +18,6 @@ type UseCase interface {
 }
 
 // Command is the validated send input (session identity + decoded body).
-// MessageType is 1 (body) or 4 (status); Validate already normalized 0→1.
 type Command struct {
 	UserID                    string
 	DeviceID                  string
@@ -28,7 +27,6 @@ type Command struct {
 	ParticipantMobileRevision string
 	ParticipantWebRevision    string
 	Ciphertext                []byte
-	MessageType               int32
 	Distributions             []groupmessaging.DeviceEnvelope
 }
 
@@ -63,7 +61,6 @@ func (s *Service) Execute(ctx context.Context, cmd Command) (Result, error) {
 		ParticipantMobileRevision: cmd.ParticipantMobileRevision,
 		ParticipantWebRevision:    cmd.ParticipantWebRevision,
 		Ciphertext:                cmd.Ciphertext,
-		MessageType:               cmd.MessageType,
 		Distributions:             cmd.Distributions,
 		SenderUserID:              cmd.UserID,
 		SenderDeviceID:            cmd.DeviceID,

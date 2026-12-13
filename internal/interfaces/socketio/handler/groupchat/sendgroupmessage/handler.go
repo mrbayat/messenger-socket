@@ -118,7 +118,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		ParticipantMobileRevision: payload.ParticipantMobileRevision,
 		ParticipantWebRevision:    payload.ParticipantWebRevision,
 		Ciphertext:                payload.CiphertextBytes(),
-		MessageType:               payload.MessageType,
 		Distributions:             payload.Envelopes(),
 	})
 	if err != nil {
@@ -171,7 +170,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 				session.UserID,
 				session.DeviceID,
 				payload.CiphertextBytes(),
-				payload.MessageType,
+				groupmessaging.MessageTypeBody,
 				result.Ack,
 			))
 		if routeErr := h.dispatch.RouteToUsers(ctx, targets, receive); routeErr != nil {
@@ -180,19 +179,16 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 				"user_id", session.UserID,
 				"err", routeErr)
 		}
-		// Push only for body messages (messageType=1). Status rows
-		// still fan out live but never trigger chat:group:new.
-		if payload.MessageType == groupmessaging.MessageTypeBody {
-			h.notification.Process(
-				ctx,
-				groupID,
-				session.UserID,
-				session.DeviceID,
-				result.Ack.MessageID,
-				strconv.FormatInt(int64(payload.MessageType), 10),
-				targets,
-			)
-		}
+		// SendGroupMessage is body-only on GMS; always fire chat:group:new.
+		h.notification.Process(
+			ctx,
+			groupID,
+			session.UserID,
+			session.DeviceID,
+			result.Ack.MessageID,
+			strconv.FormatInt(int64(groupmessaging.MessageTypeBody), 10),
+			targets,
+		)
 	}
 	return nil
 }

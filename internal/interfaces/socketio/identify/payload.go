@@ -2,8 +2,10 @@ package identify
 
 import (
 	"encoding/json"
+	"strings"
 
 	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/validate"
 )
 
 // IdentifyPayload is the inbound IDENTIFY body. Every field is
@@ -22,12 +24,17 @@ import (
 // client's previous IDENTIFY_ACK, not a client clock. Absent → 0 (all
 // chats).
 //
-// A negative seq or token, or an unknown appState, is BAD_REQUEST +
-// disconnect (see parsePayload).
+// GroupVersion is the client's cached user-groups version (TIMEUUID).
+// Absent/empty → background group:list always refreshes. When set and
+// equal to the server version, the background sync skips ListUserGroups.
+//
+// A negative seq or token, unknown appState, or non-TIMEUUID
+// groupVersion is BAD_REQUEST + disconnect (see parsePayload).
 type IdentifyPayload struct {
 	LastDeviceEventSeq       int64  `json:"lastDeviceEventSeq"`
 	AppState                 string `json:"appState"`
 	ChatStatesUpdatedAfterMs int64  `json:"chatStatesUpdatedAfterMs"`
+	GroupVersion             string `json:"groupVersion"`
 }
 
 // parsePayload decodes and validates the IDENTIFY body. ok=false means
@@ -41,6 +48,10 @@ func parsePayload(args []any) (p IdentifyPayload, active bool, ok bool) {
 		return p, false, false
 	}
 	if p.ChatStatesUpdatedAfterMs < 0 {
+		return p, false, false
+	}
+	p.GroupVersion = strings.TrimSpace(p.GroupVersion)
+	if err := validate.OptionalTIMEUUID("groupVersion", p.GroupVersion); err != nil {
 		return p, false, false
 	}
 	active, ok = socketsession.ParseAppState(p.AppState)

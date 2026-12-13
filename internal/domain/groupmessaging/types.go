@@ -21,7 +21,8 @@ const (
 )
 
 // SendRequest is the domain input for SendGroupMessage.
-// MessageType: 0/unset or 1 = body, 4 = status. GMS rejects 2/3.
+// GMS always persists the row as body (message_type=1); type is not
+// on the RPC request.
 type SendRequest struct {
 	GroupID                   string
 	ClientMessageID           string
@@ -29,7 +30,6 @@ type SendRequest struct {
 	ParticipantMobileRevision string
 	ParticipantWebRevision    string
 	Ciphertext                []byte
-	MessageType               int32
 	Distributions             []DeviceEnvelope
 	SenderUserID              string
 	SenderDeviceID            string

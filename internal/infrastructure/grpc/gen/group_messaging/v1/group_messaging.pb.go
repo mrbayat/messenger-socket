@@ -38,7 +38,6 @@ type SendGroupMessageRequest struct {
 	Epoch                     int32                  `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	ParticipantMobileRevision string                 `protobuf:"bytes,4,opt,name=participant_mobile_revision,json=participantMobileRevision,proto3" json:"participant_mobile_revision,omitempty"`
 	Ciphertext                []byte                 `protobuf:"bytes,5,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
-	MessageType               int32                  `protobuf:"varint,6,opt,name=message_type,json=messageType,proto3" json:"message_type,omitempty"`
 	Distributions             []*DeviceEnvelope      `protobuf:"bytes,7,rep,name=distributions,proto3" json:"distributions,omitempty"`
 	SenderUserId              string                 `protobuf:"bytes,8,opt,name=sender_user_id,json=senderUserId,proto3" json:"sender_user_id,omitempty"`
 	SenderDeviceId            string                 `protobuf:"bytes,9,opt,name=sender_device_id,json=senderDeviceId,proto3" json:"sender_device_id,omitempty"`
@@ -110,13 +109,6 @@ func (x *SendGroupMessageRequest) GetCiphertext() []byte {
 		return x.Ciphertext
 	}
 	return nil
-}
-
-func (x *SendGroupMessageRequest) GetMessageType() int32 {
-	if x != nil {
-		return x.MessageType
-	}
-	return 0
 }
 
 func (x *SendGroupMessageRequest) GetDistributions() []*DeviceEnvelope {
@@ -2977,7 +2969,7 @@ var File_group_messaging_v1_group_messaging_proto protoreflect.FileDescriptor
 
 const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\n" +
-	"(group_messaging/v1/group_messaging.proto\x12\x11groupmessaging.v1\"\xcc\x03\n" +
+	"(group_messaging/v1/group_messaging.proto\x12\x11groupmessaging.v1\"\xa9\x03\n" +
 	"\x17SendGroupMessageRequest\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12*\n" +
 	"\x11client_message_id\x18\x02 \x01(\tR\x0fclientMessageId\x12\x14\n" +
@@ -2985,8 +2977,7 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\x1bparticipant_mobile_revision\x18\x04 \x01(\tR\x19participantMobileRevision\x12\x1e\n" +
 	"\n" +
 	"ciphertext\x18\x05 \x01(\fR\n" +
-	"ciphertext\x12!\n" +
-	"\fmessage_type\x18\x06 \x01(\x05R\vmessageType\x12G\n" +
+	"ciphertext\x12G\n" +
 	"\rdistributions\x18\a \x03(\v2!.groupmessaging.v1.DeviceEnvelopeR\rdistributions\x12$\n" +
 	"\x0esender_user_id\x18\b \x01(\tR\fsenderUserId\x12(\n" +
 	"\x10sender_device_id\x18\t \x01(\tR\x0esenderDeviceId\x128\n" +

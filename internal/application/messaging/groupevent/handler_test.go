@@ -60,6 +60,10 @@ func (s *stubMembers) GetGroupMemberIDs(_ context.Context, groupID, excludeUserI
 func (s *stubMembers) ListUserGroups(context.Context, string) ([]group.UserGroup, error) {
 	return []group.UserGroup{}, nil
 }
+func (s *stubMembers) GetUserGroupsVersion(context.Context, string) (string, error) {
+	return "-", nil
+}
+
 func (s *stubMembers) ListUserActiveGroups(context.Context, string) ([]string, error) {
 	return []string{}, nil
 }
@@ -141,17 +145,19 @@ func createdData() map[string]any {
 
 func deletedData() map[string]any {
 	return map[string]any{
-		"deletedBy": "u1",
-		"groupId":   "01a0811a-a01a-785c-b88d-3acb78ac8578",
-		"memberIds": []string{"u1", "u2", "u3"},
-		"version":   12,
+		"deletedBy":       "u1",
+		"groupId":         "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		"memberIds":       []string{"u1", "u2", "u3"},
+		"systemMessageId": "01a0811a-b2c3-785c-b88d-3acb78ac6666",
+		"version":         12,
 	}
 }
 
 func memberAddedData() map[string]any {
 	return map[string]any{
-		"groupId": "01a0811a-a01a-785c-b88d-3acb78ac8578",
-		"role":    3,
+		"groupId":         "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		"role":            3,
+		"systemMessageId": "01a0811a-b2c3-785c-b88d-3acb78ac9999",
 		"userIds": []string{
 			"01a07ae6-118c-74fd-9071-0bcd2bcf717c",
 			"01a07ae6-118c-7f5d-ae42-242ee08de081",
@@ -162,19 +168,21 @@ func memberAddedData() map[string]any {
 
 func memberRemovedData() map[string]any {
 	return map[string]any{
-		"groupId":      "01a0811a-a01a-785c-b88d-3acb78ac8578",
-		"previousRole": 3,
-		"userId":       "01a07ae6-118c-7f5d-ae42-242ee08de081",
-		"version":      10,
+		"groupId":         "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		"previousRole":    3,
+		"systemMessageId": "01a0811a-b2c3-785c-b88d-3acb78ac8888",
+		"userId":          "01a07ae6-118c-7f5d-ae42-242ee08de081",
+		"version":         10,
 	}
 }
 
 func memberLeftData() map[string]any {
 	return map[string]any{
-		"groupId":      "01a0811a-a01a-785c-b88d-3acb78ac8578",
-		"previousRole": 3,
-		"userId":       "01a07ae6-118c-70a0-a9b7-47aa99985cc3",
-		"version":      11,
+		"groupId":         "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		"previousRole":    3,
+		"systemMessageId": "01a0811a-b2c3-785c-b88d-3acb78ac7777",
+		"userId":          "01a07ae6-118c-70a0-a9b7-47aa99985cc3",
+		"version":         11,
 	}
 }
 
@@ -217,6 +225,7 @@ func TestHandler_Handle_GroupDeleted_DelegatesToFanOut(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "u1", data.DeletedBy)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
+	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac6666", data.SystemMessageID)
 	assert.Equal(t, 12, data.Version)
 }
 
@@ -270,6 +279,7 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 	personal, ok := fanOut.calls[0].payload.Data.(group.YouWereAddedData)
 	require.True(t, ok)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", personal.GroupID)
+	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac9999", personal.SystemMessageID)
 	assert.Equal(t, 8, personal.Version)
 
 	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
@@ -277,6 +287,7 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 	roster, ok := fanOut.calls[1].payload.Data.(group.MemberAddedData)
 	require.True(t, ok)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", roster.GroupID)
+	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac9999", roster.SystemMessageID)
 	assert.Equal(t, added, roster.UserIDs)
 	assert.Equal(t, 8, roster.Version)
 }
@@ -317,12 +328,14 @@ func TestHandler_Handle_GroupMemberRemoved_FansOutYouWereRemovedAndRemaining(t *
 	personal, ok := fanOut.calls[0].payload.Data.(group.YouWereRemovedData)
 	require.True(t, ok)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", personal.GroupID)
+	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac8888", personal.SystemMessageID)
 
 	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
 	assert.Equal(t, group.MemberRemoved, fanOut.calls[1].payload.Action)
 	roster, ok := fanOut.calls[1].payload.Data.(group.MemberRemovedData)
 	require.True(t, ok)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", roster.GroupID)
+	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac8888", roster.SystemMessageID)
 	assert.Equal(t, removed, roster.UserID)
 	assert.Equal(t, 10, roster.Version)
 }
@@ -363,12 +376,14 @@ func TestHandler_Handle_GroupMemberLeft_FansOutYouLeftAndRemaining(t *testing.T)
 	personal, ok := fanOut.calls[0].payload.Data.(group.YouLeftData)
 	require.True(t, ok)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", personal.GroupID)
+	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac7777", personal.SystemMessageID)
 
 	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
 	assert.Equal(t, group.MemberLeft, fanOut.calls[1].payload.Action)
 	roster, ok := fanOut.calls[1].payload.Data.(group.MemberLeftData)
 	require.True(t, ok)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", roster.GroupID)
+	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac7777", roster.SystemMessageID)
 	assert.Equal(t, left, roster.UserID)
 	assert.Equal(t, 11, roster.Version)
 }
@@ -390,6 +405,124 @@ func TestHandler_Handle_GroupMemberLeft_InvalidData_ReturnsError(t *testing.T) {
 	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberLeft, "not-an-object"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "decode group.member_left data")
+	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
+}
+
+func ownershipTransferredData() map[string]any {
+	return map[string]any{
+		"groupId":              "a1b2c3d4-1111-4111-8111-111111111111",
+		"previousOwnerId":      "c3d4e5f6-3333-4333-8333-333333333333",
+		"newOwnerId":           "b2c3d4e5-2222-4222-8222-222222222222",
+		"newOwnerPreviousRole": 3,
+		"systemMessageId":      "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
+	}
+}
+
+func TestHandler_Handle_GroupOwnershipTransferred_FansOutToAllMembers(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{ids: []string{
+		"c3d4e5f6-3333-4333-8333-333333333333",
+		"b2c3d4e5-2222-4222-8222-222222222222",
+		"u3",
+	}}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, ownershipTransferredData())))
+	require.Equal(t, []string{"a1b2c3d4-1111-4111-8111-111111111111"}, members.calls)
+	require.Len(t, fanOut.calls, 1)
+	assert.ElementsMatch(t, []string{
+		"c3d4e5f6-3333-4333-8333-333333333333",
+		"b2c3d4e5-2222-4222-8222-222222222222",
+		"u3",
+	}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.OwnershipTransferred, fanOut.calls[0].payload.Action)
+	got, ok := fanOut.calls[0].payload.Data.(group.OwnershipTransferredData)
+	require.True(t, ok)
+	assert.Equal(t, group.OwnershipTransferredData{
+		GroupID:              "a1b2c3d4-1111-4111-8111-111111111111",
+		PreviousOwnerID:      "c3d4e5f6-3333-4333-8333-333333333333",
+		NewOwnerID:           "b2c3d4e5-2222-4222-8222-222222222222",
+		NewOwnerPreviousRole: 3,
+		SystemMessageID:      "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
+	}, got)
+}
+
+func TestHandler_Handle_GroupOwnershipTransferred_RosterLookupError_NoFanOut(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, ownershipTransferredData())))
+	assert.Empty(t, fanOut.calls)
+}
+
+func TestHandler_Handle_GroupOwnershipTransferred_InvalidData_ReturnsError(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupOwnershipTransferred, "not-an-object"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode group.ownership_transferred data")
+	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
+}
+
+func memberRoleChangedData() map[string]any {
+	return map[string]any{
+		"groupId":         "a1b2c3d4-1111-4111-8111-111111111111",
+		"userId":          "b2c3d4e5-2222-4222-8222-222222222222",
+		"fromRole":        3,
+		"toRole":          2,
+		"systemMessageId": "5c1f3a24-b81d-11f1-9a3e-4d2c8e7f1a90",
+	}
+}
+
+func TestHandler_Handle_GroupMemberRoleChanged_FansOutToAllMembers(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{ids: []string{
+		"b2c3d4e5-2222-4222-8222-222222222222",
+		"u2",
+		"u3",
+	}}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, memberRoleChangedData())))
+	require.Equal(t, []string{"a1b2c3d4-1111-4111-8111-111111111111"}, members.calls)
+	require.Len(t, fanOut.calls, 1)
+	assert.ElementsMatch(t, []string{
+		"b2c3d4e5-2222-4222-8222-222222222222",
+		"u2",
+		"u3",
+	}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.MemberRoleChanged, fanOut.calls[0].payload.Action)
+	got, ok := fanOut.calls[0].payload.Data.(group.MemberRoleChangedData)
+	require.True(t, ok)
+	assert.Equal(t, group.MemberRoleChangedData{
+		GroupID:         "a1b2c3d4-1111-4111-8111-111111111111",
+		UserID:          "b2c3d4e5-2222-4222-8222-222222222222",
+		FromRole:        3,
+		ToRole:          2,
+		SystemMessageID: "5c1f3a24-b81d-11f1-9a3e-4d2c8e7f1a90",
+	}, got)
+}
+
+func TestHandler_Handle_GroupMemberRoleChanged_RosterLookupError_NoFanOut(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, memberRoleChangedData())))
+	assert.Empty(t, fanOut.calls)
+}
+
+func TestHandler_Handle_GroupMemberRoleChanged_InvalidData_ReturnsError(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupMemberRoleChanged, "not-an-object"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode group.member_role_changed data")
 	assert.Empty(t, fanOut.calls)
 	assert.Empty(t, members.calls)
 }

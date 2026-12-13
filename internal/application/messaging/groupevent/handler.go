@@ -3,12 +3,16 @@
 // logs, and for implemented actions delegates socket delivery to
 // group.StateChangedFanOut (group:state:changed).
 // group.member_added fans out group.you_were_added to
-// the added userIds and group.member_added {groupId, userIds, version}
-// to remaining members; group.member_removed fans out
+// the added userIds and group.member_added {groupId, userIds,
+// version, systemMessageId} to remaining members; group.member_removed fans out
 // group.you_were_removed to the removed userId and
 // group.member_removed {groupId, userId, version} to remaining members;
 // group.member_left fans out group.you_left to the leaving userId
 // and group.member_left {groupId, userId, version} to remaining members;
+// group.ownership_transferred fans out group.ownership_transferred
+// to every active member (GetGroupMemberIDs);
+// group.member_role_changed fans out group.member_role_changed
+// to every active member (GetGroupMemberIDs);
 // group.deleted fans out group.deleted to memberIds.
 // ActionGroupMessageReceiptStatus emits live
 // group:message:delivered:sync / group:message:read:sync via
@@ -112,6 +116,10 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return h.handleMemberRemoved(ctx, env)
 	case messaging.TypeGroupMemberLeft:
 		return h.handleMemberLeft(ctx, env)
+	case messaging.TypeGroupOwnershipTransferred:
+		return h.handleOwnershipTransferred(ctx, env)
+	case messaging.TypeGroupMemberRoleChanged:
+		return h.handleMemberRoleChanged(ctx, env)
 	case messaging.TypeGroupDeleted:
 		return h.handleDeleted(ctx, env)
 	case messaging.ActionGroupMessageReceiptStatus:
@@ -220,9 +228,10 @@ func (h *Handler) handleDeleted(ctx context.Context, env messaging.KafkaEnvelope
 	h.fanOut.FanOut(ctx, data.MemberIDs, group.StateChangedPayload{
 		Action: messaging.TypeGroupDeleted,
 		Data: group.DeletedData{
-			DeletedBy: data.DeletedBy,
-			GroupID:   data.GroupID,
-			Version:   data.Version,
+			DeletedBy:       data.DeletedBy,
+			GroupID:         data.GroupID,
+			SystemMessageID: data.SystemMessageID,
+			Version:         data.Version,
 		},
 	})
 	return nil
@@ -241,17 +250,19 @@ func (h *Handler) handleMemberAdded(ctx context.Context, env messaging.KafkaEnve
 	h.fanOut.FanOut(ctx, data.UserIDs, group.StateChangedPayload{
 		Action: group.YouWereAdded,
 		Data: group.YouWereAddedData{
-			GroupID: data.GroupID,
-			Version: data.Version,
+			GroupID:         data.GroupID,
+			SystemMessageID: data.SystemMessageID,
+			Version:         data.Version,
 		},
 	})
 
 	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, data.UserIDs, group.StateChangedPayload{
 		Action: group.MemberAdded,
 		Data: group.MemberAddedData{
-			GroupID: data.GroupID,
-			UserIDs: data.UserIDs,
-			Version: data.Version,
+			GroupID:         data.GroupID,
+			SystemMessageID: data.SystemMessageID,
+			UserIDs:         data.UserIDs,
+			Version:         data.Version,
 		},
 	})
 	return nil
@@ -269,15 +280,19 @@ func (h *Handler) handleMemberRemoved(ctx context.Context, env messaging.KafkaEn
 
 	h.fanOut.FanOut(ctx, []string{data.UserID}, group.StateChangedPayload{
 		Action: group.YouWereRemoved,
-		Data:   group.YouWereRemovedData{GroupID: data.GroupID},
+		Data: group.YouWereRemovedData{
+			GroupID:         data.GroupID,
+			SystemMessageID: data.SystemMessageID,
+		},
 	})
 
 	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, []string{data.UserID}, group.StateChangedPayload{
 		Action: group.MemberRemoved,
 		Data: group.MemberRemovedData{
-			GroupID: data.GroupID,
-			UserID:  data.UserID,
-			Version: data.Version,
+			GroupID:         data.GroupID,
+			SystemMessageID: data.SystemMessageID,
+			UserID:          data.UserID,
+			Version:         data.Version,
 		},
 	})
 	return nil
@@ -295,15 +310,91 @@ func (h *Handler) handleMemberLeft(ctx context.Context, env messaging.KafkaEnvel
 
 	h.fanOut.FanOut(ctx, []string{data.UserID}, group.StateChangedPayload{
 		Action: group.YouLeft,
-		Data:   group.YouLeftData{GroupID: data.GroupID},
+		Data: group.YouLeftData{
+			GroupID:         data.GroupID,
+			SystemMessageID: data.SystemMessageID,
+		},
 	})
 
 	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, []string{data.UserID}, group.StateChangedPayload{
 		Action: group.MemberLeft,
 		Data: group.MemberLeftData{
-			GroupID: data.GroupID,
-			UserID:  data.UserID,
-			Version: data.Version,
+			GroupID:         data.GroupID,
+			SystemMessageID: data.SystemMessageID,
+			UserID:          data.UserID,
+			Version:         data.Version,
+		},
+	})
+	return nil
+}
+
+func (h *Handler) handleOwnershipTransferred(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
+	var data messaging.GroupOwnershipTransferredData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		logkit.Error(ctx, "failed to decode group.ownership_transferred data", err,
+			slog.String("envelope_id", env.ID),
+			logkit.Component(component),
+		)
+		return fmt.Errorf("group.events: decode group.ownership_transferred data: %w", err)
+	}
+
+	memberIDs, err := h.members.GetGroupMemberIDs(ctx, data.GroupID, "")
+	if err != nil {
+		logkit.Error(ctx, "failed to load group members for ownership_transferred fan-out", err,
+			slog.String("envelope_id", env.ID),
+			slog.String("group_id", data.GroupID),
+			logkit.Component(component),
+		)
+		return nil
+	}
+	if len(memberIDs) == 0 {
+		return nil
+	}
+
+	h.fanOut.FanOut(ctx, memberIDs, group.StateChangedPayload{
+		Action: group.OwnershipTransferred,
+		Data: group.OwnershipTransferredData{
+			GroupID:              data.GroupID,
+			NewOwnerID:           data.NewOwnerID,
+			NewOwnerPreviousRole: data.NewOwnerPreviousRole,
+			PreviousOwnerID:      data.PreviousOwnerID,
+			SystemMessageID:      data.SystemMessageID,
+		},
+	})
+	return nil
+}
+
+func (h *Handler) handleMemberRoleChanged(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
+	var data messaging.GroupMemberRoleChangedData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		logkit.Error(ctx, "failed to decode group.member_role_changed data", err,
+			slog.String("envelope_id", env.ID),
+			logkit.Component(component),
+		)
+		return fmt.Errorf("group.events: decode group.member_role_changed data: %w", err)
+	}
+
+	memberIDs, err := h.members.GetGroupMemberIDs(ctx, data.GroupID, "")
+	if err != nil {
+		logkit.Error(ctx, "failed to load group members for member_role_changed fan-out", err,
+			slog.String("envelope_id", env.ID),
+			slog.String("group_id", data.GroupID),
+			logkit.Component(component),
+		)
+		return nil
+	}
+	if len(memberIDs) == 0 {
+		return nil
+	}
+
+	h.fanOut.FanOut(ctx, memberIDs, group.StateChangedPayload{
+		Action: group.MemberRoleChanged,
+		Data: group.MemberRoleChangedData{
+			FromRole:        data.FromRole,
+			GroupID:         data.GroupID,
+			SystemMessageID: data.SystemMessageID,
+			ToRole:          data.ToRole,
+			UserID:          data.UserID,
 		},
 	})
 	return nil
@@ -354,6 +445,8 @@ func knownGroupAction(action string) bool {
 		messaging.TypeGroupMemberAdded,
 		messaging.TypeGroupMemberRemoved,
 		messaging.TypeGroupMemberLeft,
+		messaging.TypeGroupOwnershipTransferred,
+		messaging.TypeGroupMemberRoleChanged,
 		messaging.TypeGroupDeleted,
 		messaging.ActionGroupMessageReceiptStatus:
 		return true

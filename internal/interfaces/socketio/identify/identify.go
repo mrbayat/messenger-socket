@@ -34,6 +34,7 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	devicesyncsvc "socket-gateway-service/internal/application/service/devicesync"
+	"socket-gateway-service/internal/application/service/groupinfo"
 	"socket-gateway-service/internal/application/service/usercachebootstrap"
 	"socket-gateway-service/internal/application/service/userdevicequery"
 	"socket-gateway-service/internal/application/socketsession"
@@ -64,6 +65,7 @@ type Handler struct {
 	bootstrap       usercachebootstrap.UserCacheBootstrapService
 	userDeviceQuery userdevicequery.UserDeviceQueryService
 	chatStates      port.ChatStateClient
+	groups          groupinfo.GroupInfoService
 	sync            *devicesyncsvc.Service
 	ackCfg          AckConfig
 }
@@ -84,6 +86,7 @@ func NewHandler(
 	bootstrap usercachebootstrap.UserCacheBootstrapService,
 	userDeviceQuery userdevicequery.UserDeviceQueryService,
 	chatStates port.ChatStateClient,
+	groups groupinfo.GroupInfoService,
 	sync *devicesyncsvc.Service,
 	ackCfg AckConfig,
 ) *Handler {
@@ -97,6 +100,7 @@ func NewHandler(
 		bootstrap:       bootstrap,
 		userDeviceQuery: userDeviceQuery,
 		chatStates:      chatStates,
+		groups:          groups,
 		sync:            sync,
 		ackCfg:          ackCfg,
 	}
@@ -202,6 +206,15 @@ func (h *Handler) handleWith(s *socket.Socket) socketiohandler.HandlerFunc {
 		// async pool, so the ACK latency is unaffected; the next IDENTIFY
 		// retries any failure.
 		h.bootstrap.Bootstrap(ctx, session.UserID)
+
+		// Same version-gated group:list flow, off the hot path. Emits
+		// group:list:ack when the read succeeds; failures retry on next
+		// IDENTIFY.
+		clientGroupVersion := payload.GroupVersion
+		userID := session.UserID
+		h.async.Run(func(taskCtx context.Context) {
+			h.syncUserGroups(taskCtx, socketID, userID, clientGroupVersion)
+		})
 
 		_ = h.sync.OnIdentify(ctx, socketID, session.DeviceID, payload.LastDeviceEventSeq)
 		return nil
