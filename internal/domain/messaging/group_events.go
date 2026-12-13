@@ -12,6 +12,8 @@ const (
 	TypeGroupMemberLeft           = "group.member_left"
 	TypeGroupOwnershipTransferred = "group.ownership_transferred"
 	TypeGroupMemberRoleChanged    = "group.member_role_changed"
+	TypeGroupNameUpdated          = "group.name_updated"
+	TypeGroupDescriptionUpdated   = "group.description_updated"
 	TypeGroupDeleted              = "group.deleted"
 )
 
@@ -92,6 +94,24 @@ type GroupMemberRoleChangedData struct {
 	SystemMessageID string `json:"systemMessageId"`
 	ToRole          int    `json:"toRole"`
 	UserID          string `json:"userId"`
+}
+
+// GroupNameUpdatedData is the inbound `data` block for
+// TypeGroupNameUpdated. Field names match the producer's contract
+// bit-for-bit. Fan-out is group.NameUpdated to every active member
+// (GetGroupMemberIDs; Kafka has no memberIds).
+type GroupNameUpdatedData struct {
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
+}
+
+// GroupDescriptionUpdatedData is the inbound `data` block for
+// TypeGroupDescriptionUpdated. Field names match the producer's
+// contract bit-for-bit. Fan-out is group.DescriptionUpdated to every
+// active member (GetGroupMemberIDs; Kafka has no memberIds).
+type GroupDescriptionUpdatedData struct {
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
 }
 
 // GroupDeletedData is the inbound `data` block for TypeGroupDeleted.

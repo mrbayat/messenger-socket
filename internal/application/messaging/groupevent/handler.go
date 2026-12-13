@@ -13,6 +13,9 @@
 // to every active member (GetGroupMemberIDs);
 // group.member_role_changed fans out group.member_role_changed
 // to every active member (GetGroupMemberIDs);
+// group.name_updated / group.description_updated fan out
+// {groupId, systemMessageId} to every active member
+// (GetGroupMemberIDs);
 // group.deleted fans out group.deleted to memberIds.
 // ActionGroupMessageReceiptStatus emits live
 // group:message:delivered:sync / group:message:read:sync via
@@ -120,6 +123,10 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return h.handleOwnershipTransferred(ctx, env)
 	case messaging.TypeGroupMemberRoleChanged:
 		return h.handleMemberRoleChanged(ctx, env)
+	case messaging.TypeGroupNameUpdated:
+		return h.handleNameUpdated(ctx, env)
+	case messaging.TypeGroupDescriptionUpdated:
+		return h.handleDescriptionUpdated(ctx, env)
 	case messaging.TypeGroupDeleted:
 		return h.handleDeleted(ctx, env)
 	case messaging.ActionGroupMessageReceiptStatus:
@@ -338,20 +345,7 @@ func (h *Handler) handleOwnershipTransferred(ctx context.Context, env messaging.
 		return fmt.Errorf("group.events: decode group.ownership_transferred data: %w", err)
 	}
 
-	memberIDs, err := h.members.GetGroupMemberIDs(ctx, data.GroupID, "")
-	if err != nil {
-		logkit.Error(ctx, "failed to load group members for ownership_transferred fan-out", err,
-			slog.String("envelope_id", env.ID),
-			slog.String("group_id", data.GroupID),
-			logkit.Component(component),
-		)
-		return nil
-	}
-	if len(memberIDs) == 0 {
-		return nil
-	}
-
-	h.fanOut.FanOut(ctx, memberIDs, group.StateChangedPayload{
+	h.fanOutToActiveMembers(ctx, env.ID, data.GroupID, "ownership_transferred", group.StateChangedPayload{
 		Action: group.OwnershipTransferred,
 		Data: group.OwnershipTransferredData{
 			GroupID:              data.GroupID,
@@ -374,20 +368,7 @@ func (h *Handler) handleMemberRoleChanged(ctx context.Context, env messaging.Kaf
 		return fmt.Errorf("group.events: decode group.member_role_changed data: %w", err)
 	}
 
-	memberIDs, err := h.members.GetGroupMemberIDs(ctx, data.GroupID, "")
-	if err != nil {
-		logkit.Error(ctx, "failed to load group members for member_role_changed fan-out", err,
-			slog.String("envelope_id", env.ID),
-			slog.String("group_id", data.GroupID),
-			logkit.Component(component),
-		)
-		return nil
-	}
-	if len(memberIDs) == 0 {
-		return nil
-	}
-
-	h.fanOut.FanOut(ctx, memberIDs, group.StateChangedPayload{
+	h.fanOutToActiveMembers(ctx, env.ID, data.GroupID, "member_role_changed", group.StateChangedPayload{
 		Action: group.MemberRoleChanged,
 		Data: group.MemberRoleChangedData{
 			FromRole:        data.FromRole,
@@ -398,6 +379,65 @@ func (h *Handler) handleMemberRoleChanged(ctx context.Context, env messaging.Kaf
 		},
 	})
 	return nil
+}
+
+func (h *Handler) handleNameUpdated(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
+	var data messaging.GroupNameUpdatedData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		logkit.Error(ctx, "failed to decode group.name_updated data", err,
+			slog.String("envelope_id", env.ID),
+			logkit.Component(component),
+		)
+		return fmt.Errorf("group.events: decode group.name_updated data: %w", err)
+	}
+
+	h.fanOutToActiveMembers(ctx, env.ID, data.GroupID, "name_updated", group.StateChangedPayload{
+		Action: group.NameUpdated,
+		Data: group.NameUpdatedData{
+			GroupID:         data.GroupID,
+			SystemMessageID: data.SystemMessageID,
+		},
+	})
+	return nil
+}
+
+func (h *Handler) handleDescriptionUpdated(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
+	var data messaging.GroupDescriptionUpdatedData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		logkit.Error(ctx, "failed to decode group.description_updated data", err,
+			slog.String("envelope_id", env.ID),
+			logkit.Component(component),
+		)
+		return fmt.Errorf("group.events: decode group.description_updated data: %w", err)
+	}
+
+	h.fanOutToActiveMembers(ctx, env.ID, data.GroupID, "description_updated", group.StateChangedPayload{
+		Action: group.DescriptionUpdated,
+		Data: group.DescriptionUpdatedData{
+			GroupID:         data.GroupID,
+			SystemMessageID: data.SystemMessageID,
+		},
+	})
+	return nil
+}
+
+// fanOutToActiveMembers loads the active roster and pushes payload
+// to every member. Roster lookup failures are logged and swallowed
+// (same contract as ownership / role fan-out).
+func (h *Handler) fanOutToActiveMembers(ctx context.Context, envelopeID, groupID, logLabel string, payload group.StateChangedPayload) {
+	memberIDs, err := h.members.GetGroupMemberIDs(ctx, groupID, "")
+	if err != nil {
+		logkit.Error(ctx, "failed to load group members for "+logLabel+" fan-out", err,
+			slog.String("envelope_id", envelopeID),
+			slog.String("group_id", groupID),
+			logkit.Component(component),
+		)
+		return
+	}
+	if len(memberIDs) == 0 {
+		return
+	}
+	h.fanOut.FanOut(ctx, memberIDs, payload)
 }
 
 func (h *Handler) fanOutToRemainingMembers(ctx context.Context, envelopeID, groupID string, excludedUserIDs []string, payload group.StateChangedPayload) {
@@ -447,6 +487,8 @@ func knownGroupAction(action string) bool {
 		messaging.TypeGroupMemberLeft,
 		messaging.TypeGroupOwnershipTransferred,
 		messaging.TypeGroupMemberRoleChanged,
+		messaging.TypeGroupNameUpdated,
+		messaging.TypeGroupDescriptionUpdated,
 		messaging.TypeGroupDeleted,
 		messaging.ActionGroupMessageReceiptStatus:
 		return true

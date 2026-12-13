@@ -724,7 +724,35 @@ Offline recovery با pull زیر.
 }
 ```
 
-### ۹.۱۰ `group.deleted`
+### ۹.۱۰ `group.name_updated` (همهٔ اعضای فعال)
+
+```json
+{
+  "action": "group.name_updated",
+  "data": {
+    "groupId": "...",
+    "systemMessageId": "..."
+  }
+}
+```
+
+نام جدید در payload نیست؛ کلاینت باید با `systemMessageId` / API گروه title را reconcile کند.
+
+### ۹.۱۱ `group.description_updated` (همهٔ اعضای فعال)
+
+```json
+{
+  "action": "group.description_updated",
+  "data": {
+    "groupId": "...",
+    "systemMessageId": "..."
+  }
+}
+```
+
+توضیح جدید در payload نیست؛ همان الگوی reconcile با `systemMessageId`.
+
+### ۹.۱۲ `group.deleted`
 
 ```json
 {
@@ -751,6 +779,8 @@ Offline recovery با pull زیر.
 | `group.member_left` | باقی اعضا | `groupId`, `userId`, `version`, `systemMessageId` |
 | `group.ownership_transferred` | همه فعال | `previousOwnerId`, `newOwnerId`, `newOwnerPreviousRole`, `systemMessageId` |
 | `group.member_role_changed` | همه فعال | `userId`, `fromRole`, `toRole`, `systemMessageId` |
+| `group.name_updated` | همه فعال | `groupId`, `systemMessageId` |
+| `group.description_updated` | همه فعال | `groupId`, `systemMessageId` |
 | `group.deleted` | اعضا (snapshot) | `deletedBy`, `groupId`, `version`, `systemMessageId` |
 
 ---

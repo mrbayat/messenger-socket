@@ -527,6 +527,96 @@ func TestHandler_Handle_GroupMemberRoleChanged_InvalidData_ReturnsError(t *testi
 	assert.Empty(t, members.calls)
 }
 
+func nameUpdatedData() map[string]any {
+	return map[string]any{
+		"groupId":         "a1b2c3d4-1111-4111-8111-111111111111",
+		"systemMessageId": "5c1f3a25-b81d-11f1-9a3e-4d2c8e7f1a90",
+	}
+}
+
+func TestHandler_Handle_GroupNameUpdated_FansOutToAllMembers(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{ids: []string{"u1", "u2", "u3"}}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupNameUpdated, nameUpdatedData())))
+	require.Equal(t, []string{"a1b2c3d4-1111-4111-8111-111111111111"}, members.calls)
+	require.Len(t, fanOut.calls, 1)
+	assert.ElementsMatch(t, []string{"u1", "u2", "u3"}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.NameUpdated, fanOut.calls[0].payload.Action)
+	got, ok := fanOut.calls[0].payload.Data.(group.NameUpdatedData)
+	require.True(t, ok)
+	assert.Equal(t, group.NameUpdatedData{
+		GroupID:         "a1b2c3d4-1111-4111-8111-111111111111",
+		SystemMessageID: "5c1f3a25-b81d-11f1-9a3e-4d2c8e7f1a90",
+	}, got)
+}
+
+func TestHandler_Handle_GroupNameUpdated_RosterLookupError_NoFanOut(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupNameUpdated, nameUpdatedData())))
+	assert.Empty(t, fanOut.calls)
+}
+
+func TestHandler_Handle_GroupNameUpdated_InvalidData_ReturnsError(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupNameUpdated, "not-an-object"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode group.name_updated data")
+	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
+}
+
+func descriptionUpdatedData() map[string]any {
+	return map[string]any{
+		"groupId":         "a1b2c3d4-1111-4111-8111-111111111111",
+		"systemMessageId": "5c1f3a26-b81d-11f1-9a3e-4d2c8e7f1a90",
+	}
+}
+
+func TestHandler_Handle_GroupDescriptionUpdated_FansOutToAllMembers(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{ids: []string{"u1", "u2"}}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupDescriptionUpdated, descriptionUpdatedData())))
+	require.Equal(t, []string{"a1b2c3d4-1111-4111-8111-111111111111"}, members.calls)
+	require.Len(t, fanOut.calls, 1)
+	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.DescriptionUpdated, fanOut.calls[0].payload.Action)
+	got, ok := fanOut.calls[0].payload.Data.(group.DescriptionUpdatedData)
+	require.True(t, ok)
+	assert.Equal(t, group.DescriptionUpdatedData{
+		GroupID:         "a1b2c3d4-1111-4111-8111-111111111111",
+		SystemMessageID: "5c1f3a26-b81d-11f1-9a3e-4d2c8e7f1a90",
+	}, got)
+}
+
+func TestHandler_Handle_GroupDescriptionUpdated_RosterLookupError_NoFanOut(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupDescriptionUpdated, descriptionUpdatedData())))
+	assert.Empty(t, fanOut.calls)
+}
+
+func TestHandler_Handle_GroupDescriptionUpdated_InvalidData_ReturnsError(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupDescriptionUpdated, "not-an-object"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode group.description_updated data")
+	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
+}
+
 func TestHandler_Handle_UnknownAction_StillLogs(t *testing.T) {
 	logs := captureLogs(t)
 	fanOut := &stubFanOut{}

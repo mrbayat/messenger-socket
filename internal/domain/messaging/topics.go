@@ -101,8 +101,9 @@ const (
 	// to the removed userId and group.member_removed {groupId, userId, version}
 	// to remaining members. group.member_left fans out group.you_left
 	// to the leaving userId and group.member_left {groupId, userId, version}
-	// to remaining members. group.ownership_transferred and
-	// group.member_role_changed fan out to every active member
+	// to remaining members. group.ownership_transferred,
+	// group.member_role_changed, group.name_updated, and
+	// group.description_updated fan out to every active member
 	// (GetGroupMemberIDs). group.deleted fans out group.deleted
 	// to memberIds. Also carries
 	// ActionGroupMessageReceiptStatus (canonical envelope) for live

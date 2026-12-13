@@ -19,6 +19,8 @@ const (
 	MemberLeft           = "group.member_left"
 	OwnershipTransferred = "group.ownership_transferred"
 	MemberRoleChanged    = "group.member_role_changed"
+	NameUpdated          = "group.name_updated"
+	DescriptionUpdated   = "group.description_updated"
 )
 
 // YouWereAddedData is the `data` of group:state:changed when Action
@@ -97,6 +99,23 @@ type MemberRoleChangedData struct {
 	SystemMessageID string `json:"systemMessageId"`
 	ToRole          int    `json:"toRole"`
 	UserID          string `json:"userId"`
+}
+
+// NameUpdatedData is the `data` of group:state:changed when Action
+// is NameUpdated. Sent to every active member so clients can refresh
+// the local group title / system-message timeline.
+type NameUpdatedData struct {
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
+}
+
+// DescriptionUpdatedData is the `data` of group:state:changed when
+// Action is DescriptionUpdated. Sent to every active member so
+// clients can refresh the local group description / system-message
+// timeline.
+type DescriptionUpdatedData struct {
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
 }
 
 // DeletedData is the `data` of group:state:changed when Action is
