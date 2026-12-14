@@ -132,12 +132,10 @@ func groupEnvelope(action string, data any) []byte {
 
 func createdData() map[string]any {
 	return map[string]any{
-		"description":  "apto",
 		"groupId":      "01a0811a-a01a-785c-b88d-3acb78ac8578",
 		"maxMembers":   200,
 		"memberIds":    []string{"u1", "u2", "u3"},
 		"membersCount": 3,
-		"name":         "bene",
 		"ownerId":      "u1",
 		"version":      1,
 	}
@@ -202,14 +200,14 @@ func TestHandler_Handle_GroupCreated_DelegatesToFanOut(t *testing.T) {
 
 	data, ok := fanOut.calls[0].payload.Data.(messaging.GroupCreatedData)
 	require.True(t, ok)
-	assert.Equal(t, "bene", data.Name)
-	assert.Equal(t, "apto", data.Description)
-	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
-	assert.Equal(t, 200, data.MaxMembers)
-	assert.Equal(t, 3, data.MembersCount)
-	assert.Equal(t, "u1", data.OwnerID)
-	assert.Equal(t, []string{"u1", "u2", "u3"}, data.MemberIDs)
-	assert.Equal(t, 1, data.Version)
+	assert.Equal(t, messaging.GroupCreatedData{
+		GroupID:      "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		MaxMembers:   200,
+		MemberIDs:    []string{"u1", "u2", "u3"},
+		MembersCount: 3,
+		OwnerID:      "u1",
+		Version:      1,
+	}, data)
 }
 
 func TestHandler_Handle_GroupDeleted_DelegatesToFanOut(t *testing.T) {
@@ -258,7 +256,7 @@ func TestHandler_Handle_KnownAction_LogsAndReturnsNil(t *testing.T) {
 	assert.Contains(t, out, "Kafka group event received")
 	assert.Contains(t, out, "event.action=group.created")
 	assert.Contains(t, out, "event.known_action=true")
-	assert.Contains(t, out, "bene")
+	assert.Contains(t, out, "01a0811a-a01a-785c-b88d-3acb78ac8578")
 }
 
 func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *testing.T) {

@@ -20,13 +20,12 @@ const (
 // GroupCreatedData is the inbound `data` block for TypeGroupCreated.
 // Field names match the producer's contract bit-for-bit. Fan-out
 // targets are MemberIDs (every current member, including the owner).
+// Name/description are not carried — clients resolve them separately.
 type GroupCreatedData struct {
-	Description  string   `json:"description"`
 	GroupID      string   `json:"groupId"`
 	MaxMembers   int      `json:"maxMembers"`
 	MemberIDs    []string `json:"memberIds"`
 	MembersCount int      `json:"membersCount"`
-	Name         string   `json:"name"`
 	OwnerID      string   `json:"ownerId"`
 	Version      int      `json:"version"`
 }

@@ -604,8 +604,6 @@ Offline recovery با pull زیر.
   "action": "group.created",
   "data": {
     "groupId": "...",
-    "name": "...",
-    "description": "...",
     "ownerId": "...",
     "memberIds": ["..."],
     "membersCount": 3,
@@ -614,6 +612,8 @@ Offline recovery با pull زیر.
   }
 }
 ```
+
+`name` / `description` در این payload نیستند؛ کلاینت آن‌ها را جداگانه از API گروه می‌گیرد.
 
 ### ۹.۲ `group.you_were_added` (به کاربران تازه‌اضافه‌شده)
 
@@ -770,7 +770,7 @@ Offline recovery با pull زیر.
 
 | action | مخاطب | فیلدهای مهم `data` |
 |---|---|---|
-| `group.created` | اعضا | `groupId`, `name`, `ownerId`, `memberIds`, `version`, … |
+| `group.created` | اعضا | `groupId`, `ownerId`, `memberIds`, `membersCount`, `maxMembers`, `version` |
 | `group.you_were_added` | افراد اضافه‌شده | `groupId`, `version`, `systemMessageId` |
 | `group.member_added` | باقی اعضا | `groupId`, `userIds[]`, `version`, `systemMessageId` |
 | `group.you_were_removed` | فرد حذف‌شده | `groupId`, `systemMessageId` |
