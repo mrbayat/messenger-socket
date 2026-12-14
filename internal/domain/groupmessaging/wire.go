@@ -1151,6 +1151,7 @@ func (p *SyncPayload) ToSyncCursors() []SyncGroupCursor {
 
 // SyncBatchItem is one timeline record on group:sync:batch. Ciphertext
 // is standard base64 (empty string when raw ciphertext is empty).
+// SystemPayload is plaintext JSON for messageType 4; empty otherwise.
 type SyncBatchItem struct {
 	MessageID       string `json:"messageId"`
 	SentAtMs        int64  `json:"sentAtMs"`
@@ -1160,6 +1161,7 @@ type SyncBatchItem struct {
 	Epoch           int32  `json:"epoch"`
 	Ciphertext      string `json:"ciphertext"`
 	TargetMessageID string `json:"targetMessageId"`
+	SystemPayload   string `json:"systemPayload"`
 }
 
 // SyncBatchData is the outbound data payload for group:sync:batch.
@@ -1185,6 +1187,7 @@ func ToSyncBatchData(requestID string, batch SyncBatch) SyncBatchData {
 			Epoch:           it.Epoch,
 			Ciphertext:      base64.StdEncoding.EncodeToString(it.Ciphertext),
 			TargetMessageID: it.TargetMessageID,
+			SystemPayload:   it.SystemPayload,
 		})
 	}
 	return SyncBatchData{

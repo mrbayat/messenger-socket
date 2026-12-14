@@ -292,7 +292,8 @@ type SyncRequest struct {
 
 // SyncMessageItem is one raw timeline record streamed by SyncGroups.
 // Ciphertext is raw bytes (not base64). TargetMessageID is empty on
-// body/status rows.
+// body/status rows. SystemPayload is plaintext JSON for message_type=4
+// system rows (empty for client rows).
 type SyncMessageItem struct {
 	MessageID       string
 	SentAtMs        int64
@@ -302,6 +303,7 @@ type SyncMessageItem struct {
 	Epoch           int32
 	Ciphertext      []byte
 	TargetMessageID string
+	SystemPayload   string
 }
 
 // SyncBatch is one streamed batch of records for a single group.

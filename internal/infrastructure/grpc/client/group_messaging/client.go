@@ -677,6 +677,7 @@ func (c *Client) SyncGroups(
 					Epoch:           it.GetEpoch(),
 					Ciphertext:      copyBytes(it.GetCiphertext()),
 					TargetMessageID: it.GetTargetMessageId(),
+					SystemPayload:   it.GetSystemPayload(),
 				})
 			}
 			if err := onBatch(groupmessaging.SyncBatch{

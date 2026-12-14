@@ -167,6 +167,52 @@ func TestSyncGroups_StreamsInOrderWithoutBufferingAndIgnoresUnaryTimeout(t *test
 	}, events)
 }
 
+func TestSyncGroups_MapsSystemPayloadOnBatchItems(t *testing.T) {
+	const payload = `{"action":"group.member_added"}`
+	stream := &fakeSyncStream{
+		responses: []*pb.SyncGroupsResponse{
+			{Payload: &pb.SyncGroupsResponse_Batch{Batch: &pb.GroupSyncBatch{
+				GroupId: "g1",
+				Items: []*pb.GroupMessageRecord{
+					{
+						MessageId:     "m-sys",
+						SentAtMs:      42,
+						MessageType:   4,
+						SystemPayload: payload,
+					},
+				},
+			}}},
+		},
+	}
+	c := &Client{
+		stub: &fakeGMSStub{
+			syncFn: func(ctx context.Context, _ *pb.SyncGroupsRequest, _ ...grpc.CallOption) (grpc.ServerStreamingClient[pb.SyncGroupsResponse], error) {
+				stream.ctx = ctx
+				return stream, nil
+			},
+		},
+	}
+
+	var got groupmessaging.SyncBatch
+	err := c.SyncGroups(
+		context.Background(),
+		groupmessaging.SyncRequest{
+			UserID: "u1", DeviceID: "d1",
+			Groups: []groupmessaging.SyncGroupCursor{{GroupID: "g1"}},
+		},
+		func(b groupmessaging.SyncBatch) error {
+			got = b
+			return nil
+		},
+		nil, nil, nil,
+	)
+	require.NoError(t, err)
+	require.Len(t, got.Items, 1)
+	assert.Equal(t, int32(4), got.Items[0].MessageType)
+	assert.Equal(t, payload, got.Items[0].SystemPayload)
+	assert.Empty(t, got.Items[0].Ciphertext)
+}
+
 func TestSyncGroups_ClientCancelReturnsContextCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

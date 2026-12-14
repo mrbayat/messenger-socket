@@ -235,8 +235,32 @@ func TestToSyncBatchData_And_ToSyncDoneData(t *testing.T) {
 		require.Len(t, batch.Items, 2)
 		assert.Equal(t, "gms-opaque-cursor", batch.NextCursor)
 		assert.Equal(t, base64.StdEncoding.EncodeToString([]byte("secret-bytes")), batch.Items[0].Ciphertext)
+		assert.Equal(t, "", batch.Items[0].SystemPayload)
 		assert.Equal(t, "", batch.Items[1].Ciphertext)
 		assert.Equal(t, validTimeUUID, batch.Items[1].TargetMessageID)
+	})
+
+	t.Run("systemPayload forwarded for status rows", func(t *testing.T) {
+		const payload = `{"action":"group.member_added","groupId":"g1"}`
+		batch := groupmessaging.ToSyncBatchData(validReqUUIDv7, groupmessaging.SyncBatch{
+			GroupID: validGrp1UUIDv7,
+			Items: []groupmessaging.SyncMessageItem{
+				{
+					MessageID:     validTimeUUID,
+					SentAtMs:      1700000002000,
+					MessageType:   groupmessaging.MessageTypeStatus,
+					SystemPayload: payload,
+				},
+			},
+		})
+		require.Len(t, batch.Items, 1)
+		assert.Equal(t, int32(4), batch.Items[0].MessageType)
+		assert.Equal(t, "", batch.Items[0].Ciphertext)
+		assert.Equal(t, "", batch.Items[0].SenderDeviceID)
+		assert.Equal(t, payload, batch.Items[0].SystemPayload)
+		raw, err := json.Marshal(batch.Items[0])
+		require.NoError(t, err)
+		assert.Contains(t, string(raw), `"systemPayload":"`)
 	})
 
 	t.Run("ToSyncDoneData preserves status, hasMore, nextCursor, resyncRequired, historyVersion verbatim", func(t *testing.T) {

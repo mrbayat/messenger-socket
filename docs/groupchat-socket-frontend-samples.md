@@ -1,12 +1,12 @@
 # Group Chat — نمونه JSON واقعی Gateway
 
-نمونه‌ها شکل واقعی سوکت در Gateway فعلی هستند. Gateway فیلد `systemPayload` ندارد؛ پیام سیستمی را مثل بقیهٔ رکوردهای timeline فوروارد می‌کند.
+نمونه‌ها شکل واقعی سوکت در Gateway فعلی هستند.
 
 ---
 
 ## ۱. `group:sync:batch` با System Message
 
-رکورد سیستمی `messageType: 4` است. `ciphertext` همان بایت‌های خام GMS است که Gateway با standard base64 می‌گذارد و decode نمی‌کند. `senderDeviceId` و `senderUserId` هم عیناً از GMS می‌آیند؛ اگر خالی باشند فیلد هست و مقدارش `""` است.
+رکورد سیستمی `messageType: 4` است. محتوا در `systemPayload` (JSON plaintext از GMS) می‌آید؛ `ciphertext` معمولاً `""` است. `senderUserId` / `senderDeviceId` هم عیناً از GMS می‌آیند و برای system غالباً خالی‌اند.
 
 ```json
 {
@@ -23,8 +23,9 @@
         "senderUserId": "",
         "senderDeviceId": "",
         "epoch": 3,
-        "ciphertext": "eyJhY3Rpb24iOiJncm91cC5tZW1iZXJfYWRkZWQifQ==",
-        "targetMessageId": ""
+        "ciphertext": "",
+        "targetMessageId": "",
+        "systemPayload": "{\"action\":\"group.member_added\",\"groupId\":\"018f0000-0000-7000-8000-000000000001\",\"userIds\":[\"018f2222-0000-7000-8000-0000000000bb\"],\"version\":2,\"systemMessageId\":\"5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90\"}"
       }
     ],
     "nextCursor": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
@@ -32,7 +33,7 @@
 }
 ```
 
-`ciphertext` بالا فقط نمونهٔ base64 است. Gateway محتوای داخلش را به `systemPayload` تبدیل نمی‌کند. `targetMessageId` برای status خالی می‌ماند. رویداد زندهٔ متناظر `group:state:changed` است، نه این فریم.
+`systemPayload` رشتهٔ JSON است (نه object تو‌در‌تو روی wire). رویداد زندهٔ متناظر همچنان `group:state:changed` است؛ با `systemMessageId` / `messageId` dedupe کنید.
 
 ---
 

@@ -2129,8 +2129,11 @@ type GroupMessageRecord struct {
 	Epoch           int32                  `protobuf:"varint,6,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	Ciphertext      []byte                 `protobuf:"bytes,7,opt,name=ciphertext,proto3" json:"ciphertext,omitempty"`
 	TargetMessageId string                 `protobuf:"bytes,8,opt,name=target_message_id,json=targetMessageId,proto3" json:"target_message_id,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Plaintext JSON of a server-authored system log row (message_type = 4).
+	// Empty for client rows; such rows carry no ciphertext and no sender device.
+	SystemPayload string `protobuf:"bytes,9,opt,name=system_payload,json=systemPayload,proto3" json:"system_payload,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GroupMessageRecord) Reset() {
@@ -2215,6 +2218,13 @@ func (x *GroupMessageRecord) GetCiphertext() []byte {
 func (x *GroupMessageRecord) GetTargetMessageId() string {
 	if x != nil {
 		return x.TargetMessageId
+	}
+	return ""
+}
+
+func (x *GroupMessageRecord) GetSystemPayload() string {
+	if x != nil {
+		return x.SystemPayload
 	}
 	return ""
 }
@@ -3138,7 +3148,7 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\"\x9c\x01\n" +
 	"\x17GetGroupDevicesResponse\x128\n" +
 	"\adevices\x18\x01 \x03(\v2\x1e.groupmessaging.v1.GroupDeviceR\adevices\x12G\n" +
-	" current_participant_web_revision\x18\x02 \x01(\tR\x1dcurrentParticipantWebRevision\"\xa6\x02\n" +
+	" current_participant_web_revision\x18\x02 \x01(\tR\x1dcurrentParticipantWebRevision\"\xcd\x02\n" +
 	"\x12GroupMessageRecord\x12\x1d\n" +
 	"\n" +
 	"message_id\x18\x01 \x01(\tR\tmessageId\x12\x1c\n" +
@@ -3151,7 +3161,8 @@ const file_group_messaging_v1_group_messaging_proto_rawDesc = "" +
 	"\n" +
 	"ciphertext\x18\a \x01(\fR\n" +
 	"ciphertext\x12*\n" +
-	"\x11target_message_id\x18\b \x01(\tR\x0ftargetMessageId\"\x93\x01\n" +
+	"\x11target_message_id\x18\b \x01(\tR\x0ftargetMessageId\x12%\n" +
+	"\x0esystem_payload\x18\t \x01(\tR\rsystemPayload\"\x93\x01\n" +
 	"\x0fGroupSyncCursor\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12&\n" +
 	"\x0flast_message_id\x18\x02 \x01(\tR\rlastMessageId\x12'\n" +

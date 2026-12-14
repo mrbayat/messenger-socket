@@ -252,6 +252,9 @@ message GroupMessageRecord {
   int32  epoch             = 6;
   bytes  ciphertext        = 7;
   string target_message_id = 8;
+  // Plaintext JSON of a server-authored system log row (message_type = 4).
+  // Empty for client rows; such rows carry no ciphertext and no sender device.
+  string system_payload    = 9;
 }
 
 message GroupSyncCursor {

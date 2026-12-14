@@ -564,9 +564,12 @@ Offline recovery با pull زیر.
   "senderDeviceId": "...",
   "epoch": 3,
   "ciphertext": "<base64>",
-  "targetMessageId": ""
+  "targetMessageId": "",
+  "systemPayload": ""
 }
 ```
+
+برای `messageType: 4` (system): `ciphertext` معمولاً `""`، `senderDeviceId`/`senderUserId` خالی، و `systemPayload` JSON plaintext از GMS است.
 
 `group:sync:error.code`:
 
