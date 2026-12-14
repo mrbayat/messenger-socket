@@ -289,7 +289,7 @@ miss → `group:notfound`.
 
 ### `group:send:message`
 
-`SendGroupMessage` روی GMS همیشه body است (`messageType` روی RPC نیست). روی سوکت فقط `0`/`omit`/`1` قبول می‌شود.
+`SendGroupMessage` روی GMS همیشه body است. کلاینت `messageType` نفرستد (فیلد inbound نیست؛ type از ایونت مشخص می‌شود).
 
 ```json
 {
@@ -299,7 +299,6 @@ miss → `group:notfound`.
   "participantMobileRevision": "...",
   "participantWebRevision": "...",
   "ciphertext": "<base64>",
-  "messageType": 1,
   "distributions": []
 }
 ```
@@ -790,7 +789,7 @@ Offline recovery با pull زیر.
 1. بعد از اتصال: `IDENTIFY` با `groupVersion?` → منتظر `group:list:ack`؛ `version` را کش کنید.
 2. باز کردن گروه: `group:chat:join` + `group:fence` (+ در صورت نیاز `group:devices:get` / `group:keys:get`).
 3. تاریخچه: `group:sync` تا `group:sync:done`.
-4. ارسال body: encrypt → `group:send:message` با `messageType: 1`.
+4. ارسال body: encrypt → `group:send:message` (بدون `messageType`).
 5. روی ack: optimistic را با `messageId` نهایی کنید؛ روی receive dedupe کنید.
 6. روی `group:fence:mismatch`: fence را عوض کنید و retry.
 7. بعد از decrypt موفق body: `group:message:delivered` / `group:message:read`.
@@ -803,6 +802,6 @@ Offline recovery با pull زیر.
 
 - ایونت inbound `group:list` وجود ندارد؛ فقط `group:list:ack` از مسیر IDENTIFY.
 - `groupVersion` در IDENTIFY اجباری نیست؛ اگر پر باشد باید TIMEUUID باشد.
-- `SendGroupMessage` فقط body است؛ delete/edit مسیر جدا دارند.
+- `SendGroupMessage` فقط body است؛ `messageType` inbound نیست. delete/edit مسیر جدا دارند.
 - هویت را هرگز از payload نفرستید / نخوانید.
 - بسیاری از آرایه‌ها روی wire هرگز `null` نیستند (`[]` می‌آید)؛ استثنای مهم: `groups: null` در `group:list:ack` یعنی unchanged.

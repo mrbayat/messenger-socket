@@ -925,10 +925,10 @@ const (
 	GroupMessageNotFound = "group:message:notfound"
 
 	// SendGroupMessage is the client → server persist of one group
-	// ciphertext (+ optional SKDMs) into GMS. Optional messageType:
-	// 0/1 body, 4 status (2/3 rejected — use delete/edit). Live
-	// delivery to the accepted roster is group:receive:message
-	// (handler RouteToUsers).
+	// body ciphertext (+ optional SKDMs) into GMS. No inbound
+	// messageType — send is always body; delete/edit are separate
+	// events. Live delivery to the accepted roster is
+	// group:receive:message (handler RouteToUsers).
 	SendGroupMessage = "group:send:message"
 
 	// SendGroupMessageAck is the server → originating-socket-only

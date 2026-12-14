@@ -130,9 +130,9 @@ func ToGetDevicesAckData(groupID string, devices []GroupDevice, participantWebRe
 }
 
 // SendPayload is the inbound JSON for group:send:message.
-// Identity is never taken from the payload.
-// MessageType is ignored by GMS (send is always body); omit/0/1 accepted
-// for wire compat, anything else rejected.
+// Identity is never taken from the payload. Message type is not a
+// client field — GMS persists send as body; edit/delete use their
+// own events.
 type SendPayload struct {
 	GroupID                   string             `json:"groupId"`
 	ClientMessageID           string             `json:"clientMessageId"`
@@ -140,7 +140,6 @@ type SendPayload struct {
 	ParticipantMobileRevision string             `json:"participantMobileRevision"`
 	ParticipantWebRevision    string             `json:"participantWebRevision"`
 	Ciphertext                string             `json:"ciphertext"` // base64
-	MessageType               int32              `json:"messageType"`
 	Distributions             []SendDistribution `json:"distributions"`
 
 	ciphertext []byte
@@ -388,13 +387,6 @@ func (p *SendPayload) Validate() error {
 	}
 	if p.Epoch < 1 {
 		return errors.New("epoch: must be >= 1")
-	}
-	switch p.MessageType {
-	case 0:
-		p.MessageType = MessageTypeBody
-	case MessageTypeBody:
-	default:
-		return fmt.Errorf("messageType: must be %d (body)", MessageTypeBody)
 	}
 
 	if p.ParticipantMobileRevision == "" && p.ParticipantWebRevision == "" {
