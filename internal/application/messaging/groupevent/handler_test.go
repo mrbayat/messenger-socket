@@ -658,7 +658,8 @@ func TestHandler_Handle_GroupDescriptionUpdated_InvalidData_ReturnsError(t *test
 
 func settingsUpdatedData() map[string]any {
 	return map[string]any{
-		"groupId": "a1b2c3d4-1111-4111-8111-111111111111",
+		"groupId":         "a1b2c3d4-1111-4111-8111-111111111111",
+		"systemMessageId": "5c1f3a2b-b81d-11f1-9a3e-4d2c8e7f1a90",
 		"settings": map[string]any{
 			"joinPolicy":        1,
 			"editGroupSettings": false,
@@ -690,6 +691,7 @@ func TestHandler_Handle_GroupSettingsUpdated_FansOutToAllMembers(t *testing.T) {
 			AddOtherMembers:   false,
 			InviteViaLink:     false,
 		},
+		SystemMessageID: "5c1f3a2b-b81d-11f1-9a3e-4d2c8e7f1a90",
 	}, got)
 }
 

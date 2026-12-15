@@ -93,7 +93,7 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 | `group.member_role_changed` | همهٔ اعضای فعال | `groupId`, `userId`, `fromRole`, `toRole`, `systemMessageId` |
 | `group.name_updated` | همهٔ اعضای فعال | `groupId`, `systemMessageId` |
 | `group.description_updated` | همهٔ اعضای فعال | `groupId`, `systemMessageId` |
-| `group.settings_updated` | همهٔ اعضای فعال | `groupId`, `settings` |
+| `group.settings_updated` | همهٔ اعضای فعال | `groupId`, `settings`, `systemMessageId` |
 | `group.deleted` | اعضا (snapshot حذف) | `groupId`, `deletedBy`, `version` (int), `systemMessageId` |
 
 ---
@@ -395,7 +395,8 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
         "sendNewMessages": true,
         "addOtherMembers": false,
         "inviteViaLink": false
-      }
+      },
+      "systemMessageId": "5c1f3a2b-b81d-11f1-9a3e-4d2c8e7f1a90"
     }
   }
 }

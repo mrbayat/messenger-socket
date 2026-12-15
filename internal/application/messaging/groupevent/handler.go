@@ -16,8 +16,8 @@
 // group.name_updated / group.description_updated fan out
 // {groupId, systemMessageId} to every active member
 // (GetGroupMemberIDs);
-// group.settings_updated fans out {groupId, settings} to every
-// active member (GetGroupMemberIDs);
+// group.settings_updated fans out {groupId, settings, systemMessageId}
+// to every active member (GetGroupMemberIDs);
 // group.deleted fans out group.deleted to memberIds.
 // ActionGroupMessageReceiptStatus emits live
 // group:message:delivered:sync / group:message:read:sync via
@@ -458,6 +458,7 @@ func (h *Handler) handleSettingsUpdated(ctx context.Context, env messaging.Kafka
 				JoinPolicy:        data.Settings.JoinPolicy,
 				SendNewMessages:   data.Settings.SendNewMessages,
 			},
+			SystemMessageID: data.SystemMessageID,
 		},
 	})
 	return nil

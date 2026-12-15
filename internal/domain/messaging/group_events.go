@@ -137,8 +137,9 @@ type GroupDescriptionUpdatedData struct {
 // bit-for-bit. Fan-out is group.SettingsUpdated to every active
 // member (GetGroupMemberIDs; Kafka has no memberIds).
 type GroupSettingsUpdatedData struct {
-	GroupID  string            `json:"groupId"`
-	Settings GroupSettingsData `json:"settings"`
+	GroupID         string            `json:"groupId"`
+	Settings        GroupSettingsData `json:"settings"`
+	SystemMessageID string            `json:"systemMessageId"`
 }
 
 // GroupDeletedData is the inbound `data` block for TypeGroupDeleted.

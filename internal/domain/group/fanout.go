@@ -139,8 +139,9 @@ type DescriptionUpdatedData struct {
 // Action is SettingsUpdated. Sent to every active member so clients
 // can replace local group settings.
 type SettingsUpdatedData struct {
-	GroupID  string       `json:"groupId"`
-	Settings SettingsData `json:"settings"`
+	GroupID         string       `json:"groupId"`
+	Settings        SettingsData `json:"settings"`
+	SystemMessageID string       `json:"systemMessageId"`
 }
 
 // DeletedData is the `data` of group:state:changed when Action is

@@ -785,7 +785,8 @@ Offline recovery با pull زیر.
       "sendNewMessages": true,
       "addOtherMembers": false,
       "inviteViaLink": false
-    }
+    },
+    "systemMessageId": "..."
   }
 }
 ```
@@ -819,7 +820,7 @@ Offline recovery با pull زیر.
 | `group.member_role_changed` | همه فعال | `userId`, `fromRole`, `toRole`, `systemMessageId` |
 | `group.name_updated` | همه فعال | `groupId`, `systemMessageId` |
 | `group.description_updated` | همه فعال | `groupId`, `systemMessageId` |
-| `group.settings_updated` | همه فعال | `groupId`, `settings` |
+| `group.settings_updated` | همه فعال | `groupId`, `settings`, `systemMessageId` |
 | `group.deleted` | اعضا (snapshot) | `deletedBy`, `groupId`, `version`, `systemMessageId` |
 
 ---
