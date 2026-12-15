@@ -656,6 +656,63 @@ func TestHandler_Handle_GroupDescriptionUpdated_InvalidData_ReturnsError(t *test
 	assert.Empty(t, members.calls)
 }
 
+func settingsUpdatedData() map[string]any {
+	return map[string]any{
+		"groupId": "a1b2c3d4-1111-4111-8111-111111111111",
+		"settings": map[string]any{
+			"joinPolicy":        1,
+			"editGroupSettings": false,
+			"sendNewMessages":   true,
+			"addOtherMembers":   false,
+			"inviteViaLink":     false,
+		},
+	}
+}
+
+func TestHandler_Handle_GroupSettingsUpdated_FansOutToAllMembers(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{ids: []string{"u1", "u2", "u3"}}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupSettingsUpdated, settingsUpdatedData())))
+	require.Equal(t, []string{"a1b2c3d4-1111-4111-8111-111111111111"}, members.calls)
+	require.Len(t, fanOut.calls, 1)
+	assert.ElementsMatch(t, []string{"u1", "u2", "u3"}, fanOut.calls[0].memberIDs)
+	assert.Equal(t, group.SettingsUpdated, fanOut.calls[0].payload.Action)
+	got, ok := fanOut.calls[0].payload.Data.(group.SettingsUpdatedData)
+	require.True(t, ok)
+	assert.Equal(t, group.SettingsUpdatedData{
+		GroupID: "a1b2c3d4-1111-4111-8111-111111111111",
+		Settings: group.SettingsData{
+			JoinPolicy:        1,
+			EditGroupSettings: false,
+			SendNewMessages:   true,
+			AddOtherMembers:   false,
+			InviteViaLink:     false,
+		},
+	}, got)
+}
+
+func TestHandler_Handle_GroupSettingsUpdated_RosterLookupError_NoFanOut(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{err: errors.New("roster unavailable")}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+
+	require.NoError(t, h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupSettingsUpdated, settingsUpdatedData())))
+	assert.Empty(t, fanOut.calls)
+}
+
+func TestHandler_Handle_GroupSettingsUpdated_InvalidData_ReturnsError(t *testing.T) {
+	fanOut := &stubFanOut{}
+	members := &stubMembers{}
+	h := groupevent.NewHandler(fanOut, members, &stubDispatch{})
+	err := h.Handle(context.Background(), groupEnvelope(messaging.TypeGroupSettingsUpdated, "not-an-object"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "decode group.settings_updated data")
+	assert.Empty(t, fanOut.calls)
+	assert.Empty(t, members.calls)
+}
+
 func TestHandler_Handle_UnknownAction_StillLogs(t *testing.T) {
 	logs := captureLogs(t)
 	fanOut := &stubFanOut{}

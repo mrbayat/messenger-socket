@@ -102,10 +102,10 @@ const (
 	// to remaining members. group.member_left fans out group.you_left
 	// to the leaving userId and group.member_left {groupId, userId, version}
 	// to remaining members. group.ownership_transferred,
-	// group.member_role_changed, group.name_updated, and
-	// group.description_updated fan out to every active member
-	// (GetGroupMemberIDs). group.deleted fans out group.deleted
-	// to memberIds. Also carries
+	// group.member_role_changed, group.name_updated,
+	// group.description_updated, and group.settings_updated fan out
+	// to every active member (GetGroupMemberIDs). group.deleted fans
+	// out group.deleted to memberIds. Also carries
 	// ActionGroupMessageReceiptStatus (canonical envelope) for live
 	// sender receipt ticks — see group_receipt_status.go.
 	TopicGroupEvents = "group.events"

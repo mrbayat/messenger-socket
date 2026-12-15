@@ -21,11 +21,12 @@ const (
 	MemberRoleChanged    = "group.member_role_changed"
 	NameUpdated          = "group.name_updated"
 	DescriptionUpdated   = "group.description_updated"
+	SettingsUpdated      = "group.settings_updated"
 )
 
 // SettingsData is the nested settings block on group:state:changed
-// payloads that carry group settings (member_added). JoinPolicy:
-// 1 invite-only, 2 anyone.
+// payloads that carry group settings (member_added, settings_updated).
+// JoinPolicy: 1 invite-only, 2 anyone.
 type SettingsData struct {
 	AddOtherMembers   bool `json:"addOtherMembers"`
 	EditGroupSettings bool `json:"editGroupSettings"`
@@ -132,6 +133,14 @@ type NameUpdatedData struct {
 type DescriptionUpdatedData struct {
 	GroupID         string `json:"groupId"`
 	SystemMessageID string `json:"systemMessageId"`
+}
+
+// SettingsUpdatedData is the `data` of group:state:changed when
+// Action is SettingsUpdated. Sent to every active member so clients
+// can replace local group settings.
+type SettingsUpdatedData struct {
+	GroupID  string       `json:"groupId"`
+	Settings SettingsData `json:"settings"`
 }
 
 // DeletedData is the `data` of group:state:changed when Action is

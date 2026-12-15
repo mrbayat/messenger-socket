@@ -772,7 +772,25 @@ Offline recovery با pull زیر.
 
 توضیح جدید در payload نیست؛ همان الگوی reconcile با `systemMessageId`.
 
-### ۹.۱۲ `group.deleted`
+### ۹.۱۲ `group.settings_updated` (همهٔ اعضای فعال)
+
+```json
+{
+  "action": "group.settings_updated",
+  "data": {
+    "groupId": "...",
+    "settings": {
+      "joinPolicy": 1,
+      "editGroupSettings": false,
+      "sendNewMessages": true,
+      "addOtherMembers": false,
+      "inviteViaLink": false
+    }
+  }
+}
+```
+
+### ۹.۱۳ `group.deleted`
 
 ```json
 {
@@ -801,6 +819,7 @@ Offline recovery با pull زیر.
 | `group.member_role_changed` | همه فعال | `userId`, `fromRole`, `toRole`, `systemMessageId` |
 | `group.name_updated` | همه فعال | `groupId`, `systemMessageId` |
 | `group.description_updated` | همه فعال | `groupId`, `systemMessageId` |
+| `group.settings_updated` | همه فعال | `groupId`, `settings` |
 | `group.deleted` | اعضا (snapshot) | `deletedBy`, `groupId`, `version`, `systemMessageId` |
 
 ---

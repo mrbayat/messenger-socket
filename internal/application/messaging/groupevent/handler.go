@@ -16,6 +16,8 @@
 // group.name_updated / group.description_updated fan out
 // {groupId, systemMessageId} to every active member
 // (GetGroupMemberIDs);
+// group.settings_updated fans out {groupId, settings} to every
+// active member (GetGroupMemberIDs);
 // group.deleted fans out group.deleted to memberIds.
 // ActionGroupMessageReceiptStatus emits live
 // group:message:delivered:sync / group:message:read:sync via
@@ -127,6 +129,8 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		return h.handleNameUpdated(ctx, env)
 	case messaging.TypeGroupDescriptionUpdated:
 		return h.handleDescriptionUpdated(ctx, env)
+	case messaging.TypeGroupSettingsUpdated:
+		return h.handleSettingsUpdated(ctx, env)
 	case messaging.TypeGroupDeleted:
 		return h.handleDeleted(ctx, env)
 	case messaging.ActionGroupMessageReceiptStatus:
@@ -433,6 +437,32 @@ func (h *Handler) handleDescriptionUpdated(ctx context.Context, env messaging.Ka
 	return nil
 }
 
+func (h *Handler) handleSettingsUpdated(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
+	var data messaging.GroupSettingsUpdatedData
+	if err := json.Unmarshal(env.Data, &data); err != nil {
+		logkit.Error(ctx, "failed to decode group.settings_updated data", err,
+			slog.String("envelope_id", env.ID),
+			logkit.Component(component),
+		)
+		return fmt.Errorf("group.events: decode group.settings_updated data: %w", err)
+	}
+
+	h.fanOutToActiveMembers(ctx, env.ID, data.GroupID, "settings_updated", group.StateChangedPayload{
+		Action: group.SettingsUpdated,
+		Data: group.SettingsUpdatedData{
+			GroupID: data.GroupID,
+			Settings: group.SettingsData{
+				AddOtherMembers:   data.Settings.AddOtherMembers,
+				EditGroupSettings: data.Settings.EditGroupSettings,
+				InviteViaLink:     data.Settings.InviteViaLink,
+				JoinPolicy:        data.Settings.JoinPolicy,
+				SendNewMessages:   data.Settings.SendNewMessages,
+			},
+		},
+	})
+	return nil
+}
+
 // fanOutToActiveMembers loads the active roster and pushes payload
 // to every member. Roster lookup failures are logged and swallowed
 // (same contract as ownership / role fan-out).
@@ -501,6 +531,7 @@ func knownGroupAction(action string) bool {
 		messaging.TypeGroupMemberRoleChanged,
 		messaging.TypeGroupNameUpdated,
 		messaging.TypeGroupDescriptionUpdated,
+		messaging.TypeGroupSettingsUpdated,
 		messaging.TypeGroupDeleted,
 		messaging.ActionGroupMessageReceiptStatus:
 		return true

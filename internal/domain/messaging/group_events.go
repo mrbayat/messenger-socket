@@ -14,13 +14,14 @@ const (
 	TypeGroupMemberRoleChanged    = "group.member_role_changed"
 	TypeGroupNameUpdated          = "group.name_updated"
 	TypeGroupDescriptionUpdated   = "group.description_updated"
+	TypeGroupSettingsUpdated      = "group.settings_updated"
 	TypeGroupDeleted              = "group.deleted"
 )
 
 // GroupSettingsData is the nested settings block on group.created /
-// group.member_added Kafka (and socket) payloads. Field names match
-// the producer bit-for-bit. JoinPolicy: 1 invite-only, 2 anyone
-// (see group.JoinPolicy).
+// group.member_added / group.settings_updated Kafka (and socket)
+// payloads. Field names match the producer bit-for-bit. JoinPolicy:
+// 1 invite-only, 2 anyone (see group.JoinPolicy).
 type GroupSettingsData struct {
 	AddOtherMembers   bool `json:"addOtherMembers"`
 	EditGroupSettings bool `json:"editGroupSettings"`
@@ -129,6 +130,15 @@ type GroupNameUpdatedData struct {
 type GroupDescriptionUpdatedData struct {
 	GroupID         string `json:"groupId"`
 	SystemMessageID string `json:"systemMessageId"`
+}
+
+// GroupSettingsUpdatedData is the inbound `data` block for
+// TypeGroupSettingsUpdated. Field names match the producer's contract
+// bit-for-bit. Fan-out is group.SettingsUpdated to every active
+// member (GetGroupMemberIDs; Kafka has no memberIds).
+type GroupSettingsUpdatedData struct {
+	GroupID  string            `json:"groupId"`
+	Settings GroupSettingsData `json:"settings"`
 }
 
 // GroupDeletedData is the inbound `data` block for TypeGroupDeleted.
