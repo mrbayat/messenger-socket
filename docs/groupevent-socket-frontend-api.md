@@ -46,7 +46,8 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 |---|---|
 | `groupId` / `userId` / `ownerId` / `addedBy` / `removedBy` / … | UUIDv7 (canonical lowercase) |
 | `systemMessageId` | TIMEUUID (UUID v1) |
-| `version` در remove | TIMEUUID (رشته) |
+| `users[].displayName` | رشته (نام نمایشی عضو تازه‌اضافه‌شده) |
+| `version` در add / remove | TIMEUUID (رشته) |
 | `version` در left / deleted | عدد صحیح (`int`) |
 
 **نقش (`role` / `fromRole` / `toRole` / `newOwnerPreviousRole`)**
@@ -160,14 +161,14 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
         "addOtherMembers": false,
         "inviteViaLink": false
       },
-      "version": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
+      "version": "5c1f3a22-b81d-11f1-9a3e-4d2c8e7f1a90",
       "systemMessageId": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
     }
   }
 }
 ```
 
-گیرنده خودش را می‌داند؛ `users` اینجا نیست. `version` یک TIMEUUID است.
+گیرنده خودش را می‌داند؛ `users` اینجا نیست. `version` یک TIMEUUID است (جدا از `systemMessageId`).
 
 **کار کلاینت:** گروه را به لیست اضافه کنید / فعال کنید؛ `role` و `settings` را اعمال کنید؛ `version` را نگه دارید؛ با `systemMessageId` ردیف سیستمی را بسازید یا از sync بگیرید.
 
@@ -192,7 +193,7 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
           "displayName": "Bob"
         }
       ],
-      "version": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
+      "version": "5c1f3a22-b81d-11f1-9a3e-4d2c8e7f1a90",
       "systemMessageId": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
     }
   }
@@ -493,10 +494,10 @@ socket.on("group:state:changed", (envelope) => {
       // upsert group + roster + settings
       break;
     case "group.you_were_added":
-      // join local group list; apply role + settings
+      // join local group list; apply role + settings; keep version (TIMEUUID)
       break;
     case "group.member_added":
-      // add data.users to roster
+      // add data.users to roster; keep version (TIMEUUID)
       break;
     case "group.you_were_removed":
     case "group.you_left":
