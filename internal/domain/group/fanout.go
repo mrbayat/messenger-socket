@@ -46,15 +46,21 @@ type YouWereAddedData struct {
 	SystemMessageID string       `json:"systemMessageId"`
 }
 
+// MemberAddedUser is one entry in MemberAddedData.Users.
+type MemberAddedUser struct {
+	DisplayName string `json:"displayName"`
+	UserID      string `json:"userId"`
+}
+
 // MemberAddedData is the `data` of group:state:changed when Action
 // is MemberAdded. Sent to remaining members so they can add the new
-// userIds locally; role/settings stay on YouWereAdded for the
+// users locally; role/settings stay on YouWereAdded for the
 // recipients.
 type MemberAddedData struct {
-	AddedBy         string   `json:"addedBy"`
-	GroupID         string   `json:"groupId"`
-	SystemMessageID string   `json:"systemMessageId"`
-	UserIDs         []string `json:"userIds"`
+	AddedBy         string            `json:"addedBy"`
+	GroupID         string            `json:"groupId"`
+	SystemMessageID string            `json:"systemMessageId"`
+	Users           []MemberAddedUser `json:"users"`
 }
 
 // YouWereRemovedData is the `data` of group:state:changed when Action

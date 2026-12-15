@@ -43,21 +43,28 @@ type GroupCreatedData struct {
 	Settings     GroupSettingsData `json:"settings"`
 }
 
+// GroupMemberAddedUser is one entry in GroupMemberAddedData.Users.
+type GroupMemberAddedUser struct {
+	DisplayName string `json:"displayName"`
+	UserID      string `json:"userId"`
+}
+
 // GroupMemberAddedData is the inbound `data` block for
 // TypeGroupMemberAdded. Field names match the producer's contract
 // bit-for-bit. Fan-out is two sockets: group.YouWereAdded
-// {groupId, addedBy, role, settings, systemMessageId} to UserIDs,
-// then group.MemberAdded {groupId, addedBy, userIds, systemMessageId}
-// to the remaining roster (GetGroupMemberIDs, excluding UserIDs).
-// HasReactivated is Kafka-only (not forwarded).
+// {groupId, addedBy, role, settings, systemMessageId} to each
+// Users[].userId, then group.MemberAdded
+// {groupId, addedBy, users, systemMessageId} to the remaining roster
+// (GetGroupMemberIDs, excluding those userIds). HasReactivated is
+// Kafka-only (not forwarded).
 type GroupMemberAddedData struct {
-	AddedBy         string            `json:"addedBy"`
-	GroupID         string            `json:"groupId"`
-	HasReactivated  bool              `json:"hasReactivated"`
-	Role            int               `json:"role"`
-	Settings        GroupSettingsData `json:"settings"`
-	SystemMessageID string            `json:"systemMessageId"`
-	UserIDs         []string          `json:"userIds"`
+	AddedBy         string                 `json:"addedBy"`
+	GroupID         string                 `json:"groupId"`
+	HasReactivated  bool                   `json:"hasReactivated"`
+	Role            int                    `json:"role"`
+	Settings        GroupSettingsData      `json:"settings"`
+	SystemMessageID string                 `json:"systemMessageId"`
+	Users           []GroupMemberAddedUser `json:"users"`
 }
 
 // GroupMemberRemovedData is the inbound `data` block for

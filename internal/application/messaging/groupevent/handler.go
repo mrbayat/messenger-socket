@@ -3,9 +3,9 @@
 // logs, and for implemented actions delegates socket delivery to
 // group.StateChangedFanOut (group:state:changed).
 // group.member_added fans out group.you_were_added
-// {groupId, addedBy, role, settings, systemMessageId} to the added
-// userIds and group.member_added
-// {groupId, addedBy, userIds, systemMessageId} to remaining members;
+// {groupId, addedBy, role, settings, systemMessageId} to each
+// users[].userId and group.member_added
+// {groupId, addedBy, users, systemMessageId} to remaining members;
 // group.member_removed fans out
 // group.you_were_removed to the removed userId and
 // group.member_removed {groupId, userId, version} to remaining members;
@@ -260,7 +260,9 @@ func (h *Handler) handleMemberAdded(ctx context.Context, env messaging.KafkaEnve
 		return fmt.Errorf("group.events: decode group.member_added data: %w", err)
 	}
 
-	h.fanOut.FanOut(ctx, data.UserIDs, group.StateChangedPayload{
+	addedUserIDs := memberAddedUserIDs(data.Users)
+
+	h.fanOut.FanOut(ctx, addedUserIDs, group.StateChangedPayload{
 		Action: group.YouWereAdded,
 		Data: group.YouWereAddedData{
 			AddedBy: data.AddedBy,
@@ -277,13 +279,13 @@ func (h *Handler) handleMemberAdded(ctx context.Context, env messaging.KafkaEnve
 		},
 	})
 
-	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, data.UserIDs, group.StateChangedPayload{
+	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, addedUserIDs, group.StateChangedPayload{
 		Action: group.MemberAdded,
 		Data: group.MemberAddedData{
 			AddedBy:         data.AddedBy,
 			GroupID:         data.GroupID,
 			SystemMessageID: data.SystemMessageID,
-			UserIDs:         data.UserIDs,
+			Users:           toMemberAddedUsers(data.Users),
 		},
 	})
 	return nil
@@ -520,6 +522,28 @@ func exceptUsers(ids, excluded []string) []string {
 			continue
 		}
 		out = append(out, id)
+	}
+	return out
+}
+
+func memberAddedUserIDs(users []messaging.GroupMemberAddedUser) []string {
+	out := make([]string, 0, len(users))
+	for _, u := range users {
+		if u.UserID == "" {
+			continue
+		}
+		out = append(out, u.UserID)
+	}
+	return out
+}
+
+func toMemberAddedUsers(users []messaging.GroupMemberAddedUser) []group.MemberAddedUser {
+	out := make([]group.MemberAddedUser, 0, len(users))
+	for _, u := range users {
+		out = append(out, group.MemberAddedUser{
+			DisplayName: u.DisplayName,
+			UserID:      u.UserID,
+		})
 	}
 	return out
 }

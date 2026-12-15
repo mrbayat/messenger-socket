@@ -164,9 +164,15 @@ func memberAddedData() map[string]any {
 		"role":            3,
 		"hasReactivated":  false,
 		"systemMessageId": "01a0811a-b2c3-785c-b88d-3acb78ac9999",
-		"userIds": []string{
-			"01a07ae6-118c-74fd-9071-0bcd2bcf717c",
-			"01a07ae6-118c-7f5d-ae42-242ee08de081",
+		"users": []map[string]any{
+			{
+				"userId":      "01a07ae6-118c-74fd-9071-0bcd2bcf717c",
+				"displayName": "Alice",
+			},
+			{
+				"userId":      "01a07ae6-118c-7f5d-ae42-242ee08de081",
+				"displayName": "Bob",
+			},
 		},
 		"settings": map[string]any{
 			"joinPolicy":        1,
@@ -319,7 +325,10 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 		AddedBy:         "u1",
 		GroupID:         "01a0811a-a01a-785c-b88d-3acb78ac8578",
 		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac9999",
-		UserIDs:         added,
+		Users: []group.MemberAddedUser{
+			{UserID: added[0], DisplayName: "Alice"},
+			{UserID: added[1], DisplayName: "Bob"},
+		},
 	}, roster)
 }
 
