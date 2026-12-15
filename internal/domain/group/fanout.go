@@ -79,6 +79,7 @@ type YouLeftData struct {
 // removed user from the local roster. Version is a TIMEUUID.
 type MemberRemovedData struct {
 	GroupID         string `json:"groupId"`
+	RemovedBy       string `json:"removedBy"`
 	SystemMessageID string `json:"systemMessageId"`
 	UserID          string `json:"userId"`
 	Version         string `json:"version"`

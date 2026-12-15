@@ -64,9 +64,9 @@ type GroupMemberAddedData struct {
 // bit-for-bit. Version is a TIMEUUID string. Fan-out is two sockets:
 // group.YouWereRemoved {groupId, removedBy, userId, version,
 // systemMessageId} to UserID, then group.MemberRemoved
-// {groupId, userId, version, systemMessageId} to the remaining
-// roster (GetGroupMemberIDs, excluding UserID). PreviousRole is
-// Kafka-only (not forwarded).
+// {groupId, removedBy, userId, version, systemMessageId} to the
+// remaining roster (GetGroupMemberIDs, excluding UserID).
+// PreviousRole is Kafka-only (not forwarded).
 type GroupMemberRemovedData struct {
 	GroupID         string `json:"groupId"`
 	PreviousRole    int    `json:"previousRole"`

@@ -308,6 +308,7 @@ func (h *Handler) handleMemberRemoved(ctx context.Context, env messaging.KafkaEn
 		Action: group.MemberRemoved,
 		Data: group.MemberRemovedData{
 			GroupID:         data.GroupID,
+			RemovedBy:       data.RemovedBy,
 			SystemMessageID: data.SystemMessageID,
 			UserID:          data.UserID,
 			Version:         data.Version,

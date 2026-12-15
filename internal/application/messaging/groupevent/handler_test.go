@@ -372,6 +372,7 @@ func TestHandler_Handle_GroupMemberRemoved_FansOutYouWereRemovedAndRemaining(t *
 	require.True(t, ok)
 	assert.Equal(t, group.MemberRemovedData{
 		GroupID:         "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		RemovedBy:       "u1",
 		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac8888",
 		UserID:          removed,
 		Version:         "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
