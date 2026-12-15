@@ -418,6 +418,7 @@ func (h *Handler) handleNameUpdated(ctx context.Context, env messaging.KafkaEnve
 		Data: group.NameUpdatedData{
 			GroupID:         data.GroupID,
 			SystemMessageID: data.SystemMessageID,
+			UpdatedBy:       data.UpdatedBy,
 		},
 	})
 	return nil
@@ -438,6 +439,7 @@ func (h *Handler) handleDescriptionUpdated(ctx context.Context, env messaging.Ka
 		Data: group.DescriptionUpdatedData{
 			GroupID:         data.GroupID,
 			SystemMessageID: data.SystemMessageID,
+			UpdatedBy:       data.UpdatedBy,
 		},
 	})
 	return nil

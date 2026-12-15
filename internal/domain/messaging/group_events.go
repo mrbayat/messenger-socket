@@ -124,20 +124,24 @@ type GroupMemberRoleChangedData struct {
 
 // GroupNameUpdatedData is the inbound `data` block for
 // TypeGroupNameUpdated. Field names match the producer's contract
-// bit-for-bit. Fan-out is group.NameUpdated to every active member
+// bit-for-bit. Fan-out is group.NameUpdated
+// {groupId, updatedBy, systemMessageId} to every active member
 // (GetGroupMemberIDs; Kafka has no memberIds).
 type GroupNameUpdatedData struct {
 	GroupID         string `json:"groupId"`
 	SystemMessageID string `json:"systemMessageId"`
+	UpdatedBy       string `json:"updatedBy"`
 }
 
 // GroupDescriptionUpdatedData is the inbound `data` block for
 // TypeGroupDescriptionUpdated. Field names match the producer's
-// contract bit-for-bit. Fan-out is group.DescriptionUpdated to every
-// active member (GetGroupMemberIDs; Kafka has no memberIds).
+// contract bit-for-bit. Fan-out is group.DescriptionUpdated
+// {groupId, updatedBy, systemMessageId} to every active member
+// (GetGroupMemberIDs; Kafka has no memberIds).
 type GroupDescriptionUpdatedData struct {
 	GroupID         string `json:"groupId"`
 	SystemMessageID string `json:"systemMessageId"`
+	UpdatedBy       string `json:"updatedBy"`
 }
 
 // GroupSettingsUpdatedData is the inbound `data` block for

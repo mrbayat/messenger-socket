@@ -759,6 +759,7 @@ Offline recovery با pull زیر.
   "action": "group.name_updated",
   "data": {
     "groupId": "...",
+    "updatedBy": "...",
     "systemMessageId": "..."
   }
 }
@@ -773,6 +774,7 @@ Offline recovery با pull زیر.
   "action": "group.description_updated",
   "data": {
     "groupId": "...",
+    "updatedBy": "...",
     "systemMessageId": "..."
   }
 }
@@ -826,8 +828,8 @@ Offline recovery با pull زیر.
 | `group.member_left` | باقی اعضا | `groupId`, `userId`, `version`, `systemMessageId` |
 | `group.ownership_transferred` | همه فعال | `previousOwnerId`, `newOwnerId`, `newOwnerPreviousRole`, `systemMessageId` |
 | `group.member_role_changed` | همه فعال | `userId`, `fromRole`, `toRole`, `systemMessageId` |
-| `group.name_updated` | همه فعال | `groupId`, `systemMessageId` |
-| `group.description_updated` | همه فعال | `groupId`, `systemMessageId` |
+| `group.name_updated` | همه فعال | `groupId`, `updatedBy`, `systemMessageId` |
+| `group.description_updated` | همه فعال | `groupId`, `updatedBy`, `systemMessageId` |
 | `group.settings_updated` | همه فعال | `groupId`, `settings`, `systemMessageId` |
 | `group.deleted` | اعضا (snapshot) | `deletedBy`, `groupId`, `version`, `systemMessageId` |
 

@@ -44,7 +44,7 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 
 | نوع | فرمت |
 |---|---|
-| `groupId` / `userId` / `ownerId` / `addedBy` / `removedBy` / … | UUIDv7 (canonical lowercase) |
+| `groupId` / `userId` / `ownerId` / `addedBy` / `removedBy` / `updatedBy` / … | UUIDv7 (canonical lowercase) |
 | `systemMessageId` | TIMEUUID (UUID v1) |
 | `users[].displayName` | رشته (نام نمایشی عضو تازه‌اضافه‌شده) |
 | `version` در add / remove | TIMEUUID (رشته) |
@@ -92,8 +92,8 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 | `group.member_left` | باقی اعضا | `groupId`, `userId`, `version` (int), `systemMessageId` |
 | `group.ownership_transferred` | همهٔ اعضای فعال | `groupId`, `previousOwnerId`, `newOwnerId`, `newOwnerPreviousRole`, `systemMessageId` |
 | `group.member_role_changed` | همهٔ اعضای فعال | `groupId`, `userId`, `fromRole`, `toRole`, `systemMessageId` |
-| `group.name_updated` | همهٔ اعضای فعال | `groupId`, `systemMessageId` |
-| `group.description_updated` | همهٔ اعضای فعال | `groupId`, `systemMessageId` |
+| `group.name_updated` | همهٔ اعضای فعال | `groupId`, `updatedBy`, `systemMessageId` |
+| `group.description_updated` | همهٔ اعضای فعال | `groupId`, `updatedBy`, `systemMessageId` |
 | `group.settings_updated` | همهٔ اعضای فعال | `groupId`, `settings`, `systemMessageId` |
 | `group.deleted` | اعضا (snapshot حذف) | `groupId`, `deletedBy`, `version` (int), `systemMessageId` |
 
@@ -356,13 +356,14 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
     "action": "group.name_updated",
     "data": {
       "groupId": "018f0000-0000-7000-8000-000000000001",
+      "updatedBy": "018f1111-0000-7000-8000-0000000000aa",
       "systemMessageId": "5c1f3a28-b81d-11f1-9a3e-4d2c8e7f1a90"
     }
   }
 }
 ```
 
-**کار کلاینت:** title را با API / `systemMessageId` (یا sync `systemPayload`) reconcile کنید.
+**کار کلاینت:** title را با API / `systemMessageId` (یا sync `systemPayload`) reconcile کنید؛ `updatedBy` را برای UI «چه کسی عوض کرد» نگه دارید.
 
 ---
 
@@ -378,6 +379,7 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
     "action": "group.description_updated",
     "data": {
       "groupId": "018f0000-0000-7000-8000-000000000001",
+      "updatedBy": "018f1111-0000-7000-8000-0000000000aa",
       "systemMessageId": "5c1f3a29-b81d-11f1-9a3e-4d2c8e7f1a90"
     }
   }

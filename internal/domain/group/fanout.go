@@ -134,6 +134,7 @@ type MemberRoleChangedData struct {
 type NameUpdatedData struct {
 	GroupID         string `json:"groupId"`
 	SystemMessageID string `json:"systemMessageId"`
+	UpdatedBy       string `json:"updatedBy"`
 }
 
 // DescriptionUpdatedData is the `data` of group:state:changed when
@@ -143,6 +144,7 @@ type NameUpdatedData struct {
 type DescriptionUpdatedData struct {
 	GroupID         string `json:"groupId"`
 	SystemMessageID string `json:"systemMessageId"`
+	UpdatedBy       string `json:"updatedBy"`
 }
 
 // SettingsUpdatedData is the `data` of group:state:changed when

@@ -582,6 +582,7 @@ func nameUpdatedData() map[string]any {
 	return map[string]any{
 		"groupId":         "a1b2c3d4-1111-4111-8111-111111111111",
 		"systemMessageId": "5c1f3a25-b81d-11f1-9a3e-4d2c8e7f1a90",
+		"updatedBy":       "u1",
 	}
 }
 
@@ -600,6 +601,7 @@ func TestHandler_Handle_GroupNameUpdated_FansOutToAllMembers(t *testing.T) {
 	assert.Equal(t, group.NameUpdatedData{
 		GroupID:         "a1b2c3d4-1111-4111-8111-111111111111",
 		SystemMessageID: "5c1f3a25-b81d-11f1-9a3e-4d2c8e7f1a90",
+		UpdatedBy:       "u1",
 	}, got)
 }
 
@@ -627,6 +629,7 @@ func descriptionUpdatedData() map[string]any {
 	return map[string]any{
 		"groupId":         "a1b2c3d4-1111-4111-8111-111111111111",
 		"systemMessageId": "5c1f3a26-b81d-11f1-9a3e-4d2c8e7f1a90",
+		"updatedBy":       "u1",
 	}
 }
 
@@ -645,6 +648,7 @@ func TestHandler_Handle_GroupDescriptionUpdated_FansOutToAllMembers(t *testing.T
 	assert.Equal(t, group.DescriptionUpdatedData{
 		GroupID:         "a1b2c3d4-1111-4111-8111-111111111111",
 		SystemMessageID: "5c1f3a26-b81d-11f1-9a3e-4d2c8e7f1a90",
+		UpdatedBy:       "u1",
 	}, got)
 }
 
