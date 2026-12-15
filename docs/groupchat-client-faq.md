@@ -104,7 +104,7 @@ TTL حدود **۷ روز**.
 
 ## ۶. `systemPayload` در سوکت به چه شکلی می‌آید؟
 
-روی `group:sync:batch` فیلد `systemPayload` هست و از proto `GroupMessageRecord.system_payload` عیناً فوروارد می‌شود.
+روی `group:sync:batch` فیلد `systemPayload` هست. GMS آن را به‌صورت `string` در proto می‌فرستد؛ Gateway آن را parse کرده و روی سوکت به‌صورت **object تو‌در‌تو** emit می‌کند.
 
 | فیلد | نوع |
 |---|---|
@@ -116,23 +116,23 @@ TTL حدود **۷ روز**.
 | `epoch` | number |
 | `ciphertext` | string (base64؛ برای system معمولاً `""`) |
 | `targetMessageId` | string |
-| `systemPayload` | string (JSON plaintext برای type 4؛ وگرنه `""`) |
+| `systemPayload` | object (برای type 4) یا `null` |
 
 ### واقعیت GMS vs Gateway
 
 در GMS برای پیام سیستمی (type 4):
 
-- محتوا داخل `system_payload` است
+- محتوا داخل `system_payload` (string / JSON plaintext) است
 - `ciphertext` خالی است
 - معمولاً sender device خالی است
 
-Gateway همان مقدار را به‌عنوان `systemPayload` روی سوکت می‌فرستد (رشته؛ parse با کلاینت).
+Gateway همان محتوا را روی سوکت به‌صورت object می‌فرستد (کلاینت دیگر `JSON.parse` لازم ندارد). ردیف‌های غیرسیستمی `systemPayload: null` دارند.
 
 ### منبع زندهٔ رویدادهای سیستمی
 
 `group:state:changed` از Kafka `group.events` — برای live. تاریخچه/offline recovery از sync batch با `systemPayload`.
 
-### شکل نمونهٔ محتوای داخل `systemPayload`
+### شکل نمونهٔ `systemPayload` روی سوکت
 
 ```json
 {

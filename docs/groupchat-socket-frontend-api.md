@@ -565,11 +565,11 @@ Offline recovery با pull زیر.
   "epoch": 3,
   "ciphertext": "<base64>",
   "targetMessageId": "",
-  "systemPayload": ""
+  "systemPayload": null
 }
 ```
 
-برای `messageType: 4` (system): `ciphertext` معمولاً `""`، `senderDeviceId`/`senderUserId` خالی، و `systemPayload` JSON plaintext از GMS است.
+برای `messageType: 4` (system): `ciphertext` معمولاً `""`، `senderDeviceId`/`senderUserId` خالی، و `systemPayload` یک **object تو‌در‌تو** است (Gateway رشتهٔ GMS را parse می‌کند؛ برای ردیف‌های غیرسیستمی `null`).
 
 `group:sync:error.code`:
 

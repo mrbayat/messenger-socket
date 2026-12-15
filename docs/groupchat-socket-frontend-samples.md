@@ -6,7 +6,7 @@
 
 ## ۱. `group:sync:batch` با System Message
 
-رکورد سیستمی `messageType: 4` است. محتوا در `systemPayload` (JSON plaintext از GMS) می‌آید؛ `ciphertext` معمولاً `""` است. `senderUserId` / `senderDeviceId` هم عیناً از GMS می‌آیند و برای system غالباً خالی‌اند.
+رکورد سیستمی `messageType: 4` است. محتوا در `systemPayload` به‌صورت **object تو‌در‌تو** می‌آید (Gateway رشتهٔ GMS را parse می‌کند)؛ `ciphertext` معمولاً `""` است. `senderUserId` / `senderDeviceId` هم عیناً از GMS می‌آیند و برای system غالباً خالی‌اند.
 
 ```json
 {
@@ -25,7 +25,13 @@
         "epoch": 3,
         "ciphertext": "",
         "targetMessageId": "",
-        "systemPayload": "{\"action\":\"group.member_added\",\"groupId\":\"018f0000-0000-7000-8000-000000000001\",\"userIds\":[\"018f2222-0000-7000-8000-0000000000bb\"],\"version\":2,\"systemMessageId\":\"5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90\"}"
+        "systemPayload": {
+          "action": "group.member_added",
+          "groupId": "018f0000-0000-7000-8000-000000000001",
+          "userIds": ["018f2222-0000-7000-8000-0000000000bb"],
+          "version": 2,
+          "systemMessageId": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
+        }
       }
     ],
     "nextCursor": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
@@ -33,7 +39,7 @@
 }
 ```
 
-`systemPayload` رشتهٔ JSON است (نه object تو‌در‌تو روی wire). رویداد زندهٔ متناظر همچنان `group:state:changed` است؛ با `systemMessageId` / `messageId` dedupe کنید.
+`systemPayload` روی wire یک object است (نه رشتهٔ stringify‌شده). برای ردیف‌های غیرسیستمی `null` است. رویداد زندهٔ متناظر همچنان `group:state:changed` است؛ با `systemMessageId` / `messageId` dedupe کنید.
 
 ---
 

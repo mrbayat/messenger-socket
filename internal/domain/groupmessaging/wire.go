@@ -2,6 +2,7 @@ package groupmessaging
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -1151,17 +1152,18 @@ func (p *SyncPayload) ToSyncCursors() []SyncGroupCursor {
 
 // SyncBatchItem is one timeline record on group:sync:batch. Ciphertext
 // is standard base64 (empty string when raw ciphertext is empty).
-// SystemPayload is plaintext JSON for messageType 4; empty otherwise.
+// SystemPayload is a nested JSON value for messageType 4 (parsed from
+// GMS string); null when empty or not a system row.
 type SyncBatchItem struct {
-	MessageID       string `json:"messageId"`
-	SentAtMs        int64  `json:"sentAtMs"`
-	MessageType     int32  `json:"messageType"`
-	SenderUserID    string `json:"senderUserId"`
-	SenderDeviceID  string `json:"senderDeviceId"`
-	Epoch           int32  `json:"epoch"`
-	Ciphertext      string `json:"ciphertext"`
-	TargetMessageID string `json:"targetMessageId"`
-	SystemPayload   string `json:"systemPayload"`
+	MessageID       string          `json:"messageId"`
+	SentAtMs        int64           `json:"sentAtMs"`
+	MessageType     int32           `json:"messageType"`
+	SenderUserID    string          `json:"senderUserId"`
+	SenderDeviceID  string          `json:"senderDeviceId"`
+	Epoch           int32           `json:"epoch"`
+	Ciphertext      string          `json:"ciphertext"`
+	TargetMessageID string          `json:"targetMessageId"`
+	SystemPayload   json.RawMessage `json:"systemPayload"`
 }
 
 // SyncBatchData is the outbound data payload for group:sync:batch.
@@ -1174,7 +1176,8 @@ type SyncBatchData struct {
 }
 
 // ToSyncBatchData maps a domain SyncBatch onto the socket wire shape.
-// Nil items become []. NextCursor is forwarded verbatim.
+// Nil items become []. NextCursor is forwarded verbatim. SystemPayload
+// strings from GMS are decoded into nested JSON on the wire.
 func ToSyncBatchData(requestID string, batch SyncBatch) SyncBatchData {
 	items := make([]SyncBatchItem, 0, len(batch.Items))
 	for _, it := range batch.Items {
@@ -1187,7 +1190,7 @@ func ToSyncBatchData(requestID string, batch SyncBatch) SyncBatchData {
 			Epoch:           it.Epoch,
 			Ciphertext:      base64.StdEncoding.EncodeToString(it.Ciphertext),
 			TargetMessageID: it.TargetMessageID,
-			SystemPayload:   it.SystemPayload,
+			SystemPayload:   toSystemPayloadWire(it.SystemPayload),
 		})
 	}
 	return SyncBatchData{
@@ -1196,6 +1199,21 @@ func ToSyncBatchData(requestID string, batch SyncBatch) SyncBatchData {
 		Items:      items,
 		NextCursor: batch.NextCursor,
 	}
+}
+
+func toSystemPayloadWire(raw string) json.RawMessage {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return json.RawMessage("null")
+	}
+	if json.Valid([]byte(raw)) {
+		return json.RawMessage(raw)
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return json.RawMessage("null")
+	}
+	return encoded
 }
 
 // SyncStartedData is the outbound data payload for group:sync:started.
