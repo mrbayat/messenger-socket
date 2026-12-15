@@ -609,13 +609,19 @@ Offline recovery با pull زیر.
     "ownerId": "...",
     "memberIds": ["..."],
     "membersCount": 3,
-    "maxMembers": 200,
-    "version": 1
+    "maxMembers": 500,
+    "settings": {
+      "joinPolicy": 1,
+      "editGroupSettings": false,
+      "sendNewMessages": true,
+      "addOtherMembers": false,
+      "inviteViaLink": false
+    }
   }
 }
 ```
 
-`name` / `description` در این payload نیستند؛ کلاینت آن‌ها را جداگانه از API گروه می‌گیرد.
+`name` / `description` در این payload نیستند؛ کلاینت آن‌ها را جداگانه از API گروه می‌گیرد. `joinPolicy`: `1` invite-only، `2` anyone.
 
 ### ۹.۲ `group.you_were_added` (به کاربران تازه‌اضافه‌شده)
 
@@ -772,7 +778,7 @@ Offline recovery با pull زیر.
 
 | action | مخاطب | فیلدهای مهم `data` |
 |---|---|---|
-| `group.created` | اعضا | `groupId`, `ownerId`, `memberIds`, `membersCount`, `maxMembers`, `version` |
+| `group.created` | اعضا | `groupId`, `ownerId`, `memberIds`, `membersCount`, `maxMembers`, `settings` |
 | `group.you_were_added` | افراد اضافه‌شده | `groupId`, `version`, `systemMessageId` |
 | `group.member_added` | باقی اعضا | `groupId`, `userIds[]`, `version`, `systemMessageId` |
 | `group.you_were_removed` | فرد حذف‌شده | `groupId`, `systemMessageId` |

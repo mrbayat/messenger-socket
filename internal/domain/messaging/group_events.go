@@ -17,17 +17,28 @@ const (
 	TypeGroupDeleted              = "group.deleted"
 )
 
+// GroupCreatedSettingsData is the nested settings block on
+// TypeGroupCreated. Field names match the producer bit-for-bit.
+// JoinPolicy: 1 invite-only, 2 anyone (see group.JoinPolicy).
+type GroupCreatedSettingsData struct {
+	AddOtherMembers   bool `json:"addOtherMembers"`
+	EditGroupSettings bool `json:"editGroupSettings"`
+	InviteViaLink     bool `json:"inviteViaLink"`
+	JoinPolicy        int  `json:"joinPolicy"`
+	SendNewMessages   bool `json:"sendNewMessages"`
+}
+
 // GroupCreatedData is the inbound `data` block for TypeGroupCreated.
 // Field names match the producer's contract bit-for-bit. Fan-out
 // targets are MemberIDs (every current member, including the owner).
 // Name/description are not carried — clients resolve them separately.
 type GroupCreatedData struct {
-	GroupID      string   `json:"groupId"`
-	MaxMembers   int      `json:"maxMembers"`
-	MemberIDs    []string `json:"memberIds"`
-	MembersCount int      `json:"membersCount"`
-	OwnerID      string   `json:"ownerId"`
-	Version      int      `json:"version"`
+	GroupID      string                   `json:"groupId"`
+	MaxMembers   int                      `json:"maxMembers"`
+	MemberIDs    []string                 `json:"memberIds"`
+	MembersCount int                      `json:"membersCount"`
+	OwnerID      string                   `json:"ownerId"`
+	Settings     GroupCreatedSettingsData `json:"settings"`
 }
 
 // GroupMemberAddedData is the inbound `data` block for

@@ -133,11 +133,17 @@ func groupEnvelope(action string, data any) []byte {
 func createdData() map[string]any {
 	return map[string]any{
 		"groupId":      "01a0811a-a01a-785c-b88d-3acb78ac8578",
-		"maxMembers":   200,
+		"maxMembers":   500,
 		"memberIds":    []string{"u1", "u2", "u3"},
 		"membersCount": 3,
 		"ownerId":      "u1",
-		"version":      1,
+		"settings": map[string]any{
+			"joinPolicy":        1,
+			"editGroupSettings": false,
+			"sendNewMessages":   true,
+			"addOtherMembers":   false,
+			"inviteViaLink":     false,
+		},
 	}
 }
 
@@ -202,11 +208,17 @@ func TestHandler_Handle_GroupCreated_DelegatesToFanOut(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, messaging.GroupCreatedData{
 		GroupID:      "01a0811a-a01a-785c-b88d-3acb78ac8578",
-		MaxMembers:   200,
+		MaxMembers:   500,
 		MemberIDs:    []string{"u1", "u2", "u3"},
 		MembersCount: 3,
 		OwnerID:      "u1",
-		Version:      1,
+		Settings: messaging.GroupCreatedSettingsData{
+			JoinPolicy:        1,
+			EditGroupSettings: false,
+			SendNewMessages:   true,
+			AddOtherMembers:   false,
+			InviteViaLink:     false,
+		},
 	}, data)
 }
 
