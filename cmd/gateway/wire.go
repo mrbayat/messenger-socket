@@ -814,9 +814,10 @@ var kafkaConsumerSet = wire.NewSet(
 	),
 	// GROUP-EVENTS consumer. Decode + action branch; group.created
 	// delegates to StateChangedFanOut (group:state:changed).
-	// group.member_added fans out group.you_were_added to the added
-	// userIds and group.member_added {groupId, userIds, version, systemMessageId} to
-	// remaining members. group.member_removed fans out group.you_were_removed
+	// group.member_added fans out group.you_were_added
+	// {groupId, addedBy, role, settings, systemMessageId} to the added
+	// userIds and group.member_added {groupId, addedBy, systemMessageId}
+	// to remaining members. group.member_removed fans out group.you_were_removed
 	// to the removed userId and group.member_removed {groupId, userId, version}
 	// to remaining members. group.member_left fans out group.you_left
 	// to the leaving userId and group.member_left {groupId, userId, version}

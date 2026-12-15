@@ -46,10 +46,10 @@ type GroupCreatedData struct {
 // GroupMemberAddedData is the inbound `data` block for
 // TypeGroupMemberAdded. Field names match the producer's contract
 // bit-for-bit. Fan-out is two sockets: group.YouWereAdded
-// {groupId, addedBy, systemMessageId} to UserIDs, then
-// group.MemberAdded {groupId, addedBy, userIds, role, settings,
-// systemMessageId} to the remaining roster (GetGroupMemberIDs,
-// excluding UserIDs). HasReactivated is Kafka-only (not forwarded).
+// {groupId, addedBy, role, settings, systemMessageId} to UserIDs,
+// then group.MemberAdded {groupId, addedBy, systemMessageId} to the
+// remaining roster (GetGroupMemberIDs, excluding UserIDs).
+// HasReactivated is Kafka-only (not forwarded).
 type GroupMemberAddedData struct {
 	AddedBy         string            `json:"addedBy"`
 	GroupID         string            `json:"groupId"`

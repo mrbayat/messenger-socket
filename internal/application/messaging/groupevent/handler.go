@@ -2,9 +2,10 @@
 // (group.events). It decodes the canonical KafkaEnvelope, structured-
 // logs, and for implemented actions delegates socket delivery to
 // group.StateChangedFanOut (group:state:changed).
-// group.member_added fans out group.you_were_added to
-// the added userIds and group.member_added {groupId, userIds,
-// version, systemMessageId} to remaining members; group.member_removed fans out
+// group.member_added fans out group.you_were_added
+// {groupId, addedBy, role, settings, systemMessageId} to the added
+// userIds and group.member_added {groupId, addedBy, systemMessageId}
+// to remaining members; group.member_removed fans out
 // group.you_were_removed to the removed userId and
 // group.member_removed {groupId, userId, version} to remaining members;
 // group.member_left fans out group.you_left to the leaving userId
@@ -261,15 +262,6 @@ func (h *Handler) handleMemberAdded(ctx context.Context, env messaging.KafkaEnve
 	h.fanOut.FanOut(ctx, data.UserIDs, group.StateChangedPayload{
 		Action: group.YouWereAdded,
 		Data: group.YouWereAddedData{
-			AddedBy:         data.AddedBy,
-			GroupID:         data.GroupID,
-			SystemMessageID: data.SystemMessageID,
-		},
-	})
-
-	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, data.UserIDs, group.StateChangedPayload{
-		Action: group.MemberAdded,
-		Data: group.MemberAddedData{
 			AddedBy: data.AddedBy,
 			GroupID: data.GroupID,
 			Role:    data.Role,
@@ -281,7 +273,15 @@ func (h *Handler) handleMemberAdded(ctx context.Context, env messaging.KafkaEnve
 				SendNewMessages:   data.Settings.SendNewMessages,
 			},
 			SystemMessageID: data.SystemMessageID,
-			UserIDs:         data.UserIDs,
+		},
+	})
+
+	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, data.UserIDs, group.StateChangedPayload{
+		Action: group.MemberAdded,
+		Data: group.MemberAddedData{
+			AddedBy:         data.AddedBy,
+			GroupID:         data.GroupID,
+			SystemMessageID: data.SystemMessageID,
 		},
 	})
 	return nil

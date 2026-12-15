@@ -83,8 +83,8 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 | `data.action` | مخاطب | فیلدهای `data.data` |
 |---|---|---|
 | `group.created` | `memberIds` | `groupId`, `ownerId`, `memberIds`, `membersCount`, `maxMembers`, `settings` |
-| `group.you_were_added` | افراد تازه‌اضافه‌شده | `groupId`, `addedBy`, `systemMessageId` |
-| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `userIds[]`, `role`, `settings`, `systemMessageId` |
+| `group.you_were_added` | افراد تازه‌اضافه‌شده | `groupId`, `addedBy`, `role`, `settings`, `systemMessageId` |
+| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `systemMessageId` |
 | `group.you_were_removed` | فرد حذف‌شده | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.member_removed` | باقی اعضا | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_left` | فرد خارج‌شده | `groupId`, `systemMessageId` |
@@ -152,31 +152,6 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
     "data": {
       "groupId": "018f0000-0000-7000-8000-000000000001",
       "addedBy": "018f1111-0000-7000-8000-0000000000aa",
-      "systemMessageId": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
-    }
-  }
-}
-```
-
-گیرنده خودش را می‌داند؛ `userIds` / `role` / `settings` اینجا نیستند.
-
-**کار کلاینت:** گروه را به لیست اضافه کنید / فعال کنید؛ با `systemMessageId` ردیف سیستمی را بسازید یا از sync بگیرید.
-
-#### `group.member_added` → به بقیهٔ اعضا
-
-```json
-{
-  "event": "group:state:changed",
-  "status": "success",
-  "data": {
-    "action": "group.member_added",
-    "data": {
-      "groupId": "018f0000-0000-7000-8000-000000000001",
-      "addedBy": "018f1111-0000-7000-8000-0000000000aa",
-      "userIds": [
-        "018f2222-0000-7000-8000-0000000000bb",
-        "018f3333-0000-7000-8000-0000000000cc"
-      ],
       "role": 3,
       "settings": {
         "joinPolicy": 1,
@@ -191,7 +166,28 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 }
 ```
 
-**کار کلاینت:** `userIds` را با `role` به roster اضافه کنید؛ در صورت نیاز `settings` را به‌روز کنید؛ پیام سیستمی را با `systemMessageId` idempotent کنید.
+گیرنده خودش را می‌داند؛ `userIds` اینجا نیست.
+
+**کار کلاینت:** گروه را به لیست اضافه کنید / فعال کنید؛ `role` و `settings` را اعمال کنید؛ با `systemMessageId` ردیف سیستمی را بسازید یا از sync بگیرید.
+
+#### `group.member_added` → به بقیهٔ اعضا
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.member_added",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "addedBy": "018f1111-0000-7000-8000-0000000000aa",
+      "systemMessageId": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+**کار کلاینت:** notify سبک؛ جزئیات roster را از `systemMessageId` / sync بگیرید و پیام سیستمی را idempotent کنید.
 
 ---
 
@@ -466,7 +462,7 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 1. یک listener روی `group:state:changed` بگذارید و روی `data.action` سوئیچ کنید.
 2. همهٔ ۱۳ action بالا را handle کنید (unknown را log و ignore).
 3. برای add/remove/left دو شاخهٔ you_* و member_* را جدا پیاده کنید.
-4. `settings` را از `created` / `member_added` / `settings_updated` به‌صورت replace اعمال کنید.
+4. `settings` را از `created` / `you_were_added` / `settings_updated` به‌صورت replace اعمال کنید.
 5. نوع `version` را با action چک کنید: remove → TIMEUUID string؛ left/deleted → int.
 6. با `systemMessageId` با sync/system rows dedupe کنید.
 7. بعد از `you_were_removed` / `you_left` / `deleted`، room گروه را leave کنید و state محلی را پاک کنید.
@@ -485,10 +481,10 @@ socket.on("group:state:changed", (envelope) => {
       // upsert group + roster + settings
       break;
     case "group.you_were_added":
-      // join local group list
+      // join local group list; apply role + settings
       break;
     case "group.member_added":
-      // add data.userIds with data.role; maybe refresh settings
+      // lightweight notify; reconcile roster via systemMessageId / sync
       break;
     case "group.you_were_removed":
     case "group.you_left":

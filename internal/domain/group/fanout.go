@@ -25,7 +25,7 @@ const (
 )
 
 // SettingsData is the nested settings block on group:state:changed
-// payloads that carry group settings (member_added, settings_updated).
+// payloads that carry group settings (you_were_added, settings_updated).
 // JoinPolicy: 1 invite-only, 2 anyone.
 type SettingsData struct {
 	AddOtherMembers   bool `json:"addOtherMembers"`
@@ -36,24 +36,23 @@ type SettingsData struct {
 }
 
 // YouWereAddedData is the `data` of group:state:changed when Action
-// is YouWereAdded. Sent to the added users; each recipient already
-// knows their own userId.
+// is YouWereAdded. Sent to the added users so they can join with
+// role/settings; each recipient already knows their own userId.
 type YouWereAddedData struct {
-	AddedBy         string `json:"addedBy"`
-	GroupID         string `json:"groupId"`
-	SystemMessageID string `json:"systemMessageId"`
-}
-
-// MemberAddedData is the `data` of group:state:changed when Action
-// is MemberAdded. Sent to remaining members so they can add the new
-// userIds and apply role/settings locally.
-type MemberAddedData struct {
 	AddedBy         string       `json:"addedBy"`
 	GroupID         string       `json:"groupId"`
 	Role            int          `json:"role"`
 	Settings        SettingsData `json:"settings"`
 	SystemMessageID string       `json:"systemMessageId"`
-	UserIDs         []string     `json:"userIds"`
+}
+
+// MemberAddedData is the `data` of group:state:changed when Action
+// is MemberAdded. Sent to remaining members as a lightweight notify;
+// roster detail comes via systemMessageId / sync.
+type MemberAddedData struct {
+	AddedBy         string `json:"addedBy"`
+	GroupID         string `json:"groupId"`
+	SystemMessageID string `json:"systemMessageId"`
 }
 
 // YouWereRemovedData is the `data` of group:state:changed when Action

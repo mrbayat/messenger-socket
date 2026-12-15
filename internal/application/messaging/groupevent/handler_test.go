@@ -298,16 +298,6 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 	personal, ok := fanOut.calls[0].payload.Data.(group.YouWereAddedData)
 	require.True(t, ok)
 	assert.Equal(t, group.YouWereAddedData{
-		AddedBy:         "u1",
-		GroupID:         "01a0811a-a01a-785c-b88d-3acb78ac8578",
-		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac9999",
-	}, personal)
-
-	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
-	assert.Equal(t, group.MemberAdded, fanOut.calls[1].payload.Action)
-	roster, ok := fanOut.calls[1].payload.Data.(group.MemberAddedData)
-	require.True(t, ok)
-	assert.Equal(t, group.MemberAddedData{
 		AddedBy: "u1",
 		GroupID: "01a0811a-a01a-785c-b88d-3acb78ac8578",
 		Role:    3,
@@ -319,7 +309,16 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 			InviteViaLink:     false,
 		},
 		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac9999",
-		UserIDs:         added,
+	}, personal)
+
+	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
+	assert.Equal(t, group.MemberAdded, fanOut.calls[1].payload.Action)
+	roster, ok := fanOut.calls[1].payload.Data.(group.MemberAddedData)
+	require.True(t, ok)
+	assert.Equal(t, group.MemberAddedData{
+		AddedBy:         "u1",
+		GroupID:         "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac9999",
 	}, roster)
 }
 
