@@ -319,6 +319,7 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 		AddedBy:         "u1",
 		GroupID:         "01a0811a-a01a-785c-b88d-3acb78ac8578",
 		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac9999",
+		UserIDs:         added,
 	}, roster)
 }
 

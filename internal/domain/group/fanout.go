@@ -47,12 +47,14 @@ type YouWereAddedData struct {
 }
 
 // MemberAddedData is the `data` of group:state:changed when Action
-// is MemberAdded. Sent to remaining members as a lightweight notify;
-// roster detail comes via systemMessageId / sync.
+// is MemberAdded. Sent to remaining members so they can add the new
+// userIds locally; role/settings stay on YouWereAdded for the
+// recipients.
 type MemberAddedData struct {
-	AddedBy         string `json:"addedBy"`
-	GroupID         string `json:"groupId"`
-	SystemMessageID string `json:"systemMessageId"`
+	AddedBy         string   `json:"addedBy"`
+	GroupID         string   `json:"groupId"`
+	SystemMessageID string   `json:"systemMessageId"`
+	UserIDs         []string `json:"userIds"`
 }
 
 // YouWereRemovedData is the `data` of group:state:changed when Action

@@ -652,6 +652,7 @@ Offline recovery با pull زیر.
   "data": {
     "groupId": "...",
     "addedBy": "...",
+    "userIds": ["...", "..."],
     "systemMessageId": "..."
   }
 }
@@ -810,7 +811,7 @@ Offline recovery با pull زیر.
 |---|---|---|
 | `group.created` | اعضا | `groupId`, `ownerId`, `memberIds`, `membersCount`, `maxMembers`, `settings` |
 | `group.you_were_added` | افراد اضافه‌شده | `groupId`, `addedBy`, `role`, `settings`, `systemMessageId` |
-| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `systemMessageId` |
+| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `userIds[]`, `systemMessageId` |
 | `group.you_were_removed` | فرد حذف‌شده | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.member_removed` | باقی اعضا | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_left` | فرد خارج‌شده | `groupId`, `systemMessageId` |

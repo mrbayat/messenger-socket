@@ -84,7 +84,7 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 |---|---|---|
 | `group.created` | `memberIds` | `groupId`, `ownerId`, `memberIds`, `membersCount`, `maxMembers`, `settings` |
 | `group.you_were_added` | افراد تازه‌اضافه‌شده | `groupId`, `addedBy`, `role`, `settings`, `systemMessageId` |
-| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `systemMessageId` |
+| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `userIds[]`, `systemMessageId` |
 | `group.you_were_removed` | فرد حذف‌شده | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.member_removed` | باقی اعضا | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_left` | فرد خارج‌شده | `groupId`, `systemMessageId` |
@@ -181,13 +181,17 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
     "data": {
       "groupId": "018f0000-0000-7000-8000-000000000001",
       "addedBy": "018f1111-0000-7000-8000-0000000000aa",
+      "userIds": [
+        "018f2222-0000-7000-8000-0000000000bb",
+        "018f3333-0000-7000-8000-0000000000cc"
+      ],
       "systemMessageId": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
     }
   }
 }
 ```
 
-**کار کلاینت:** notify سبک؛ جزئیات roster را از `systemMessageId` / sync بگیرید و پیام سیستمی را idempotent کنید.
+**کار کلاینت:** `userIds` را به roster اضافه کنید؛ پیام سیستمی را با `systemMessageId` idempotent کنید. `role` / `settings` اینجا نیستند (فقط روی `you_were_added`).
 
 ---
 
@@ -484,7 +488,7 @@ socket.on("group:state:changed", (envelope) => {
       // join local group list; apply role + settings
       break;
     case "group.member_added":
-      // lightweight notify; reconcile roster via systemMessageId / sync
+      // add data.userIds to roster
       break;
     case "group.you_were_removed":
     case "group.you_left":
