@@ -83,8 +83,8 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 | `data.action` | مخاطب | فیلدهای `data.data` |
 |---|---|---|
 | `group.created` | `memberIds` | `groupId`, `ownerId`, `memberIds`, `membersCount`, `maxMembers`, `settings` |
-| `group.you_were_added` | افراد تازه‌اضافه‌شده | `groupId`, `addedBy`, `role`, `settings`, `systemMessageId` |
-| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `users[{userId, displayName}]`, `systemMessageId` |
+| `group.you_were_added` | افراد تازه‌اضافه‌شده | `groupId`, `addedBy`, `role`, `settings`, `version` (TIMEUUID), `systemMessageId` |
+| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `users[{userId, displayName}]`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_were_removed` | فرد حذف‌شده | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.member_removed` | باقی اعضا | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_left` | فرد خارج‌شده | `groupId`, `systemMessageId` |
@@ -160,15 +160,16 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
         "addOtherMembers": false,
         "inviteViaLink": false
       },
+      "version": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
       "systemMessageId": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
     }
   }
 }
 ```
 
-گیرنده خودش را می‌داند؛ `users` اینجا نیست.
+گیرنده خودش را می‌داند؛ `users` اینجا نیست. `version` یک TIMEUUID است.
 
-**کار کلاینت:** گروه را به لیست اضافه کنید / فعال کنید؛ `role` و `settings` را اعمال کنید؛ با `systemMessageId` ردیف سیستمی را بسازید یا از sync بگیرید.
+**کار کلاینت:** گروه را به لیست اضافه کنید / فعال کنید؛ `role` و `settings` را اعمال کنید؛ `version` را نگه دارید؛ با `systemMessageId` ردیف سیستمی را بسازید یا از sync بگیرید.
 
 #### `group.member_added` → به بقیهٔ اعضا
 
@@ -191,13 +192,14 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
           "displayName": "Bob"
         }
       ],
+      "version": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
       "systemMessageId": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
     }
   }
 }
 ```
 
-**کار کلاینت:** `users` را به roster اضافه کنید؛ پیام سیستمی را با `systemMessageId` idempotent کنید. `role` / `settings` اینجا نیستند (فقط روی `you_were_added`).
+**کار کلاینت:** `users` را به roster اضافه کنید؛ `version` را نگه دارید؛ پیام سیستمی را با `systemMessageId` idempotent کنید. `role` / `settings` اینجا نیستند (فقط روی `you_were_added`).
 
 ---
 
@@ -473,7 +475,7 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 2. همهٔ ۱۳ action بالا را handle کنید (unknown را log و ignore).
 3. برای add/remove/left دو شاخهٔ you_* و member_* را جدا پیاده کنید.
 4. `settings` را از `created` / `you_were_added` / `settings_updated` به‌صورت replace اعمال کنید.
-5. نوع `version` را با action چک کنید: remove → TIMEUUID string؛ left/deleted → int.
+5. نوع `version` را با action چک کنید: add/remove → TIMEUUID string؛ left/deleted → int.
 6. با `systemMessageId` با sync/system rows dedupe کنید.
 7. بعد از `you_were_removed` / `you_left` / `deleted`، room گروه را leave کنید و state محلی را پاک کنید.
 

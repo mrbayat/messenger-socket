@@ -164,6 +164,7 @@ func memberAddedData() map[string]any {
 		"role":            3,
 		"hasReactivated":  false,
 		"systemMessageId": "01a0811a-b2c3-785c-b88d-3acb78ac9999",
+		"version":         "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
 		"users": []map[string]any{
 			{
 				"userId":      "01a07ae6-118c-74fd-9071-0bcd2bcf717c",
@@ -315,6 +316,7 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 			InviteViaLink:     false,
 		},
 		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac9999",
+		Version:         "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
 	}, personal)
 
 	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
@@ -329,6 +331,7 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 			{UserID: added[0], DisplayName: "Alice"},
 			{UserID: added[1], DisplayName: "Bob"},
 		},
+		Version: "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
 	}, roster)
 }
 

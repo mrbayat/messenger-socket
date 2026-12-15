@@ -3,9 +3,9 @@
 // logs, and for implemented actions delegates socket delivery to
 // group.StateChangedFanOut (group:state:changed).
 // group.member_added fans out group.you_were_added
-// {groupId, addedBy, role, settings, systemMessageId} to each
+// {groupId, addedBy, role, settings, version, systemMessageId} to each
 // users[].userId and group.member_added
-// {groupId, addedBy, users, systemMessageId} to remaining members;
+// {groupId, addedBy, users, version, systemMessageId} to remaining members;
 // group.member_removed fans out
 // group.you_were_removed to the removed userId and
 // group.member_removed {groupId, userId, version} to remaining members;
@@ -276,6 +276,7 @@ func (h *Handler) handleMemberAdded(ctx context.Context, env messaging.KafkaEnve
 				SendNewMessages:   data.Settings.SendNewMessages,
 			},
 			SystemMessageID: data.SystemMessageID,
+			Version:         data.Version,
 		},
 	})
 
@@ -286,6 +287,7 @@ func (h *Handler) handleMemberAdded(ctx context.Context, env messaging.KafkaEnve
 			GroupID:         data.GroupID,
 			SystemMessageID: data.SystemMessageID,
 			Users:           toMemberAddedUsers(data.Users),
+			Version:         data.Version,
 		},
 	})
 	return nil

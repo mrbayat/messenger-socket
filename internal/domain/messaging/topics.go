@@ -96,9 +96,9 @@ const (
 	// multiple action variants (see TypeGroup* in group_events.go).
 	// group.created fans out group:state:changed to memberIds.
 	// group.member_added fans out group.you_were_added
-	// {groupId, addedBy, role, settings, systemMessageId} to each
+	// {groupId, addedBy, role, settings, version, systemMessageId} to each
 	// users[].userId and group.member_added
-	// {groupId, addedBy, users, systemMessageId} to remaining members.
+	// {groupId, addedBy, users, version, systemMessageId} to remaining members.
 	// group.member_removed fans out group.you_were_removed
 	// to the removed userId and group.member_removed {groupId, userId, version}
 	// to remaining members. group.member_left fans out group.you_left

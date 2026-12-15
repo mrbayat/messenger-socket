@@ -51,12 +51,12 @@ type GroupMemberAddedUser struct {
 
 // GroupMemberAddedData is the inbound `data` block for
 // TypeGroupMemberAdded. Field names match the producer's contract
-// bit-for-bit. Fan-out is two sockets: group.YouWereAdded
-// {groupId, addedBy, role, settings, systemMessageId} to each
-// Users[].userId, then group.MemberAdded
-// {groupId, addedBy, users, systemMessageId} to the remaining roster
-// (GetGroupMemberIDs, excluding those userIds). HasReactivated is
-// Kafka-only (not forwarded).
+// bit-for-bit. Version is a TIMEUUID string. Fan-out is two sockets:
+// group.YouWereAdded {groupId, addedBy, role, settings, version,
+// systemMessageId} to each Users[].userId, then group.MemberAdded
+// {groupId, addedBy, users, version, systemMessageId} to the
+// remaining roster (GetGroupMemberIDs, excluding those userIds).
+// HasReactivated is Kafka-only (not forwarded).
 type GroupMemberAddedData struct {
 	AddedBy         string                 `json:"addedBy"`
 	GroupID         string                 `json:"groupId"`
@@ -65,6 +65,7 @@ type GroupMemberAddedData struct {
 	Settings        GroupSettingsData      `json:"settings"`
 	SystemMessageID string                 `json:"systemMessageId"`
 	Users           []GroupMemberAddedUser `json:"users"`
+	Version         string                 `json:"version"`
 }
 
 // GroupMemberRemovedData is the inbound `data` block for
