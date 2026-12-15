@@ -1,0 +1,521 @@
+# Group Events — Socket.IO Frontend API
+
+قرارداد فعلی Gateway برای ایونت‌های `groupevent` (مصرف Kafka `group.events` و push به سوکت). این سند برای پیاده‌سازی فرانت‌اند است.
+
+---
+
+## ۱. مدل کلی
+
+همهٔ تغییرات وضعیت گروه روی **یک** ایونت سوکت می‌آیند:
+
+```text
+event = "group:state:changed"
+```
+
+Envelope استاندارد:
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "<discriminator>",
+    "data": { }
+  }
+}
+```
+
+| لایه | معنی |
+|---|---|
+| `event` | همیشه `group:state:changed` |
+| `status` | همیشه `success` برای این فریم‌ها |
+| `data.action` | نوع رخداد — سوئیچ اصلی کلاینت |
+| `data.data` | payload همان action |
+
+Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`). offline با `group:sync` / `systemPayload` جبران می‌شود.
+
+### نکتهٔ مهم
+
+بعضی رخدادهای Kafka به **دو action متفاوت** روی سوکت تبدیل می‌شوند (مثلاً `group.member_added` → `group.you_were_added` برای اضافه‌شده‌ها و `group.member_added` برای بقیه). روی `data.action` سوکت سوئیچ کنید، نه لزوماً نام Kafka.
+
+---
+
+## ۲. شناسه‌ها و enumها
+
+| نوع | فرمت |
+|---|---|
+| `groupId` / `userId` / `ownerId` / `addedBy` / `removedBy` / … | UUIDv7 (canonical lowercase) |
+| `systemMessageId` | TIMEUUID (UUID v1) |
+| `version` در remove | TIMEUUID (رشته) |
+| `version` در left / deleted | عدد صحیح (`int`) |
+
+**نقش (`role` / `fromRole` / `toRole` / `newOwnerPreviousRole`)**
+
+| مقدار | نقش |
+|---|---|
+| `1` | OWNER |
+| `2` | ADMIN |
+| `3` | MEMBER |
+
+**`settings.joinPolicy`**
+
+| مقدار | معنی |
+|---|---|
+| `1` | invite-only |
+| `2` | anyone |
+
+**شکل مشترک `settings`**
+
+```json
+{
+  "joinPolicy": 1,
+  "editGroupSettings": false,
+  "sendNewMessages": true,
+  "addOtherMembers": false,
+  "inviteViaLink": false
+}
+```
+
+---
+
+## ۳. جدول خلاصه actionها
+
+| `data.action` | مخاطب | فیلدهای `data.data` |
+|---|---|---|
+| `group.created` | `memberIds` | `groupId`, `ownerId`, `memberIds`, `membersCount`, `maxMembers`, `settings` |
+| `group.you_were_added` | افراد تازه‌اضافه‌شده | `groupId`, `addedBy`, `systemMessageId` |
+| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `userIds[]`, `role`, `settings`, `systemMessageId` |
+| `group.you_were_removed` | فرد حذف‌شده | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
+| `group.member_removed` | باقی اعضا | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
+| `group.you_left` | فرد خارج‌شده | `groupId`, `systemMessageId` |
+| `group.member_left` | باقی اعضا | `groupId`, `userId`, `version` (int), `systemMessageId` |
+| `group.ownership_transferred` | همهٔ اعضای فعال | `groupId`, `previousOwnerId`, `newOwnerId`, `newOwnerPreviousRole`, `systemMessageId` |
+| `group.member_role_changed` | همهٔ اعضای فعال | `groupId`, `userId`, `fromRole`, `toRole`, `systemMessageId` |
+| `group.name_updated` | همهٔ اعضای فعال | `groupId`, `systemMessageId` |
+| `group.description_updated` | همهٔ اعضای فعال | `groupId`, `systemMessageId` |
+| `group.settings_updated` | همهٔ اعضای فعال | `groupId`, `settings` |
+| `group.deleted` | اعضا (snapshot حذف) | `groupId`, `deletedBy`, `version` (int), `systemMessageId` |
+
+---
+
+## ۴. جزئیات هر action
+
+### ۴.۱ `group.created`
+
+وقتی گروه ساخته می‌شود. به همهٔ `memberIds` (شامل owner).
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.created",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "ownerId": "018f1111-0000-7000-8000-0000000000aa",
+      "memberIds": [
+        "018f1111-0000-7000-8000-0000000000aa",
+        "018f2222-0000-7000-8000-0000000000bb"
+      ],
+      "membersCount": 2,
+      "maxMembers": 500,
+      "settings": {
+        "joinPolicy": 1,
+        "editGroupSettings": false,
+        "sendNewMessages": true,
+        "addOtherMembers": false,
+        "inviteViaLink": false
+      }
+    }
+  }
+}
+```
+
+`name` / `description` در این payload نیستند — از API گروه بگیرید.
+
+**کار کلاینت:** گروه را در لیست محلی بسازید؛ roster و settings را از همین فریم پر کنید.
+
+---
+
+### ۴.۲ اضافه شدن عضو — دو فریم
+
+از یک Kafka `group.member_added` دو سوکت می‌آید.
+
+#### `group.you_were_added` → به `userIds` اضافه‌شده
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.you_were_added",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "addedBy": "018f1111-0000-7000-8000-0000000000aa",
+      "systemMessageId": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+گیرنده خودش را می‌داند؛ `userIds` / `role` / `settings` اینجا نیستند.
+
+**کار کلاینت:** گروه را به لیست اضافه کنید / فعال کنید؛ با `systemMessageId` ردیف سیستمی را بسازید یا از sync بگیرید.
+
+#### `group.member_added` → به بقیهٔ اعضا
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.member_added",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "addedBy": "018f1111-0000-7000-8000-0000000000aa",
+      "userIds": [
+        "018f2222-0000-7000-8000-0000000000bb",
+        "018f3333-0000-7000-8000-0000000000cc"
+      ],
+      "role": 3,
+      "settings": {
+        "joinPolicy": 1,
+        "editGroupSettings": false,
+        "sendNewMessages": true,
+        "addOtherMembers": false,
+        "inviteViaLink": false
+      },
+      "systemMessageId": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+**کار کلاینت:** `userIds` را با `role` به roster اضافه کنید؛ در صورت نیاز `settings` را به‌روز کنید؛ پیام سیستمی را با `systemMessageId` idempotent کنید.
+
+---
+
+### ۴.۳ حذف عضو — دو فریم
+
+#### `group.you_were_removed` → فرد حذف‌شده
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.you_were_removed",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "removedBy": "018f1111-0000-7000-8000-0000000000aa",
+      "userId": "018f2222-0000-7000-8000-0000000000bb",
+      "version": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
+      "systemMessageId": "5c1f3a24-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+`version` اینجا **TIMEUUID** (رشته) است.
+
+**کار کلاینت:** عضویت را غیرفعال / گروه را از لیست فعال بردارید؛ UI «حذف شدید» را نشان دهید.
+
+#### `group.member_removed` → باقی اعضا
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.member_removed",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "removedBy": "018f1111-0000-7000-8000-0000000000aa",
+      "userId": "018f2222-0000-7000-8000-0000000000bb",
+      "version": "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
+      "systemMessageId": "5c1f3a24-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+**کار کلاینت:** `userId` را از roster محلی حذف کنید؛ پیام سیستمی را با `systemMessageId` اضافه کنید.
+
+---
+
+### ۴.۴ ترک گروه — دو فریم
+
+#### `group.you_left` → فرد خارج‌شده
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.you_left",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "systemMessageId": "5c1f3a25-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+متفاوت از `you_were_removed`: ترک اختیاری است.
+
+#### `group.member_left` → باقی اعضا
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.member_left",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "userId": "018f2222-0000-7000-8000-0000000000bb",
+      "version": 11,
+      "systemMessageId": "5c1f3a25-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+`version` اینجا **عدد** است (نه TIMEUUID).
+
+---
+
+### ۴.۵ `group.ownership_transferred`
+
+به همهٔ اعضای فعال.
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.ownership_transferred",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "previousOwnerId": "018f1111-0000-7000-8000-0000000000aa",
+      "newOwnerId": "018f2222-0000-7000-8000-0000000000bb",
+      "newOwnerPreviousRole": 3,
+      "systemMessageId": "5c1f3a26-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+**کار کلاینت:** owner محلی را عوض کنید؛ نقش قبلی owner جدید (`newOwnerPreviousRole`) را در roster اعمال کنید.
+
+---
+
+### ۴.۶ `group.member_role_changed`
+
+به همهٔ اعضای فعال.
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.member_role_changed",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "userId": "018f2222-0000-7000-8000-0000000000bb",
+      "fromRole": 3,
+      "toRole": 2,
+      "systemMessageId": "5c1f3a27-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+**کار کلاینت:** نقش `userId` را از `fromRole` به `toRole` عوض کنید.
+
+---
+
+### ۴.۷ `group.name_updated`
+
+به همهٔ اعضای فعال. نام جدید در payload نیست.
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.name_updated",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "systemMessageId": "5c1f3a28-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+**کار کلاینت:** title را با API / `systemMessageId` (یا sync `systemPayload`) reconcile کنید.
+
+---
+
+### ۴.۸ `group.description_updated`
+
+به همهٔ اعضای فعال. توضیح جدید در payload نیست.
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.description_updated",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "systemMessageId": "5c1f3a29-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+---
+
+### ۴.۹ `group.settings_updated`
+
+به همهٔ اعضای فعال. settings کامل می‌آید — جایگزین کش محلی کنید.
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.settings_updated",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "settings": {
+        "joinPolicy": 1,
+        "editGroupSettings": false,
+        "sendNewMessages": true,
+        "addOtherMembers": false,
+        "inviteViaLink": false
+      }
+    }
+  }
+}
+```
+
+---
+
+### ۴.۱۰ `group.deleted`
+
+به اعضای snapshot زمان حذف.
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.deleted",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "deletedBy": "018f1111-0000-7000-8000-0000000000aa",
+      "version": 5,
+      "systemMessageId": "5c1f3a2a-b81d-11f1-9a3e-4d2c8e7f1a90"
+    }
+  }
+}
+```
+
+`version` اینجا **عدد** است. `memberIds` به سوکت نمی‌آید.
+
+**کار کلاینت:** گروه را حذف / آرشیو کنید؛ chat را ببندید.
+
+---
+
+## ۵. رابطه با timeline / sync
+
+| منبع | نقش |
+|---|---|
+| `group:state:changed` | live / UI فوری |
+| `group:sync:batch` با `messageType: 4` + `systemPayload` | تاریخچه / offline |
+| `systemMessageId` | کلید dedupe بین state-changed و ردیف سیستمی |
+
+الگوی پیشنهادی:
+
+1. روی `group:state:changed` فوراً roster/settings/UI را به‌روز کنید.
+2. اگر `systemMessageId` دارید، ردیف timeline را با همان id upsert کنید (idempotent).
+3. اگر بعداً همان id در sync آمد، دوباره نسازید.
+
+برای `name_updated` / `description_updated` محتوا در state-changed نیست؛ یا از `systemPayload` در sync بخوانید یا API گروه را بزنید.
+
+---
+
+## ۶. ایونت‌های جانبی همان consumer (receipt)
+
+همان topic `group.events` تیک receipt زنده هم دارد؛ این‌ها **`group:state:changed` نیستند**:
+
+| ایونت سوکت | مخاطب |
+|---|---|
+| `group:message:delivered:sync` | فرستنده |
+| `group:message:read:sync` | فرستنده |
+
+جزئیات قرارداد chat در `docs/groupchat-socket-frontend-api.md` است.
+
+---
+
+## ۷. چک‌لیست پیاده‌سازی فرانت
+
+1. یک listener روی `group:state:changed` بگذارید و روی `data.action` سوئیچ کنید.
+2. همهٔ ۱۳ action بالا را handle کنید (unknown را log و ignore).
+3. برای add/remove/left دو شاخهٔ you_* و member_* را جدا پیاده کنید.
+4. `settings` را از `created` / `member_added` / `settings_updated` به‌صورت replace اعمال کنید.
+5. نوع `version` را با action چک کنید: remove → TIMEUUID string؛ left/deleted → int.
+6. با `systemMessageId` با sync/system rows dedupe کنید.
+7. بعد از `you_were_removed` / `you_left` / `deleted`، room گروه را leave کنید و state محلی را پاک کنید.
+
+---
+
+## ۸. نمونهٔ handler شبه‌کد
+
+```ts
+socket.on("group:state:changed", (envelope) => {
+  if (envelope.status !== "success") return;
+  const { action, data } = envelope.data;
+
+  switch (action) {
+    case "group.created":
+      // upsert group + roster + settings
+      break;
+    case "group.you_were_added":
+      // join local group list
+      break;
+    case "group.member_added":
+      // add data.userIds with data.role; maybe refresh settings
+      break;
+    case "group.you_were_removed":
+    case "group.you_left":
+      // deactivate membership / leave UI
+      break;
+    case "group.member_removed":
+    case "group.member_left":
+      // remove data.userId from roster
+      break;
+    case "group.ownership_transferred":
+      // update owner + roles
+      break;
+    case "group.member_role_changed":
+      // set role of data.userId to data.toRole
+      break;
+    case "group.name_updated":
+    case "group.description_updated":
+      // reconcile via API or systemMessageId
+      break;
+    case "group.settings_updated":
+      // replace local settings with data.settings
+      break;
+    case "group.deleted":
+      // remove group locally
+      break;
+    default:
+      // ignore unknown
+      break;
+  }
+});
+```
