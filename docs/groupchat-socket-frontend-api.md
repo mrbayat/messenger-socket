@@ -630,8 +630,8 @@ Offline recovery با pull زیر.
   "action": "group.you_were_added",
   "data": {
     "groupId": "...",
-    "systemMessageId": "...",
-    "version": 2
+    "addedBy": "...",
+    "systemMessageId": "..."
   }
 }
 ```
@@ -643,9 +643,17 @@ Offline recovery با pull زیر.
   "action": "group.member_added",
   "data": {
     "groupId": "...",
-    "systemMessageId": "...",
+    "addedBy": "...",
     "userIds": ["...", "..."],
-    "version": 2
+    "role": 3,
+    "settings": {
+      "joinPolicy": 1,
+      "editGroupSettings": false,
+      "sendNewMessages": true,
+      "addOtherMembers": false,
+      "inviteViaLink": false
+    },
+    "systemMessageId": "..."
   }
 }
 ```
@@ -657,6 +665,9 @@ Offline recovery با pull زیر.
   "action": "group.you_were_removed",
   "data": {
     "groupId": "...",
+    "removedBy": "...",
+    "userId": "...",
+    "version": "<TIMEUUID>",
     "systemMessageId": "..."
   }
 }
@@ -671,7 +682,7 @@ Offline recovery با pull زیر.
     "groupId": "...",
     "systemMessageId": "...",
     "userId": "...",
-    "version": 3
+    "version": "<TIMEUUID>"
   }
 }
 ```
@@ -779,10 +790,10 @@ Offline recovery با pull زیر.
 | action | مخاطب | فیلدهای مهم `data` |
 |---|---|---|
 | `group.created` | اعضا | `groupId`, `ownerId`, `memberIds`, `membersCount`, `maxMembers`, `settings` |
-| `group.you_were_added` | افراد اضافه‌شده | `groupId`, `version`, `systemMessageId` |
-| `group.member_added` | باقی اعضا | `groupId`, `userIds[]`, `version`, `systemMessageId` |
-| `group.you_were_removed` | فرد حذف‌شده | `groupId`, `systemMessageId` |
-| `group.member_removed` | باقی اعضا | `groupId`, `userId`, `version`, `systemMessageId` |
+| `group.you_were_added` | افراد اضافه‌شده | `groupId`, `addedBy`, `systemMessageId` |
+| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `userIds[]`, `role`, `settings`, `systemMessageId` |
+| `group.you_were_removed` | فرد حذف‌شده | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
+| `group.member_removed` | باقی اعضا | `groupId`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_left` | فرد خارج‌شده | `groupId`, `systemMessageId` |
 | `group.member_left` | باقی اعضا | `groupId`, `userId`, `version`, `systemMessageId` |
 | `group.ownership_transferred` | همه فعال | `previousOwnerId`, `newOwnerId`, `newOwnerPreviousRole`, `systemMessageId` |

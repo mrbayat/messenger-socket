@@ -160,23 +160,32 @@ func deletedData() map[string]any {
 func memberAddedData() map[string]any {
 	return map[string]any{
 		"groupId":         "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		"addedBy":         "u1",
 		"role":            3,
+		"hasReactivated":  false,
 		"systemMessageId": "01a0811a-b2c3-785c-b88d-3acb78ac9999",
 		"userIds": []string{
 			"01a07ae6-118c-74fd-9071-0bcd2bcf717c",
 			"01a07ae6-118c-7f5d-ae42-242ee08de081",
 		},
-		"version": 8,
+		"settings": map[string]any{
+			"joinPolicy":        1,
+			"editGroupSettings": false,
+			"sendNewMessages":   true,
+			"addOtherMembers":   false,
+			"inviteViaLink":     false,
+		},
 	}
 }
 
 func memberRemovedData() map[string]any {
 	return map[string]any{
 		"groupId":         "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		"removedBy":       "u1",
 		"previousRole":    3,
 		"systemMessageId": "01a0811a-b2c3-785c-b88d-3acb78ac8888",
 		"userId":          "01a07ae6-118c-7f5d-ae42-242ee08de081",
-		"version":         10,
+		"version":         "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
 	}
 }
 
@@ -212,7 +221,7 @@ func TestHandler_Handle_GroupCreated_DelegatesToFanOut(t *testing.T) {
 		MemberIDs:    []string{"u1", "u2", "u3"},
 		MembersCount: 3,
 		OwnerID:      "u1",
-		Settings: messaging.GroupCreatedSettingsData{
+		Settings: messaging.GroupSettingsData{
 			JoinPolicy:        1,
 			EditGroupSettings: false,
 			SendNewMessages:   true,
@@ -288,18 +297,30 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 	assert.Equal(t, group.YouWereAdded, fanOut.calls[0].payload.Action)
 	personal, ok := fanOut.calls[0].payload.Data.(group.YouWereAddedData)
 	require.True(t, ok)
-	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", personal.GroupID)
-	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac9999", personal.SystemMessageID)
-	assert.Equal(t, 8, personal.Version)
+	assert.Equal(t, group.YouWereAddedData{
+		AddedBy:         "u1",
+		GroupID:         "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac9999",
+	}, personal)
 
 	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
 	assert.Equal(t, group.MemberAdded, fanOut.calls[1].payload.Action)
 	roster, ok := fanOut.calls[1].payload.Data.(group.MemberAddedData)
 	require.True(t, ok)
-	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", roster.GroupID)
-	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac9999", roster.SystemMessageID)
-	assert.Equal(t, added, roster.UserIDs)
-	assert.Equal(t, 8, roster.Version)
+	assert.Equal(t, group.MemberAddedData{
+		AddedBy: "u1",
+		GroupID: "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		Role:    3,
+		Settings: group.SettingsData{
+			JoinPolicy:        1,
+			EditGroupSettings: false,
+			SendNewMessages:   true,
+			AddOtherMembers:   false,
+			InviteViaLink:     false,
+		},
+		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac9999",
+		UserIDs:         added,
+	}, roster)
 }
 
 func TestHandler_Handle_GroupMemberAdded_RosterLookupError_StillFansOutPersonal(t *testing.T) {
@@ -337,17 +358,24 @@ func TestHandler_Handle_GroupMemberRemoved_FansOutYouWereRemovedAndRemaining(t *
 	assert.Equal(t, group.YouWereRemoved, fanOut.calls[0].payload.Action)
 	personal, ok := fanOut.calls[0].payload.Data.(group.YouWereRemovedData)
 	require.True(t, ok)
-	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", personal.GroupID)
-	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac8888", personal.SystemMessageID)
+	assert.Equal(t, group.YouWereRemovedData{
+		GroupID:         "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		RemovedBy:       "u1",
+		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac8888",
+		UserID:          removed,
+		Version:         "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
+	}, personal)
 
 	assert.ElementsMatch(t, []string{"u1", "u2"}, fanOut.calls[1].memberIDs)
 	assert.Equal(t, group.MemberRemoved, fanOut.calls[1].payload.Action)
 	roster, ok := fanOut.calls[1].payload.Data.(group.MemberRemovedData)
 	require.True(t, ok)
-	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", roster.GroupID)
-	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac8888", roster.SystemMessageID)
-	assert.Equal(t, removed, roster.UserID)
-	assert.Equal(t, 10, roster.Version)
+	assert.Equal(t, group.MemberRemovedData{
+		GroupID:         "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac8888",
+		UserID:          removed,
+		Version:         "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90",
+	}, roster)
 }
 
 func TestHandler_Handle_GroupMemberRemoved_RosterLookupError_StillFansOutPersonal(t *testing.T) {

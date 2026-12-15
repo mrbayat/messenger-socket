@@ -23,31 +23,46 @@ const (
 	DescriptionUpdated   = "group.description_updated"
 )
 
+// SettingsData is the nested settings block on group:state:changed
+// payloads that carry group settings (member_added). JoinPolicy:
+// 1 invite-only, 2 anyone.
+type SettingsData struct {
+	AddOtherMembers   bool `json:"addOtherMembers"`
+	EditGroupSettings bool `json:"editGroupSettings"`
+	InviteViaLink     bool `json:"inviteViaLink"`
+	JoinPolicy        int  `json:"joinPolicy"`
+	SendNewMessages   bool `json:"sendNewMessages"`
+}
+
 // YouWereAddedData is the `data` of group:state:changed when Action
-// is YouWereAdded. GroupID, Version, and SystemMessageID are carried;
-// the recipient already knows their own userId.
+// is YouWereAdded. Sent to the added users; each recipient already
+// knows their own userId.
 type YouWereAddedData struct {
+	AddedBy         string `json:"addedBy"`
 	GroupID         string `json:"groupId"`
 	SystemMessageID string `json:"systemMessageId"`
-	Version         int    `json:"version"`
 }
 
 // MemberAddedData is the `data` of group:state:changed when Action
-// is MemberAdded. Sent to remaining members so they can add the
-// new userIds to the local roster and reconcile group version.
+// is MemberAdded. Sent to remaining members so they can add the new
+// userIds and apply role/settings locally.
 type MemberAddedData struct {
-	GroupID         string   `json:"groupId"`
-	SystemMessageID string   `json:"systemMessageId"`
-	UserIDs         []string `json:"userIds"`
-	Version         int      `json:"version"`
+	AddedBy         string       `json:"addedBy"`
+	GroupID         string       `json:"groupId"`
+	Role            int          `json:"role"`
+	Settings        SettingsData `json:"settings"`
+	SystemMessageID string       `json:"systemMessageId"`
+	UserIDs         []string     `json:"userIds"`
 }
 
 // YouWereRemovedData is the `data` of group:state:changed when Action
-// is YouWereRemoved. GroupID and SystemMessageID are carried; the
-// recipient already knows their own userId.
+// is YouWereRemoved. Sent to the removed user. Version is a TIMEUUID.
 type YouWereRemovedData struct {
 	GroupID         string `json:"groupId"`
+	RemovedBy       string `json:"removedBy"`
 	SystemMessageID string `json:"systemMessageId"`
+	UserID          string `json:"userId"`
+	Version         string `json:"version"`
 }
 
 // YouLeftData is the `data` of group:state:changed when Action is
@@ -61,12 +76,12 @@ type YouLeftData struct {
 
 // MemberRemovedData is the `data` of group:state:changed when Action
 // is MemberRemoved. Sent to remaining members so they can drop the
-// removed user from the local roster and reconcile group version.
+// removed user from the local roster. Version is a TIMEUUID.
 type MemberRemovedData struct {
 	GroupID         string `json:"groupId"`
 	SystemMessageID string `json:"systemMessageId"`
 	UserID          string `json:"userId"`
-	Version         int    `json:"version"`
+	Version         string `json:"version"`
 }
 
 // MemberLeftData is the `data` of group:state:changed when Action is

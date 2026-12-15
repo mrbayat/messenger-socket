@@ -17,10 +17,11 @@ const (
 	TypeGroupDeleted              = "group.deleted"
 )
 
-// GroupCreatedSettingsData is the nested settings block on
-// TypeGroupCreated. Field names match the producer bit-for-bit.
-// JoinPolicy: 1 invite-only, 2 anyone (see group.JoinPolicy).
-type GroupCreatedSettingsData struct {
+// GroupSettingsData is the nested settings block on group.created /
+// group.member_added Kafka (and socket) payloads. Field names match
+// the producer bit-for-bit. JoinPolicy: 1 invite-only, 2 anyone
+// (see group.JoinPolicy).
+type GroupSettingsData struct {
 	AddOtherMembers   bool `json:"addOtherMembers"`
 	EditGroupSettings bool `json:"editGroupSettings"`
 	InviteViaLink     bool `json:"inviteViaLink"`
@@ -33,40 +34,46 @@ type GroupCreatedSettingsData struct {
 // targets are MemberIDs (every current member, including the owner).
 // Name/description are not carried — clients resolve them separately.
 type GroupCreatedData struct {
-	GroupID      string                   `json:"groupId"`
-	MaxMembers   int                      `json:"maxMembers"`
-	MemberIDs    []string                 `json:"memberIds"`
-	MembersCount int                      `json:"membersCount"`
-	OwnerID      string                   `json:"ownerId"`
-	Settings     GroupCreatedSettingsData `json:"settings"`
+	GroupID      string            `json:"groupId"`
+	MaxMembers   int               `json:"maxMembers"`
+	MemberIDs    []string          `json:"memberIds"`
+	MembersCount int               `json:"membersCount"`
+	OwnerID      string            `json:"ownerId"`
+	Settings     GroupSettingsData `json:"settings"`
 }
 
 // GroupMemberAddedData is the inbound `data` block for
 // TypeGroupMemberAdded. Field names match the producer's contract
-// bit-for-bit. Fan-out is two sockets: group.YouWereAdded to
-// UserIDs, then group.MemberAdded {groupId, userIds, version,
+// bit-for-bit. Fan-out is two sockets: group.YouWereAdded
+// {groupId, addedBy, systemMessageId} to UserIDs, then
+// group.MemberAdded {groupId, addedBy, userIds, role, settings,
 // systemMessageId} to the remaining roster (GetGroupMemberIDs,
-// excluding UserIDs).
+// excluding UserIDs). HasReactivated is Kafka-only (not forwarded).
 type GroupMemberAddedData struct {
-	GroupID         string   `json:"groupId"`
-	Role            int      `json:"role"`
-	SystemMessageID string   `json:"systemMessageId"`
-	UserIDs         []string `json:"userIds"`
-	Version         int      `json:"version"`
+	AddedBy         string            `json:"addedBy"`
+	GroupID         string            `json:"groupId"`
+	HasReactivated  bool              `json:"hasReactivated"`
+	Role            int               `json:"role"`
+	Settings        GroupSettingsData `json:"settings"`
+	SystemMessageID string            `json:"systemMessageId"`
+	UserIDs         []string          `json:"userIds"`
 }
 
 // GroupMemberRemovedData is the inbound `data` block for
 // TypeGroupMemberRemoved. Field names match the producer's contract
-// bit-for-bit. Fan-out is two sockets: group.YouWereRemoved to
-// UserID, then group.MemberRemoved {groupId, userId, version,
-// systemMessageId} to the remaining roster (GetGroupMemberIDs,
-// excluding UserID).
+// bit-for-bit. Version is a TIMEUUID string. Fan-out is two sockets:
+// group.YouWereRemoved {groupId, removedBy, userId, version,
+// systemMessageId} to UserID, then group.MemberRemoved
+// {groupId, userId, version, systemMessageId} to the remaining
+// roster (GetGroupMemberIDs, excluding UserID). PreviousRole is
+// Kafka-only (not forwarded).
 type GroupMemberRemovedData struct {
 	GroupID         string `json:"groupId"`
 	PreviousRole    int    `json:"previousRole"`
+	RemovedBy       string `json:"removedBy"`
 	SystemMessageID string `json:"systemMessageId"`
 	UserID          string `json:"userId"`
-	Version         int    `json:"version"`
+	Version         string `json:"version"`
 }
 
 // GroupMemberLeftData is the inbound `data` block for

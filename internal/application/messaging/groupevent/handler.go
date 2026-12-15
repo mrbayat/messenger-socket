@@ -257,19 +257,27 @@ func (h *Handler) handleMemberAdded(ctx context.Context, env messaging.KafkaEnve
 	h.fanOut.FanOut(ctx, data.UserIDs, group.StateChangedPayload{
 		Action: group.YouWereAdded,
 		Data: group.YouWereAddedData{
+			AddedBy:         data.AddedBy,
 			GroupID:         data.GroupID,
 			SystemMessageID: data.SystemMessageID,
-			Version:         data.Version,
 		},
 	})
 
 	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, data.UserIDs, group.StateChangedPayload{
 		Action: group.MemberAdded,
 		Data: group.MemberAddedData{
-			GroupID:         data.GroupID,
+			AddedBy: data.AddedBy,
+			GroupID: data.GroupID,
+			Role:    data.Role,
+			Settings: group.SettingsData{
+				AddOtherMembers:   data.Settings.AddOtherMembers,
+				EditGroupSettings: data.Settings.EditGroupSettings,
+				InviteViaLink:     data.Settings.InviteViaLink,
+				JoinPolicy:        data.Settings.JoinPolicy,
+				SendNewMessages:   data.Settings.SendNewMessages,
+			},
 			SystemMessageID: data.SystemMessageID,
 			UserIDs:         data.UserIDs,
-			Version:         data.Version,
 		},
 	})
 	return nil
@@ -289,7 +297,10 @@ func (h *Handler) handleMemberRemoved(ctx context.Context, env messaging.KafkaEn
 		Action: group.YouWereRemoved,
 		Data: group.YouWereRemovedData{
 			GroupID:         data.GroupID,
+			RemovedBy:       data.RemovedBy,
 			SystemMessageID: data.SystemMessageID,
+			UserID:          data.UserID,
+			Version:         data.Version,
 		},
 	})
 
