@@ -44,9 +44,9 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 
 | نوع | فرمت |
 |---|---|
-| `groupId` / `userId` / `ownerId` / `addedBy` / `removedBy` / `updatedBy` / … | UUIDv7 (canonical lowercase) |
+| `groupId` / `userId` / `ownerId` / `removedBy` / `updatedBy` / … | UUIDv7 (canonical lowercase) |
+| `addedBy` / `users[]` | object: `{ userId` (UUIDv7), `displayName` (رشته) `}` |
 | `systemMessageId` | TIMEUUID (UUID v1) |
-| `users[].displayName` | رشته (نام نمایشی عضو تازه‌اضافه‌شده) |
 | `version` در add / remove | TIMEUUID (رشته) |
 | `version` در left / deleted | عدد صحیح (`int`) |
 
@@ -84,8 +84,8 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 | `data.action` | مخاطب | فیلدهای `data.data` |
 |---|---|---|
 | `group.created` | `memberIds` | `groupId`, `ownerId`, `memberIds`, `membersCount`, `maxMembers`, `settings` |
-| `group.you_were_added` | افراد تازه‌اضافه‌شده | `groupId`, `addedBy`, `role`, `settings`, `version` (TIMEUUID), `systemMessageId` |
-| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `users[{userId, displayName}]`, `version` (TIMEUUID), `systemMessageId` |
+| `group.you_were_added` | افراد تازه‌اضافه‌شده | `groupId`, `addedBy{userId, displayName}`, `role`, `settings`, `version` (TIMEUUID), `systemMessageId` |
+| `group.member_added` | باقی اعضا | `groupId`, `addedBy{userId, displayName}`, `users[{userId, displayName}]`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_were_removed` | فرد حذف‌شده | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.member_removed` | باقی اعضا | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_left` | فرد خارج‌شده | `groupId`, `systemMessageId` |
@@ -152,7 +152,10 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
     "action": "group.you_were_added",
     "data": {
       "groupId": "018f0000-0000-7000-8000-000000000001",
-      "addedBy": "018f1111-0000-7000-8000-0000000000aa",
+      "addedBy": {
+        "userId": "018f1111-0000-7000-8000-0000000000aa",
+        "displayName": "Owner"
+      },
       "role": 3,
       "settings": {
         "joinPolicy": 1,
@@ -182,7 +185,10 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
     "action": "group.member_added",
     "data": {
       "groupId": "018f0000-0000-7000-8000-000000000001",
-      "addedBy": "018f1111-0000-7000-8000-0000000000aa",
+      "addedBy": {
+        "userId": "018f1111-0000-7000-8000-0000000000aa",
+        "displayName": "Owner"
+      },
       "users": [
         {
           "userId": "018f2222-0000-7000-8000-0000000000bb",

@@ -159,8 +159,11 @@ func deletedData() map[string]any {
 
 func memberAddedData() map[string]any {
 	return map[string]any{
-		"groupId":         "01a0811a-a01a-785c-b88d-3acb78ac8578",
-		"addedBy":         "u1",
+		"groupId": "01a0811a-a01a-785c-b88d-3acb78ac8578",
+		"addedBy": map[string]any{
+			"userId":      "u1",
+			"displayName": "Owner",
+		},
 		"role":            3,
 		"hasReactivated":  false,
 		"systemMessageId": "01a0811a-b2c3-785c-b88d-3acb78ac9999",
@@ -305,7 +308,7 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 	personal, ok := fanOut.calls[0].payload.Data.(group.YouWereAddedData)
 	require.True(t, ok)
 	assert.Equal(t, group.YouWereAddedData{
-		AddedBy: "u1",
+		AddedBy: group.MemberAddedUser{UserID: "u1", DisplayName: "Owner"},
 		GroupID: "01a0811a-a01a-785c-b88d-3acb78ac8578",
 		Role:    3,
 		Settings: group.SettingsData{
@@ -324,7 +327,7 @@ func TestHandler_Handle_GroupMemberAdded_FansOutYouWereAddedAndRemaining(t *test
 	roster, ok := fanOut.calls[1].payload.Data.(group.MemberAddedData)
 	require.True(t, ok)
 	assert.Equal(t, group.MemberAddedData{
-		AddedBy:         "u1",
+		AddedBy:         group.MemberAddedUser{UserID: "u1", DisplayName: "Owner"},
 		GroupID:         "01a0811a-a01a-785c-b88d-3acb78ac8578",
 		SystemMessageID: "01a0811a-b2c3-785c-b88d-3acb78ac9999",
 		Users: []group.MemberAddedUser{

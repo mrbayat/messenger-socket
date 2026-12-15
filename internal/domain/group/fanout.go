@@ -35,23 +35,24 @@ type SettingsData struct {
 	SendNewMessages   bool `json:"sendNewMessages"`
 }
 
+// MemberAddedUser is one actor/entry on member-added socket payloads
+// (addedBy and users[] share the same shape).
+type MemberAddedUser struct {
+	DisplayName string `json:"displayName"`
+	UserID      string `json:"userId"`
+}
+
 // YouWereAddedData is the `data` of group:state:changed when Action
 // is YouWereAdded. Sent to the added users so they can join with
 // role/settings; each recipient already knows their own userId.
 // Version is a TIMEUUID.
 type YouWereAddedData struct {
-	AddedBy         string       `json:"addedBy"`
-	GroupID         string       `json:"groupId"`
-	Role            int          `json:"role"`
-	Settings        SettingsData `json:"settings"`
-	SystemMessageID string       `json:"systemMessageId"`
-	Version         string       `json:"version"`
-}
-
-// MemberAddedUser is one entry in MemberAddedData.Users.
-type MemberAddedUser struct {
-	DisplayName string `json:"displayName"`
-	UserID      string `json:"userId"`
+	AddedBy         MemberAddedUser `json:"addedBy"`
+	GroupID         string          `json:"groupId"`
+	Role            int             `json:"role"`
+	Settings        SettingsData    `json:"settings"`
+	SystemMessageID string          `json:"systemMessageId"`
+	Version         string          `json:"version"`
 }
 
 // MemberAddedData is the `data` of group:state:changed when Action
@@ -59,7 +60,7 @@ type MemberAddedUser struct {
 // users locally; role/settings stay on YouWereAdded for the
 // recipients. Version is a TIMEUUID.
 type MemberAddedData struct {
-	AddedBy         string            `json:"addedBy"`
+	AddedBy         MemberAddedUser   `json:"addedBy"`
 	GroupID         string            `json:"groupId"`
 	SystemMessageID string            `json:"systemMessageId"`
 	Users           []MemberAddedUser `json:"users"`

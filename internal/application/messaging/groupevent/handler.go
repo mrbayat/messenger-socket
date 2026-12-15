@@ -262,10 +262,12 @@ func (h *Handler) handleMemberAdded(ctx context.Context, env messaging.KafkaEnve
 
 	addedUserIDs := memberAddedUserIDs(data.Users)
 
+	addedBy := toMemberAddedUser(data.AddedBy)
+
 	h.fanOut.FanOut(ctx, addedUserIDs, group.StateChangedPayload{
 		Action: group.YouWereAdded,
 		Data: group.YouWereAddedData{
-			AddedBy: data.AddedBy,
+			AddedBy: addedBy,
 			GroupID: data.GroupID,
 			Role:    data.Role,
 			Settings: group.SettingsData{
@@ -283,7 +285,7 @@ func (h *Handler) handleMemberAdded(ctx context.Context, env messaging.KafkaEnve
 	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, addedUserIDs, group.StateChangedPayload{
 		Action: group.MemberAdded,
 		Data: group.MemberAddedData{
-			AddedBy:         data.AddedBy,
+			AddedBy:         addedBy,
 			GroupID:         data.GroupID,
 			SystemMessageID: data.SystemMessageID,
 			Users:           toMemberAddedUsers(data.Users),
@@ -541,13 +543,17 @@ func memberAddedUserIDs(users []messaging.GroupMemberAddedUser) []string {
 	return out
 }
 
+func toMemberAddedUser(u messaging.GroupMemberAddedUser) group.MemberAddedUser {
+	return group.MemberAddedUser{
+		DisplayName: u.DisplayName,
+		UserID:      u.UserID,
+	}
+}
+
 func toMemberAddedUsers(users []messaging.GroupMemberAddedUser) []group.MemberAddedUser {
 	out := make([]group.MemberAddedUser, 0, len(users))
 	for _, u := range users {
-		out = append(out, group.MemberAddedUser{
-			DisplayName: u.DisplayName,
-			UserID:      u.UserID,
-		})
+		out = append(out, toMemberAddedUser(u))
 	}
 	return out
 }

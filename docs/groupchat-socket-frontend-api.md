@@ -630,7 +630,7 @@ Offline recovery با pull زیر.
   "action": "group.you_were_added",
   "data": {
     "groupId": "...",
-    "addedBy": "...",
+    "addedBy": { "userId": "...", "displayName": "..." },
     "role": 3,
     "settings": {
       "joinPolicy": 1,
@@ -654,7 +654,7 @@ Offline recovery با pull زیر.
   "action": "group.member_added",
   "data": {
     "groupId": "...",
-    "addedBy": "...",
+    "addedBy": { "userId": "...", "displayName": "..." },
     "users": [
       { "userId": "...", "displayName": "..." }
     ],
@@ -820,8 +820,8 @@ Offline recovery با pull زیر.
 | action | مخاطب | فیلدهای مهم `data` |
 |---|---|---|
 | `group.created` | اعضا | `groupId`, `ownerId`, `memberIds`, `membersCount`, `maxMembers`, `settings` |
-| `group.you_were_added` | افراد اضافه‌شده | `groupId`, `addedBy`, `role`, `settings`, `version` (TIMEUUID), `systemMessageId` |
-| `group.member_added` | باقی اعضا | `groupId`, `addedBy`, `users[{userId, displayName}]`, `version` (TIMEUUID), `systemMessageId` |
+| `group.you_were_added` | افراد اضافه‌شده | `groupId`, `addedBy{userId, displayName}`, `role`, `settings`, `version` (TIMEUUID), `systemMessageId` |
+| `group.member_added` | باقی اعضا | `groupId`, `addedBy{userId, displayName}`, `users[{userId, displayName}]`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_were_removed` | فرد حذف‌شده | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.member_removed` | باقی اعضا | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_left` | فرد خارج‌شده | `groupId`, `systemMessageId` |

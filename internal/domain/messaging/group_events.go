@@ -43,7 +43,8 @@ type GroupCreatedData struct {
 	Settings     GroupSettingsData `json:"settings"`
 }
 
-// GroupMemberAddedUser is one entry in GroupMemberAddedData.Users.
+// GroupMemberAddedUser is one actor/entry on member_added Kafka data
+// (addedBy and users[] share the same shape).
 type GroupMemberAddedUser struct {
 	DisplayName string `json:"displayName"`
 	UserID      string `json:"userId"`
@@ -52,13 +53,13 @@ type GroupMemberAddedUser struct {
 // GroupMemberAddedData is the inbound `data` block for
 // TypeGroupMemberAdded. Field names match the producer's contract
 // bit-for-bit. Version is a TIMEUUID string. Fan-out is two sockets:
-// group.YouWereAdded {groupId, addedBy, role, settings, version,
-// systemMessageId} to each Users[].userId, then group.MemberAdded
-// {groupId, addedBy, users, version, systemMessageId} to the
-// remaining roster (GetGroupMemberIDs, excluding those userIds).
+// group.YouWereAdded {groupId, addedBy{userId,displayName}, role,
+// settings, version, systemMessageId} to each Users[].userId, then
+// group.MemberAdded {groupId, addedBy, users, version, systemMessageId}
+// to the remaining roster (GetGroupMemberIDs, excluding those userIds).
 // HasReactivated is Kafka-only (not forwarded).
 type GroupMemberAddedData struct {
-	AddedBy         string                 `json:"addedBy"`
+	AddedBy         GroupMemberAddedUser   `json:"addedBy"`
 	GroupID         string                 `json:"groupId"`
 	HasReactivated  bool                   `json:"hasReactivated"`
 	Role            int                    `json:"role"`
