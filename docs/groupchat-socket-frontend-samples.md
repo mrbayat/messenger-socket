@@ -191,6 +191,7 @@ Envelope این یکی `status: "error"` است. بقیهٔ فریم‌های sy
   "status": "success",
   "data": {
     "version": "c232ab00-9414-11ec-b3c8-9f6bdeced846",
+    "synced": true,
     "groups": [
       { "groupId": "018f0000-0000-7000-8000-000000000001", "isActive": true },
       { "groupId": "018f0000-0000-7000-8000-000000000002", "isActive": false }
@@ -201,7 +202,7 @@ Envelope این یکی `status: "error"` است. بقیهٔ فریم‌های sy
 
 غیبت یک `groupId` از این آرایه یعنی آن گروه دیگر در لیست کاربر نیست. غیرفعال شدن عضویت با حضور همان `groupId` و `isActive: false` اعلام می‌شود، نه با حذف از آرایه.
 
-`groups: null` یعنی نسخه عوض نشده و این فریم snapshot نیست؛ کش قبلی را عوض نکنید.
+`synced: false` و `groups: null` یعنی نسخه عوض نشده و این فریم snapshot نیست؛ کش قبلی را عوض نکنید.
 
 ```json
 {
@@ -209,6 +210,7 @@ Envelope این یکی `status: "error"` است. بقیهٔ فریم‌های sy
   "status": "success",
   "data": {
     "version": "c232ab00-9414-11ec-b3c8-9f6bdeced846",
+    "synced": false,
     "groups": null
   }
 }

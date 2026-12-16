@@ -1306,10 +1306,12 @@ type UserGroupAckEntry struct {
 
 // UserGroupsAckData is the outbound data payload for group:list:ack.
 // Version is the server user-groups version (TimeUUID or "-").
-// Groups is nil when the client's version already matched (unchanged);
-// otherwise it is a non-nil slice (possibly empty) including inactive rows.
+// Synced is true when this frame carries a fresh list. Groups is nil
+// when the client's version already matched (Synced false); otherwise
+// it is a non-nil slice (possibly empty) including inactive rows.
 type UserGroupsAckData struct {
 	Version string              `json:"version"`
+	Synced  bool                `json:"synced"`
 	Groups  []UserGroupAckEntry `json:"groups"`
 }
 
@@ -1317,7 +1319,7 @@ type UserGroupsAckData struct {
 // Nil groups become []. version is the server GetUserGroupsVersion value.
 func ToUserGroupsAckData(version string, groups []group.UserGroup) UserGroupsAckData {
 	if groups == nil {
-		return UserGroupsAckData{Version: version, Groups: []UserGroupAckEntry{}}
+		return UserGroupsAckData{Version: version, Synced: true, Groups: []UserGroupAckEntry{}}
 	}
 	out := make([]UserGroupAckEntry, 0, len(groups))
 	for _, g := range groups {
@@ -1326,11 +1328,12 @@ func ToUserGroupsAckData(version string, groups []group.UserGroup) UserGroupsAck
 		}
 		out = append(out, UserGroupAckEntry{GroupID: g.GroupID, IsActive: g.IsActive})
 	}
-	return UserGroupsAckData{Version: version, Groups: out}
+	return UserGroupsAckData{Version: version, Synced: true, Groups: out}
 }
 
 // ToUserGroupsAckDataUnchanged is the ack when the client's version
-// already matches the server — Groups is nil so the client keeps its cache.
+// already matches the server — Synced is false and Groups is nil so
+// the client keeps its cache.
 func ToUserGroupsAckDataUnchanged(version string) UserGroupsAckData {
-	return UserGroupsAckData{Version: version, Groups: nil}
+	return UserGroupsAckData{Version: version, Synced: false, Groups: nil}
 }

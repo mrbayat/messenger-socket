@@ -83,6 +83,7 @@ func TestSyncUserGroups_NoClientVersion_FetchesAndEmits(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, event.ListUserGroupsAck, env.Event)
 	assert.Equal(t, testGroupVersion, env.Data.Version)
+	assert.True(t, env.Data.Synced)
 	assert.Equal(t, []groupmessaging.UserGroupAckEntry{{GroupID: "g1", IsActive: true}}, env.Data.Groups)
 }
 
@@ -102,6 +103,7 @@ func TestSyncUserGroups_VersionMatch_SkipsList(t *testing.T) {
 	env, ok := dispatch.emits[0].(response.ResponsePayload[groupmessaging.UserGroupsAckData])
 	require.True(t, ok)
 	assert.Equal(t, testGroupVersion, env.Data.Version)
+	assert.False(t, env.Data.Synced)
 	assert.Nil(t, env.Data.Groups)
 }
 
@@ -121,6 +123,7 @@ func TestSyncUserGroups_VersionMismatch_FetchesList(t *testing.T) {
 	env, ok := dispatch.emits[0].(response.ResponsePayload[groupmessaging.UserGroupsAckData])
 	require.True(t, ok)
 	assert.Equal(t, testGroupVersion, env.Data.Version)
+	assert.True(t, env.Data.Synced)
 	assert.Equal(t, []groupmessaging.UserGroupAckEntry{{GroupID: "g9", IsActive: false}}, env.Data.Groups)
 }
 

@@ -76,7 +76,7 @@ Envelope استاندارد سرور → کلاینت:
 
 - اگر `groupVersion` پر باشد و TIMEUUID نباشد → `BAD_REQUEST` + disconnect
 - اگر خالی/omit باشد → سرور همیشه لیست کامل را می‌فرستد
-- اگر برابر نسخهٔ سرور باشد → لیست دوباره خوانده نمی‌شود (`groups: null`)
+- اگر برابر نسخهٔ سرور باشد → لیست دوباره خوانده نمی‌شود (`synced: false`, `groups: null`)
 
 ### Response — `IDENTIFY_ACK`
 
@@ -94,6 +94,7 @@ Envelope استاندارد سرور → کلاینت:
   "status": "success",
   "data": {
     "version": "c232ab00-9414-11ec-b3c8-9f6bdeced846",
+    "synced": true,
     "groups": [
       { "groupId": "018f0000-0000-7000-8000-000000000001", "isActive": true },
       { "groupId": "018f0000-0000-7000-8000-000000000002", "isActive": false }
@@ -110,6 +111,7 @@ Envelope استاندارد سرور → کلاینت:
   "status": "success",
   "data": {
     "version": "c232ab00-9414-11ec-b3c8-9f6bdeced846",
+    "synced": false,
     "groups": null
   }
 }
@@ -118,7 +120,9 @@ Envelope استاندارد سرور → کلاینت:
 | فیلد | معنی |
 |---|---|
 | `version` | همیشه نسخهٔ سرور (TIMEUUID یا `"-"` اگر ردیف Cassandra نباشد) |
-| `groups: null` | کش کلاینت معتبر است — لیست محلی را نگه دارید |
+| `synced: true` | لیست تازه آمده؛ `groups` را جایگزین کش کنید |
+| `synced: false` | نسخه یکی بوده؛ کش را نگه دارید (`groups` برابر `null` است) |
+| `groups: null` | همراه `synced: false` — snapshot نیست |
 | `groups: []` | کاربر گروهی ندارد |
 | `isActive: false` | leave/remove شده ولی ردیف هنوز هست |
 
@@ -855,4 +859,4 @@ Offline recovery با pull زیر.
 - `groupVersion` در IDENTIFY اجباری نیست؛ اگر پر باشد باید TIMEUUID باشد.
 - `SendGroupMessage` فقط body است؛ `messageType` inbound نیست. delete/edit مسیر جدا دارند.
 - هویت را هرگز از payload نفرستید / نخوانید.
-- بسیاری از آرایه‌ها روی wire هرگز `null` نیستند (`[]` می‌آید)؛ استثنای مهم: `groups: null` در `group:list:ack` یعنی unchanged.
+- بسیاری از آرایه‌ها روی wire هرگز `null` نیستند (`[]` می‌آید). در `group:list:ack` اگر `synced` برابر `false` باشد، `groups` برابر `null` است و کش را عوض نکنید.

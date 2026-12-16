@@ -13,7 +13,8 @@ import (
 
 // syncUserGroups runs the same version-gated list flow as group:list,
 // off the IDENTIFY hot path. On success it emits group:list:ack
-// (unchanged → groups null; otherwise the full list + server version).
+// (unchanged → synced false and groups null; otherwise synced true
+// plus the full list and server version).
 // Failures are logged and swallowed — the next IDENTIFY retries.
 func (h *Handler) syncUserGroups(ctx context.Context, socketID, userID, clientVersion string) {
 	serverVersion, err := h.groups.GetUserGroupsVersion(ctx, userID)
