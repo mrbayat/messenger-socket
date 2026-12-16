@@ -153,7 +153,7 @@ func deletedData() map[string]any {
 		"groupId":         "01a0811a-a01a-785c-b88d-3acb78ac8578",
 		"memberIds":       []string{"u1", "u2", "u3"},
 		"systemMessageId": "01a0811a-b2c3-785c-b88d-3acb78ac6666",
-		"version":         12,
+		"version":         "5c1f3a2a-b81d-11f1-9a3e-4d2c8e7f1a90",
 	}
 }
 
@@ -205,7 +205,7 @@ func memberLeftData() map[string]any {
 		"previousRole":    3,
 		"systemMessageId": "01a0811a-b2c3-785c-b88d-3acb78ac7777",
 		"userId":          "01a07ae6-118c-70a0-a9b7-47aa99985cc3",
-		"version":         11,
+		"version":         "5c1f3a25-b81d-11f1-9a3e-4d2c8e7f1a90",
 	}
 }
 
@@ -255,7 +255,7 @@ func TestHandler_Handle_GroupDeleted_DelegatesToFanOut(t *testing.T) {
 	assert.Equal(t, "u1", data.DeletedBy)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", data.GroupID)
 	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac6666", data.SystemMessageID)
-	assert.Equal(t, 12, data.Version)
+	assert.Equal(t, "5c1f3a2a-b81d-11f1-9a3e-4d2c8e7f1a90", data.Version)
 }
 
 func TestHandler_Handle_GroupDeleted_InvalidData_ReturnsError(t *testing.T) {
@@ -439,7 +439,7 @@ func TestHandler_Handle_GroupMemberLeft_FansOutYouLeftAndRemaining(t *testing.T)
 	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", roster.GroupID)
 	assert.Equal(t, "01a0811a-b2c3-785c-b88d-3acb78ac7777", roster.SystemMessageID)
 	assert.Equal(t, left, roster.UserID)
-	assert.Equal(t, 11, roster.Version)
+	assert.Equal(t, "5c1f3a25-b81d-11f1-9a3e-4d2c8e7f1a90", roster.Version)
 }
 
 func TestHandler_Handle_GroupMemberLeft_RosterLookupError_StillFansOutPersonal(t *testing.T) {

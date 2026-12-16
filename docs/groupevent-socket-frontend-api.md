@@ -47,8 +47,7 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 | `groupId` / `userId` / `ownerId` / `removedBy` / `updatedBy` / … | UUIDv7 (canonical lowercase) |
 | `addedBy` / `users[]` | object: `{ userId` (UUIDv7), `displayName` (رشته) `}` |
 | `systemMessageId` | TIMEUUID (UUID v1) |
-| `version` در add / remove | TIMEUUID (رشته) |
-| `version` در left / deleted | عدد صحیح (`int`) |
+| `version` در add / remove / left / deleted | TIMEUUID (رشته) |
 
 **نقش (`role` / `fromRole` / `toRole` / `newOwnerPreviousRole`)**
 
@@ -89,13 +88,13 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 | `group.you_were_removed` | فرد حذف‌شده | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.member_removed` | باقی اعضا | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_left` | فرد خارج‌شده | `groupId`, `systemMessageId` |
-| `group.member_left` | باقی اعضا | `groupId`, `userId`, `version` (int), `systemMessageId` |
+| `group.member_left` | باقی اعضا | `groupId`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.ownership_transferred` | همهٔ اعضای فعال | `groupId`, `previousOwnerId`, `newOwnerId`, `newOwnerPreviousRole`, `systemMessageId` |
 | `group.member_role_changed` | همهٔ اعضای فعال | `groupId`, `userId`, `fromRole`, `toRole`, `systemMessageId` |
 | `group.name_updated` | همهٔ اعضای فعال | `groupId`, `updatedBy`, `systemMessageId` |
 | `group.description_updated` | همهٔ اعضای فعال | `groupId`, `updatedBy`, `systemMessageId` |
 | `group.settings_updated` | همهٔ اعضای فعال | `groupId`, `settings`, `systemMessageId` |
-| `group.deleted` | اعضا (snapshot حذف) | `groupId`, `deletedBy`, `version` (int), `systemMessageId` |
+| `group.deleted` | اعضا (snapshot حذف) | `groupId`, `deletedBy`, `version` (TIMEUUID), `systemMessageId` |
 
 ---
 
@@ -289,14 +288,14 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
     "data": {
       "groupId": "018f0000-0000-7000-8000-000000000001",
       "userId": "018f2222-0000-7000-8000-0000000000bb",
-      "version": 11,
+      "version": "5c1f3a25-b81d-11f1-9a3e-4d2c8e7f1a90",
       "systemMessageId": "5c1f3a25-b81d-11f1-9a3e-4d2c8e7f1a90"
     }
   }
 }
 ```
 
-`version` اینجا **عدد** است (نه TIMEUUID).
+`version` اینجا **TIMEUUID** (رشته) است.
 
 ---
 
@@ -434,14 +433,14 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
     "data": {
       "groupId": "018f0000-0000-7000-8000-000000000001",
       "deletedBy": "018f1111-0000-7000-8000-0000000000aa",
-      "version": 5,
+      "version": "5c1f3a2a-b81d-11f1-9a3e-4d2c8e7f1a90",
       "systemMessageId": "5c1f3a2a-b81d-11f1-9a3e-4d2c8e7f1a90"
     }
   }
 }
 ```
 
-`version` اینجا **عدد** است. `memberIds` به سوکت نمی‌آید.
+`version` اینجا **TIMEUUID** (رشته) است. `memberIds` به سوکت نمی‌آید.
 
 **کار کلاینت:** گروه را حذف / آرشیو کنید؛ chat را ببندید.
 
@@ -484,7 +483,7 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 2. همهٔ ۱۳ action بالا را handle کنید (unknown را log و ignore).
 3. برای add/remove/left دو شاخهٔ you_* و member_* را جدا پیاده کنید.
 4. `settings` را از `created` / `you_were_added` / `settings_updated` به‌صورت replace اعمال کنید.
-5. نوع `version` را با action چک کنید: add/remove → TIMEUUID string؛ left/deleted → int.
+5. `version` در add / remove / left / deleted یک TIMEUUID (رشته) است.
 6. با `systemMessageId` با sync/system rows dedupe کنید.
 7. بعد از `you_were_removed` / `you_left` / `deleted`، room گروه را leave کنید و state محلی را پاک کنید.
 

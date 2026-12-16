@@ -100,11 +100,12 @@ type MemberRemovedData struct {
 // MemberLeftData is the `data` of group:state:changed when Action is
 // MemberLeft. Sent to remaining members so they can drop the leaving
 // user from the local roster and reconcile group version.
+// Version is a TIMEUUID.
 type MemberLeftData struct {
 	GroupID         string `json:"groupId"`
 	SystemMessageID string `json:"systemMessageId"`
 	UserID          string `json:"userId"`
-	Version         int    `json:"version"`
+	Version         string `json:"version"`
 }
 
 // OwnershipTransferredData is the `data` of group:state:changed when
@@ -159,12 +160,12 @@ type SettingsUpdatedData struct {
 
 // DeletedData is the `data` of group:state:changed when Action is
 // TypeGroupDeleted. MemberIDs from Kafka are not forwarded; each
-// recipient already knows they were in the group.
+// recipient already knows they were in the group. Version is a TIMEUUID.
 type DeletedData struct {
 	DeletedBy       string `json:"deletedBy"`
 	GroupID         string `json:"groupId"`
 	SystemMessageID string `json:"systemMessageId"`
-	Version         int    `json:"version"`
+	Version         string `json:"version"`
 }
 
 // StateChangedPayload is the `data` of the shared socket event

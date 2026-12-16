@@ -88,15 +88,16 @@ type GroupMemberRemovedData struct {
 
 // GroupMemberLeftData is the inbound `data` block for
 // TypeGroupMemberLeft. Field names match the producer's contract
-// bit-for-bit. Fan-out is two sockets: group.YouLeft to UserID,
-// then group.MemberLeft {groupId, userId, version, systemMessageId}
-// to the remaining roster (GetGroupMemberIDs, excluding UserID).
+// bit-for-bit. Version is a TIMEUUID string. Fan-out is two sockets:
+// group.YouLeft to UserID, then group.MemberLeft
+// {groupId, userId, version, systemMessageId} to the remaining roster
+// (GetGroupMemberIDs, excluding UserID).
 type GroupMemberLeftData struct {
 	GroupID         string `json:"groupId"`
 	PreviousRole    int    `json:"previousRole"`
 	SystemMessageID string `json:"systemMessageId"`
 	UserID          string `json:"userId"`
-	Version         int    `json:"version"`
+	Version         string `json:"version"`
 }
 
 // GroupOwnershipTransferredData is the inbound `data` block for
@@ -156,14 +157,14 @@ type GroupSettingsUpdatedData struct {
 }
 
 // GroupDeletedData is the inbound `data` block for TypeGroupDeleted.
-// Field names match the producer's contract bit-for-bit. MemberIDs
-// are routing-only (roster snapshotted at delete time;
-// GetGroupMemberIDs is not used). The socket payload is
+// Field names match the producer's contract bit-for-bit. Version is a
+// TIMEUUID string. MemberIDs are routing-only (roster snapshotted at
+// delete time; GetGroupMemberIDs is not used). The socket payload is
 // group.DeletedData {groupId, deletedBy, version, systemMessageId}.
 type GroupDeletedData struct {
 	DeletedBy       string   `json:"deletedBy"`
 	GroupID         string   `json:"groupId"`
 	MemberIDs       []string `json:"memberIds"`
 	SystemMessageID string   `json:"systemMessageId"`
-	Version         int      `json:"version"`
+	Version         string   `json:"version"`
 }

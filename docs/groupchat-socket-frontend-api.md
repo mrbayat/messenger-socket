@@ -717,7 +717,7 @@ Offline recovery با pull زیر.
     "groupId": "...",
     "systemMessageId": "...",
     "userId": "...",
-    "version": 4
+    "version": "..."
   }
 }
 ```
@@ -810,7 +810,7 @@ Offline recovery با pull زیر.
     "deletedBy": "...",
     "groupId": "...",
     "systemMessageId": "...",
-    "version": 5
+    "version": "..."
   }
 }
 ```
@@ -825,13 +825,13 @@ Offline recovery با pull زیر.
 | `group.you_were_removed` | فرد حذف‌شده | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.member_removed` | باقی اعضا | `groupId`, `removedBy`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.you_left` | فرد خارج‌شده | `groupId`, `systemMessageId` |
-| `group.member_left` | باقی اعضا | `groupId`, `userId`, `version`, `systemMessageId` |
+| `group.member_left` | باقی اعضا | `groupId`, `userId`, `version` (TIMEUUID), `systemMessageId` |
 | `group.ownership_transferred` | همه فعال | `previousOwnerId`, `newOwnerId`, `newOwnerPreviousRole`, `systemMessageId` |
 | `group.member_role_changed` | همه فعال | `userId`, `fromRole`, `toRole`, `systemMessageId` |
 | `group.name_updated` | همه فعال | `groupId`, `updatedBy`, `systemMessageId` |
 | `group.description_updated` | همه فعال | `groupId`, `updatedBy`, `systemMessageId` |
 | `group.settings_updated` | همه فعال | `groupId`, `settings`, `systemMessageId` |
-| `group.deleted` | اعضا (snapshot) | `deletedBy`, `groupId`, `version`, `systemMessageId` |
+| `group.deleted` | اعضا (snapshot) | `deletedBy`, `groupId`, `version` (TIMEUUID), `systemMessageId` |
 
 ---
 
