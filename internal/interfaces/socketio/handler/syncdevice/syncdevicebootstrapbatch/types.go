@@ -1,5 +1,12 @@
 package syncdevicebootstrapbatch
 
+import (
+	"encoding/json"
+	"fmt"
+
+	"socket-gateway-service/internal/domain/chat"
+)
+
 // batchPayload is the inbound wire shape.
 //
 // BatchIndex is a *int so a MISSING field (nil) is distinguishable from a
@@ -30,18 +37,36 @@ type clientState struct {
 // Conversations are forwarded to the service as an opaque JSON document,
 // so optional client fields ride along when sent.
 //
+// ChatType is optional: DIRECT or GROUP when present; missing / empty
+// defaults to DIRECT (clients do not send it yet). CHANNEL is not
+// accepted on this event.
+// ReceiverUserID is required (UUIDv7) when the chat is DIRECT; for
+// GROUP it is optional (missing / empty OK), but when sent non-empty
+// it must still be a valid UUIDv7.
 // ReceiverDisplayName is optional (missing / empty OK; omitempty).
 // FolderIds is optional (omit entirely OK). If present it must be a
 // non-empty array of UUIDv7 folder ids (empty [] is rejected).
-// ReceiverUnreadMessage is required (pointer so missing ≠ 0).
-// 0 is valid; negatives are rejected.
+// ReceiverUnreadMessage is required for DIRECT (pointer so missing ≠ 0;
+// 0 is valid) and optional for GROUP; when present it must be
+// non-negative for either type.
 type conversation struct {
 	ConversationID        string         `json:"conversationId"`
-	ReceiverUserID        string         `json:"receiverUserId"`
+	ChatType              chat.ChatType  `json:"chatType,omitempty"`
+	ReceiverUserID        string         `json:"receiverUserId,omitempty"`
 	ReceiverDisplayName   string         `json:"receiverDisplayName,omitempty"`
 	FolderIds             []string       `json:"folderIds,omitempty"`
-	ReceiverUnreadMessage *int           `json:"receiverUnreadMessage"`
+	ReceiverUnreadMessage *int           `json:"receiverUnreadMessage,omitempty"`
 	Messages              []batchMessage `json:"messages"`
+}
+
+// chatTypeOrDefault resolves the effective chat type: a missing /
+// empty chatType means DIRECT (the pre-chatType contract). Any other
+// value is returned as-is for validation to judge.
+func (c conversation) chatTypeOrDefault() chat.ChatType {
+	if c.ChatType == "" {
+		return chat.ChatTypeDirect
+	}
+	return c.ChatType
 }
 
 // batchMessage is one E2E-ciphertext message. Pointer fields encode
@@ -52,9 +77,16 @@ type conversation struct {
 // DELIVERED / READ when present). IsForward, CanSeen, and IsDeleted are
 // optional booleans: omitted / false stays off the forwarded document
 // (omitempty); explicit true is preserved.
+//
+// MessageType is chat-type dependent: for DIRECT conversations it is
+// one of the chat.MessageType words ("text", "image", …); for GROUP
+// conversations it is a chat.GroupMessageKind code (1..4). Group
+// clients may send the code as a JSON number or string — flexString
+// accepts both and the forwarded document always carries the string
+// form.
 type batchMessage struct {
-	MessageID        string  `json:"messageId"`
-	MessageType      string  `json:"messageType"`
+	MessageID        string     `json:"messageId"`
+	MessageType      flexString `json:"messageType"`
 	MessageStatus    string  `json:"messageStatus,omitempty"`
 	ReplyToMessageID *string `json:"replyToMessageId,omitempty"`
 	// IsForward is optional; omitted / false means not a forward.
@@ -94,4 +126,27 @@ type batchAckData struct {
 // syncErrorData is the data block of a sync:error frame.
 type syncErrorData struct {
 	Code string `json:"code"`
+}
+
+// flexString decodes from a JSON string OR a JSON number, keeping the
+// value as its string form ("1" for 1). It marshals as a plain JSON
+// string, so the document forwarded to the service always carries the
+// normalised string shape whichever shape the client sent. Needed for
+// messageType, where GROUP clients send a numeric kind code while
+// DIRECT clients send a word.
+type flexString string
+
+// UnmarshalJSON implements the string-or-number decode.
+func (f *flexString) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s); err == nil {
+		*f = flexString(s)
+		return nil
+	}
+	var n json.Number
+	if err := json.Unmarshal(b, &n); err == nil {
+		*f = flexString(n.String())
+		return nil
+	}
+	return fmt.Errorf("must be a string or a number, got %s", string(b))
 }

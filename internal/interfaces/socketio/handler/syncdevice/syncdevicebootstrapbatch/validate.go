@@ -45,10 +45,29 @@ func (s clientState) validate(prefix string) error {
 	return validate.Field(prefix+".lockState", domainciphertext.Validate(s.LockState))
 }
 
+// validate checks one conversation. chatType drives the per-type rules:
+// missing / empty chatType defaults to DIRECT; only DIRECT and GROUP
+// are accepted. DIRECT requires receiverUserId (UUIDv7) and
+// receiverUnreadMessage (non-negative); for GROUP both are optional —
+// receiverUserId is still UUIDv7-checked when sent non-empty, and
+// receiverUnreadMessage still must be non-negative when sent.
 func (c conversation) validate(prefix string) error {
 	errs := []error{
 		validate.Field(prefix+".conversationId", chatid.Validate(c.ConversationID)),
-		validate.UUIDv7(prefix+".receiverUserId", c.ReceiverUserID),
+	}
+	chatType := c.chatTypeOrDefault()
+	switch chatType {
+	case chat.ChatTypeDirect:
+		errs = append(errs, validate.UUIDv7(prefix+".receiverUserId", c.ReceiverUserID))
+		if c.ReceiverUnreadMessage == nil {
+			errs = append(errs, fmt.Errorf("%s.receiverUnreadMessage: required", prefix))
+		}
+	case chat.ChatTypeGroup:
+		if c.ReceiverUserID != "" {
+			errs = append(errs, validate.UUIDv7(prefix+".receiverUserId", c.ReceiverUserID))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("%s.chatType: invalid-enum", prefix))
 	}
 	if c.FolderIds != nil {
 		if len(c.FolderIds) == 0 {
@@ -59,23 +78,32 @@ func (c conversation) validate(prefix string) error {
 			}
 		}
 	}
-	if c.ReceiverUnreadMessage == nil {
-		errs = append(errs, fmt.Errorf("%s.receiverUnreadMessage: required", prefix))
-	} else if *c.ReceiverUnreadMessage < 0 {
+	if c.ReceiverUnreadMessage != nil && *c.ReceiverUnreadMessage < 0 {
 		errs = append(errs, fmt.Errorf("%s.receiverUnreadMessage: must be non-negative", prefix))
 	}
 	for j, m := range c.Messages {
-		errs = append(errs, m.validate(fmt.Sprintf("%s.messages[%d]", prefix, j)))
+		errs = append(errs, m.validate(fmt.Sprintf("%s.messages[%d]", prefix, j), chatType))
 	}
 	return errors.Join(errs...)
 }
 
-func (m batchMessage) validate(prefix string) error {
+// validate checks one message against the enclosing conversation's
+// effective chatType: DIRECT messageType is a chat.MessageType word;
+// GROUP messageType is a chat.GroupMessageKind code (1..4, number or
+// string on the wire).
+func (m batchMessage) validate(prefix string, chatType chat.ChatType) error {
 	errs := []error{validate.UUIDv7(prefix+".messageId", m.MessageID)}
-	if m.MessageType == "" {
+	switch {
+	case m.MessageType == "":
 		errs = append(errs, fmt.Errorf("%s.messageType: required", prefix))
-	} else if !chat.MessageType(m.MessageType).IsValid() {
-		errs = append(errs, fmt.Errorf("%s.messageType: invalid-enum", prefix))
+	case chatType == chat.ChatTypeGroup:
+		if !chat.GroupMessageKind(m.MessageType).IsValid() {
+			errs = append(errs, fmt.Errorf("%s.messageType: invalid-enum", prefix))
+		}
+	default:
+		if !chat.MessageType(m.MessageType).IsValid() {
+			errs = append(errs, fmt.Errorf("%s.messageType: invalid-enum", prefix))
+		}
 	}
 	if m.MessageStatus != "" && !chat.MessageStatus(m.MessageStatus).IsValid() {
 		errs = append(errs, fmt.Errorf("%s.messageStatus: invalid-enum", prefix))

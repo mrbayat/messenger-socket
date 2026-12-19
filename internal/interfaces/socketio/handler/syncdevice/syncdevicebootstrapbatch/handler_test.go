@@ -224,6 +224,45 @@ func TestHandle_RequestShape(t *testing.T) {
 	assert.Nil(t, req.ClientState)
 }
 
+func TestHandle_GroupConversationNumericKindIsForwardedAsString(t *testing.T) {
+	// GROUP: no receiverUserId / receiverUnreadMessage, numeric
+	// messageType kind on the wire — forwarded normalised to a string.
+	group := []any{map[string]any{
+		"conversationId": validChatID,
+		"chatType":       "GROUP",
+		"messages": []any{map[string]any{
+			"messageId": validMessageID, "messageType": 1, "isOutgoing": true,
+			"ciphertext": "YWJj", "timestamp": 1,
+		}},
+	}}
+	f := newFixture(&fakeDeviceSync{resp: appended(devicesync.BatchOutcomeApplied, 2, 3)}, true)
+
+	require.NoError(t, f.handler.handle(context.Background(), testSocketID, batchArgs(1, group, nil)))
+
+	require.Len(t, f.svc.calls, 1)
+	assert.JSONEq(t, fmt.Sprintf(
+		`[{"conversationId":%q,"chatType":"GROUP","messages":[{"messageId":%q,"messageType":"1","isOutgoing":true,"ciphertext":"YWJj","timestamp":1}]}]`,
+		validChatID, validMessageID), string(f.svc.calls[0].Conversations))
+}
+
+func TestHandle_GroupConversationWithDirectWordIsRejected(t *testing.T) {
+	group := []any{map[string]any{
+		"conversationId": validChatID,
+		"chatType":       "GROUP",
+		"messages": []any{map[string]any{
+			"messageId": validMessageID, "messageType": "text", "isOutgoing": true,
+			"ciphertext": "YWJj", "timestamp": 1,
+		}},
+	}}
+	f := newFixture(&fakeDeviceSync{}, true)
+
+	require.NoError(t, f.handler.handle(context.Background(), testSocketID, batchArgs(1, group, nil)))
+
+	assert.Empty(t, f.svc.calls)
+	require.Len(t, f.dispatch.emissions, 1)
+	assert.JSONEq(t, cancelledJSON(), f.dispatch.emissions[0].json)
+}
+
 func TestHandle_EmptyConversationsAreSentAsEmptyArray(t *testing.T) {
 	for name, conversations := range map[string]any{"missing": nil, "empty": []any{}} {
 		t.Run(name, func(t *testing.T) {

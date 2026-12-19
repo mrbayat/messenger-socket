@@ -5,6 +5,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"socket-gateway-service/internal/domain/chat"
 )
 
 const (
@@ -47,12 +49,61 @@ func validPayload() batchPayload {
 	}
 }
 
+func validGroupConversation() conversation {
+	return conversation{
+		ConversationID: validChatID,
+		ChatType:       chat.ChatTypeGroup,
+		Messages: []batchMessage{{
+			MessageID:   validMessageID,
+			MessageType: "1",
+			IsOutgoing:  isOutgoing(true),
+			Ciphertext:  "YWJj",
+			Timestamp:   timestamp(1),
+		}},
+	}
+}
+
 func TestUnit_ValidPayload_ReturnNil(t *testing.T) {
 	assert.NoError(t, validPayload().validate())
 
 	p := validPayload()
 	p.Conversations[0].ReceiverUnreadMessage = unread(12)
 	assert.NoError(t, p.validate())
+}
+
+func TestUnit_ChatType_ExplicitDirect_ReturnNil(t *testing.T) {
+	p := validPayload()
+	p.Conversations[0].ChatType = chat.ChatTypeDirect
+	assert.NoError(t, p.validate())
+}
+
+func TestUnit_ChatType_GroupWithoutReceiverFields_ReturnNil(t *testing.T) {
+	// GROUP: receiverUserId and receiverUnreadMessage may be omitted.
+	p := validPayload()
+	p.Conversations[0] = validGroupConversation()
+	assert.NoError(t, p.validate())
+}
+
+func TestUnit_ChatType_GroupWithReceiverFields_ReturnNil(t *testing.T) {
+	// GROUP: both fields stay allowed when sent with valid values.
+	p := validPayload()
+	c := validGroupConversation()
+	c.ReceiverUserID = validDeviceID
+	c.ReceiverUnreadMessage = unread(3)
+	p.Conversations[0] = c
+	assert.NoError(t, p.validate())
+}
+
+func TestUnit_ChatType_GroupMessageKinds_ReturnNil(t *testing.T) {
+	for _, kind := range []flexString{"1", "2", "3", "4"} {
+		t.Run(string(kind), func(t *testing.T) {
+			p := validPayload()
+			c := validGroupConversation()
+			c.Messages[0].MessageType = kind
+			p.Conversations[0] = c
+			assert.NoError(t, p.validate())
+		})
+	}
 }
 
 func TestUnit_FolderIds_OptionalNonEmptyUUIDv7_ReturnNil(t *testing.T) {
@@ -181,6 +232,81 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 				p.Conversations[0].ReceiverUnreadMessage = nil
 			},
 			contains: []string{"conversations[0].receiverUnreadMessage: required"},
+		},
+		{
+			name: "invalid_chat_type",
+			mutate: func(p *batchPayload) {
+				p.Conversations[0].ChatType = chat.ChatType("SUPERGROUP")
+			},
+			contains: []string{"conversations[0].chatType: invalid-enum"},
+		},
+		{
+			name: "channel_chat_type_not_accepted",
+			mutate: func(p *batchPayload) {
+				p.Conversations[0].ChatType = chat.ChatTypeChannel
+			},
+			contains: []string{"conversations[0].chatType: invalid-enum"},
+		},
+		{
+			name: "group_invalid_receiver_user_id_when_sent",
+			mutate: func(p *batchPayload) {
+				c := validGroupConversation()
+				c.ReceiverUserID = "bad"
+				p.Conversations[0] = c
+			},
+			contains: []string{"conversations[0].receiverUserId: must be a valid uuidv7"},
+		},
+		{
+			name: "group_negative_receiver_unread_message_when_sent",
+			mutate: func(p *batchPayload) {
+				c := validGroupConversation()
+				c.ReceiverUnreadMessage = unread(-1)
+				p.Conversations[0] = c
+			},
+			contains: []string{"conversations[0].receiverUnreadMessage: must be non-negative"},
+		},
+		{
+			name: "group_direct_word_message_type_rejected",
+			mutate: func(p *batchPayload) {
+				c := validGroupConversation()
+				c.Messages[0].MessageType = "text"
+				p.Conversations[0] = c
+			},
+			contains: []string{"conversations[0].messages[0].messageType: invalid-enum"},
+		},
+		{
+			name: "group_out_of_range_kind_rejected",
+			mutate: func(p *batchPayload) {
+				c := validGroupConversation()
+				c.Messages[0].MessageType = "5"
+				p.Conversations[0] = c
+			},
+			contains: []string{"conversations[0].messages[0].messageType: invalid-enum"},
+		},
+		{
+			name: "group_zero_kind_rejected",
+			mutate: func(p *batchPayload) {
+				c := validGroupConversation()
+				c.Messages[0].MessageType = "0"
+				p.Conversations[0] = c
+			},
+			contains: []string{"conversations[0].messages[0].messageType: invalid-enum"},
+		},
+		{
+			name: "group_missing_message_type",
+			mutate: func(p *batchPayload) {
+				c := validGroupConversation()
+				c.Messages[0].MessageType = ""
+				p.Conversations[0] = c
+			},
+			contains: []string{"conversations[0].messages[0].messageType: required"},
+		},
+		{
+			name: "direct_group_kind_message_type_rejected",
+			mutate: func(p *batchPayload) {
+				p.Conversations[0].Messages[0].MessageType = "1"
+			},
+			contains: []string{"conversations[0].messages[0].messageType: invalid-enum"},
 		},
 		{
 			name: "negative_receiver_unread_message",
