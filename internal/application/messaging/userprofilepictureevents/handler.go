@@ -5,8 +5,12 @@
 //   - profile_picture.uploaded → the user uploaded a new picture
 //   - profile_picture.deleted  → the user removed their picture
 //
-// Both variants share the same inbound shape ({userId}); the action
-// is discriminated by the envelope's Action field.
+// Both variants share the same inbound shape (see
+// messaging.ProfilePictureEventData: userId plus a correlation-only
+// fileId; storage-internal fields are deliberately not mapped); the
+// action is discriminated by the envelope's Action field. fileId is
+// empty on legacy events still within topic retention, so only userId
+// is validated.
 //
 // Responsibility split (SOLID-S): this Handler owns ONLY the
 // transport-facing concerns — deserialise the envelope, validate,
@@ -78,6 +82,7 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	evt := ProfilePictureEvent{
 		EventID:   env.ID,
 		UserID:    env.Data.UserID,
+		FileID:    env.Data.FileID,
 		Timestamp: env.Timestamp,
 	}
 

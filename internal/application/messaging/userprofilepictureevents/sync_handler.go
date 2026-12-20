@@ -77,13 +77,13 @@ var _ ProfilePictureEventHandler = (*SyncHandler)(nil)
 // OnUploaded handles a profile_picture.uploaded event as an "updated"
 // profile picture.
 func (h *SyncHandler) OnUploaded(ctx context.Context, evt ProfilePictureEvent) error {
-	return h.handle(ctx, evt.UserID, pictureUpdated)
+	return h.handle(ctx, evt, pictureUpdated)
 }
 
 // OnDeleted handles a profile_picture.deleted event as a "deleted"
 // profile picture.
 func (h *SyncHandler) OnDeleted(ctx context.Context, evt ProfilePictureEvent) error {
-	return h.handle(ctx, evt.UserID, pictureDeleted)
+	return h.handle(ctx, evt, pictureDeleted)
 }
 
 // handle is the shared, status-parameterized flow for both uploaded
@@ -95,7 +95,9 @@ func (h *SyncHandler) OnDeleted(ctx context.Context, evt ProfilePictureEvent) er
 // must not abort the other. Each leg logs its own failure; socket
 // fan-out is best-effort and non-transactional, so handle always
 // returns nil and the consumer commits the offset.
-func (h *SyncHandler) handle(ctx context.Context, userID string, status pictureStatus) error {
+func (h *SyncHandler) handle(ctx context.Context, evt ProfilePictureEvent, status pictureStatus) error {
+	userID := evt.UserID
+
 	var wg sync.WaitGroup
 	wg.Add(2)
 
@@ -106,6 +108,7 @@ func (h *SyncHandler) handle(ctx context.Context, userID string, status pictureS
 		if err := h.notifyContacts(ctx, userID, status); err != nil {
 			slog.Error("user.profile-picture.events: notify contacts failed",
 				"userId", userID,
+				"fileId", evt.FileID,
 				"status", string(status),
 				"err", err)
 		}
@@ -118,6 +121,7 @@ func (h *SyncHandler) handle(ctx context.Context, userID string, status pictureS
 		if err := h.notifyOwnDevices(ctx, userID, status); err != nil {
 			slog.Error("user.profile-picture.events: notify own devices failed",
 				"userId", userID,
+				"fileId", evt.FileID,
 				"status", string(status),
 				"err", err)
 		}

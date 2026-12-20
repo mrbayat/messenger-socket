@@ -20,6 +20,11 @@ type ProfilePictureEvent struct {
 	// UserID is the user whose profile picture changed.
 	UserID string
 
+	// FileID is the avatar object's id in file-manager, used for log
+	// correlation only. Empty on legacy events (the previous producer
+	// sent only userId), so implementations must not require it.
+	FileID string
+
 	// Timestamp is the envelope's `timestamp` — when the producer
 	// emitted the event.
 	Timestamp time.Time
