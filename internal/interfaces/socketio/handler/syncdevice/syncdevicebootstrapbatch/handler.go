@@ -116,6 +116,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 	if err := payload.validate(); err != nil {
+		fmt.Println("2222222222", err)
 		slog.Warn("sync bootstrap:batch: invalid payload",
 			"socket_id", socketID, "err", err)
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
@@ -141,6 +142,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	conversationsJSON, clientStateJSON, err := marshalBatchParts(payload)
 	if err != nil {
+		fmt.Println("3333333333", err)
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 		return fmt.Errorf("sync bootstrap:batch: marshal batch: %w", err)
 	}
@@ -155,6 +157,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		ClientState:    clientStateJSON,
 	})
 	if err != nil {
+		fmt.Println("44444444444", err)
 		if isRejection(err) {
 			slog.Warn("sync bootstrap:batch: batch rejected",
 				"socket_id", socketID, "session_id", payload.SessionID, "err", err)

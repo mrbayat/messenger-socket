@@ -33,6 +33,7 @@ package syncdevicebootstrapaccepted
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 
 	"github.com/matfagroup/otelkit/wskit"
@@ -124,6 +125,7 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 	if err := payload.validate(); err != nil {
+		fmt.Println("1111111111", err)
 		slog.Warn("sync bootstrap:accepted: invalid payload; ignoring",
 			"socket_id", socketID,
 			"err", err)
