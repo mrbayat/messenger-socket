@@ -47,14 +47,18 @@ func payloadJSON(t *testing.T, payload any) map[string]any {
 
 func createdData() messaging.GroupCreatedData {
 	return messaging.GroupCreatedData{
-		Description:  "apto",
 		GroupID:      "01a0811a-a01a-785c-b88d-3acb78ac8578",
 		MaxMembers:   200,
 		MemberIDs:    []string{"u1", "u2", "u3"},
 		MembersCount: 3,
-		Name:         "bene",
 		OwnerID:      "u1",
-		Version:      1,
+		Settings: messaging.GroupSettingsData{
+			AddOtherMembers:   true,
+			EditGroupSettings: false,
+			InviteViaLink:     true,
+			JoinPolicy:        1,
+			SendNewMessages:   true,
+		},
 	}
 }
 
@@ -80,13 +84,19 @@ func TestFanOut_RoutesMembersWithActionAndData(t *testing.T) {
 	assert.Equal(t, messaging.TypeGroupCreated, inner["action"])
 	payloadData, ok := inner["data"].(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, "bene", payloadData["name"])
-	assert.Equal(t, "apto", payloadData["description"])
+	assert.Equal(t, "01a0811a-a01a-785c-b88d-3acb78ac8578", payloadData["groupId"])
 	assert.Equal(t, float64(200), payloadData["maxMembers"])
 	assert.Equal(t, float64(3), payloadData["membersCount"])
 	assert.Equal(t, "u1", payloadData["ownerId"])
 	assert.Equal(t, []any{"u1", "u2", "u3"}, payloadData["memberIds"])
-	assert.Equal(t, float64(1), payloadData["version"])
+
+	settings, ok := payloadData["settings"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, true, settings["addOtherMembers"])
+	assert.Equal(t, false, settings["editGroupSettings"])
+	assert.Equal(t, true, settings["inviteViaLink"])
+	assert.Equal(t, float64(1), settings["joinPolicy"])
+	assert.Equal(t, true, settings["sendNewMessages"])
 }
 
 func TestFanOut_DedupesAndSkipsEmptyMemberIDs(t *testing.T) {
