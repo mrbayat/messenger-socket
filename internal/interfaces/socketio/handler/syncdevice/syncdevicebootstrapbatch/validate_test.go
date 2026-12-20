@@ -99,6 +99,8 @@ func TestUnit_SystemPayload_GroupObject_ReturnNil(t *testing.T) {
 		"object":             `{"action":"pin","actor":"018f"}`,
 		"empty_object":       `{}`,
 		"leading_whitespace": "  \n\t{\"a\":1}",
+		"explicit_null":      `null`,
+		"null_whitespace":    " \n null",
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := validPayload()
@@ -112,11 +114,11 @@ func TestUnit_SystemPayload_GroupObject_ReturnNil(t *testing.T) {
 
 func TestUnit_SystemPayload_GroupNonObject_ReturnError(t *testing.T) {
 	for name, raw := range map[string]string{
-		"array":  `[1,2]`,
-		"string": `"pin"`,
-		"number": `42`,
-		"bool":   `true`,
-		"null":   `null`,
+		"array":      `[1,2]`,
+		"string":     `"pin"`,
+		"number":     `42`,
+		"bool":       `true`,
+		"null_affix": `nullx`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := validPayload()

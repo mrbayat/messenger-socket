@@ -265,6 +265,25 @@ func TestHandle_GroupSystemPayloadIsForwardedAsIs(t *testing.T) {
 		validChatID, validMessageID, validDeviceID), string(f.svc.calls[0].Conversations))
 }
 
+func TestHandle_GroupNullSystemPayloadIsAcceptedAndStripped(t *testing.T) {
+	group := []any{map[string]any{
+		"conversationId": validChatID,
+		"chatType":       "GROUP",
+		"messages": []any{map[string]any{
+			"messageId": validMessageID, "messageType": 1, "isOutgoing": true,
+			"ciphertext": "YWJj", "timestamp": 1,
+			"systemPayload": nil,
+		}},
+	}}
+	f := newFixture(&fakeDeviceSync{resp: appended(devicesync.BatchOutcomeApplied, 2, 3)}, true)
+
+	require.NoError(t, f.handler.handle(context.Background(), testSocketID, batchArgs(1, group, nil)))
+
+	require.Len(t, f.svc.calls, 1)
+	assert.NotContains(t, string(f.svc.calls[0].Conversations), "systemPayload")
+	assertRelayThenAck(t, f, 2, 1, false)
+}
+
 func TestHandle_DirectSystemPayloadIsStrippedNotRejected(t *testing.T) {
 	direct := oneConversation()
 	direct[0].(map[string]any)["messages"].([]any)[0].(map[string]any)["systemPayload"] = map[string]any{"a": 1}

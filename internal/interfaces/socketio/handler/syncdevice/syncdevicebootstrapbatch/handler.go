@@ -128,12 +128,15 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	}
 	// systemPayload is GROUP-only: on any other chat type it is not
 	// processed — strip it so it never reaches the forwarded document.
+	// On GROUP, an explicit null means "none" and is stripped too, so
+	// the forwarded document never carries "systemPayload": null.
 	for i := range payload.Conversations {
-		if payload.Conversations[i].chatTypeOrDefault() == chat.ChatTypeGroup {
-			continue
-		}
+		group := payload.Conversations[i].chatTypeOrDefault() == chat.ChatTypeGroup
 		for j := range payload.Conversations[i].Messages {
-			payload.Conversations[i].Messages[j].SystemPayload = nil
+			m := &payload.Conversations[i].Messages[j]
+			if !group || isJSONNull(m.SystemPayload) {
+				m.SystemPayload = nil
+			}
 		}
 	}
 	conversationsJSON, clientStateJSON, err := marshalBatchParts(payload)

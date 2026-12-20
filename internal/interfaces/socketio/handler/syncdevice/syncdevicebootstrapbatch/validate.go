@@ -91,9 +91,10 @@ func (c conversation) validate(prefix string) error {
 // effective chatType: DIRECT messageType is a chat.MessageType word;
 // GROUP messageType is a chat.GroupMessageKind code (1..4, number or
 // string on the wire). systemPayload is optional and GROUP-only: on
-// GROUP it must be a JSON object when present; on any other chat type
-// it is not an error — it is simply not processed (the handler strips
-// it before forwarding).
+// GROUP it may be omitted or an explicit null (both mean "none"), and
+// otherwise must be a JSON object; on any other chat type it is not an
+// error — it is simply not processed (the handler strips it before
+// forwarding).
 func (m batchMessage) validate(prefix string, chatType chat.ChatType) error {
 	errs := []error{validate.UUIDv7(prefix+".messageId", m.MessageID)}
 	switch {
@@ -108,7 +109,8 @@ func (m batchMessage) validate(prefix string, chatType chat.ChatType) error {
 			errs = append(errs, fmt.Errorf("%s.messageType: invalid-enum", prefix))
 		}
 	}
-	if chatType == chat.ChatTypeGroup && len(m.SystemPayload) > 0 && !isJSONObject(m.SystemPayload) {
+	if chatType == chat.ChatTypeGroup && len(m.SystemPayload) > 0 &&
+		!isJSONNull(m.SystemPayload) && !isJSONObject(m.SystemPayload) {
 		errs = append(errs, fmt.Errorf("%s.systemPayload: must be an object", prefix))
 	}
 	if m.MessageStatus != "" && !chat.MessageStatus(m.MessageStatus).IsValid() {

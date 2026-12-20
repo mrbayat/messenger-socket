@@ -124,6 +124,21 @@ func isJSONObject(raw json.RawMessage) bool {
 	return false
 }
 
+// isJSONNull reports whether raw is the JSON null literal. An explicit
+// null systemPayload is treated exactly like an omitted one.
+func isJSONNull(raw json.RawMessage) bool {
+	i := 0
+	for i < len(raw) {
+		switch raw[i] {
+		case ' ', '\t', '\n', '\r':
+			i++
+		default:
+			return string(raw[i:]) == "null"
+		}
+	}
+	return false
+}
+
 // dataFrame is the data block of the sync:device:bootstrap:batch:ack
 // frame relayed to the web client (rides inside the standard
 // {event, status, data} envelope). Conversations stay server-side
