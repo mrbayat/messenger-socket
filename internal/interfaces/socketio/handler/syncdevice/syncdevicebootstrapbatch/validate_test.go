@@ -94,6 +94,57 @@ func TestUnit_ChatType_GroupWithReceiverFields_ReturnNil(t *testing.T) {
 	assert.NoError(t, p.validate())
 }
 
+func TestUnit_SystemPayload_GroupObject_ReturnNil(t *testing.T) {
+	for name, raw := range map[string]string{
+		"object":             `{"action":"pin","actor":"018f"}`,
+		"empty_object":       `{}`,
+		"leading_whitespace": "  \n\t{\"a\":1}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := validPayload()
+			c := validGroupConversation()
+			c.Messages[0].SystemPayload = []byte(raw)
+			p.Conversations[0] = c
+			assert.NoError(t, p.validate())
+		})
+	}
+}
+
+func TestUnit_SystemPayload_GroupNonObject_ReturnError(t *testing.T) {
+	for name, raw := range map[string]string{
+		"array":  `[1,2]`,
+		"string": `"pin"`,
+		"number": `42`,
+		"bool":   `true`,
+		"null":   `null`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := validPayload()
+			c := validGroupConversation()
+			c.Messages[0].SystemPayload = []byte(raw)
+			p.Conversations[0] = c
+			err := p.validate()
+			require.Error(t, err)
+			assert.ErrorContains(t, err, "conversations[0].messages[0].systemPayload: must be an object")
+		})
+	}
+}
+
+func TestUnit_SystemPayload_OnDirect_IsNotValidated(t *testing.T) {
+	// Non-GROUP: systemPayload is not processed, so even a non-object
+	// value is not a validation error (the handler strips the field).
+	for name, raw := range map[string]string{
+		"object":     `{"a":1}`,
+		"non_object": `[1,2]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := validPayload()
+			p.Conversations[0].Messages[0].SystemPayload = []byte(raw)
+			assert.NoError(t, p.validate())
+		})
+	}
+}
+
 func TestUnit_ChatType_GroupMessageKinds_ReturnNil(t *testing.T) {
 	for _, kind := range []flexString{"1", "2", "3", "4"} {
 		t.Run(string(kind), func(t *testing.T) {

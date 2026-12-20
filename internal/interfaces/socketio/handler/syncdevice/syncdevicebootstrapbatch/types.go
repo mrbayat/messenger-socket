@@ -84,11 +84,16 @@ func (c conversation) chatTypeOrDefault() chat.ChatType {
 // clients may send the code as a JSON number or string — flexString
 // accepts both and the forwarded document always carries the string
 // form.
+//
+// SystemPayload is optional and GROUP-only: when present it must be a
+// JSON object, kept opaque (never inspected) and forwarded as-is. On a
+// non-GROUP conversation it is NOT processed — the handler strips it
+// from the forwarded document instead of rejecting the batch.
 type batchMessage struct {
 	MessageID        string     `json:"messageId"`
 	MessageType      flexString `json:"messageType"`
-	MessageStatus    string  `json:"messageStatus,omitempty"`
-	ReplyToMessageID *string `json:"replyToMessageId,omitempty"`
+	MessageStatus    string     `json:"messageStatus,omitempty"`
+	ReplyToMessageID *string    `json:"replyToMessageId,omitempty"`
 	// IsForward is optional; omitted / false means not a forward.
 	IsForward  bool   `json:"isForward,omitempty"`
 	IsOutgoing *bool  `json:"isOutgoing"`
@@ -99,6 +104,24 @@ type batchMessage struct {
 	// IsDeleted is optional; omitted / false means the message is not
 	// marked deleted. Explicit true is preserved in the forwarded document.
 	IsDeleted bool `json:"isDeleted,omitempty"`
+	// SystemPayload is optional, GROUP-only, opaque (see type comment).
+	SystemPayload json.RawMessage `json:"systemPayload,omitempty"`
+}
+
+// isJSONObject reports whether raw is a JSON object ({...}). Used to
+// keep systemPayload an object without decoding it.
+func isJSONObject(raw json.RawMessage) bool {
+	for _, b := range raw {
+		switch b {
+		case ' ', '\t', '\n', '\r':
+			continue
+		case '{':
+			return true
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // dataFrame is the data block of the sync:device:bootstrap:batch:ack
