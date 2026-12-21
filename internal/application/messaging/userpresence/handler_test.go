@@ -58,9 +58,9 @@ type stubPresence struct {
 }
 
 func (s *stubPresence) Subscribe(context.Context, string, string, string) error { return nil }
-func (s *stubPresence) SubscribeGroup(context.Context, string, string) error   { return nil }
-func (s *stubPresence) Unsubscribe(context.Context, string, string) error      { return nil }
-func (s *stubPresence) UnsubscribeGroup(context.Context, string, string) error { return nil }
+func (s *stubPresence) SubscribeGroup(context.Context, string, string) error    { return nil }
+func (s *stubPresence) Unsubscribe(context.Context, string, string) error       { return nil }
+func (s *stubPresence) UnsubscribeGroup(context.Context, string, string) error  { return nil }
 func (s *stubPresence) Subscribers(ctx context.Context, watchedUserID string) ([]presencesubscribersvc.Subscriber, error) {
 	if s.subsFn != nil {
 		return s.subsFn(ctx, watchedUserID)

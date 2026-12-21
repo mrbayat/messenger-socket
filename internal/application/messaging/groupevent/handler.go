@@ -44,7 +44,6 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"time"
 
 	"github.com/matfagroup/otelkit/logkit"
 
@@ -140,14 +139,6 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	default:
 		return nil
 	}
-}
-
-type receiptLivePayload struct {
-	GroupID                string    `json:"groupId"`
-	MessageID              string    `json:"messageId"`
-	Status                 uint8     `json:"status"`
-	ExpectedRecipientCount int       `json:"expectedRecipientCount"`
-	Timestamp              time.Time `json:"timestamp"`
 }
 
 func (h *Handler) handleReceiptStatus(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {

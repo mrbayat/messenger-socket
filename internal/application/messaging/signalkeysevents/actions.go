@@ -70,10 +70,6 @@ func (h *Handler) handleUserDeleted(ctx context.Context, _ string, data json.Raw
 	return nil
 }
 
-type nudgeData struct {
-	Remaining string `json:"remaining"`
-}
-
 func (h *Handler) handleOPKLow(ctx context.Context, _ string, data json.RawMessage) error {
 	var payload messaging.LowOPKEventData
 	if err := json.Unmarshal(data, &payload); err != nil {
