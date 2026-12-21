@@ -229,7 +229,6 @@ func (h *Handler) handleCreated(ctx context.Context, env messaging.KafkaEnvelope
 }
 
 func (h *Handler) handleDeleted(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
-	fmt.Println("handleDeleted 11111")
 	var data messaging.GroupDeletedData
 	if err := json.Unmarshal(env.Data, &data); err != nil {
 		logkit.Error(ctx, "failed to decode group.deleted data", err,
@@ -238,7 +237,6 @@ func (h *Handler) handleDeleted(ctx context.Context, env messaging.KafkaEnvelope
 		)
 		return fmt.Errorf("group.events: decode group.deleted data: %w", err)
 	}
-	fmt.Println("handleDeleted 22222")
 	h.fanOut.FanOut(ctx, data.MemberIDs, group.StateChangedPayload{
 		Action: messaging.TypeGroupDeleted,
 		Data: group.DeletedData{
@@ -331,7 +329,6 @@ func (h *Handler) handleMemberRemoved(ctx context.Context, env messaging.KafkaEn
 }
 
 func (h *Handler) handleMemberLeft(ctx context.Context, env messaging.KafkaEnvelope[json.RawMessage]) error {
-	fmt.Println("handleMemberLeft 11111")
 	var data messaging.GroupMemberLeftData
 	if err := json.Unmarshal(env.Data, &data); err != nil {
 		logkit.Error(ctx, "failed to decode group.member_left data", err,
@@ -340,7 +337,6 @@ func (h *Handler) handleMemberLeft(ctx context.Context, env messaging.KafkaEnvel
 		)
 		return fmt.Errorf("group.events: decode group.member_left data: %w", err)
 	}
-	fmt.Println("handleMemberLeft 22222")
 	h.fanOut.FanOut(ctx, []string{data.UserID}, group.StateChangedPayload{
 		Action: group.YouLeft,
 		Data: group.YouLeftData{
@@ -349,7 +345,6 @@ func (h *Handler) handleMemberLeft(ctx context.Context, env messaging.KafkaEnvel
 		},
 	})
 
-	fmt.Println("handleMemberLeft 33333")
 	h.fanOutToRemainingMembers(ctx, env.ID, data.GroupID, []string{data.UserID}, group.StateChangedPayload{
 		Action: group.MemberLeft,
 		Data: group.MemberLeftData{

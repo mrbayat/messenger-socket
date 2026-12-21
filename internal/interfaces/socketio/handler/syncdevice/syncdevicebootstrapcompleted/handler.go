@@ -96,7 +96,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 		return nil
 	}
 	if err := validate.UUIDv7("sessionId", strings.TrimSpace(payload.SessionID)); err != nil {
-		fmt.Println("5555555555", err)
 		slog.Warn("sync bootstrap:completed: invalid payload",
 			"socket_id", socketID, "err", err)
 		syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
@@ -119,7 +118,6 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 			return nil
 		}
 		if isClientRejection(err) {
-			fmt.Println("666666666666", err)
 			syncdevicehandler.EmitCancelledToSocket(ctx, h.dispatch, socketID, payload.SessionID)
 			return nil
 		}
