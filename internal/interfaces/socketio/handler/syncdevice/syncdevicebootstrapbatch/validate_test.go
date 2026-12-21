@@ -14,6 +14,10 @@ const (
 	validDeviceID  = "018f1234-5678-7890-abcd-ef1234567891"
 	validMessageID = "018f1234-5678-7890-abcd-ef1234567892"
 	validChatID    = "0123456789012345678901"
+
+	// GROUP messages are identified by TIMEUUID (UUID v1).
+	validGroupMessageID      = "5c1f3a22-b81d-11f1-9a3e-4d2c8e7f1a90"
+	validGroupReplyMessageID = "5c1f3a23-b81d-11f1-9a3e-4d2c8e7f1a90"
 )
 
 func batchIndex(n int) *int { return &n }
@@ -54,7 +58,7 @@ func validGroupConversation() conversation {
 		ConversationID: validChatID,
 		ChatType:       chat.ChatTypeGroup,
 		Messages: []batchMessage{{
-			MessageID:   validMessageID,
+			MessageID:   validGroupMessageID,
 			MessageType: "1",
 			IsOutgoing:  isOutgoing(true),
 			Ciphertext:  "YWJj",
@@ -145,6 +149,20 @@ func TestUnit_SystemPayload_OnDirect_IsNotValidated(t *testing.T) {
 			assert.NoError(t, p.validate())
 		})
 	}
+}
+
+func TestUnit_GroupMessageIDs_TIMEUUID_ReturnNil(t *testing.T) {
+	p := validPayload()
+	c := validGroupConversation()
+	replyTo := validGroupReplyMessageID
+	c.Messages[0].ReplyToMessageID = &replyTo
+	p.Conversations[0] = c
+	assert.NoError(t, p.validate())
+
+	// An empty replyToMessageId stays allowed on GROUP too.
+	empty := ""
+	p.Conversations[0].Messages[0].ReplyToMessageID = &empty
+	assert.NoError(t, p.validate())
 }
 
 func TestUnit_ChatType_GroupMessageKinds_ReturnNil(t *testing.T) {
@@ -353,6 +371,58 @@ func TestUnit_InvalidPayloads_ReturnError(t *testing.T) {
 				p.Conversations[0] = c
 			},
 			contains: []string{"conversations[0].messages[0].messageType: required"},
+		},
+		{
+			name: "group_uuidv7_message_id_rejected",
+			mutate: func(p *batchPayload) {
+				c := validGroupConversation()
+				c.Messages[0].MessageID = validMessageID
+				p.Conversations[0] = c
+			},
+			contains: []string{"conversations[0].messages[0].messageId: must be a valid timeuuid"},
+		},
+		{
+			name: "group_missing_message_id",
+			mutate: func(p *batchPayload) {
+				c := validGroupConversation()
+				c.Messages[0].MessageID = ""
+				p.Conversations[0] = c
+			},
+			contains: []string{"conversations[0].messages[0].messageId: required"},
+		},
+		{
+			name: "group_uppercase_timeuuid_message_id_rejected",
+			mutate: func(p *batchPayload) {
+				c := validGroupConversation()
+				c.Messages[0].MessageID = "5C1F3A22-B81D-11F1-9A3E-4D2C8E7F1A90"
+				p.Conversations[0] = c
+			},
+			contains: []string{"conversations[0].messages[0].messageId: must be a valid timeuuid"},
+		},
+		{
+			name: "group_uuidv7_reply_to_message_id_rejected",
+			mutate: func(p *batchPayload) {
+				c := validGroupConversation()
+				replyTo := validMessageID
+				c.Messages[0].ReplyToMessageID = &replyTo
+				p.Conversations[0] = c
+			},
+			contains: []string{"conversations[0].messages[0].replyToMessageId: must be a valid timeuuid"},
+		},
+		{
+			name: "direct_timeuuid_message_id_rejected",
+			mutate: func(p *batchPayload) {
+				p.Conversations[0].Messages[0].MessageID = validGroupMessageID
+			},
+			contains: []string{"conversations[0].messages[0].messageId: must be a valid uuidv7"},
+		},
+		{
+			name: "direct_timeuuid_reply_to_message_id_rejected",
+			mutate: func(p *batchPayload) {
+				replyTo := validGroupMessageID
+				p.Conversations[0].Messages[0].ReplyToMessageID = &replyTo
+			},
+			contains: []string{"conversations[0].messages[0].replyToMessageId: must be a valid uuidv7"},
 		},
 		{
 			name: "direct_group_kind_message_type_rejected",

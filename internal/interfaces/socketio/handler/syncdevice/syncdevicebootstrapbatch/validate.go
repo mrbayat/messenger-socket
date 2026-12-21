@@ -94,9 +94,17 @@ func (c conversation) validate(prefix string) error {
 // GROUP it may be omitted or an explicit null (both mean "none"), and
 // otherwise must be a JSON object; on any other chat type it is not an
 // error — it is simply not processed (the handler strips it before
-// forwarding).
+// forwarding). Message ids follow the chat type's id scheme: GROUP
+// messages are identified by TIMEUUID (UUID v1, assigned by the group
+// messaging service), DIRECT messages by UUIDv7 — this applies to
+// messageId and to replyToMessageId, which points at a message of the
+// same conversation.
 func (m batchMessage) validate(prefix string, chatType chat.ChatType) error {
-	errs := []error{validate.UUIDv7(prefix+".messageId", m.MessageID)}
+	messageID, optionalMessageID := validate.UUIDv7, validate.OptionalUUIDv7
+	if chatType == chat.ChatTypeGroup {
+		messageID, optionalMessageID = validate.TIMEUUID, validate.OptionalTIMEUUID
+	}
+	errs := []error{messageID(prefix+".messageId", m.MessageID)}
 	switch {
 	case m.MessageType == "":
 		errs = append(errs, fmt.Errorf("%s.messageType: required", prefix))
@@ -117,7 +125,7 @@ func (m batchMessage) validate(prefix string, chatType chat.ChatType) error {
 		errs = append(errs, fmt.Errorf("%s.messageStatus: invalid-enum", prefix))
 	}
 	if m.ReplyToMessageID != nil {
-		errs = append(errs, validate.OptionalUUIDv7(prefix+".replyToMessageId", *m.ReplyToMessageID))
+		errs = append(errs, optionalMessageID(prefix+".replyToMessageId", *m.ReplyToMessageID))
 	}
 	if m.IsOutgoing == nil {
 		errs = append(errs, fmt.Errorf("%s.isOutgoing: required", prefix))

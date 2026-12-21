@@ -231,7 +231,7 @@ func TestHandle_GroupConversationNumericKindIsForwardedAsString(t *testing.T) {
 		"conversationId": validChatID,
 		"chatType":       "GROUP",
 		"messages": []any{map[string]any{
-			"messageId": validMessageID, "messageType": 1, "isOutgoing": true,
+			"messageId": validGroupMessageID, "messageType": 1, "isOutgoing": true,
 			"ciphertext": "YWJj", "timestamp": 1,
 		}},
 	}}
@@ -242,7 +242,7 @@ func TestHandle_GroupConversationNumericKindIsForwardedAsString(t *testing.T) {
 	require.Len(t, f.svc.calls, 1)
 	assert.JSONEq(t, fmt.Sprintf(
 		`[{"conversationId":%q,"chatType":"GROUP","messages":[{"messageId":%q,"messageType":"1","isOutgoing":true,"ciphertext":"YWJj","timestamp":1}]}]`,
-		validChatID, validMessageID), string(f.svc.calls[0].Conversations))
+		validChatID, validGroupMessageID), string(f.svc.calls[0].Conversations))
 }
 
 func TestHandle_GroupSystemPayloadIsForwardedAsIs(t *testing.T) {
@@ -250,7 +250,7 @@ func TestHandle_GroupSystemPayloadIsForwardedAsIs(t *testing.T) {
 		"conversationId": validChatID,
 		"chatType":       "GROUP",
 		"messages": []any{map[string]any{
-			"messageId": validMessageID, "messageType": 2, "isOutgoing": true,
+			"messageId": validGroupMessageID, "messageType": 2, "isOutgoing": true,
 			"ciphertext": "YWJj", "timestamp": 1,
 			"systemPayload": map[string]any{"action": "delete", "actorId": validDeviceID},
 		}},
@@ -262,7 +262,7 @@ func TestHandle_GroupSystemPayloadIsForwardedAsIs(t *testing.T) {
 	require.Len(t, f.svc.calls, 1)
 	assert.JSONEq(t, fmt.Sprintf(
 		`[{"conversationId":%q,"chatType":"GROUP","messages":[{"messageId":%q,"messageType":"2","isOutgoing":true,"ciphertext":"YWJj","timestamp":1,"systemPayload":{"action":"delete","actorId":%q}}]}]`,
-		validChatID, validMessageID, validDeviceID), string(f.svc.calls[0].Conversations))
+		validChatID, validGroupMessageID, validDeviceID), string(f.svc.calls[0].Conversations))
 }
 
 func TestHandle_GroupNullSystemPayloadIsAcceptedAndStripped(t *testing.T) {
@@ -270,7 +270,7 @@ func TestHandle_GroupNullSystemPayloadIsAcceptedAndStripped(t *testing.T) {
 		"conversationId": validChatID,
 		"chatType":       "GROUP",
 		"messages": []any{map[string]any{
-			"messageId": validMessageID, "messageType": 1, "isOutgoing": true,
+			"messageId": validGroupMessageID, "messageType": 1, "isOutgoing": true,
 			"ciphertext": "YWJj", "timestamp": 1,
 			"systemPayload": nil,
 		}},
@@ -301,7 +301,7 @@ func TestHandle_GroupConversationWithDirectWordIsRejected(t *testing.T) {
 		"conversationId": validChatID,
 		"chatType":       "GROUP",
 		"messages": []any{map[string]any{
-			"messageId": validMessageID, "messageType": "text", "isOutgoing": true,
+			"messageId": validGroupMessageID, "messageType": "text", "isOutgoing": true,
 			"ciphertext": "YWJj", "timestamp": 1,
 		}},
 	}}
