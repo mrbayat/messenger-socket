@@ -162,17 +162,21 @@ type SettingsUpdatedData struct {
 
 // AvatarUpdatedData is the `data` of group:state:changed when Action
 // is AvatarUpdated. Sent to every active member so clients can
-// re-fetch the group picture by groupId. The Kafka event's fileId is
-// log-correlation only and deliberately not forwarded.
+// re-fetch the group picture by groupId; UpdatedBy is who changed it.
+// The Kafka event's fileId is log-correlation only and deliberately
+// not forwarded.
 type AvatarUpdatedData struct {
-	GroupID string `json:"groupId"`
+	GroupID   string `json:"groupId"`
+	UpdatedBy string `json:"updatedBy"`
 }
 
 // AvatarDeletedData is the `data` of group:state:changed when Action
 // is AvatarDeleted. Sent to every active member so clients can drop
-// the cached picture and fall back to the default avatar.
+// the cached picture and fall back to the default avatar; DeletedBy is
+// who removed it.
 type AvatarDeletedData struct {
-	GroupID string `json:"groupId"`
+	GroupID   string `json:"groupId"`
+	DeletedBy string `json:"deletedBy"`
 }
 
 // DeletedData is the `data` of group:state:changed when Action is

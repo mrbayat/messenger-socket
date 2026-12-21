@@ -93,6 +93,7 @@ func updatedData() map[string]any {
 		"bucket":     "group-profile-pictures",
 		"storageKey": "groups/group-1/avatar.bin",
 		"size":       2048,
+		"updatedBy":  "user-9",
 	}
 }
 
@@ -115,8 +116,8 @@ func TestHandler_Updated_FansOutToActiveMembers(t *testing.T) {
 	call := fanOut.calls[0]
 	assert.Equal(t, []string{"user-1", "user-2", "user-3"}, call.memberIDs)
 	assert.Equal(t, group.AvatarUpdated, call.payload.Action)
-	assert.Equal(t, group.AvatarUpdatedData{GroupID: "group-1"}, call.payload.Data,
-		"only groupId travels; fileId and storage fields never surface on the socket payload")
+	assert.Equal(t, group.AvatarUpdatedData{GroupID: "group-1", UpdatedBy: "user-9"}, call.payload.Data,
+		"groupId and the acting user travel; fileId and storage fields never surface on the socket payload")
 }
 
 func TestHandler_Deleted_FansOutToActiveMembers(t *testing.T) {
@@ -125,8 +126,9 @@ func TestHandler_Deleted_FansOutToActiveMembers(t *testing.T) {
 	h := groupavatarevents.NewHandler(fanOut, members)
 
 	err := h.Handle(context.Background(), envelope(messaging.ActionGroupAvatarDeleted, map[string]any{
-		"groupId": "group-1",
-		"fileId":  "019abcde-0000-7000-8000-00000000dead",
+		"groupId":   "group-1",
+		"fileId":    "019abcde-0000-7000-8000-00000000dead",
+		"deletedBy": "user-9",
 	}))
 	require.NoError(t, err)
 
@@ -134,7 +136,7 @@ func TestHandler_Deleted_FansOutToActiveMembers(t *testing.T) {
 	call := fanOut.calls[0]
 	assert.Equal(t, []string{"user-1", "user-2"}, call.memberIDs)
 	assert.Equal(t, group.AvatarDeleted, call.payload.Action)
-	assert.Equal(t, group.AvatarDeletedData{GroupID: "group-1"}, call.payload.Data)
+	assert.Equal(t, group.AvatarDeletedData{GroupID: "group-1", DeletedBy: "user-9"}, call.payload.Data)
 }
 
 // The shared socket event wire shape: group:state:changed with
@@ -151,8 +153,41 @@ func TestHandler_Updated_PayloadWireShape(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{
 		"action": "group.avatar_updated",
-		"data": {"groupId": "group-1"}
+		"data": {"groupId": "group-1", "updatedBy": "user-9"}
 	}`, string(raw))
+}
+
+func TestHandler_Deleted_PayloadWireShape(t *testing.T) {
+	fanOut := &stubFanOut{}
+	h := groupavatarevents.NewHandler(fanOut, &stubMembers{ids: []string{"user-1"}})
+
+	require.NoError(t, h.Handle(context.Background(), envelope(messaging.ActionGroupAvatarDeleted, map[string]any{
+		"groupId":   "group-1",
+		"fileId":    "019abcde-0000-7000-8000-00000000dead",
+		"deletedBy": "user-9",
+	})))
+	require.Len(t, fanOut.calls, 1)
+
+	raw, err := json.Marshal(fanOut.calls[0].payload)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"action": "group.avatar_deleted",
+		"data": {"groupId": "group-1", "deletedBy": "user-9"}
+	}`, string(raw))
+}
+
+// Events produced before file-manager added the actor still fan out;
+// the field is simply empty on the socket payload.
+func TestHandler_EventWithoutActor_FansOutWithEmptyActor(t *testing.T) {
+	fanOut := &stubFanOut{}
+	h := groupavatarevents.NewHandler(fanOut, &stubMembers{ids: []string{"user-1"}})
+
+	require.NoError(t, h.Handle(context.Background(), envelope(messaging.ActionGroupAvatarUpdated, map[string]any{
+		"groupId": "group-1",
+		"fileId":  "019abcde-0000-7000-8000-00000000f11e",
+	})))
+	require.Len(t, fanOut.calls, 1)
+	assert.Equal(t, group.AvatarUpdatedData{GroupID: "group-1"}, fanOut.calls[0].payload.Data)
 }
 
 func TestHandler_MalformedEnvelope_ReturnsError(t *testing.T) {

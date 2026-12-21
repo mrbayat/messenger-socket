@@ -95,6 +95,8 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 | `group.description_updated` | همهٔ اعضای فعال | `groupId`, `updatedBy`, `systemMessageId` |
 | `group.settings_updated` | همهٔ اعضای فعال | `groupId`, `settings`, `systemMessageId` |
 | `group.deleted` | اعضا (snapshot حذف) | `groupId`, `deletedBy`, `version` (TIMEUUID), `systemMessageId` |
+| `group.avatar_updated` | همهٔ اعضای فعال | `groupId`, `updatedBy` |
+| `group.avatar_deleted` | همهٔ اعضای فعال | `groupId`, `deletedBy` |
 
 ---
 
@@ -446,6 +448,53 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 
 ---
 
+### ۴.۱۱ `group.avatar_updated`
+
+عکس گروه ست یا عوض شده است (منبع: ایونت `group_avatar.updated` از file-manager-service). به همهٔ اعضای فعال.
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.avatar_updated",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "updatedBy": "018f1111-0000-7000-8000-0000000000aa"
+    }
+  }
+}
+```
+
+خود عکس، `fileId` و هیچ اطلاعات استوریجی در payload نیست. `systemMessageId` و `version` هم ندارد.
+
+**کار کلاینت:** عکس گروه را دوباره از `GET /api/file-manager/v1/groups/:groupId/profile-picture/download` بگیرید و کش محلی را جایگزین کنید؛ `updatedBy` را برای UI «چه کسی عوض کرد» نگه دارید.
+`updatedBy` معمولاً شناسهٔ کاربر است؛ در ایونت‌های ابزار یک‌بارهٔ backfill مقدار `"backfill"` است و در ایونت‌های قدیمی‌تر از این فیلد ممکن است خالی (`""`) باشد — در این دو حالت «چه کسی» را نمایش ندهید.
+
+---
+
+### ۴.۱۲ `group.avatar_deleted`
+
+عکس گروه حذف شده است (منبع: ایونت `group_avatar.deleted` از file-manager-service). به همهٔ اعضای فعال.
+
+```json
+{
+  "event": "group:state:changed",
+  "status": "success",
+  "data": {
+    "action": "group.avatar_deleted",
+    "data": {
+      "groupId": "018f0000-0000-7000-8000-000000000001",
+      "deletedBy": "018f1111-0000-7000-8000-0000000000aa"
+    }
+  }
+}
+```
+
+**کار کلاینت:** عکس کش‌شده را پاک کنید و آواتار پیش‌فرض گروه را نشان دهید؛ `deletedBy` را برای UI نگه دارید (اگر خالی بود نمایش ندهید).
+
+---
+
 ## ۵. رابطه با timeline / sync
 
 | منبع | نقش |
@@ -480,7 +529,7 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 ## ۷. چک‌لیست پیاده‌سازی فرانت
 
 1. یک listener روی `group:state:changed` بگذارید و روی `data.action` سوئیچ کنید.
-2. همهٔ ۱۳ action بالا را handle کنید (unknown را log و ignore).
+2. همهٔ ۱۵ action بالا را handle کنید (unknown را log و ignore).
 3. برای add/remove/left دو شاخهٔ you_* و member_* را جدا پیاده کنید.
 4. `settings` را از `created` / `you_were_added` / `settings_updated` به‌صورت replace اعمال کنید.
 5. `version` در add / remove / left / deleted یک TIMEUUID (رشته) است.
@@ -529,6 +578,12 @@ socket.on("group:state:changed", (envelope) => {
       break;
     case "group.deleted":
       // remove group locally
+      break;
+    case "group.avatar_updated":
+      // re-fetch the group picture from file-manager; data.updatedBy = who changed it
+      break;
+    case "group.avatar_deleted":
+      // drop the cached picture, show the default; data.deletedBy = who removed it
       break;
     default:
       // ignore unknown
