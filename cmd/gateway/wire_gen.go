@@ -15,6 +15,7 @@ package main
 
 import (
 	"context"
+	"socket-gateway-service/internal/application/messaging/groupavatarevents"
 	"socket-gateway-service/internal/application/messaging/groupevent"
 	"socket-gateway-service/internal/application/messaging/mediaevent"
 	"socket-gateway-service/internal/application/messaging/sendnotification"
@@ -50,7 +51,6 @@ import (
 	"socket-gateway-service/internal/application/service/directmessagedeleteformesync"
 	"socket-gateway-service/internal/application/service/directmessagedelivery"
 	"socket-gateway-service/internal/application/service/directmessagenotification"
-	"socket-gateway-service/internal/application/service/groupmessagenotification"
 	"socket-gateway-service/internal/application/service/directmessageresponse"
 	"socket-gateway-service/internal/application/service/directmessagesendersync"
 	"socket-gateway-service/internal/application/service/directmessagesendpersist"
@@ -60,6 +60,7 @@ import (
 	"socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	"socket-gateway-service/internal/application/service/eventdispatcher"
 	"socket-gateway-service/internal/application/service/groupinfo"
+	"socket-gateway-service/internal/application/service/groupmessagenotification"
 	"socket-gateway-service/internal/application/service/groupstatechanged"
 	"socket-gateway-service/internal/application/service/notificationdispatcher"
 	"socket-gateway-service/internal/application/service/notificationhandler"
@@ -404,7 +405,8 @@ func initializeApp(ctx context.Context, configConfig *config.Config) (*app, func
 	userpresenceHandler := userpresence2.NewHandler(routingDispatcher, presencesubscriberService, groupinfoService, userPresenceSubject)
 	groupstatechangedService := groupstatechanged.NewService(routingDispatcher)
 	groupeventHandler := groupevent.NewHandler(groupstatechangedService, groupinfoService, routingDispatcher)
-	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, signalkeyseventsHandler, sendnotificationConsumer, userprofilepictureeventsHandler, groupeventHandler)
+	groupavatareventsHandler := groupavatarevents.NewHandler(groupstatechangedService, groupinfoService)
+	v := provideTopicHandlers(usercontactsupdatedHandler, userblockingeventsHandler, useraccountsettingsHandler, signalkeyseventsHandler, sendnotificationConsumer, userprofilepictureeventsHandler, groupeventHandler, groupavatareventsHandler)
 	consumerRunner := kafka.NewConsumerRunner(kafkaConfig, v)
 	v3 := provideSubjectHandlers(userpresenceHandler, mediaeventHandler)
 	natsConsumerRunner := natsinfra.NewConsumerRunner(natsClient, natsConfig, v3)

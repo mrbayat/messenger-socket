@@ -8,6 +8,7 @@ import (
 
 	"github.com/matfagroup/otelkit/logkit"
 
+	groupavatareventshandler "socket-gateway-service/internal/application/messaging/groupavatarevents"
 	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
 	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
@@ -441,16 +442,16 @@ func provideRateLimitRegistry(cfg config.RateLimitConfig, registrars []socketioh
 		event.Heartbeat:                 signal,
 		event.AppState:                  signal, // publishes to NATS on every event
 		// Expensive reads (cache + gRPC).
-		event.GetMyDevices:         read,
-		event.GetUserDevices:       read,
-		event.GetMyFullDevices:     read,
-		event.GetGroupFence:        read,
-		event.GetSenderKeys:        read,
-		event.GetGroupDevices:      read,
-		event.GroupMessageInfo:     read,
-		event.GroupReceiptsSync:    read,
-		event.GroupSync:            groupSync,         // dedicated bucket independent of other group events
-		event.DeviceSyncNext:       withCost(room, 2), // paging read; room cadence + cost 2
+		event.GetMyDevices:      read,
+		event.GetUserDevices:    read,
+		event.GetMyFullDevices:  read,
+		event.GetGroupFence:     read,
+		event.GetSenderKeys:     read,
+		event.GetGroupDevices:   read,
+		event.GroupMessageInfo:  read,
+		event.GroupReceiptsSync: read,
+		event.GroupSync:         groupSync,         // dedicated bucket independent of other group events
+		event.DeviceSyncNext:    withCost(room, 2), // paging read; room cadence + cost 2
 
 		// Room / lifecycle.
 		event.ChatJoin:                room,
@@ -724,8 +725,9 @@ func provideTopicHandlers(
 	sn *sendnotificationconsumer.Consumer,
 	uppe *userprofilepictureeventshandler.Handler,
 	ge *groupeventhandler.Handler,
+	gae *groupavatareventshandler.Handler,
 ) []port.TopicHandler {
-	return []port.TopicHandler{uc, ub, uas, ske, sn, uppe, ge}
+	return []port.TopicHandler{uc, ub, uas, ske, sn, uppe, ge, gae}
 }
 
 // provideSubjectHandlers collects every NATS subject handler so the
