@@ -266,7 +266,12 @@ func TestLanes_ReceiptAuthRejectionUnchanged(t *testing.T) {
 	assert.Equal(t, frames[0], frames[1], "the receipt lane must not change the auth rejection")
 }
 
-// untilClosed returns every frame until the connection or namespace closes.
+// untilClosed returns every frame until the connection or namespace
+// closes. The transport-close frames themselves ("41" / "1") are not
+// returned: whether the reader sees one before the TCP teardown wins is
+// a race on the server's side, so including them makes same-behavior
+// comparisons flaky; the disconnect itself is asserted separately via
+// h.disconnects.
 func (c *client) untilClosed() []string {
 	c.t.Helper()
 	deadline := time.After(testWait)
@@ -277,10 +282,10 @@ func (c *client) untilClosed() []string {
 			if !ok {
 				return seen
 			}
-			seen = append(seen, f)
 			if f == "41" || f == "1" {
 				return seen
 			}
+			seen = append(seen, f)
 		case <-deadline:
 			c.t.Fatalf("socket was not disconnected; seen %q", seen)
 		}

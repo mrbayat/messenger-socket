@@ -93,6 +93,17 @@ const (
 	// gated by profile-photo visibility, to the owner's contacts.
 	TopicUserProfilePictureEvents = "user.profile-picture.events"
 
+	// TopicGroupProfilePictureEvents is the file-manager-service
+	// transactional outbox topic for group avatar changes. Two action
+	// variants — group_avatar.updated and group_avatar.deleted (see the
+	// Action* constants below) — both sharing the same inbound shape
+	// (GroupAvatarEventData: {groupId, fileId}; the producer's extra
+	// storage fields are deliberately not mapped). The consumer loads
+	// the active roster (GetGroupMemberIDs) and fans out
+	// group:state:changed with the group.avatar_updated /
+	// group.avatar_deleted client actions.
+	TopicGroupProfilePictureEvents = "group.profile-picture.events"
+
 	// TopicGroupEvents carries group-state changes produced when a
 	// group's membership, settings, or ownership changes. One topic,
 	// multiple action variants (see TypeGroup* in group_events.go).
@@ -195,6 +206,15 @@ const (
 	// bit-for-bit.
 	ActionProfilePictureUploaded = "profile_picture.uploaded"
 	ActionProfilePictureDeleted  = "profile_picture.deleted"
+
+	// ActionGroupAvatarUpdated / ActionGroupAvatarDeleted discriminate
+	// the two variants of TopicGroupProfilePictureEvents. Both share
+	// the same inbound shape (GroupAvatarEventData); the handler
+	// switches on the action to fan out the matching
+	// group:state:changed client action. Values are case-sensitive and
+	// match the producer's contract bit-for-bit.
+	ActionGroupAvatarUpdated = "group_avatar.updated"
+	ActionGroupAvatarDeleted = "group_avatar.deleted"
 
 	// ActionChat* are the actions message-state-service accepts on
 	// TopicMessageState. The Kafka key is always data.userId, the

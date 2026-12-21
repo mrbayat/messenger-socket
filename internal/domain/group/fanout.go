@@ -22,6 +22,8 @@ const (
 	NameUpdated          = "group.name_updated"
 	DescriptionUpdated   = "group.description_updated"
 	SettingsUpdated      = "group.settings_updated"
+	AvatarUpdated        = "group.avatar_updated"
+	AvatarDeleted        = "group.avatar_deleted"
 )
 
 // SettingsData is the nested settings block on group:state:changed
@@ -156,6 +158,21 @@ type SettingsUpdatedData struct {
 	GroupID         string       `json:"groupId"`
 	Settings        SettingsData `json:"settings"`
 	SystemMessageID string       `json:"systemMessageId"`
+}
+
+// AvatarUpdatedData is the `data` of group:state:changed when Action
+// is AvatarUpdated. Sent to every active member so clients can
+// re-fetch the group picture by groupId. The Kafka event's fileId is
+// log-correlation only and deliberately not forwarded.
+type AvatarUpdatedData struct {
+	GroupID string `json:"groupId"`
+}
+
+// AvatarDeletedData is the `data` of group:state:changed when Action
+// is AvatarDeleted. Sent to every active member so clients can drop
+// the cached picture and fall back to the default avatar.
+type AvatarDeletedData struct {
+	GroupID string `json:"groupId"`
 }
 
 // DeletedData is the `data` of group:state:changed when Action is

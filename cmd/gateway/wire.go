@@ -8,6 +8,7 @@ import (
 	"github.com/google/wire"
 	"github.com/zishang520/socket.io/v2/socket"
 
+	groupavatareventshandler "socket-gateway-service/internal/application/messaging/groupavatarevents"
 	groupeventhandler "socket-gateway-service/internal/application/messaging/groupevent"
 	mediaeventhandler "socket-gateway-service/internal/application/messaging/mediaevent"
 	sendnotificationconsumer "socket-gateway-service/internal/application/messaging/sendnotification"
@@ -47,7 +48,6 @@ import (
 	directmessagedeliverysvc "socket-gateway-service/internal/application/service/directmessagedelivery"
 	directmessageidsvc "socket-gateway-service/internal/application/service/directmessageid"
 	directmessagenotificationsvc "socket-gateway-service/internal/application/service/directmessagenotification"
-	groupmessagenotificationsvc "socket-gateway-service/internal/application/service/groupmessagenotification"
 	directmessageresponsesvc "socket-gateway-service/internal/application/service/directmessageresponse"
 	directmessagesendersyncsvc "socket-gateway-service/internal/application/service/directmessagesendersync"
 	directmessagesendpersistsvc "socket-gateway-service/internal/application/service/directmessagesendpersist"
@@ -57,6 +57,7 @@ import (
 	editdirectmessagesendersyncsvc "socket-gateway-service/internal/application/service/editdirectmessagesendersync"
 	eventdispatchersvc "socket-gateway-service/internal/application/service/eventdispatcher"
 	groupinfosvc "socket-gateway-service/internal/application/service/groupinfo"
+	groupmessagenotificationsvc "socket-gateway-service/internal/application/service/groupmessagenotification"
 	groupstatechangedsvc "socket-gateway-service/internal/application/service/groupstatechanged"
 	notificationdispatchersvc "socket-gateway-service/internal/application/service/notificationdispatcher"
 	notificationhandlersvc "socket-gateway-service/internal/application/service/notificationhandler"
@@ -830,6 +831,12 @@ var kafkaConsumerSet = wire.NewSet(
 	// ActionGroupMessageReceiptStatus RouteToUser emits live
 	// delivered/read sync to the sender (no DES).
 	groupeventhandler.NewHandler,
+	// GROUP-AVATAR-EVENTS consumer (group.profile-picture.events,
+	// file-manager-service outbox). group_avatar.updated /
+	// group_avatar.deleted load the active roster (GetGroupMemberIDs)
+	// and fan out group:state:changed with the group.avatar_updated /
+	// group.avatar_deleted client actions ({groupId}).
+	groupavatareventshandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,
 )
