@@ -42,6 +42,7 @@ import (
 	"socket-gateway-service/internal/application/response"
 	"socket-gateway-service/internal/application/routing/dispatcher"
 	"socket-gateway-service/internal/application/socketsession"
+	"socket-gateway-service/internal/domain/chat"
 	"socket-gateway-service/internal/domain/devicesync"
 	"socket-gateway-service/internal/domain/event"
 	domainsocketio "socket-gateway-service/internal/domain/socketio"
@@ -124,6 +125,19 @@ func (h *Handler) handle(ctx context.Context, socketID string, args []any) error
 	// (never "null").
 	if payload.Conversations == nil {
 		payload.Conversations = []conversation{}
+	}
+	// systemPayload is GROUP-only: on any other chat type it is not
+	// processed — strip it so it never reaches the forwarded document.
+	// On GROUP, an explicit null means "none" and is stripped too, so
+	// the forwarded document never carries "systemPayload": null.
+	for i := range payload.Conversations {
+		group := payload.Conversations[i].chatTypeOrDefault() == chat.ChatTypeGroup
+		for j := range payload.Conversations[i].Messages {
+			m := &payload.Conversations[i].Messages[j]
+			if !group || isJSONNull(m.SystemPayload) {
+				m.SystemPayload = nil
+			}
+		}
 	}
 	conversationsJSON, clientStateJSON, err := marshalBatchParts(payload)
 	if err != nil {
