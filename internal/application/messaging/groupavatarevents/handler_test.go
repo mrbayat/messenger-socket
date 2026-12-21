@@ -115,10 +115,8 @@ func TestHandler_Updated_FansOutToActiveMembers(t *testing.T) {
 	call := fanOut.calls[0]
 	assert.Equal(t, []string{"user-1", "user-2", "user-3"}, call.memberIDs)
 	assert.Equal(t, group.AvatarUpdated, call.payload.Action)
-	assert.Equal(t, group.AvatarUpdatedData{
-		FileID:  "019abcde-0000-7000-8000-00000000f11e",
-		GroupID: "group-1",
-	}, call.payload.Data, "storage fields never surface on the socket payload")
+	assert.Equal(t, group.AvatarUpdatedData{GroupID: "group-1"}, call.payload.Data,
+		"only groupId travels; fileId and storage fields never surface on the socket payload")
 }
 
 func TestHandler_Deleted_FansOutToActiveMembers(t *testing.T) {
@@ -136,10 +134,7 @@ func TestHandler_Deleted_FansOutToActiveMembers(t *testing.T) {
 	call := fanOut.calls[0]
 	assert.Equal(t, []string{"user-1", "user-2"}, call.memberIDs)
 	assert.Equal(t, group.AvatarDeleted, call.payload.Action)
-	assert.Equal(t, group.AvatarDeletedData{
-		FileID:  "019abcde-0000-7000-8000-00000000dead",
-		GroupID: "group-1",
-	}, call.payload.Data)
+	assert.Equal(t, group.AvatarDeletedData{GroupID: "group-1"}, call.payload.Data)
 }
 
 // The shared socket event wire shape: group:state:changed with
@@ -156,7 +151,7 @@ func TestHandler_Updated_PayloadWireShape(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{
 		"action": "group.avatar_updated",
-		"data": {"fileId": "019abcde-0000-7000-8000-00000000f11e", "groupId": "group-1"}
+		"data": {"groupId": "group-1"}
 	}`, string(raw))
 }
 

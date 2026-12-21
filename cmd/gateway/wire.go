@@ -835,7 +835,7 @@ var kafkaConsumerSet = wire.NewSet(
 	// file-manager-service outbox). group_avatar.updated /
 	// group_avatar.deleted load the active roster (GetGroupMemberIDs)
 	// and fan out group:state:changed with the group.avatar_updated /
-	// group.avatar_deleted client actions ({groupId, fileId}).
+	// group.avatar_deleted client actions ({groupId}).
 	groupavatareventshandler.NewHandler,
 	provideTopicHandlers,
 	kafka.NewConsumerRunner,

@@ -7,9 +7,11 @@
 //   - group_avatar.deleted → the group's picture was removed
 //
 // Both variants share the same inbound shape (see
-// messaging.GroupAvatarEventData: groupId plus a cache-busting fileId;
-// the producer's storage-internal fields are deliberately not mapped,
-// so MinIO object keys never reach gateway logs or socket payloads).
+// messaging.GroupAvatarEventData: groupId plus a log-correlation-only
+// fileId; the producer's storage-internal fields are deliberately not
+// mapped, so MinIO object keys never reach gateway logs or socket
+// payloads). The socket payload carries groupId alone — clients
+// re-fetch the picture through the file-manager download endpoint.
 //
 // Delivery reuses the shared group:state:changed socket event, exactly
 // like the groupevent consumer: the handler loads the active roster
@@ -94,19 +96,13 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 	case messaging.ActionGroupAvatarUpdated:
 		h.fanOutToActiveMembers(ctx, env, group.StateChangedPayload{
 			Action: group.AvatarUpdated,
-			Data: group.AvatarUpdatedData{
-				FileID:  env.Data.FileID,
-				GroupID: env.Data.GroupID,
-			},
+			Data:   group.AvatarUpdatedData{GroupID: env.Data.GroupID},
 		})
 		return nil
 	case messaging.ActionGroupAvatarDeleted:
 		h.fanOutToActiveMembers(ctx, env, group.StateChangedPayload{
 			Action: group.AvatarDeleted,
-			Data: group.AvatarDeletedData{
-				FileID:  env.Data.FileID,
-				GroupID: env.Data.GroupID,
-			},
+			Data:   group.AvatarDeletedData{GroupID: env.Data.GroupID},
 		})
 		return nil
 	default:
