@@ -10,9 +10,10 @@
 // messaging.GroupAvatarEventData: groupId, the acting user, and a
 // log-correlation-only fileId; the producer's storage-internal fields are deliberately not
 // mapped, so MinIO object keys never reach gateway logs or socket
-// payloads). The socket payload carries groupId plus the acting user
-// (updatedBy / deletedBy) — clients re-fetch the picture through the
-// file-manager download endpoint.
+// payloads). The socket payload carries groupId, the acting user
+// (updatedBy / deletedBy) and the change's systemMessageId (TIMEUUID) —
+// clients re-fetch the picture through the file-manager download
+// endpoint.
 //
 // Delivery reuses the shared group:state:changed socket event, exactly
 // like the groupevent consumer: the handler loads the active roster
@@ -98,8 +99,9 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		h.fanOutToActiveMembers(ctx, env, group.StateChangedPayload{
 			Action: group.AvatarUpdated,
 			Data: group.AvatarUpdatedData{
-				GroupID:   env.Data.GroupID,
-				UpdatedBy: env.Data.UpdatedBy,
+				GroupID:         env.Data.GroupID,
+				UpdatedBy:       env.Data.UpdatedBy,
+				SystemMessageID: env.Data.SystemMessageID,
 			},
 		})
 		return nil
@@ -107,8 +109,9 @@ func (h *Handler) Handle(ctx context.Context, value []byte) error {
 		h.fanOutToActiveMembers(ctx, env, group.StateChangedPayload{
 			Action: group.AvatarDeleted,
 			Data: group.AvatarDeletedData{
-				GroupID:   env.Data.GroupID,
-				DeletedBy: env.Data.DeletedBy,
+				GroupID:         env.Data.GroupID,
+				DeletedBy:       env.Data.DeletedBy,
+				SystemMessageID: env.Data.SystemMessageID,
 			},
 		})
 		return nil

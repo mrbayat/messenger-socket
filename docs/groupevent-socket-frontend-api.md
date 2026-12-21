@@ -95,8 +95,8 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
 | `group.description_updated` | همهٔ اعضای فعال | `groupId`, `updatedBy`, `systemMessageId` |
 | `group.settings_updated` | همهٔ اعضای فعال | `groupId`, `settings`, `systemMessageId` |
 | `group.deleted` | اعضا (snapshot حذف) | `groupId`, `deletedBy`, `version` (TIMEUUID), `systemMessageId` |
-| `group.avatar_updated` | همهٔ اعضای فعال | `groupId`, `updatedBy` |
-| `group.avatar_deleted` | همهٔ اعضای فعال | `groupId`, `deletedBy` |
+| `group.avatar_updated` | همهٔ اعضای فعال | `groupId`, `updatedBy`, `systemMessageId` |
+| `group.avatar_deleted` | همهٔ اعضای فعال | `groupId`, `deletedBy`, `systemMessageId` |
 
 ---
 
@@ -460,13 +460,16 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
     "action": "group.avatar_updated",
     "data": {
       "groupId": "018f0000-0000-7000-8000-000000000001",
-      "updatedBy": "018f1111-0000-7000-8000-0000000000aa"
+      "updatedBy": "018f1111-0000-7000-8000-0000000000aa",
+      "systemMessageId": "5085729e-fd46-11f1-bb85-89751dbc2e6d"
     }
   }
 }
 ```
 
-خود عکس، `fileId` و هیچ اطلاعات استوریجی در payload نیست. `systemMessageId` و `version` هم ندارد.
+خود عکس، `fileId` و هیچ اطلاعات استوریجی در payload نیست. `version` ندارد.
+
+`systemMessageId` یک TIMEUUID (UUID v1) است که خود تغییر را نام‌گذاری می‌کند: زمانش زمان واقعی تغییر است و اگر همین تغییر دوباره تحویل شود (at-least-once) همان مقدار را دارد. مثل بقیهٔ actionها با آن dedupe کنید. در ایونت‌های قدیمی‌تر از این فیلد ممکن است خالی (`""`) باشد.
 
 **کار کلاینت:** عکس گروه را دوباره از `GET /api/file-manager/v1/groups/:groupId/profile-picture/download` بگیرید و کش محلی را جایگزین کنید؛ `updatedBy` را برای UI «چه کسی عوض کرد» نگه دارید.
 `updatedBy` معمولاً شناسهٔ کاربر است؛ در ایونت‌های ابزار یک‌بارهٔ backfill مقدار `"backfill"` است و در ایونت‌های قدیمی‌تر از این فیلد ممکن است خالی (`""`) باشد — در این دو حالت «چه کسی» را نمایش ندهید.
@@ -485,13 +488,14 @@ Push به sessionهای زندهٔ کاربران هدف است (`RouteToUser`).
     "action": "group.avatar_deleted",
     "data": {
       "groupId": "018f0000-0000-7000-8000-000000000001",
-      "deletedBy": "018f1111-0000-7000-8000-0000000000aa"
+      "deletedBy": "018f1111-0000-7000-8000-0000000000aa",
+      "systemMessageId": "50bd176c-fd46-11f1-9fd6-cd8eb29350ae"
     }
   }
 }
 ```
 
-**کار کلاینت:** عکس کش‌شده را پاک کنید و آواتار پیش‌فرض گروه را نشان دهید؛ `deletedBy` را برای UI نگه دارید (اگر خالی بود نمایش ندهید).
+**کار کلاینت:** عکس کش‌شده را پاک کنید و آواتار پیش‌فرض گروه را نشان دهید؛ `deletedBy` را برای UI نگه دارید (اگر خالی بود نمایش ندهید). `systemMessageId` همان معنای `group.avatar_updated` را دارد (TIMEUUID، ثابت برای هر تحویل دوباره‌ی همین حذف).
 
 ---
 

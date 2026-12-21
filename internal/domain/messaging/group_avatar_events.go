@@ -16,9 +16,14 @@ package messaging
 // group_avatar.deleted. Both equal the envelope's metadata.actorId;
 // events minted by file-manager's rendition backfill carry "backfill".
 // Events produced before the field existed decode it as "".
+//
+// SystemMessageID is a TIMEUUID naming the change (both variants). The
+// producer derives it from the change itself, so every redelivered copy
+// of one change carries the same value. Older events decode it as "".
 type GroupAvatarEventData struct {
-	GroupID   string `json:"groupId"`
-	FileID    string `json:"fileId"`
-	UpdatedBy string `json:"updatedBy"`
-	DeletedBy string `json:"deletedBy"`
+	GroupID         string `json:"groupId"`
+	FileID          string `json:"fileId"`
+	UpdatedBy       string `json:"updatedBy"`
+	DeletedBy       string `json:"deletedBy"`
+	SystemMessageID string `json:"systemMessageId"`
 }
