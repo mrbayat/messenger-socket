@@ -214,7 +214,7 @@ auth:
   access_token_expiry_grace_period: 3m
 
 ratelimit:
-  enabled: true
+  enabled: false
   lease_batch: 8
   lease_ttl: 1s
   l2_timeout: 50ms
