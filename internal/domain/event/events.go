@@ -878,8 +878,9 @@ const (
 // group:state:changed / call:notfound — not SCREAMING_SNAKE.
 const (
 	// GroupJoin is the client → server "open this group" signal —
-	// group counterpart of CHAT_JOIN. Input {groupId}. After ack,
-	// async SubscribeGroup; roster / online-count land later.
+	// group counterpart of CHAT_JOIN. Input {groupId}. Unknown group or
+	// caller not a member → GroupNotFound to the originating socket.
+	// Otherwise async SubscribeGroup + GroupMembersOnline (no ack).
 	GroupJoin = "group:chat:join"
 
 	// GroupJoinAck is the server → originating-socket-only
@@ -911,7 +912,7 @@ const (
 	// Status on the envelope is success, data {groupId}, same
 	// pattern as call:notfound. It is NOT event.NotFound
 	// (NOT_FOUND means "unknown socket event"). Shared by fence,
-	// send, put-keys, get-devices, and edit.
+	// send, put-keys, get-devices, edit, and group:chat:join.
 	// group:delete:message does not emit it.
 	GroupNotFound = "group:notfound"
 

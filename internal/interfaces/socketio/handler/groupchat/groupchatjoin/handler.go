@@ -1,6 +1,8 @@
 // Package groupchatjoin binds the group:chat:join Socket.IO event — the
-// group counterpart of CHAT_JOIN. Decode {groupId} → use case →
-// group:chat:join:ack. Later phases add membership work.
+// group counterpart of CHAT_JOIN. Decode {groupId} → use case. The use
+// case owns every outcome: group:notfound when the caller is not a
+// member (or the group is unknown), group:members:online otherwise
+// when applicable. There is no join ack.
 package groupchatjoin
 
 import (

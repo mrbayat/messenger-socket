@@ -2,6 +2,7 @@ package groupchatjoin_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -36,12 +37,37 @@ func (s *stubSessions) UpdateTokenExpireTime(string, time.Time) bool { return fa
 func (s *stubSessions) SetActive(string, bool) (bool, bool)          { return false, false }
 
 type stubDispatch struct {
-	emits []any
+	emits     []any
+	socketIDs []string
+	emitErr   error
 }
 
-func (d *stubDispatch) EmitLocal(_ context.Context, _ string, payload any) error {
+func (d *stubDispatch) EmitLocal(_ context.Context, socketID string, payload any) error {
+	if d.emitErr != nil {
+		return d.emitErr
+	}
 	d.emits = append(d.emits, payload)
+	d.socketIDs = append(d.socketIDs, socketID)
 	return nil
+}
+
+// requireGroupNotFound asserts that exactly one frame was emitted, to
+// socketID, and that it is group:notfound {groupId} with status success.
+func requireGroupNotFound(t *testing.T, d *stubDispatch, socketID, groupID string) {
+	t.Helper()
+	require.Len(t, d.emits, 1)
+	assert.Equal(t, []string{socketID}, d.socketIDs)
+	frame, ok := d.emits[0].(domainresponse.ResponsePayload[groupmessaging.GroupRef])
+	require.True(t, ok, "emitted frame is %T", d.emits[0])
+	assert.Equal(t, event.GroupNotFound, frame.Event)
+	assert.Equal(t, domainresponse.StatusSuccess, frame.Status)
+	assert.Equal(t, groupmessaging.GroupRef{GroupID: groupID}, frame.Data)
+
+	raw, err := json.Marshal(frame)
+	require.NoError(t, err)
+	assert.JSONEq(t,
+		`{"event":"group:notfound","status":"success","data":{"groupId":"`+groupID+`"}}`,
+		string(raw))
 }
 func (d *stubDispatch) RouteToUser(context.Context, string, any) error    { return nil }
 func (d *stubDispatch) RouteToUsers(context.Context, []string, any) error { return nil }
@@ -228,7 +254,7 @@ func TestHandle_InvalidGroupID_BadRequest(t *testing.T) {
 	assert.True(t, errs.badRequest)
 }
 
-func TestHandle_NotMember_SilentNoop(t *testing.T) {
+func TestHandle_NotMember_EmitsGroupNotFound(t *testing.T) {
 	const gid = "018f0000-0000-7000-8000-000000000001"
 	dispatch := &stubDispatch{}
 	presence := &stubPresence{}
@@ -246,24 +272,66 @@ func TestHandle_NotMember_SilentNoop(t *testing.T) {
 	assert.Equal(t, 1, groups.calls)
 	assert.Equal(t, 1, accounts.calls)
 	assert.Equal(t, gid, groups.groupID)
-	assert.Empty(t, dispatch.emits)
+	requireGroupNotFound(t, dispatch, "sock", gid)
 	assert.Equal(t, 0, async.runCount)
 	assert.Equal(t, 0, presence.calls)
 	assert.Equal(t, 0, members.calls)
 }
 
-func TestHandle_RosterMiss_SilentNoop(t *testing.T) {
+func TestHandle_RosterMiss_EmitsGroupNotFound(t *testing.T) {
 	const gid = "018f0000-0000-7000-8000-000000000001"
-	dispatch := &stubDispatch{}
-	accounts := &stubAccounts{}
+	// Both soft misses of the roster lookup: unknown group and a group
+	// GMS has no state for.
+	for name, rosterErr := range map[string]error{
+		"not found":           port.ErrGRPCNotFound,
+		"failed precondition": port.ErrGRPCFailedPrecondition,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dispatch := &stubDispatch{}
+			accounts := &stubAccounts{}
+			async := &stubAsync{runInline: true}
+			errs := &stubErrors{}
+			err := newService(&stubGroups{err: rosterErr}, accounts, nil, nil, dispatch, async, errs, &stubSessions{
+				ok:   true,
+				data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"},
+			}).Handle(context.Background(), "sock", groupmessaging.GroupChatJoinPayload{GroupID: gid})
+			require.NoError(t, err)
+			assert.Equal(t, 1, accounts.calls)
+			requireGroupNotFound(t, dispatch, "sock", gid)
+			assert.Equal(t, 0, async.runCount)
+			assert.False(t, errs.internalError)
+		})
+	}
+}
+
+// Unknown group and non-member must be indistinguishable to the caller.
+func TestHandle_UnknownGroupAndNonMember_SameFrame(t *testing.T) {
+	const gid = "018f0000-0000-7000-8000-000000000001"
+	session := &stubSessions{ok: true, data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"}}
+	payload := groupmessaging.GroupChatJoinPayload{GroupID: gid}
+
+	unknown := &stubDispatch{}
+	require.NoError(t, newService(&stubGroups{err: port.ErrGRPCNotFound}, nil, nil, nil, unknown, nil, nil, session).
+		Handle(context.Background(), "sock", payload))
+	nonMember := &stubDispatch{}
+	require.NoError(t, newService(&stubGroups{roster: []string{"u2"}}, nil, nil, nil, nonMember, nil, nil, session).
+		Handle(context.Background(), "sock", payload))
+
+	assert.Equal(t, unknown.emits, nonMember.emits)
+	assert.Equal(t, unknown.socketIDs, nonMember.socketIDs)
+}
+
+func TestHandle_NotMember_EmitFailureIsNotSurfaced(t *testing.T) {
+	const gid = "018f0000-0000-7000-8000-000000000001"
+	dispatch := &stubDispatch{emitErr: errors.New("socket gone")}
+	errs := &stubErrors{}
 	async := &stubAsync{runInline: true}
-	err := newService(&stubGroups{err: port.ErrGRPCNotFound}, accounts, nil, nil, dispatch, async, nil, &stubSessions{
+	err := newService(&stubGroups{roster: []string{"u2"}}, nil, nil, nil, dispatch, async, errs, &stubSessions{
 		ok:   true,
 		data: socketsession.UserSessionData{UserID: "u1", DeviceID: "d1"},
 	}).Handle(context.Background(), "sock", groupmessaging.GroupChatJoinPayload{GroupID: gid})
 	require.NoError(t, err)
-	assert.Equal(t, 1, accounts.calls)
-	assert.Empty(t, dispatch.emits)
+	assert.False(t, errs.internalError)
 	assert.Equal(t, 0, async.runCount)
 }
 

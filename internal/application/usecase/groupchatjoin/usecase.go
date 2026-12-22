@@ -1,8 +1,10 @@
 // Package groupchatjoin orchestrates the group:chat:join Socket.IO event —
 // the group counterpart of CHAT_JOIN. Validates groupId, then in parallel
 // loads the roster (GetGroupMemberIDs) and the viewer's last-seen privacy
-// (LastSeenVisibilityClosed). On membership miss → warn log and stop
-// (no client emit). When last-seen is open, schedules SubscribeGroup +
+// (LastSeenVisibilityClosed). On a miss — unknown group OR the caller is
+// not in the roster — emits group:notfound {groupId} to the originating
+// socket and stops; the two cases are deliberately indistinguishable
+// (enumeration-safe). When last-seen is open, schedules SubscribeGroup +
 // group:members:online on the bounded async pool. Closed last-seen skips
 // presence work. No group:chat:join:ack yet.
 package groupchatjoin
@@ -69,7 +71,7 @@ func NewService(
 }
 
 // Handle validates the payload, loads roster + last-seen privacy in
-// parallel, silently stops on miss/non-member (log only), and when
+// parallel, answers group:notfound on miss/non-member, and when
 // last-seen is open schedules SubscribeGroup + members-online (no join
 // ack).
 func (s *Service) Handle(ctx context.Context, socketID string, req groupmessaging.GroupChatJoinPayload) error {
@@ -121,11 +123,12 @@ func (s *Service) Handle(ctx context.Context, socketID string, req groupmessagin
 		return s.errors.EmitInternalError(ctx, socketID)
 	}
 	if rosterErr != nil || !containsID(roster, session.UserID) {
-		slog.Warn("group-join: roster miss or non-member (silent)",
+		slog.Warn("group-join: roster miss or non-member",
 			"socket_id", socketID,
 			"group_id", req.GroupID,
 			"user_id", session.UserID,
 			"err", rosterErr)
+		s.emitGroupNotFound(ctx, socketID, req.GroupID)
 		return nil
 	}
 
@@ -142,6 +145,20 @@ func (s *Service) Handle(ctx context.Context, socketID string, req groupmessagin
 	})
 
 	return nil
+}
+
+// emitGroupNotFound answers the originating socket with group:notfound
+// {groupId} (status success — the shared enumeration-safe miss of the
+// group events). Unknown group and non-member produce the same frame.
+// Best-effort: an emit failure is logged, never surfaced.
+func (s *Service) emitGroupNotFound(ctx context.Context, socketID, groupID string) {
+	msg := response.Success(event.GroupNotFound, groupmessaging.GroupRef{GroupID: groupID})
+	if err := s.dispatch.EmitLocal(ctx, socketID, msg); err != nil {
+		slog.Warn("group-join: group:notfound emit failed (best-effort)",
+			"socket_id", socketID,
+			"group_id", groupID,
+			"err", err)
+	}
 }
 
 func (s *Service) subscribeGroup(ctx context.Context, groupID, userID string) {

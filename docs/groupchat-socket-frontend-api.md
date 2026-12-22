@@ -134,7 +134,7 @@ Envelope استاندارد سرور → کلاینت:
 
 | ایونت | پاسخ اصلی |
 |---|---|
-| `group:chat:join` | (بدون ack) + ممکن است `group:members:online` |
+| `group:chat:join` | (بدون ack) + ممکن است `group:members:online`؛ miss → `group:notfound` |
 | `group:chat:leave` | (بدون ack) |
 | `group:fence` | `group:fence:ack` یا `group:notfound` |
 | `group:send:message` | `group:send:message:ack` (+ fan-out receive) |
