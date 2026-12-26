@@ -10,6 +10,7 @@ package groupinfo
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"socket-gateway-service/internal/application/cache/keys"
 	"socket-gateway-service/internal/application/port"
@@ -25,10 +26,14 @@ type cachedMemberSummary struct {
 }
 
 // cachedUserGroup matches group-messaging-service Redis payload for
-// user:groups:{userID} ({group_id, is_active}).
+// user:groups:{userID} ({group_id, created_by, joined_at, is_active}).
+// joined_at is a JSON timestamp. A zero joined_at means the row was
+// written before that field existed.
 type cachedUserGroup struct {
-	GroupID  string `json:"group_id"`
-	IsActive bool   `json:"is_active"`
+	GroupID   string    `json:"group_id"`
+	CreatedBy string    `json:"created_by"`
+	JoinedAt  time.Time `json:"joined_at"`
+	IsActive  bool      `json:"is_active"`
 }
 
 // GroupInfoService is the reusable application-layer surface for
@@ -195,10 +200,10 @@ func fetchMemberIDs(ctx context.Context, c port.Cache, key string) ([]string, bo
 	return ids, true
 }
 
-// fetchUserGroups reads the JSON array of {group_id, is_active} at key.
-// Cache errors, invalid JSON, or legacy []string shape degrade to a
-// miss so the caller falls through to gRPC. An empty JSON array "[]"
-// is a valid negative-cache hit.
+// fetchUserGroups reads the JSON array of user-group rows at key.
+// Cache errors, invalid JSON, legacy []string shape, or a row with a
+// zero joined_at degrade to a miss so the caller falls through to
+// gRPC. An empty JSON array "[]" is a valid negative-cache hit.
 func fetchUserGroups(ctx context.Context, c port.Cache, key string) ([]group.UserGroup, bool) {
 	raw, found, err := c.Get(ctx, key)
 	if err != nil || !found {
@@ -211,12 +216,24 @@ func fetchUserGroups(ctx context.Context, c port.Cache, key string) ([]group.Use
 	}
 	out := make([]group.UserGroup, 0, len(entries))
 	for _, e := range entries {
+		if e.JoinedAt.IsZero() {
+			return nil, false
+		}
 		if e.GroupID == "" {
 			continue
 		}
-		out = append(out, group.UserGroup{GroupID: e.GroupID, IsActive: e.IsActive})
+		out = append(out, group.UserGroup{
+			GroupID:   e.GroupID,
+			IsActive:  e.IsActive,
+			CreatedBy: e.CreatedBy,
+			JoinedAt:  formatJoinedAt(e.JoinedAt),
+		})
 	}
 	return out, true
+}
+
+func formatJoinedAt(t time.Time) string {
+	return t.UTC().Format(time.RFC3339Nano)
 }
 
 func filterNonEmpty(ids []string) []string {

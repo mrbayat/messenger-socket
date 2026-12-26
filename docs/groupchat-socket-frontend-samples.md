@@ -193,8 +193,8 @@ Envelope این یکی `status: "error"` است. بقیهٔ فریم‌های sy
     "version": "c232ab00-9414-11ec-b3c8-9f6bdeced846",
     "synced": true,
     "groups": [
-      { "groupId": "018f0000-0000-7000-8000-000000000001", "isActive": true },
-      { "groupId": "018f0000-0000-7000-8000-000000000002", "isActive": false }
+      { "groupId": "018f0000-0000-7000-8000-000000000001", "isActive": true, "createdBy": "018f0000-0000-7000-8000-0000000000aa", "joinedAt": "2026-01-02T03:04:05.123456789Z" },
+      { "groupId": "018f0000-0000-7000-8000-000000000002", "isActive": false, "createdBy": "018f0000-0000-7000-8000-0000000000aa", "joinedAt": "2026-02-03T04:05:06Z" }
     ]
   }
 }

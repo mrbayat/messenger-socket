@@ -98,8 +98,10 @@ func (c *Client) ListUserGroups(ctx context.Context, userID string) ([]group.Use
 			continue
 		}
 		out = append(out, group.UserGroup{
-			GroupID:  e.GetGroupId(),
-			IsActive: e.GetIsActive(),
+			GroupID:   e.GetGroupId(),
+			IsActive:  e.GetIsActive(),
+			CreatedBy: e.GetCreatedBy(),
+			JoinedAt:  e.GetJoinedAt(),
 		})
 	}
 	return out, nil

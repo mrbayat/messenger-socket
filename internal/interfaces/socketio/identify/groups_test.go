@@ -70,7 +70,9 @@ func (d *stubDispatch) Route(context.Context, routing.OutboundMessage) (routing.
 }
 
 func TestSyncUserGroups_NoClientVersion_FetchesAndEmits(t *testing.T) {
-	groups := &stubGroups{groups: []group.UserGroup{{GroupID: "g1", IsActive: true}}}
+	groups := &stubGroups{groups: []group.UserGroup{{
+		GroupID: "g1", IsActive: true, CreatedBy: "u9", JoinedAt: "2026-01-02T03:04:05Z",
+	}}}
 	dispatch := &stubDispatch{}
 	h := &Handler{groups: groups, dispatch: dispatch}
 
@@ -84,7 +86,9 @@ func TestSyncUserGroups_NoClientVersion_FetchesAndEmits(t *testing.T) {
 	assert.Equal(t, event.ListUserGroupsAck, env.Event)
 	assert.Equal(t, testGroupVersion, env.Data.Version)
 	assert.True(t, env.Data.Synced)
-	assert.Equal(t, []groupmessaging.UserGroupAckEntry{{GroupID: "g1", IsActive: true}}, env.Data.Groups)
+	assert.Equal(t, []groupmessaging.UserGroupAckEntry{{
+		GroupID: "g1", IsActive: true, CreatedBy: "u9", JoinedAt: "2026-01-02T03:04:05Z",
+	}}, env.Data.Groups)
 }
 
 func TestSyncUserGroups_VersionMatch_SkipsList(t *testing.T) {
@@ -111,7 +115,9 @@ func TestSyncUserGroups_VersionMismatch_FetchesList(t *testing.T) {
 	const clientVersion = "a1b2c3d4-9414-11ec-b3c8-9f6bdeced846"
 	groups := &stubGroups{
 		version: testGroupVersion,
-		groups:  []group.UserGroup{{GroupID: "g9", IsActive: false}},
+		groups: []group.UserGroup{{
+			GroupID: "g9", IsActive: false, CreatedBy: "u8", JoinedAt: "2026-02-03T04:05:06Z",
+		}},
 	}
 	dispatch := &stubDispatch{}
 	h := &Handler{groups: groups, dispatch: dispatch}
@@ -124,7 +130,9 @@ func TestSyncUserGroups_VersionMismatch_FetchesList(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, testGroupVersion, env.Data.Version)
 	assert.True(t, env.Data.Synced)
-	assert.Equal(t, []groupmessaging.UserGroupAckEntry{{GroupID: "g9", IsActive: false}}, env.Data.Groups)
+	assert.Equal(t, []groupmessaging.UserGroupAckEntry{{
+		GroupID: "g9", IsActive: false, CreatedBy: "u8", JoinedAt: "2026-02-03T04:05:06Z",
+	}}, env.Data.Groups)
 }
 
 func TestSyncUserGroups_VersionError_NoEmit(t *testing.T) {

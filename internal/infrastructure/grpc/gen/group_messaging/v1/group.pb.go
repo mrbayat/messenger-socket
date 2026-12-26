@@ -72,9 +72,12 @@ func (x *ListUserGroupsRequest) GetUserId() string {
 }
 
 type UserGroupEntry struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	GroupId       string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
-	IsActive      bool                   `protobuf:"varint,2,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	GroupId   string                 `protobuf:"bytes,1,opt,name=group_id,json=groupId,proto3" json:"group_id,omitempty"`
+	IsActive  bool                   `protobuf:"varint,2,opt,name=is_active,json=isActive,proto3" json:"is_active,omitempty"`
+	CreatedBy string                 `protobuf:"bytes,3,opt,name=created_by,json=createdBy,proto3" json:"created_by,omitempty"`
+	// RFC3339Nano UTC, same shape as GroupMember.joinedAt. Empty when unset.
+	JoinedAt      string `protobuf:"bytes,4,opt,name=joined_at,json=joinedAt,proto3" json:"joined_at,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -121,6 +124,20 @@ func (x *UserGroupEntry) GetIsActive() bool {
 		return x.IsActive
 	}
 	return false
+}
+
+func (x *UserGroupEntry) GetCreatedBy() string {
+	if x != nil {
+		return x.CreatedBy
+	}
+	return ""
+}
+
+func (x *UserGroupEntry) GetJoinedAt() string {
+	if x != nil {
+		return x.JoinedAt
+	}
+	return ""
 }
 
 type ListUserGroupsResponse struct {
@@ -349,10 +366,13 @@ const file_group_messaging_v1_group_proto_rawDesc = "" +
 	"\n" +
 	"\x1egroup_messaging/v1/group.proto\x12\x11group.internal.v1\"0\n" +
 	"\x15ListUserGroupsRequest\x12\x17\n" +
-	"\auser_id\x18\x01 \x01(\tR\x06userId\"H\n" +
+	"\auser_id\x18\x01 \x01(\tR\x06userId\"\x84\x01\n" +
 	"\x0eUserGroupEntry\x12\x19\n" +
 	"\bgroup_id\x18\x01 \x01(\tR\agroupId\x12\x1b\n" +
-	"\tis_active\x18\x02 \x01(\bR\bisActive\"S\n" +
+	"\tis_active\x18\x02 \x01(\bR\bisActive\x12\x1d\n" +
+	"\n" +
+	"created_by\x18\x03 \x01(\tR\tcreatedBy\x12\x1b\n" +
+	"\tjoined_at\x18\x04 \x01(\tR\bjoinedAt\"S\n" +
 	"\x16ListUserGroupsResponse\x129\n" +
 	"\x06groups\x18\x01 \x03(\v2!.group.internal.v1.UserGroupEntryR\x06groups\"6\n" +
 	"\x1bGetUserGroupsVersionRequest\x12\x17\n" +

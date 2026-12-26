@@ -1299,9 +1299,12 @@ type SyncErrorData struct {
 }
 
 // UserGroupAckEntry is one group row on group:list:ack.
+// JoinedAt is RFC3339Nano UTC, or empty when the upstream value is unset.
 type UserGroupAckEntry struct {
-	GroupID  string `json:"groupId"`
-	IsActive bool   `json:"isActive"`
+	GroupID   string `json:"groupId"`
+	IsActive  bool   `json:"isActive"`
+	CreatedBy string `json:"createdBy"`
+	JoinedAt  string `json:"joinedAt"`
 }
 
 // UserGroupsAckData is the outbound data payload for group:list:ack.
@@ -1326,7 +1329,12 @@ func ToUserGroupsAckData(version string, groups []group.UserGroup) UserGroupsAck
 		if g.GroupID == "" {
 			continue
 		}
-		out = append(out, UserGroupAckEntry{GroupID: g.GroupID, IsActive: g.IsActive})
+		out = append(out, UserGroupAckEntry{
+			GroupID:   g.GroupID,
+			IsActive:  g.IsActive,
+			CreatedBy: g.CreatedBy,
+			JoinedAt:  g.JoinedAt,
+		})
 	}
 	return UserGroupsAckData{Version: version, Synced: true, Groups: out}
 }

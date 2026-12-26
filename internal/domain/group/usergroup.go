@@ -2,9 +2,12 @@ package group
 
 // UserGroup is one user_groups row for a user: membership may be
 // inactive after leave/remove (is_active=false) while the row remains.
+// JoinedAt is RFC3339Nano UTC, or empty when the upstream value is unset.
 type UserGroup struct {
-	GroupID  string
-	IsActive bool
+	GroupID   string
+	IsActive  bool
+	CreatedBy string
+	JoinedAt  string
 }
 
 // ActiveGroupIDs returns group IDs with IsActive true. Empty input →

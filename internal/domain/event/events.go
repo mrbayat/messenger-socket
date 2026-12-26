@@ -1142,7 +1142,8 @@ const (
 
 	// ListUserGroupsAck is the server → client push of the caller's
 	// groups (active + inactive), emitted asynchronously after IDENTIFY
-	// (version-gated). Data: {"version","synced","groups"} — synced is
+	// (version-gated). Data: {"version","synced","groups"} — each group
+	// carries groupId, isActive, createdBy, and joinedAt. synced is
 	// false and groups is null when the client's groupVersion already
 	// matched.
 	ListUserGroupsAck = "group:list:ack"

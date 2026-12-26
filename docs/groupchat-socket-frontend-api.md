@@ -96,8 +96,8 @@ Envelope استاندارد سرور → کلاینت:
     "version": "c232ab00-9414-11ec-b3c8-9f6bdeced846",
     "synced": true,
     "groups": [
-      { "groupId": "018f0000-0000-7000-8000-000000000001", "isActive": true },
-      { "groupId": "018f0000-0000-7000-8000-000000000002", "isActive": false }
+      { "groupId": "018f0000-0000-7000-8000-000000000001", "isActive": true, "createdBy": "018f0000-0000-7000-8000-0000000000aa", "joinedAt": "2026-01-02T03:04:05.123456789Z" },
+      { "groupId": "018f0000-0000-7000-8000-000000000002", "isActive": false, "createdBy": "018f0000-0000-7000-8000-0000000000aa", "joinedAt": "2026-02-03T04:05:06Z" }
     ]
   }
 }
@@ -125,6 +125,8 @@ Envelope استاندارد سرور → کلاینت:
 | `groups: null` | همراه `synced: false` — snapshot نیست |
 | `groups: []` | کاربر گروهی ندارد |
 | `isActive: false` | leave/remove شده ولی ردیف هنوز هست |
+| `createdBy` | سازندهٔ گروه؛ اگر ردیف قدیمی این مقدار را نداشته باشد رشتهٔ خالی است |
+| `joinedAt` | زمان عضویت، RFC3339Nano به وقت UTC؛ اگر تنظیم نشده باشد رشتهٔ خالی است |
 
 **توصیه فرانت:** `version` را ذخیره کنید و در IDENTIFY بعدی به‌عنوان `groupVersion` بفرستید.
 

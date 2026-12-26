@@ -22,6 +22,9 @@ message ListUserGroupsRequest {
 message UserGroupEntry {
   string group_id = 1;
   bool is_active = 2;
+  string created_by = 3;
+  // RFC3339Nano UTC, same shape as GroupMember.joinedAt. Empty when unset.
+  string joined_at = 4;
 }
 
 message ListUserGroupsResponse {

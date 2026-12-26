@@ -240,8 +240,8 @@ func TestListUserGroups_CacheHit_SkipsGRPC(t *testing.T) {
 		getFn: func(_ context.Context, key string) ([]byte, bool, error) {
 			assert.Equal(t, keys.UserGroups("u1"), key)
 			return []byte(`[
-				{"group_id":"g1","is_active":true},
-				{"group_id":"g2","is_active":false}
+				{"group_id":"g1","created_by":"u9","joined_at":"2026-01-02T03:04:05.123456789Z","is_active":true},
+				{"group_id":"g2","created_by":"u8","joined_at":"2026-02-03T04:05:06Z","is_active":false}
 			]`), true, nil
 		},
 	}
@@ -250,10 +250,34 @@ func TestListUserGroups_CacheHit_SkipsGRPC(t *testing.T) {
 	got, err := svc.ListUserGroups(context.Background(), "u1")
 	require.NoError(t, err)
 	assert.Equal(t, []group.UserGroup{
-		{GroupID: "g1", IsActive: true},
-		{GroupID: "g2", IsActive: false},
+		{GroupID: "g1", IsActive: true, CreatedBy: "u9", JoinedAt: "2026-01-02T03:04:05.123456789Z"},
+		{GroupID: "g2", IsActive: false, CreatedBy: "u8", JoinedAt: "2026-02-03T04:05:06Z"},
 	}, got)
 	assert.Equal(t, 0, client.groupsCalls)
+}
+
+func TestListUserGroups_CacheMissingJoinedAt_FallsThroughToGRPC(t *testing.T) {
+	client := &stubGroupClient{
+		groupsFn: func(_ context.Context, userID string) ([]group.UserGroup, error) {
+			assert.Equal(t, "u1", userID)
+			return []group.UserGroup{{
+				GroupID: "g1", IsActive: true, CreatedBy: "u9", JoinedAt: "2026-01-02T03:04:05Z",
+			}}, nil
+		},
+	}
+	cache := &stubCache{
+		getFn: func(context.Context, string) ([]byte, bool, error) {
+			return []byte(`[{"group_id":"g1","is_active":true}]`), true, nil
+		},
+	}
+	svc := groupinfo.NewService(cache, client)
+
+	got, err := svc.ListUserGroups(context.Background(), "u1")
+	require.NoError(t, err)
+	assert.Equal(t, []group.UserGroup{{
+		GroupID: "g1", IsActive: true, CreatedBy: "u9", JoinedAt: "2026-01-02T03:04:05Z",
+	}}, got)
+	assert.Equal(t, 1, client.groupsCalls)
 }
 
 func TestListUserGroups_CacheHitEmptyArray_SkipsGRPC(t *testing.T) {
